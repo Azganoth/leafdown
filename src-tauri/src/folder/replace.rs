@@ -7,8 +7,9 @@ use crate::{
         FileMetadataSnapshot, MAX_MARKDOWN_FILE_SIZE_BYTES, OpenMarkdownFileError,
         fingerprint_bytes, is_supported_markdown_path, read_markdown_file_metadata,
     },
-    file_utils::{ReadFileError, read_file_with_size_limit, write_file_atomically},
+    file_utils::{ReadFileError, read_file_with_size_limit},
     path_utils::{IoErrorClass, classify_io_error, path_to_string},
+    revision_history::History,
     text_encoding::{DocumentEncoding, TextEncoding, UnrepresentableCharacters, encode_text},
 };
 
@@ -79,10 +80,10 @@ pub(crate) enum FolderReplacementError {
     },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Phase {
+#[derive(Clone, Copy)]
+enum Phase<'a> {
     Preflight,
-    Write,
+    Write(&'a History),
 }
 
 /// Checks the files in request order without writing any of them.
@@ -96,16 +97,17 @@ pub(super) fn preflight_replacement_files(
 /// Writes the files in request order, each on its own: a file that changed since it was planned
 /// or cannot be written leaves the others to be written.
 pub(super) fn write_replacement_files(
+    history: &History,
     folder_path: &Path,
     files: Vec<FolderReplacementFile>,
 ) -> Vec<FolderReplacementOutcome> {
-    process_files(folder_path, files, Phase::Write)
+    process_files(folder_path, files, Phase::Write(history))
 }
 
 fn process_files(
     folder_path: &Path,
     files: Vec<FolderReplacementFile>,
-    phase: Phase,
+    phase: Phase<'_>,
 ) -> Vec<FolderReplacementOutcome> {
     files
         .into_iter()
@@ -123,7 +125,7 @@ fn process_file(
         expected_metadata,
         expected_fingerprint,
     }: FolderReplacementFile,
-    phase: Phase,
+    phase: Phase<'_>,
 ) -> FolderReplacementOutcome {
     let file_path = PathBuf::from(path.as_str());
     let path = path_to_string(file_path.as_path());
@@ -149,47 +151,47 @@ fn process_file(
         }
     };
 
-    // The check reads the whole file rather than trusting its metadata, and runs again for each
-    // file just before it is written, so a change made after the preflight is still caught.
-    match check_version(
-        file_path.as_path(),
-        expected_metadata,
-        expected_fingerprint.as_str(),
-    ) {
-        Ok(VersionCheck::Current) => {}
-        Ok(VersionCheck::Changed) => {
-            return FolderReplacementOutcome::Stale {
-                path,
+    let verify = || {
+        if !is_inside_folder(folder_path, &file_path) || is_symlink(&file_path) {
+            return Err(failed(FolderReplacementError::NotArticle));
+        }
+        match check_version(&file_path, expected_metadata, &expected_fingerprint) {
+            Ok(VersionCheck::Current) => Ok(()),
+            Ok(VersionCheck::Changed) => Err(FolderReplacementOutcome::Stale {
+                path: path.clone(),
                 missing: false,
-            };
-        }
-        Ok(VersionCheck::Missing) => {
-            return FolderReplacementOutcome::Stale {
-                path,
+            }),
+            Ok(VersionCheck::Missing) => Err(FolderReplacementOutcome::Stale {
+                path: path.clone(),
                 missing: true,
-            };
+            }),
+            Err(error) => Err(failed(error)),
         }
-        Err(error) => return failed(error),
-    }
+    };
 
-    if phase == Phase::Preflight {
-        return FolderReplacementOutcome::Ready { path };
+    match phase {
+        Phase::Preflight => {
+            verify().map(|()| FolderReplacementOutcome::Ready { path: path.clone() })
+        }
+        Phase::Write(history) => history
+            .replace_without_revision(&file_path, &bytes, encoding, verify, |error| {
+                failed(match classify_io_error(error) {
+                    IoErrorClass::PermissionDenied(message) => {
+                        FolderReplacementError::PermissionDenied { message }
+                    }
+                    IoErrorClass::InvalidPath | IoErrorClass::Missing => {
+                        FolderReplacementError::WriteFailed {
+                            message: "the file's folder is no longer available".to_owned(),
+                        }
+                    }
+                    IoErrorClass::Failed(message) => {
+                        FolderReplacementError::WriteFailed { message }
+                    }
+                })
+            })
+            .map(|()| FolderReplacementOutcome::Written { path: path.clone() }),
     }
-
-    match write_file_atomically(file_path.as_path(), bytes.as_ref()) {
-        Ok(()) => FolderReplacementOutcome::Written { path },
-        Err(error) => failed(match classify_io_error(error) {
-            IoErrorClass::PermissionDenied(message) => {
-                FolderReplacementError::PermissionDenied { message }
-            }
-            IoErrorClass::InvalidPath | IoErrorClass::Missing => {
-                FolderReplacementError::WriteFailed {
-                    message: "the file's folder is no longer available".to_owned(),
-                }
-            }
-            IoErrorClass::Failed(message) => FolderReplacementError::WriteFailed { message },
-        }),
-    }
+    .unwrap_or_else(|outcome| outcome)
 }
 
 enum VersionCheck {
@@ -311,6 +313,7 @@ mod tests {
         };
 
         let outcomes = write_replacement_files(
+            &crate::revision_history::History::new(None),
             root.path.as_path(),
             vec![
                 planned(&utf8, "tree\r\n"),
@@ -343,7 +346,11 @@ mod tests {
         fs::write(&changed, "LEAF\n").unwrap();
         fs::remove_file(&removed).unwrap();
 
-        let outcomes = write_replacement_files(root.path.as_path(), plans);
+        let outcomes = write_replacement_files(
+            &crate::revision_history::History::new(None),
+            root.path.as_path(),
+            plans,
+        );
 
         assert!(matches!(
             &outcomes[0],
@@ -371,7 +378,12 @@ mod tests {
         plan.expected_fingerprint = fingerprint_bytes(b"other\n");
 
         assert!(matches!(
-            write_replacement_files(root.path.as_path(), vec![plan]).as_slice(),
+            write_replacement_files(
+                &crate::revision_history::History::new(None),
+                root.path.as_path(),
+                vec![plan]
+            )
+            .as_slice(),
             [FolderReplacementOutcome::Stale { missing: false, .. }]
         ));
         assert_eq!(fs::read_to_string(&path).unwrap(), "leaf\n");
@@ -390,7 +402,11 @@ mod tests {
             },
         );
 
-        let outcomes = write_replacement_files(root.path.as_path(), vec![plan]);
+        let outcomes = write_replacement_files(
+            &crate::revision_history::History::new(None),
+            root.path.as_path(),
+            vec![plan],
+        );
 
         assert!(matches!(
             outcomes.as_slice(),
@@ -421,7 +437,11 @@ mod tests {
             plans.push(planned(&link, "tree\n"));
         }
 
-        let outcomes = write_replacement_files(folder.as_path(), plans);
+        let outcomes = write_replacement_files(
+            &crate::revision_history::History::new(None),
+            folder.as_path(),
+            plans,
+        );
 
         assert!(outcomes.iter().all(|outcome| matches!(
             outcome,

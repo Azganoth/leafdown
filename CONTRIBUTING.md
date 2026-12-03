@@ -98,7 +98,7 @@ This suite is separate from `pnpm check` and runs as its own CI job on pull requ
 pnpm test:e2e:desktop:run -- --workers 2
 ```
 
-The runner accepts one to four workers on consecutive ports starting at 4445. Each worker gets its own application identity, persisted data, WebView2 root, fixtures, and artifacts. Independent scenarios can overlap; the `persistence` and `named-folders` scenarios keep their write and restart sequences ordered on one worker.
+The runner accepts one to four workers on consecutive ports starting at 4445. Each worker gets its own application identity, persisted data, WebView2 root, fixtures, and artifacts. Independent scenarios can overlap; the `persistence`, `named-folders`, and `revision-history` scenarios keep their write and restart sequences ordered on one worker.
 
 To run one scenario against an already built binary:
 
@@ -106,7 +106,7 @@ To run one scenario against an already built binary:
 pnpm test:e2e:desktop:run -- --scenario folder-watcher
 ```
 
-Targets are `block-selection`, `callouts`, `command-palette`, `diagnostics`, `document-lifecycle`, `document-watcher`, `find-and-replace`, `keyboard-shortcuts`, `multiple-windows`, `folder-watcher`, `folder-actions`, `folder-search`, `heading-outline`, `help-pages`, `rendered-images`, `remote-images`, `rendered-html`, `rendered-math`, `rendered-mermaid`, `separator-presentation`, `missing-document-error`, `legacy-encoding`, `launch-document`, `persistence`, `release-notes`, `wiki-links`, and `window-lifecycle`. Focused runs use the same isolation, evidence capture, and cleanup as the full suite. The `:run` command does not check binary freshness; run `pnpm build:e2e:desktop` when its inputs change.
+Targets are `block-selection`, `callouts`, `command-palette`, `diagnostics`, `document-lifecycle`, `document-watcher`, `find-and-replace`, `keyboard-shortcuts`, `multiple-windows`, `folder-watcher`, `folder-actions`, `folder-search`, `heading-outline`, `help-pages`, `rendered-images`, `remote-images`, `rendered-html`, `rendered-math`, `rendered-mermaid`, `separator-presentation`, `missing-document-error`, `legacy-encoding`, `launch-document`, `persistence`, `revision-history`, `release-notes`, `wiki-links`, and `window-lifecycle`. Focused runs use the same isolation, evidence capture, and cleanup as the full suite. The `:run` command does not check binary freshness; run `pnpm build:e2e:desktop` when its inputs change.
 
 For release-build Mermaid timings, build the optimized E2E binary and run the three benchmark cases in PowerShell:
 

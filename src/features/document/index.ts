@@ -22,6 +22,7 @@ export {
   watchMarkdownDocument,
   type MarkdownDocumentChangedEventPayload,
 } from "./services/markdownDocumentApi";
+export { clearAllDocumentHistory } from "./services/revisionHistoryApi";
 export {
   formatUnrepresentableCharacters,
   getOpenMarkdownFileErrorMessage,

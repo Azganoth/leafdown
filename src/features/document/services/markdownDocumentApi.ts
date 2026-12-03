@@ -55,6 +55,11 @@ export interface SaveMarkdownFileArgs {
   encoding: DocumentEncoding;
   expectedMetadata: FileMetadataSnapshot | null;
   overwrite: boolean;
+  capture?: {
+    newLineage?: boolean;
+    originalEncoding?: DocumentEncoding;
+    originalFingerprint?: string;
+  };
 }
 
 export interface SaveMarkdownFileResult {
@@ -62,6 +67,7 @@ export interface SaveMarkdownFileResult {
   parentFolderPath: string;
   metadata: FileMetadataSnapshot;
   fingerprint: string;
+  historyWarning: boolean;
 }
 
 export type SaveMarkdownFileError =
@@ -140,6 +146,7 @@ export const openMarkdownFile = ({ encoding = null, path }: OpenMarkdownFileArgs
   invoke<OpenMarkdownFileResult>(OPEN_MARKDOWN_FILE_COMMAND, { path, encoding });
 
 export const saveMarkdownFile = ({
+  capture,
   content,
   encoding,
   expectedMetadata,
@@ -152,6 +159,7 @@ export const saveMarkdownFile = ({
     encoding,
     expectedMetadata,
     overwrite,
+    ...(capture && { capture }),
   });
 
 export const inspectMarkdownFile = ({ fingerprint, metadata, path }: InspectMarkdownFileArgs) =>

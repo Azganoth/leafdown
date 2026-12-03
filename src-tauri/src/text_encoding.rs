@@ -134,7 +134,6 @@ impl TryFrom<UncheckedDocumentEncoding> for DocumentEncoding {
 }
 
 impl DocumentEncoding {
-    #[cfg(test)]
     pub(crate) const UTF8: Self = Self {
         name: TextEncoding::Utf8,
         bom: false,
@@ -206,7 +205,7 @@ pub(crate) fn encode_text(
     })
 }
 
-fn detect_bom(bytes: &[u8]) -> Option<DocumentEncoding> {
+pub(crate) fn detect_bom(bytes: &[u8]) -> Option<DocumentEncoding> {
     TextEncoding::WITH_BOM
         .into_iter()
         .find(|name| name.bom().is_some_and(|bom| bytes.starts_with(bom)))

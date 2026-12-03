@@ -140,6 +140,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
   const releaseNotesPath = path.join(storeDirectory, "release-notes.dev.json");
   const documentPath = path.join(fixtureRoot, "document-lifecycle.md");
   const documentScrollPath = path.join(fixtureRoot, "document-scroll.md");
+  const historyDocumentPath = path.join(temporaryRoot, "history-document.md");
   const blocksPath = path.join(fixtureRoot, "block-selection.md");
   const modifierClickPath = path.join(fixtureRoot, "modifier-click.md");
   const calloutsPath = path.join(fixtureRoot, "callouts.md");
@@ -211,6 +212,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
       savedMarker,
     },
     documentWatcher: { path: documentWatcherPath },
+    historyDocumentPath,
     search: { path: searchPath },
     outline: { path: outlinePath },
     images: { path: imagesPath },
@@ -298,6 +300,8 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
     { name: "launch-document", launchArguments: [launchDocumentPath] },
     { name: "persistence-write", recentFolders: [folderPath] },
     { name: "persistence-restart", continues: "persistence-write" },
+    { name: "revision-history-write", recentFiles: [historyDocumentPath] },
+    { name: "revision-history-restart", continues: "revision-history-write" },
     { name: "named-folders-switch", recentFiles: [calloutsPath, bookmarkStudiesPath] },
     { name: "named-folders-restore", continues: "named-folders-switch" },
     { name: "kept-session-quit", recentFiles: [citationsPath] },
@@ -478,6 +482,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
       ),
     ]);
     await writeJson(contextPath, context);
+    await writeFile(historyDocumentPath, "Original history text.\n");
 
     return worker;
   } catch (error) {
@@ -507,6 +512,13 @@ const resetPersistedState = async (
   await rm(path.join(worker.appDataDirectory, "session"), { force: true, recursive: true });
   await mkdir(worker.storeDirectory, { recursive: true });
   const storeSuffix = process.env.LEAFDOWN_E2E_RELEASE_BINARY ? ".json" : ".dev.json";
+  const historyDirectory = process.env.LEAFDOWN_E2E_RELEASE_BINARY
+    ? "revision-history"
+    : "revision-history.dev";
+  await rm(path.join(worker.localDataDirectory, historyDirectory), {
+    force: true,
+    recursive: true,
+  });
   await writeJson(path.join(worker.storeDirectory, `recent-items${storeSuffix}`), {
     recentFiles,
     recentFolders,

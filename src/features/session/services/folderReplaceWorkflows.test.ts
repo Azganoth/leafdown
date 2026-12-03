@@ -275,6 +275,7 @@ beforeEach(() => {
         parentFolderPath: FOLDER,
         metadata: metadataOf(path),
         fingerprint: content,
+        historyWarning: false,
       };
     },
     openMarkdownFile: ({ path }) =>

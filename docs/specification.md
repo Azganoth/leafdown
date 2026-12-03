@@ -629,6 +629,15 @@ Workflows execute upon successful completion of dirty-state checks. If a dirty c
 - If the saved file is outside the current folder context, keep the current folder context unchanged.
 - Select the saved file in the article navigator only when it exists in the current article navigator.
 
+### Local Document History
+
+- The first successful overwrite saves the previous file bytes and the newly written bytes in history. A new file starts its history with its first successful Save. Later Saves add a revision when their bytes differ from the newest retained revision. Closing a tab, keeping unsaved drafts, and editing without saving do not add revisions.
+- A folder replacement that writes a closed file keeps its existing association. Open documents saved by the replacement workflow follow the ordinary Save capture rules.
+- A Leafdown rename of a file or its containing folder keeps its history. Save as starts a new history at the destination and leaves the source history with its file when saving to a different path. An external move, replacement, or observed deletion detaches the earlier history. Reusing the path starts a new history. Detached revisions remain subject to the same retention limits.
+- Leafdown removes revisions older than 30 days first. It then removes the oldest revisions over 30 entries or 100 MiB per document, followed by the globally oldest revisions over 512 MiB. Leafdown checks these limits when it starts and when history is saved or read. Deleting an entry through Leafdown also clears the history of the deleted document or documents in that folder.
+- History stays in Leafdown's local application data and may contain removed text and document paths. **File > Preferences... > Files > Clear all history** asks before permanently removing local revisions, including detached ones. Clearing leaves Markdown files intact.
+- The Markdown file on disk is authoritative. When it saves successfully and history capture or maintenance fails, Leafdown shows a separate warning that the version was not added to local history.
+
 ### Export As HTML
 
 `File > Export > Export as HTML...` writes the active document as a standalone HTML page for reading outside Leafdown, offline and without the application.

@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    file_utils::{ReadFileError, read_file_with_size_limit, write_file_atomically},
+    file_utils::{ReadFileError, read_file_with_size_limit},
     path_utils::{IoErrorClass, classify_io_error, path_to_string},
+    revision_history::{CaptureOptions, History, SavedBytes},
     text_encoding::{
         DecodeError, DecodedText, DocumentEncoding, TextEncoding, UnrepresentableCharacters,
         decode_text, encode_text,
@@ -64,6 +65,7 @@ pub(crate) struct SaveMarkdownFileResult {
     pub(crate) parent_folder_path: String,
     pub(crate) metadata: FileMetadataSnapshot,
     pub(crate) fingerprint: String,
+    pub(crate) history_warning: bool,
 }
 
 /// How a saved file compares with the version the frontend last read or wrote.
@@ -186,40 +188,80 @@ pub(crate) enum InspectMarkdownFileError {
 
 #[tauri::command]
 pub(crate) async fn open_markdown_file(
+    history: tauri::State<'_, History>,
+    path: String,
+    encoding: Option<TextEncoding>,
+) -> Result<OpenMarkdownFileResult, OpenMarkdownFileError> {
+    open_with_history(history.inner().clone(), path, encoding).await
+}
+
+pub(crate) async fn open_with_history(
+    history: History,
     path: String,
     encoding: Option<TextEncoding>,
 ) -> Result<OpenMarkdownFileResult, OpenMarkdownFileError> {
     let path = PathBuf::from(path);
     let error_path = path_to_string(path.as_path());
 
-    tauri::async_runtime::spawn_blocking(move || read_markdown_file(path.as_path(), encoding))
-        .await
-        .unwrap_or_else(|error| {
-            Err(OpenMarkdownFileError::ReadFailed {
-                path: error_path,
-                message: error.to_string(),
-            })
+    tauri::async_runtime::spawn_blocking(move || {
+        history.observe_read(
+            &path,
+            || read_markdown_file(&path, encoding),
+            |result| matches!(result, Err(OpenMarkdownFileError::MissingFile { .. })),
+        )
+    })
+    .await
+    .unwrap_or_else(|error| {
+        Err(OpenMarkdownFileError::ReadFailed {
+            path: error_path,
+            message: error.to_string(),
         })
+    })
 }
 
 #[tauri::command]
 pub(crate) async fn save_markdown_file(
+    history: tauri::State<'_, History>,
     path: String,
     content: String,
     encoding: DocumentEncoding,
     expected_metadata: Option<FileMetadataSnapshot>,
     overwrite: Option<bool>,
+    capture: Option<CaptureOptions>,
+) -> Result<SaveMarkdownFileResult, SaveMarkdownFileError> {
+    save_with_history(
+        history.inner().clone(),
+        path,
+        content,
+        encoding,
+        expected_metadata,
+        overwrite,
+        capture,
+    )
+    .await
+}
+
+pub(crate) async fn save_with_history(
+    history: History,
+    path: String,
+    content: String,
+    encoding: DocumentEncoding,
+    expected_metadata: Option<FileMetadataSnapshot>,
+    overwrite: Option<bool>,
+    capture: Option<CaptureOptions>,
 ) -> Result<SaveMarkdownFileResult, SaveMarkdownFileError> {
     let path = PathBuf::from(path);
     let error_path = path_to_string(path.as_path());
 
     tauri::async_runtime::spawn_blocking(move || {
-        write_markdown_file(
+        write_markdown_file_with_history(
+            &history,
             path.as_path(),
             content.as_str(),
             encoding,
             expected_metadata,
             overwrite.unwrap_or(false),
+            capture.unwrap_or_default(),
         )
     })
     .await
@@ -233,6 +275,16 @@ pub(crate) async fn save_markdown_file(
 
 #[tauri::command]
 pub(crate) async fn inspect_markdown_file(
+    history: tauri::State<'_, History>,
+    path: String,
+    metadata: FileMetadataSnapshot,
+    fingerprint: String,
+) -> Result<MarkdownFileState, InspectMarkdownFileError> {
+    inspect_with_history(history.inner().clone(), path, metadata, fingerprint).await
+}
+
+pub(crate) async fn inspect_with_history(
+    history: History,
     path: String,
     metadata: FileMetadataSnapshot,
     fingerprint: String,
@@ -241,7 +293,11 @@ pub(crate) async fn inspect_markdown_file(
     let error_path = path_to_string(path.as_path());
 
     tauri::async_runtime::spawn_blocking(move || {
-        inspect_markdown_file_state(path.as_path(), metadata, fingerprint.as_str())
+        history.observe_read(
+            &path,
+            || inspect_markdown_file_state(&path, metadata, &fingerprint),
+            |result| matches!(result, Ok(MarkdownFileState::Missing)),
+        )
     })
     .await
     .unwrap_or_else(|error| {
@@ -322,12 +378,33 @@ pub(crate) fn read_markdown_file_metadata(
     read_file_metadata(path).map_err(|error| open_metadata_error(error, &path_to_string(path)))
 }
 
-pub(crate) fn write_markdown_file(
+#[cfg(test)]
+fn write_markdown_file(
     path: &Path,
     content: &str,
     encoding: DocumentEncoding,
     expected_metadata: Option<FileMetadataSnapshot>,
     overwrite: bool,
+) -> Result<SaveMarkdownFileResult, SaveMarkdownFileError> {
+    write_markdown_file_with_history(
+        &History::new(None),
+        path,
+        content,
+        encoding,
+        expected_metadata,
+        overwrite,
+        CaptureOptions::default(),
+    )
+}
+
+fn write_markdown_file_with_history(
+    history: &History,
+    path: &Path,
+    content: &str,
+    encoding: DocumentEncoding,
+    expected_metadata: Option<FileMetadataSnapshot>,
+    overwrite: bool,
+    mut capture: CaptureOptions,
 ) -> Result<SaveMarkdownFileResult, SaveMarkdownFileError> {
     let serialized_path = path_to_string(path);
 
@@ -353,19 +430,35 @@ pub(crate) fn write_markdown_file(
             }
         })?;
 
-    verify_file_freshness(path, &serialized_path, expected_metadata, overwrite)?;
+    let fingerprint = fingerprint_bytes(&bytes);
+    capture.original_encoding = if overwrite && capture.original_fingerprint.is_none() {
+        None
+    } else {
+        capture
+            .original_encoding
+            .or(expected_metadata.map(|_| encoding))
+    };
+    let (staged_metadata, history_warning) = history.save(
+        path,
+        SavedBytes {
+            content: &bytes,
+            sha256: &fingerprint,
+            encoding,
+        },
+        capture,
+        || verify_file_freshness(path, &serialized_path, expected_metadata, overwrite),
+        |error| save_write_error(error, path, &serialized_path),
+    )?;
 
-    write_file_atomically(path, &bytes)
-        .map_err(|error| save_write_error(error, path, serialized_path.as_str()))?;
-
-    let metadata = read_file_metadata(path)
+    let metadata = file_metadata_snapshot(staged_metadata)
         .map_err(|error| save_metadata_error(error, serialized_path.as_str()))?;
 
     Ok(SaveMarkdownFileResult {
         path: serialized_path,
         parent_folder_path,
         metadata,
-        fingerprint: fingerprint_bytes(&bytes),
+        fingerprint,
+        history_warning,
     })
 }
 
@@ -521,7 +614,7 @@ pub(crate) fn fingerprint_bytes(bytes: &[u8]) -> String {
 
 /// A SHA-256 digest, so a fingerprint kept in the restored session still names the same bytes in a
 /// later run or build.
-fn fingerprint_reader(mut reader: impl Read) -> io::Result<String> {
+pub(crate) fn fingerprint_reader(mut reader: impl Read) -> io::Result<String> {
     let mut hasher = Sha256::new();
     let mut chunk = Vec::new();
 
@@ -592,7 +685,13 @@ impl std::fmt::Display for FileMetadataReadError {
 }
 
 fn read_file_metadata(path: &Path) -> Result<FileMetadataSnapshot, FileMetadataReadError> {
-    let metadata = fs::metadata(path).map_err(|error| match classify_io_error(error) {
+    file_metadata_snapshot(fs::metadata(path))
+}
+
+fn file_metadata_snapshot(
+    metadata: io::Result<fs::Metadata>,
+) -> Result<FileMetadataSnapshot, FileMetadataReadError> {
+    let metadata = metadata.map_err(|error| match classify_io_error(error) {
         IoErrorClass::InvalidPath => FileMetadataReadError::InvalidPath,
         IoErrorClass::Missing => FileMetadataReadError::MissingFile,
         IoErrorClass::PermissionDenied(message) => FileMetadataReadError::PermissionDenied(message),

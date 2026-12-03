@@ -2242,6 +2242,7 @@ dependencies = [
  "log",
  "notify",
  "reqwest",
+ "rustix",
  "semver",
  "serde",
  "serde_json",
@@ -2260,6 +2261,7 @@ dependencies = [
  "time",
  "tokio",
  "trash",
+ "uuid",
  "windows-sys 0.61.2",
 ]
 

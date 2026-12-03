@@ -116,6 +116,8 @@ The result is one HTML page that works in a browser offline. Local images, math,
 
 Use **File > Save** (`Mod+S`) for the current file, or **File > Save as...** (`Mod+Shift+S`) for another path. Save as cannot overwrite a file open in another tab and does not switch the navigator's folder.
 
+Changed saves add a revision to local history. A save can still succeed when Leafdown cannot add the revision. To remove older copies, choose **Preferences > Files > Clear all history**.
+
 Leafdown watches every open file, including those outside the pinned folder:
 
 - **File changed on disk:** Your document stays as it is. When you return to its tab or window, a dialog offers **Reload from disk**, **Save as**, and **Keep editing**. Reloading discards unsaved edits, as the dialog explains.

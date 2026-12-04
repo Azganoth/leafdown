@@ -523,7 +523,7 @@ Explicit modes made each diagram edit a two-control round trip that no other ren
 
 **Decision:** Saves write the contents to a staging file beside the target, sync it, and rename it over the target. Symlinked targets are resolved first so the write goes through to the link target. Windows attributes and ACLs are not copied onto the staging file.
 
-**Rationale:** Leafdown edits ordinary files with no vault, sidecar, or cloud copy, so the file on disk is the only copy and a truncating write leaves it destroyed for the length of the write. Replacing a symlink rather than writing through it would silently detach a linked document from wherever it points; the folder-scan rule that skips symlinked entries governs listing, not writing. Carrying the target's attributes and ACLs across would need `ReplaceFileW`, which is Windows-only and outside `std`.
+**Rationale:** The Markdown file on disk is authoritative. A truncating write leaves that file incomplete until the write finishes. Writing through a symlink preserves the link and updates its target. Carrying the target's attributes and ACLs across would need `ReplaceFileW`, which is Windows-only and outside `std`.
 
 **Consequences:**
 
@@ -531,6 +531,17 @@ Explicit modes made each diagram edit a two-control round trip that no other ren
 - A save replaces the file rather than rewriting it, so non-inherited ACLs, the hidden attribute, alternate data streams, and hardlink identity do not survive it.
 - Replacing a file requires delete access to the target, so a process holding the document open without delete sharing blocks a save that a truncating write would have completed.
 - Every save costs one fsync of the document contents.
+
+### Keep bounded local revisions of saved Markdown
+
+**Decision:** Keep independent raw-byte revisions in app-local data. Capture the original file before its first overwrite and record changed successful Saves. File identity and an app-assigned document ID carry history through Leafdown renames. Save as begins a separate lineage. An observed external move or replacement detaches the earlier history. Accepted in [issue #545](https://github.com/Azganoth/leafdown/issues/545) and implemented with conservative detachment in [issue #593](https://github.com/Azganoth/leafdown/issues/593).
+
+**Rationale:** Saved source bytes retain authored encodings and line endings. Independent snapshots keep older entries recoverable when a single revision is damaged. App-local storage keeps opened folders free of history sidecars, and a file's identity prevents a different file at a reused path from seeing its earlier history.
+
+**Consequences:**
+
+- History can retain document paths and text removed from Markdown files. It stays local, expires under age, count, and byte limits, and can be cleared in Preferences.
+- Markdown Save takes precedence when history is unavailable. Snapshot writes happen after the Markdown replacement. The small pending record for an existing lineage is written only after the Markdown staging write has synced and available space has been checked.
 
 ### Own persisted state contracts instead of a schema library
 

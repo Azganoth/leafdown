@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use crate::{
     document, export, folder, image, link, remote_image,
+    revision_history::History,
     test_utils::{TestDirectory, canonical_path_string, pathdiff},
     text_encoding::{DocumentEncoding, TextEncoding},
 };
@@ -44,7 +45,8 @@ fn saves_scans_and_opens_markdown_documents_through_command_functions() {
     let document_parent_path_string = path_string(root.path("docs").as_path());
     let root_path_string = path_string(root.path.as_path());
 
-    let save_result = tauri::async_runtime::block_on(document::save_markdown_file(
+    let save_result = tauri::async_runtime::block_on(document::save_with_history(
+        History::new(Some(root.path("history"))),
         document_path_string.clone(),
         "# Saved\n".to_owned(),
         DocumentEncoding {
@@ -53,9 +55,11 @@ fn saves_scans_and_opens_markdown_documents_through_command_functions() {
         },
         None,
         None,
+        None,
     ))
     .expect("command should save Markdown");
     let save_value = serialized(save_result);
+    assert_eq!(save_value["historyWarning"], false);
 
     assert_eq!(json_string(&save_value, "path"), document_path_string);
     assert_eq!(
@@ -85,7 +89,8 @@ fn saves_scans_and_opens_markdown_documents_through_command_functions() {
     );
     assert_tree_contains_path(&scan_value["tree"], document_path_string.as_str());
 
-    let open_result = tauri::async_runtime::block_on(document::open_markdown_file(
+    let open_result = tauri::async_runtime::block_on(document::open_with_history(
+        History::new(Some(root.path("history"))),
         document_path_string.clone(),
         None,
     ))
@@ -112,6 +117,84 @@ fn saves_scans_and_opens_markdown_documents_through_command_functions() {
 }
 
 #[test]
+fn revision_commands_validate_scope_and_clear_only_archived_files() {
+    use crate::revision_history::{
+        clear_all_revisions, clear_revisions, list_revisions, read_revision,
+    };
+
+    let root = TestDirectory::new("command-contract-revisions");
+    let store = root.create_directory("history");
+    let history = History::new(Some(store.clone()));
+    let path = root.path("article.md");
+    let other = root.path("other.md");
+    let path_string = |path: &Path| path.to_str().unwrap().to_owned();
+    let save = |path: &Path, content: &str| {
+        let saved = tauri::async_runtime::block_on(document::save_with_history(
+            history.clone(),
+            path_string(path),
+            content.to_owned(),
+            DocumentEncoding::UTF8,
+            None,
+            None,
+            None,
+        ))
+        .unwrap();
+        assert!(!saved.history_warning);
+    };
+
+    save(&path, "First\r\n");
+    save(&path, "Second\r\n");
+    save(&other, "Other file\n");
+    let list = |path: &Path| {
+        tauri::async_runtime::block_on(list_revisions(history.clone(), path_string(path))).unwrap()
+    };
+    let revisions = serialized(list(&path));
+    let oldest = &revisions[1];
+    let id = json_string(oldest, "id").to_owned();
+    assert_eq!(oldest["sizeBytes"], 7);
+    assert_eq!(
+        oldest["encoding"],
+        serde_json::json!({"name": "UTF-8", "bom": false})
+    );
+    assert!(oldest["capturedAtUnixMs"].is_u64());
+    assert_eq!(oldest["sha256"], document::fingerprint_bytes(b"First\r\n"));
+
+    let read = |path: &Path, id: String| {
+        tauri::async_runtime::block_on(read_revision(history.clone(), path_string(path), id))
+    };
+    assert_eq!(read(&path, id.clone()).unwrap(), b"First\r\n");
+    assert_eq!(
+        serialized(read(&other, id).unwrap_err())["kind"],
+        "revisionUnavailable"
+    );
+    assert_eq!(
+        serialized(read(&path, "../article.md".into()).unwrap_err())["kind"],
+        "invalidRevisionId"
+    );
+    let invalid_path =
+        tauri::async_runtime::block_on(list_revisions(history.clone(), "relative.md".into()))
+            .unwrap_err();
+    assert_eq!(serialized(invalid_path)["kind"], "invalidPath");
+
+    tauri::async_runtime::block_on(clear_revisions(history.clone(), path_string(&path))).unwrap();
+    assert!(list(&path).is_empty());
+    assert_eq!(list(&other).len(), 1);
+    let unrelated = fs::read_dir(&store)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path()
+        .join("user.md");
+    fs::write(&unrelated, b"Untouched").unwrap();
+    tauri::async_runtime::block_on(clear_all_revisions(history.clone())).unwrap();
+    assert!(list(&other).is_empty());
+    assert_eq!(fs::read(path).unwrap(), b"Second\r\n");
+    assert_eq!(fs::read(other).unwrap(), b"Other file\n");
+    assert_eq!(fs::read(unrelated).unwrap(), b"Untouched");
+}
+
+#[test]
 fn inspects_a_saved_document_through_command_functions() {
     let root = TestDirectory::new("command-contract-inspect");
     let document_path = root.write_file_with_content("article.md", "# Saved\n");
@@ -120,7 +203,8 @@ fn inspects_a_saved_document_through_command_functions() {
         .expect("test Markdown file should open");
     let inspect = |metadata, fingerprint: &str| {
         serialized(
-            tauri::async_runtime::block_on(document::inspect_markdown_file(
+            tauri::async_runtime::block_on(document::inspect_with_history(
+                History::new(Some(root.path("history"))),
                 document_path_string.clone(),
                 metadata,
                 fingerprint.to_owned(),
@@ -159,7 +243,8 @@ fn inspects_a_saved_document_through_command_functions() {
         serde_json::json!({ "kind": "missing" })
     );
 
-    let unsupported_error = tauri::async_runtime::block_on(document::inspect_markdown_file(
+    let unsupported_error = tauri::async_runtime::block_on(document::inspect_with_history(
+        History::new(Some(root.path("history"))),
         path_string(root.path("notes.txt").as_path()),
         opened.metadata,
         opened.fingerprint.clone(),
@@ -181,7 +266,8 @@ fn opens_and_saves_a_chosen_encoding_through_command_functions() {
     let windows_1252: TextEncoding =
         serde_json::from_value(serde_json::json!("windows-1252")).unwrap();
 
-    let invalid_error = tauri::async_runtime::block_on(document::open_markdown_file(
+    let invalid_error = tauri::async_runtime::block_on(document::open_with_history(
+        History::new(Some(root.path("history"))),
         document_path_string.clone(),
         None,
     ))
@@ -193,7 +279,8 @@ fn opens_and_saves_a_chosen_encoding_through_command_functions() {
     );
 
     let open_value = serialized(
-        tauri::async_runtime::block_on(document::open_markdown_file(
+        tauri::async_runtime::block_on(document::open_with_history(
+            History::new(Some(root.path("history"))),
             document_path_string.clone(),
             Some(windows_1252),
         ))
@@ -208,10 +295,12 @@ fn opens_and_saves_a_chosen_encoding_through_command_functions() {
 
     let encoding: DocumentEncoding = serde_json::from_value(open_value["encoding"].clone())
         .expect("encoding should deserialize as a save argument");
-    let unrepresentable_error = tauri::async_runtime::block_on(document::save_markdown_file(
+    let unrepresentable_error = tauri::async_runtime::block_on(document::save_with_history(
+        History::new(Some(root.path("history"))),
         document_path_string.clone(),
         "# Café ✓\n".to_owned(),
         encoding,
+        None,
         None,
         None,
     ))
@@ -233,7 +322,8 @@ fn opens_and_saves_a_chosen_encoding_through_command_functions() {
     assert_eq!(fs::read(document_path.as_path()).unwrap(), b"# Caf\xe9\n");
 
     let shift_jis: TextEncoding = serde_json::from_value(serde_json::json!("Shift_JIS")).unwrap();
-    let irreversible_error = tauri::async_runtime::block_on(document::open_markdown_file(
+    let irreversible_error = tauri::async_runtime::block_on(document::open_with_history(
+        History::new(Some(root.path("history"))),
         path_string(irreversible_path.as_path()),
         Some(shift_jis),
     ))
@@ -259,7 +349,8 @@ fn command_errors_serialize_with_frontend_error_kinds() {
     );
     let missing_folder = root.path("missing");
 
-    let open_error = tauri::async_runtime::block_on(document::open_markdown_file(
+    let open_error = tauri::async_runtime::block_on(document::open_with_history(
+        History::new(Some(root.path("history"))),
         path_string(unsupported_file.as_path()),
         None,
     ))
@@ -272,7 +363,8 @@ fn command_errors_serialize_with_frontend_error_kinds() {
         path_string(unsupported_file.as_path())
     );
 
-    let oversized_error = tauri::async_runtime::block_on(document::open_markdown_file(
+    let oversized_error = tauri::async_runtime::block_on(document::open_with_history(
+        History::new(Some(root.path("history"))),
         path_string(oversized_file.as_path()),
         None,
     ))
@@ -293,10 +385,12 @@ fn command_errors_serialize_with_frontend_error_kinds() {
         Some(document::MAX_MARKDOWN_FILE_SIZE_BYTES)
     );
 
-    let missing_parent_error = tauri::async_runtime::block_on(document::save_markdown_file(
+    let missing_parent_error = tauri::async_runtime::block_on(document::save_with_history(
+        History::new(Some(root.path("history"))),
         path_string(missing_parent_file.as_path()),
         "# Saved\n".to_owned(),
         DocumentEncoding::UTF8,
+        None,
         None,
         None,
     ))
@@ -316,11 +410,13 @@ fn command_errors_serialize_with_frontend_error_kinds() {
         .expect("test Markdown file should open");
     fs::write(externally_modified_file.as_path(), "# Changed externally\n")
         .expect("test Markdown file should change");
-    let external_modification_error = tauri::async_runtime::block_on(document::save_markdown_file(
+    let external_modification_error = tauri::async_runtime::block_on(document::save_with_history(
+        History::new(Some(root.path("history"))),
         path_string(externally_modified_file.as_path()),
         "# Saved\n".to_owned(),
         DocumentEncoding::UTF8,
         Some(opened_document.metadata),
+        None,
         None,
     ))
     .expect_err("externally modified files should be rejected");
@@ -615,7 +711,8 @@ fn folder_entry_commands_return_paths_the_folder_scan_reports() {
         .expect("command should create an article"),
     );
     let renamed = serialized(
-        tauri::async_runtime::block_on(folder::rename_folder_entry(
+        tauri::async_runtime::block_on(folder::rename_entry_with_history(
+            History::new(Some(root.path("history"))),
             root_path_string.clone(),
             json_string(&article, "path").to_owned(),
             "install".to_owned(),
@@ -669,14 +766,16 @@ fn folder_entry_errors_serialize_with_frontend_error_kinds() {
         .expect_err("unsupported extension should fail"),
     );
     let root_entry = serialized(
-        tauri::async_runtime::block_on(folder::trash_folder_entry(
+        tauri::async_runtime::block_on(folder::trash_entry_with_history(
+            History::new(Some(root.path("history"))),
             root_path_string.clone(),
             root_path_string.clone(),
         ))
         .expect_err("folder context root should be refused"),
     );
     let missing = serialized(
-        tauri::async_runtime::block_on(folder::rename_folder_entry(
+        tauri::async_runtime::block_on(folder::rename_entry_with_history(
+            History::new(Some(root.path("history"))),
             root_path_string.clone(),
             path_string(root.path("missing.md").as_path()),
             "other".to_owned(),
@@ -812,7 +911,8 @@ fn folder_replacement_serializes_with_frontend_outcome_kinds() {
     assert_eq!(fs::read_to_string(&note_path).unwrap(), "leaf\n");
 
     let written = serialized(
-        tauri::async_runtime::block_on(folder::write_folder_replacement_files(
+        tauri::async_runtime::block_on(folder::write_folder_replacement_with_history(
+            History::new(Some(root.path("history"))),
             root_path_string,
             files().into_iter().take(1).collect(),
         ))

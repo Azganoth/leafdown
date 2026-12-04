@@ -28,6 +28,7 @@ export interface DesktopE2ERunContext {
     savedMarker: string;
   };
   documentWatcher: { path: string };
+  historyDocumentPath: string;
   search: { path: string };
   outline: { path: string };
   images: {

@@ -222,6 +222,10 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
 
   const serializedDocument = serializeDocumentForSave(latestDocument);
   const edits = watchEditsDuringSave(getActiveDocumentKey(latestDocument));
+  const source =
+    latestDocument.status === "saved" && isSamePath(latestDocument.path, path)
+      ? latestDocument
+      : undefined;
   let result;
   let nextFolderContext;
 
@@ -231,6 +235,11 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
         path,
         serializedDocument.content,
         serializedDocument.encoding,
+        {
+          newLineage: true,
+          originalEncoding: source?.fileEncoding,
+          originalFingerprint: source?.fingerprint,
+        },
       );
     } catch (error) {
       if (!isUnrepresentableCharactersError(error)) {
@@ -355,6 +364,8 @@ const saveExistingMarkdownDocument = async (
       {
         expectedMetadata: document.metadata,
         overwrite,
+        originalEncoding: document.fileEncoding,
+        originalFingerprint: overwrite ? document.fingerprint : undefined,
       },
     ).finally(edits.dispose);
 
@@ -443,7 +454,7 @@ export const saveDocumentWithoutPrompts = (documentKey: string) =>
         document.path,
         serializedDocument.content,
         serializedDocument.encoding,
-        { expectedMetadata: document.metadata },
+        { expectedMetadata: document.metadata, originalEncoding: document.fileEncoding },
       ).finally(edits.dispose);
     } catch (error) {
       if (isSaveMarkdownFileError(error)) {

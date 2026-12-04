@@ -125,6 +125,23 @@ describe("document workflows", () => {
   });
 
   describe("save", () => {
+    it("keeps a successful save and shows a warning when history capture fails", async () => {
+      setDefaultSession({ activeDocument: createSavedDocument({ isDirty: true }) });
+      mockTauriApiCommand("saveMarkdownFile", () =>
+        createSavedMarkdownDocumentResult({ historyWarning: true }),
+      );
+
+      await expect(saveActiveMarkdownDocument()).resolves.toBe(true);
+
+      expect(useSessionStore.getState().activeDocument?.isDirty).toBe(false);
+      expect(toastManager.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "warning",
+          title: "Document saved, but the version was not added to local history.",
+        }),
+      );
+    });
+
     it("saves saved documents through the native backend command", async () => {
       const activeDocument = createSavedDocument({
         content: "# Original\n",
@@ -326,6 +343,24 @@ describe("document workflows", () => {
   });
 
   describe("save as", () => {
+    it("carries the verified source encoding when saving back to the same path", async () => {
+      const document = createSavedDocument({ encoding: { name: "windows-1252", bom: false } });
+      setDefaultSession({ activeDocument: document, folderContext: notesFolderContext });
+      vi.mocked(save).mockResolvedValue(document.path);
+      mockTauriApi({
+        saveMarkdownFile: () => createSavedMarkdownDocumentResult(),
+        scanMarkdownFolder: () => updatedFolderContext,
+      });
+      await expect(saveActiveMarkdownDocumentAs()).resolves.toBe(true);
+      expect(getLastTauriApiArgs("saveMarkdownFile")).toMatchObject({
+        capture: {
+          newLineage: true,
+          originalEncoding: document.fileEncoding,
+          originalFingerprint: document.fingerprint,
+        },
+      });
+    });
+
     it.each(["C:/Notes/draft.mdown", "C:/Notes/draft.MKD"])(
       "keeps the supplied %s extension instead of the default",
       async (selectedPath) => {
@@ -397,6 +432,7 @@ describe("document workflows", () => {
         encoding: { name: "UTF-8", bom: false },
         expectedMetadata: null,
         overwrite: false,
+        capture: { newLineage: true },
       });
       expect(invoke).toHaveBeenNthCalledWith(3, tauriApiCommand("scanMarkdownFolder"), {
         path: "C:/Notes",
@@ -436,6 +472,7 @@ describe("document workflows", () => {
         encoding: { name: "UTF-16BE", bom: true },
         expectedMetadata: null,
         overwrite: false,
+        capture: { newLineage: true },
       });
       expect(useSessionStore.getState().activeDocument).toMatchObject({
         status: "saved",
@@ -848,6 +885,7 @@ describe("document workflows", () => {
         expect.objectContaining({
           content: "# Done ✓ 日\n",
           encoding: { name: "UTF-8", bom: false },
+          capture: { originalEncoding: windows1252 },
         }),
       );
       expect(useSessionStore.getState().activeDocument).toMatchObject({
@@ -962,6 +1000,7 @@ describe("document workflows", () => {
         encoding: { name: "UTF-8", bom: false },
         expectedMetadata: null,
         overwrite: false,
+        capture: { newLineage: true },
       });
       expect(useSessionStore.getState().activeDocument).toMatchObject({
         status: "saved",
@@ -1044,6 +1083,10 @@ describe("document workflows", () => {
         encoding: { name: "UTF-8", bom: false },
         expectedMetadata: activeDocument.metadata,
         overwrite: true,
+        capture: {
+          originalEncoding: activeDocument.fileEncoding,
+          originalFingerprint: activeDocument.fingerprint,
+        },
       });
       expect(useSessionStore.getState().activeDocument).toMatchObject({
         metadata: { sizeBytes: 8 },

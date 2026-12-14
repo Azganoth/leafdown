@@ -1,6 +1,6 @@
 name: Question or support
 description: Ask about using or contributing to Leafdown
-labels: ["Question"]
+type: Question
 body:
   - type: markdown
     attributes:

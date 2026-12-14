@@ -3,8 +3,7 @@
 Leafdown is an open-source project that accepts community contributions through this public repository. Development is coordinated here:
 
 - Product docs describe intended behavior.
-- Issues track actionable work.
-- The GitHub Project tracks maintainer prioritization and delivery state.
+- Issues track actionable work, priority and delivery status.
 - Pull requests contain implementation and review.
 - Milestones group work toward release targets.
 
@@ -44,11 +43,11 @@ By submitting a contribution, you confirm that you have the right to contribute 
 
 ## Find Or Propose Work
 
-Track actionable outcomes using single, focused issues. Maintainers shape and schedule them as described under [Maintainer Project Management](#maintainer-project-management).
+Track actionable outcomes using single, focused issues. Maintainers shape and schedule them as described under [Maintainer Issue Management](#maintainer-issue-management).
 
-To find appropriate work, browse the Project's `Ready` items or open issues. Comment on an issue before beginning substantial work so ownership and direction can be confirmed.
+To find appropriate work, browse [open issues](https://github.com/Azganoth/leafdown/issues). Comment on an issue before beginning substantial work so ownership and direction can be confirmed.
 
-Use the repository's [issue chooser](https://github.com/Azganoth/leafdown/issues/new/choose) to report bugs, request features, suggest documentation improvements, or ask for support. Report suspected security vulnerabilities privately according to [`SECURITY.md`](./SECURITY.md).
+Use the repository's [issue chooser](https://github.com/Azganoth/leafdown/issues/new/choose) to report bugs, request features, suggest documentation improvements, or ask for support. You can submit without choosing a type, labels, priority or assignee. Report suspected security vulnerabilities privately according to [`SECURITY.md`](./SECURITY.md).
 
 ## Local Development
 
@@ -174,12 +173,12 @@ Open a focused pull request and complete the repository's [`pull request templat
 Pull request requirements:
 
 - Reference the associated issue when one exists.
-- Use closing keywords (e.g., `Closes #123`) when the pull request completes an issue so it closes automatically on merge.
+- Use `Refs #123` for partial work and `Closes #123` only when merging into `main` should complete the issue.
 - Update documentation when behavior, architecture, or release scope changes.
 - Update the changelog for notable user-facing changes.
 - Provide meaningful verification evidence and disclose anything that was not verified.
 
-After submission, CI runs the automated checks. Maintainers apply a type label, assign the pull request's owner, and review the scope, implementation, and verification evidence; priority and Project status stay on the issue. Contributors should address review feedback or explain unresolved trade-offs. Maintainers squash merge accepted pull requests using the pull request title as the commit title on `main`. The pull request body becomes that commit's body and is the permanent record of the change; intermediate commits do not survive the merge. That is why the pull request body carries verification evidence and intermediate commit messages do not.
+After submission, CI runs the automated checks. Maintainers apply a [primary label](#labels), assign the pull request's owner, and review the scope, implementation, and verification evidence. Priority and delivery status stay on the issue. Contributors should address review feedback or explain unresolved trade-offs. Maintainers squash merge accepted pull requests using the pull request title as the commit title on `main`. The pull request body becomes that commit's body and is the permanent record of the change; intermediate commits do not survive the merge. That is why the pull request body carries verification evidence and intermediate commit messages do not.
 
 Verify changes locally before merging. Use `pnpm check:frontend` for frontend-only work, `pnpm check:backend` for Rust/Tauri-only work, and `pnpm check` for cross-cutting updates. For manual testing of Markdown and the article navigator, open the committed `corpus/` directory or one of its focused scenario directories in the app. The [corpus coverage guide](./corpus/README.md#automated-and-manual-checks) distinguishes serialization, search parity, source projection, and manual rendering and interaction checks. `src/features/editor/tests/corpusRoundTrip.test.ts` explicitly registers CommonMark, GFM, EOF, selected extension, and practical fixtures: files whose forms the editor can carry must serialize byte for byte, files with intentional normalization must converge, and both must reopen as the document that wrote them. Register new fixtures deliberately; recursive search parity checks do not establish serialization identity or visual behavior.
 
@@ -199,9 +198,9 @@ The `CI Gate` job in [the CI workflow](./.github/workflows/ci.yml) waits for cha
 
 To change the required validation, update `ci-gate.needs` with the relevant job IDs. If a job becomes conditional, update the gate's result policy in the same pull request so intentional skips are explicit and unexpected skips still fail. Keep the `CI Gate` display name stable because GitHub branch protection uses it. When migrating branch protection, retain the existing required checks until the gate passes on a pull request and is merged, then require `CI Gate` from GitHub Actions.
 
-## Maintainer Project Management
+## Maintainer Issue Management
 
-Maintainers own issue classification, scheduling, and project state. Contributors only need to provide the information requested by the relevant issue template; maintainers triage contributor-reported issues after they are opened.
+Maintainers set the native issue type when filing their own issues. For contributor reports, verify the type at triage and supply it if missing. Choose `Bug`, `Feature`, `Maintenance`, `Documentation`, `Spike`, `Release`, `Question` or `Tracking`. Use `Question` for support. Keep the type off the issue’s labels.
 
 When creating maintainer-owned issues directly, use the matching reference structure as the minimum:
 
@@ -215,9 +214,9 @@ When creating maintainer-owned issues directly, use the matching reference struc
 
 Keep optional sections only when they add useful context. Use permanent links for repository code and documentation when historical context depends on a specific revision.
 
-A maintainer-created issue is triaged at creation rather than in a later pass: apply its type label, owning assignee, and priority, adding a milestone only when it targets a concrete release version. Project automation adds the item and sets its initial status; correct that status when the default does not fit.
+Use `P0` for critical work, `P1` for important near-term work, `P2` for normal work and `P3` for lower priority. Leave `Priority` empty until decided.
 
-Use a parent tracking issue when independently actionable issues deliver one bounded outcome and share scope, decisions, dependencies, or completion criteria. Do not use parents for topical collections, releases, or open-ended backlogs; use labels, milestones, or the Project instead.
+Use a parent tracking issue when independently actionable issues deliver one bounded outcome and share scope, decisions, dependencies, or completion criteria. Do not use parents for topical collections, releases, or open-ended backlogs. Use search filters or a release milestone as appropriate.
 
 Keep each sub-issue understandable and deliverable on its own. The parent records only shared scope, decisions, dependencies, and completion criteria. Use GitHub's native sub-issue relationship rather than a duplicated checklist, and close the parent after all required sub-issues and group-level verification are complete.
 
@@ -225,22 +224,9 @@ For a spike, record the conclusion, tradeoffs, and evidence in the issue's `Outc
 
 ### Labels
 
-Maintain a minimal, standard set of labels:
+Maintainers apply one primary label to each new pull request based on its purpose. Choose `Bug`, `Feature`, `Maintenance`, `Documentation`, `Spike` or `Release`. A written investigation can be a `Spike` and a version change can be a `Release`. Keep `Maintenance` on Dependabot pull requests.
 
-| Label               | Description                                                              |
-| ------------------- | ------------------------------------------------------------------------ |
-| `Bug`               | Something isn't working                                                  |
-| `Feature`           | New feature or request                                                   |
-| `Documentation`     | Improvements or additions to documentation                               |
-| `Maintenance`       | Chore, refactor, dependency, or test work without user-facing change     |
-| `Question`          | Question or support request                                              |
-| `Spike`             | Investigation needed before committing to implementation                 |
-| `Release`           | Coordination work for a release                                          |
-| `Tracking`          | Coordination work for a bounded outcome delivered through sub-issues     |
-| `Duplicate`         | This issue or pull request already exists                                |
-| `Needs information` | Waiting for clarification, reproduction details, or other reporter input |
-
-The first eight labels categorize the type of work; the remaining labels track triage or resolution states.
+Use `Needs information` for missing evidence or clarification and `On hold` for an external decision or deliberate pause. Either label can apply to an issue or pull request. Record the reason and what would let work resume. Keep the issue at its current stage.
 
 ### Milestones
 
@@ -248,39 +234,16 @@ Milestones are reserved for concrete delivery targets, not status tracking or br
 
 Future milestones are created only for concrete release versions (e.g., `v0.2.0`). For complex releases, coordinate the scope, checklist, and notes using a matching **Release** issue.
 
-### Project Fields
+### Issue Status
 
-The GitHub Project functions as the operational board. Leafdown uses a lightweight status pipeline. Draft items capture unshaped ideas and are neither repository issues nor accepted work, while focused issues are the primary implementation items. Linked pull requests are not added as separate operational cards.
+1. Start new issues in `Backlog`, normally unassigned. Fully defined work stays here until selected.
+2. Move selected work with a clear outcome and acceptance criteria to `Todo`, even if a recorded impediment remains. Assign the agreed owner when authorized. Confirm existing assignments before starting.
+3. Use `In progress` when work actually begins. Move to `In review` when a submitted change or investigation outcome awaits review or acceptance. Local readiness alone does not qualify.
+4. Use `Done` for completed outcomes, `Not planned` for declined work and `Duplicate` with a link to the canonical issue for duplicates.
 
-1. `Backlog` — Captured, not yet shaped.
-2. `Ready` — Clear definition of done; ready for implementation.
-3. `In Progress` — Actively being implemented.
-4. `Review` — Pull request open and awaiting review.
-5. `Blocked` — Unable to proceed because of a dependency or other impediment.
-6. `Done` — Merged or closed.
+Check for automatic status changes after assignment, linking a draft or ready pull request, marking it ready for review and merging. Confirm what actually shipped before treating the issue as complete.
 
-Closed items are archived from the board automatically after a settling period and remain retrievable from the project's archived items.
-
-A tracking parent appears on the board like any other issue, where its `Sub-issues progress` field reports group completion. Sub-issues remain the implementation items and move independently. Use `Backlog` or `Ready` before delivery, `In Progress` while work is active, `Blocked` only for a group-level impediment, and `Done` when closed. Child pull requests do not move the parent to `Review`.
-
-Prioritize issues using the following urgency tiers:
-
-1. `P0` — Critical; address immediately (core usage, release readiness, or project health is at risk).
-2. `P1` — Important; resolve in the near term, typically ahead of standard planned work.
-3. `P2` — Normal; standard planned work.
-4. `P3` — Low; minor improvement or optimization to defer until capacity allows.
-
-### Status Workflow
-
-1. Capture unshaped ideas as Project drafts in `Backlog`.
-2. Convert a draft to a focused issue once its intended outcome is clear, applying the same creation-time triage.
-3. Move the issue to `Ready` once it carries a clear summary, its expected behavior or intended outcome, related documentation links when product behavior is modified, and acceptance criteria or a clear definition of done.
-4. Move the issue to `In Progress` when work begins, assigning it if it was not assigned at creation.
-5. Move an item to `Blocked` when work cannot proceed, then return it to the appropriate active status once the impediment is resolved.
-6. Move the issue to `Review` when its linked pull request opens.
-7. After merge or closure, confirm that the issue is closed and the project item is `Done`.
-
-The [Leafdown Project](https://github.com/users/Azganoth/projects/7) contains the current views and configured automations. Maintainers remain responsible for verifying and correcting project state when needed.
+Link the relevant product documentation when selecting work that changes behavior. Use native blocked-by links for genuine prerequisites. Track a parent independently of each child. A child’s pull request does not put the parent in review.
 
 ## Command Reference
 

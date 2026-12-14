@@ -239,7 +239,7 @@
 - The atom's authored `value` remains the sole serialization source; rendering never rewrites it.
 - No attributes, URL-bearing elements, namespaced content, scripts, forms, or embedded documents are admitted. Markdown link and image resolution keep their existing ownership.
 - Raw HTML uses shared in-document source projection. Clean sessions restore the original token, valid edited source returns to safe rendering, and incomplete or unsupported edits become literal text without discarding characters.
-- URL-bearing HTML, configurable allowlists, and custom CSS remain deferred under the existing `Post-rendering HTML controls` Project draft.
+- URL-bearing HTML, configurable allowlists, and custom CSS remain deferred.
 
 ### Render math with an untrusted, bundled KaTeX
 

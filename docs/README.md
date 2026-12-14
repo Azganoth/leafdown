@@ -40,3 +40,11 @@ Decisions use a lightweight ADR format:
 ## Development Corpus
 
 - [`../corpus/`](../corpus/): committed manual Markdown corpus covering CommonMark, GFM, nonstandard extensions, practical documents, syntax interactions, malformed input, byte and grammar boundaries, and focused environment scenarios.
+
+## Design proposals
+
+These proposals describe open design questions. The [specification](specification.md) and [reference](reference.md) describe current behavior.
+
+- [Table sizing and callout syntax](proposals/markdown-editing.md)
+- [Comparing unsaved edits with an external change](proposals/external-changes.md)
+- [Print and PDF output](proposals/print-pdf.md)

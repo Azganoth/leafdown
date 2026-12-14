@@ -236,10 +236,11 @@ Future milestones are created only for concrete release versions (e.g., `v0.2.0`
 
 ### Issue Status
 
-1. Start new issues in `Backlog`, normally unassigned. Fully defined work stays here until selected.
-2. Move selected work with a clear outcome and acceptance criteria to `Todo`, even if a recorded impediment remains. Assign the agreed owner when authorized. Confirm existing assignments before starting.
-3. Use `In progress` when work actually begins. Move to `In review` when a submitted change or investigation outcome awaits review or acceptance. Local readiness alone does not qualify.
-4. Use `Done` for completed outcomes, `Not planned` for declined work and `Duplicate` with a link to the canonical issue for duplicates.
+1. Use `Draft` for proposals still under consideration. Draft issues are public. Record the motivation and open questions. Set the type when clear and normally leave priority, assignee and milestone unset.
+2. Start ordinary issues in `Backlog`, normally unassigned. Move proposals here when accepted. Even fully specified work stays here until selected.
+3. Move selected work with a clear outcome and acceptance criteria to `Todo`, even if a recorded impediment remains. Assign the agreed owner when authorized. Confirm existing assignments before starting.
+4. Use `In progress` when work actually begins. Move to `In review` when a submitted change or investigation outcome awaits review or acceptance. Local readiness alone does not qualify.
+5. Use `Done` for completed outcomes, `Not planned` for declined work and `Duplicate` with a link to the canonical issue for duplicates.
 
 Check for automatic status changes after assignment, linking a draft or ready pull request, marking it ready for review and merging. Confirm what actually shipped before treating the issue as complete.
 

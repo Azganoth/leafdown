@@ -1,6 +1,6 @@
 name: Documentation
 description: Report unclear, incorrect, or missing documentation
-labels: ["Documentation"]
+type: Documentation
 body:
   - type: textarea
     id: summary

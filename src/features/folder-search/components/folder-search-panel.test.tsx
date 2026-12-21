@@ -308,7 +308,7 @@ const renderReplacePanel = (results: FolderSearchResults | null = createPlan()) 
 const getReplacement = () => screen.getByRole("textbox", { name: "Replace with" });
 
 describe("folder search panel, replacing", () => {
-  it("shows the replace field from its toggle and keeps the replacement in the store", async () => {
+  it("hands focus from the inline trigger to the replace field and back", async () => {
     const { user } = renderPanel(null);
     const toggle = screen.getByRole("button", { name: "Show replace" });
 
@@ -316,17 +316,26 @@ describe("folder search panel, replacing", () => {
     expect(screen.queryByRole("textbox", { name: "Replace with" })).not.toBeInTheDocument();
 
     await user.click(toggle);
+    expect(getReplacement()).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Show replace" })).not.toBeInTheDocument();
     await user.type(getReplacement(), "tree");
 
-    expect(screen.getByRole("button", { name: "Hide replace" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    const collapse = screen.getByRole("button", { name: "Hide replace" });
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
     expect(useFolderSearchStore.getState()).toMatchObject({
       replaceOpen: true,
       replacement: "tree",
     });
     expect(screen.getByText(/once you choose Replace all/u)).toBeInTheDocument();
+
+    await user.click(collapse);
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("textbox", { name: "Replace with" })).not.toBeInTheDocument();
+
+    await user.keyboard("{Enter}");
+    expect(getReplacement()).toHaveValue("tree");
+    expect(getReplacement()).toHaveFocus();
   });
 
   it("focuses the replacement when opened to replace a query it already holds", async () => {
@@ -366,8 +375,10 @@ describe("folder search panel, replacing", () => {
 
   it("offers Replace all once the plan is complete, from the button or the keyboard", async () => {
     const { onApply, onSubmit, user } = renderReplacePanel();
+    const replaceAll = screen.getByRole("button", { name: "Replace all" });
 
-    await user.click(screen.getByRole("button", { name: "Replace all" }));
+    expect(await hoverTooltip(user, replaceAll)).toHaveTextContent("Replace all");
+    await user.click(replaceAll);
     await user.click(getReplacement());
     await user.keyboard("{Enter}");
     await user.keyboard("{Control>}{Alt>}{Enter}{/Alt}{/Control}");
@@ -395,14 +406,18 @@ describe("folder search panel, replacing", () => {
 
     act(() => useFolderSearchStore.setState({ replacement: "tree" }));
 
-    expect(screen.getByRole("button", { name: "Replace all" })).not.toHaveAttribute(
-      "aria-disabled",
-    );
+    const replaceAll = screen.getByRole("button", { name: "Replace all" });
+    expect(replaceAll).not.toHaveAttribute("aria-disabled", "true");
+    act(() => replaceAll.focus());
     act(() =>
       useFolderSearchStore.setState({
         results: createPlan({ status: "searching", searchedFileCount: 1 }),
       }),
     );
+    expect(replaceAll).toHaveFocus();
+    expect(replaceAll).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Enter}");
+    expect(onApply).not.toHaveBeenCalled();
     expect(screen.getByTestId("folder-search-status")).toHaveTextContent("Preparing… 1 of 3 files");
 
     act(() =>

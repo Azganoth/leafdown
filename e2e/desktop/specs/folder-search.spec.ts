@@ -305,6 +305,76 @@ describe("desktop folder search", () => {
     expect(await readFile(folderSearch.nearPath, "utf8")).toBe(nearMarkdown);
     expect(await readFile(folderSearch.farPath, "utf8")).toBe(farMarkdown);
 
+    await panel().$("aria/Hide replace").click();
+    await browser.waitUntil(() => isFocused('button[aria-label="Show replace"]'), {
+      timeoutMsg: "The inline replace trigger did not regain focus.",
+    });
+    await browser.keys("Enter");
+    await browser.waitUntil(() => isFocused('input[aria-label="Replace with"]'), {
+      timeoutMsg: "The inline replace trigger did not focus the replacement field.",
+    });
+    await expect(replacementField()).toHaveValue("lamp");
+    await browser.waitUntil(
+      async () => (await status().getText()) === "4 replacements in 2 files",
+      {
+        timeoutMsg: "The replacement did not replan after reopening.",
+      },
+    );
+
+    const originalWindowSize = await browser.getWindowSize();
+
+    try {
+      await browser.setWindowSize(640, 720);
+      const layout = await browser.execute(async () => {
+        const searchPanel = document.querySelector('[data-testid="folder-search-panel"]');
+        const query = searchPanel?.querySelector('input[aria-label="Search in folder"]');
+        const replacement = searchPanel?.querySelector('input[aria-label="Replace with"]');
+        const action = searchPanel?.querySelector('button[aria-label="Replace all"]');
+        const collapse = searchPanel?.querySelector('button[aria-label="Hide replace"]');
+
+        if (!searchPanel || !query || !replacement || !action || !collapse) {
+          throw new Error("The folder search panel or its replacement controls are missing.");
+        }
+
+        const gridTransitions = searchPanel
+          .getAnimations({ subtree: true })
+          .filter(
+            (animation) =>
+              animation instanceof CSSTransition &&
+              (animation.transitionProperty === "grid-template-columns" ||
+                animation.transitionProperty === "grid-template-rows"),
+          );
+        await Promise.allSettled(gridTransitions.map((transition) => transition.finished));
+
+        const queryRect = query.getBoundingClientRect();
+        const replacementRect = replacement.getBoundingClientRect();
+        const actionRect = action.getBoundingClientRect();
+        const collapseRect = collapse.getBoundingClientRect();
+
+        return {
+          overflows: searchPanel.scrollWidth > searchPanel.clientWidth,
+          fieldsAligned: Math.abs(queryRect.left - replacementRect.left) < 1,
+          fieldsStacked: queryRect.bottom <= replacementRect.top,
+          actionBesideReplacement:
+            replacementRect.right <= actionRect.left &&
+            actionRect.top < replacementRect.bottom &&
+            actionRect.bottom > replacementRect.top,
+          collapseAfterAction:
+            actionRect.right <= collapseRect.left && actionRect.top === collapseRect.top,
+        };
+      });
+
+      expect(layout).toEqual({
+        overflows: false,
+        fieldsAligned: true,
+        fieldsStacked: true,
+        actionBesideReplacement: true,
+        collapseAfterAction: true,
+      });
+    } finally {
+      await browser.setWindowSize(originalWindowSize.width, originalWindowSize.height);
+    }
+
     await $('[data-testid="folder-search-panel"]').$("aria/Replace all").click();
     await browser.waitUntil(
       async () =>

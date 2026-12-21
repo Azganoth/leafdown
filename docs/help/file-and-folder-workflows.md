@@ -81,10 +81,10 @@ Files too large to search or not valid UTF-8 or UTF-16 are skipped and listed. T
 
 ## Replace across the folder
 
-1. Choose **Edit > Find and replace > Replace in folder...** (`Mod+Shift+H`).
+1. Choose **Edit > Find and replace > Replace in folder...** (`Mod+Shift+H`), or choose **Show replace** beside the search field if the folder search is already open.
 2. Enter the search text and **Replace with** text. The preview strikes out each match and shows its replacement beside it.
 3. Review the complete preview. Changing a field or option only updates this preview; it writes nothing.
-4. Choose **Replace all** once the preview is complete. If a previewed open document has unsaved edits, save or discard them when asked; the preview refreshes before writing.
+4. Choose the **Replace all** icon beside **Replace with** once the preview is complete. If a previewed open document has unsaved edits, save or discard them when asked. The preview refreshes before writing.
 
 Leafdown writes files in turn and reports results. A file changed since the preview, one that cannot be written, or one edited in another window is skipped and listed; other files can still be replaced. Normally only lines with replacements change. A warning-marked file is written as Save would write it and can also change formatting elsewhere, such as table padding.
 

@@ -64,6 +64,7 @@ import {
   type FolderSearchRow,
 } from "../utils/folderSearchRows";
 import { NoResultsArt } from "./folder-search-art";
+import { FolderSearchFilters } from "./folder-search-filters";
 
 const ROW_HEIGHT = 28;
 const SKIPPED_FILES_SHOWN = 100;
@@ -179,7 +180,12 @@ export function FolderSearchPanel({
   }, [focusRequestId]);
 
   const handlePanelKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape" && !isComposing(event) && !event.defaultPrevented) {
+    if (
+      event.key === "Escape" &&
+      !isComposing(event) &&
+      !event.defaultPrevented &&
+      event.currentTarget.contains(event.target as Node)
+    ) {
       event.preventDefault();
       onClose();
     }
@@ -231,7 +237,7 @@ export function FolderSearchPanel({
       size="sm"
     >
       <CardHeader className="shrink-0">
-        <CardTitle className="flex min-w-0 items-center">
+        <CardTitle className="flex min-w-0 items-center gap-1">
           {folderSelector ?? (
             <Tooltip>
               <TooltipTrigger render={<span className="min-w-0 flex-1 truncate" />}>
@@ -240,6 +246,7 @@ export function FolderSearchPanel({
               <TooltipContent side="bottom">{folderPath}</TooltipContent>
             </Tooltip>
           )}
+          <FolderSearchFilters />
         </CardTitle>
       </CardHeader>
 

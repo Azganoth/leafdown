@@ -74,6 +74,12 @@ export const applyFolderReplacement = async () => {
     return false;
   }
 
+  const latest = useFolderSearchStore.getState();
+
+  if (latest.results !== results || latest.apply.status === "applying") {
+    return false;
+  }
+
   const report: FolderReplaceReport = { written: [], stale: [], failed: [], notAttempted: [] };
 
   try {

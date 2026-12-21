@@ -9,6 +9,7 @@ import {
   InfoIcon,
   LeafIcon,
   PencilLineIcon,
+  ReplaceIcon,
   SearchIcon,
   TriangleAlertIcon,
   Trash2Icon,
@@ -112,6 +113,7 @@ export interface ArticleNavigatorEntryActions {
   deleteEntry: (path: string, entryKind: ArticleNavigatorEntryKind) => void;
   renameEntry: (path: string, name: string) => Promise<ArticleNavigatorEntryActionResult>;
   revealEntry: (path: string) => void;
+  searchFolder: (path: string, mode: "find" | "replace") => void;
 }
 
 interface ArticleNavigatorProps {
@@ -157,7 +159,7 @@ export function ArticleNavigator({
     path: folderContext.path,
   });
   const [edit, setEdit] = useState<ArticleNavigatorEdit | null>(null);
-  const menuCloseFocusRef = useRef<"editor" | "target" | null>(null);
+  const menuCloseFocusRef = useRef<"editor" | "search" | "target" | null>(null);
   const rowsHostRef = useRef<HTMLDivElement>(null);
   const isFiltering = filterQuery.trim().length > 0;
   const listedTree = showAllFiles
@@ -449,6 +451,31 @@ export function ArticleNavigator({
                     <ContextMenuItem onClick={startRename}>
                       <PencilLineIcon />
                       {t("articleNavigator.menu.rename")}
+                    </ContextMenuItem>
+                  </ContextMenuGroup>
+                </>
+              )}
+              {menuTarget.kind === "directory" && (
+                <>
+                  <ContextMenuSeparator />
+                  <ContextMenuGroup>
+                    <ContextMenuItem
+                      onClick={() => {
+                        menuCloseFocusRef.current = "search";
+                        actions.searchFolder(menuTarget.path, "find");
+                      }}
+                    >
+                      <SearchIcon />
+                      {t("articleNavigator.menu.findInFolder")}
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      onClick={() => {
+                        menuCloseFocusRef.current = "search";
+                        actions.searchFolder(menuTarget.path, "replace");
+                      }}
+                    >
+                      <ReplaceIcon />
+                      {t("articleNavigator.menu.replaceInFolder")}
                     </ContextMenuItem>
                   </ContextMenuGroup>
                 </>

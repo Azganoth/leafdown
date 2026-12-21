@@ -427,4 +427,24 @@ describe("desktop folder search", () => {
     await pressKey("Escape");
     await expect(panel()).not.toExist();
   });
+
+  it("opens a scoped folder search and filters its files from the header popover", async () => {
+    const notes = $('[data-testid="article-navigator-host"]').$("aria/notes");
+    await notes.click({ button: "right" });
+    await $("aria/Find in this folder...").click();
+    await searchFor("lamp", "2 results in 1 file");
+
+    await panel().$("aria/File filters, 1 active").click();
+    const filters = $('[data-slot="popover-content"]');
+    const include = $('[data-slot="popover-content"] input[placeholder="docs/**/*.md"]');
+    const exclude = $('[data-slot="popover-content"] input[placeholder="**/archive/**"]');
+    await expect(include).toHaveValue("notes/**");
+    await exclude.setValue("**/beta.md");
+    await browser.waitUntil(async () => (await status().getText()) === "No results", {
+      timeoutMsg: "The Exclude glob did not remove the scoped file.",
+    });
+    await pressKey("Escape");
+    await expect(filters).not.toBeDisplayed();
+    await expect(panel()).toBeDisplayed();
+  });
 });

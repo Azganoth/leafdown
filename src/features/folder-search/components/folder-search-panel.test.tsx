@@ -75,6 +75,24 @@ const getRows = () =>
   within(screen.getByRole("tree", { name: "Search results" })).getAllByRole("treeitem");
 
 describe("folder search panel", () => {
+  it("edits file filters from the header and closes the popover with Escape", async () => {
+    const { onClose, user } = renderPanel();
+    await user.click(screen.getByRole("button", { name: "File filters" }));
+
+    const popover = await screen.findByRole("dialog", { name: "File filters" });
+    await user.type(within(popover).getByRole("textbox", { name: "Include" }), "docs/**");
+    await user.type(within(popover).getByRole("textbox", { name: "Exclude" }), "**/archive/**");
+    expect(useFolderSearchStore.getState().globs).toEqual({
+      include: "docs/**",
+      exclude: "**/archive/**",
+    });
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(popover).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "File filters, 2 active" })).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("is named by its folder and focuses the query when asked", async () => {
     const { user } = renderPanel(null);
 

@@ -35,6 +35,7 @@ export {
   cancelFolderSearch,
   closeFolderSearch,
   openFolderSearch,
+  openFolderSearchInDirectory,
   openFolderSearchMatch,
   searchFolderFurther,
   submitFolderSearch,

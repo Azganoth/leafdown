@@ -1,0 +1,6 @@
+/evidence/*.png
+/evidence/*.html
+/evidence/*.md
+/public/
+/evidence/native-run-*/
+/evidence/article.drawing.json

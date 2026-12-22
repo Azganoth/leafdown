@@ -1,0 +1,26 @@
+{
+  "browser": "159.0.4402.72",
+  "built": true,
+  "engine": "blocksuite@0.19.5",
+  "markdownBytes": 261,
+  "companionBytes": 8504,
+  "references": 3,
+  "assets": 1,
+  "objects": ["brush", "brush", "connector", "shape"],
+  "checks": [
+    "select and focus",
+    "pan and refocus",
+    "link from frame and document",
+    "unlink preserves surface",
+    "erase ink",
+    "highlight",
+    "flip connector ends",
+    "label connector and shape",
+    "edit note",
+    "restore document card",
+    "reject incomplete pair and missing image",
+    "reopen exact pair",
+    "recover interrupted save",
+    "restore dirty draft"
+  ]
+}

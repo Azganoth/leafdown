@@ -137,6 +137,8 @@ Every open document has its own state, kept while its tab is inactive: its edito
 
 ### Kept Session
 
+The [drawing lifecycle](#files-and-recovery) extends these text snapshots and restoration rules to a paired document when drawing support ships.
+
 While `Restore session` is on, Leafdown keeps each window's folder context and tabs, and the unsaved text of the documents in them, from one run to the next, after the session snapshot model of Notepad++. Only Save writes a document's file.
 
 - Every 5 seconds after a change, a window records its folder context, its tabs in order with their caret, the active tab, and the preview tab. Each document whose unsaved text changed since its last snapshot, untitled documents included, is snapshotted with it. A snapshot reads the text a save would write without finalizing source projection or committing a footnote or reference definition label, so an edit in progress goes on.
@@ -257,6 +259,35 @@ The editor is a unified hybrid Markdown surface. Behavior is governed by renderi
 - `Alt+Up` and `Alt+Down` reorder a selected range among siblings in its current parent. Handle dragging uses the same valid sibling boundaries and does not reparent across depths. A move keeps the order and direction of the selected blocks, and Undo and Redo restore document content and selection.
 - Block handles carry accessible names but add no tab stop per block. A polite editor status announces the selected block type, sibling count, promoted scope, or document selection while focus remains in the editor.
 - Clicking the empty space below the document appends an empty paragraph and places the caret in it, unless the document already ends with one.
+
+### Shared Drawings
+
+**Deferred.** Each document, including an untitled one, can have one drawing. Opening a document or entering and leaving an empty surface creates no file and makes no edit. The [drawing commands](./reference.md#drawing-commands) are available offline.
+
+#### Frames and editing
+
+- A standalone `![River crossing](leafdown-frame:f_7)` paragraph is one selectable block. The description belongs to that occurrence. Keep each reference's authored spelling through unrelated edits. Only an explicit change to a description or target changes its source. Inline occurrences, escaped examples and code retain their normal Markdown meaning. Never send this destination to an image loader or operating system.
+- Insert at a valid block boundary by choosing an existing frame or creating a new outline and reference. A frame made on the surface starts unlinked. **Insert into document** on that frame inserts at the saved prose boundary, after the originating block if opened from a frame. Revalidate the boundary before inserting. If it no longer exists, keep the frame and ask for a new location.
+- Click selects the block. Dragging across it selects prose and blocks. Wheel gestures scroll the document. There is no in-place ink or object editing. Double-click, **Open drawing** or Enter on a selected frame opens a modal fitted to its bounds with room for the toolbar. Opening from the document command offers the full surface even with no linked frames. Pan and zoom freely, including beyond a frame. Viewport changes are transient.
+- Give the dialog an accessible name, announce the active frame and tool, and contain keyboard focus. Provide keyboard access to tools, frame navigation, bounds, labels, colors by name, object selection, movement and deletion. Expose each preview's description and unavailable state to assistive technology. Escape dismisses a pending menu, text edit or gesture first. Otherwise Escape or **Done** closes the dialog, keeps completed edits and restores focus and scroll to the originating selection or nearest surviving boundary.
+- Frame outlines are crops. Moving or resizing a crop changes only that frame. Content may cross boundaries and appears in every overlapping preview. Geometry and drawing edits refresh affected previews and never change Markdown. Do not expose a group drag as crop movement.
+- Milkdown owns prose and reference insertion, deletion, movement and descriptions. The drawing owns strokes, objects, labels and frame geometry. Route Undo and Redo to the focused editor, including local text editing. Never fall through to the other history. Creating and linking from prose records the reference in prose history and retains the outline when undone. Undoing a drawing change that removes a referenced outline leaves a recoverable missing frame. Closing the modal retains both histories in the tab. Save preserves them. Reload and session restoration start fresh.
+- Duplicate references and same-document paste reuse the ID. Cut removes only the reference after a successful copy. Default copy includes Markdown with the authored description. For a different document, paste a static, clipped PNG as a new independent image object in a new frame with fresh IDs after confirmation. Never copy the hidden remainder of a scene. If the source or a bounded crop is unavailable, offer description-only paste or cancel. An unverified external Markdown reference resolves only against the receiving document. Never follow a path from clipboard metadata.
+- Deleting the last reference leaves the drawing available. Refuse explicit deletion of a linked outline until its references are removed. Deleting an unlinked outline leaves its contents. Erasing an object changes every crop containing it. Removing the entire unreferenced drawing requires confirmation, resolves unsaved changes first and moves a saved companion to Trash. Cancel or a failed Trash operation retains it. Never infer consent from an empty list of links.
+
+#### First release
+
+Include selection and hand navigation, custom and 1:1, 4:3, 16:9 and 2:1 frames, curve, elbow and straight connectors with endpoint styles, flip and labels, local document cards, formatted notes, pen and translucent highlighter, object erasing, shapes with editable labels, and local raster images. Provide width, stroke, fill and border controls where applicable. Notes support paragraphs, headings, lists, tasks, quotes and code. Search the available Markdown articles and open documents for cards, with a local file picker when needed. Retain a readable title and relative destination under the existing link rules. Missing targets remain labeled. Do not ingest the target document. Exclude arbitrary attachments, executable embeds, network media, shared editing and extra whiteboard templates.
+
+#### Files and recovery
+
+- For `notes.md`, keep `notes.md.drawing.json` beside the resolved Markdown file. A drawing belongs to that document even without references. Recognize only a valid Leafdown companion with matching owner filename. A name collision, unsafe path, invalid file, newer version, missing referenced frame or absent companion must never turn into a new blank drawing on save. Keep prose editable, retain references and show a described placeholder with the reason. Allow retry after the file is restored. A missing ID in a valid scene can be explicitly relinked. A prose-only edit can be saved without replacing unavailable drawing data.
+- Track unsaved prose and drawing edits separately. Either makes the tab dirty and keeps a preview tab. Untitled drawings stay in memory and eligible session drafts until Save as. Save captures one version of both parts. Only changed files are replaced. A drawing-only save skips Markdown serialization, final-newline normalization and encoding changes. A later edit stays dirty. Report success only after verifying the saved generation. If publication fails, keep the work dirty and retain recovery data.
+- Save as to a different path writes an independent copy of the whole drawing, including unused frames and assets, preserving IDs and authored references. Relative destinations keep their spelling and resolve from the new location. The original pair stays intact. Reject open or reserved targets and existing destination companions. Use the in-memory drawing if the disk file has gone missing. If only prose is available, offer recovery or an explicit Markdown-only copy with a warning about unavailable frames. Switch paths only after success. Saving to the same path follows Save. Save as starts a new document and revision identity while retaining internal frame IDs.
+- Navigator rename moves a verified pair, including the ownership change, without committing dirty edits. Refuse conflicting destinations before writing. Update tabs, watches, kept paths and drafts together after success. A directory move carries its contents. Renaming or trashing a symbolic link acts on the link alone and leaves the target pair in place. Deleting a document names both verified files in the Trash confirmation. Report partial Trash operations with the exact surviving path and recovery advice. Never permanently remove a sibling or touch an unrelated one. Treat an external move as a missing-file event. To reassociate a renamed pair, require an explicit choice of the expected sibling, validate its scene and referenced IDs, and confirm the new owner name before saving it.
+- Watch both paths, including an absent sibling. Coalesce changes into one version-specific decision and identify the affected file. Ignore touches and the app's verified writes. **Keep editing** retains both current parts. **Reload from disk** replaces the pair after the usual discard confirmation. **Save as** preserves the in-memory pair. Recheck both versions before overwriting. An unsafe, missing or invalid companion cannot be overwritten through the ordinary external-change prompt.
+- Apply the kept-session cadence, final snapshot, parking, discard and failure rules to the pair. Capture full unsaved state with both disk baselines, even for an ink-only change. Restore a dirty pair without writing it to disk. Warn on divergent or missing parts. Preserve any readable draft when one part fails. Resolve pending saves before comparing disk versions. Resume only a verified interrupted operation. When ownership, contents or intent are uncertain, preserve the files and recovery evidence, explain the conflict and offer recovery to a different path.
+- HTML export uses the settled unsaved pair and includes an inert cropped PNG and authored description per reference, including folded and offscreen blocks. Never export off-crop data, the scene, file paths from drawing data or editor controls. Report unavailable or over-budget crops as described placeholders in the existing export warning. No network access or changes to the document or histories.
 
 ### Inline Content
 
@@ -632,6 +663,8 @@ Workflows execute upon successful completion of dirty-state checks. If a dirty c
 
 ### Local Document History
 
+When [shared drawings](#shared-drawings) ship, each saved revision of a paired document includes the matching drawing bytes. Drawing-only saves count as changes. Both parts count toward the same retention limits and are cleared together. Existing text-only revisions stay readable.
+
 - The first successful overwrite saves the previous file bytes and the newly written bytes in history. A new file starts its history with its first successful Save. Later Saves add a revision when their bytes differ from the newest retained revision. Closing a tab, keeping unsaved drafts, and editing without saving do not add revisions.
 - A folder replacement that writes a closed file keeps its existing association. Open documents saved by the replacement workflow follow the ordinary Save capture rules.
 - A Leafdown rename of a file or its containing folder keeps its history. Save as starts a new history at the destination and leaves the source history with its file when saving to a different path. An external move, replacement, or observed deletion detaches the earlier history. Reusing the path starts a new history. Detached revisions remain subject to the same retention limits.
@@ -640,6 +673,8 @@ Workflows execute upon successful completion of dirty-state checks. If a dirty c
 - The Markdown file on disk is authoritative. When it saves successfully and history capture or maintenance fails, Leafdown shows a separate warning that the version was not added to local history.
 
 ### Export As HTML
+
+The [drawing export rules](#files-and-recovery) extend this workflow to frame references when drawing support ships.
 
 `File > Export > Export as HTML...` writes the active document as a standalone HTML page for reading outside Leafdown, offline and without the application.
 
@@ -748,6 +783,8 @@ For local-path resolution and asset-protocol handling, see [Architecture](./arch
 File operations govern how Leafdown writes to disk and resolves conflicts or errors.
 
 ### Saving
+
+For documents with a [shared drawing](#shared-drawings), the deferred paired-save rules govern which files are written and how they recover. The replacement guarantee below applies to each file separately.
 
 - `Mod+S` saves the active document.
 - `Mod+Shift+S` opens `Save as`.

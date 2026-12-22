@@ -1,0 +1,42 @@
+{
+  "name": "leafdown-drawing-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4814 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "test": "tsx --test model.test.ts siblingModel.test.ts",
+    "verify:browser": "tsx verify.ts",
+    "verify:sibling": "tsx verifySibling.ts",
+    "test:native": "cargo test --manifest-path native/Cargo.toml",
+    "verify:frames": "tsx verify-frames.ts",
+    "verify:blocksuite": "tsx probe-blocksuite.ts"
+  },
+  "dependencies": {
+    "@blocksuite/affine-model": "0.19.5",
+    "@blocksuite/affine-shared": "0.19.5",
+    "@blocksuite/block-std": "0.19.5",
+    "@blocksuite/blocks": "0.19.5",
+    "@blocksuite/global": "0.19.5",
+    "@blocksuite/presets": "0.19.5",
+    "@blocksuite/store": "0.19.5",
+    "@excalidraw/excalidraw": "0.18.1",
+    "@milkdown/kit": "7.22.3",
+    "@toeverything/theme": "1.1.23",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "oxfmt": "0.72.0",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.3.5"
+  },
+  "overrides": {
+    "@blocksuite/icons": "2.1.75"
+  }
+}

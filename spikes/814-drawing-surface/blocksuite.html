@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:," />
+    <title>Leafdown | Field notes</title>
+  </head>
+  <body>
+    <header class="bar">
+      <strong>Leafdown</strong><span>article.md</span><button id="open">Drawing surface</button
+      ><button id="load">Open pair</button
+      ><input hidden multiple type="file" id="files" accept=".md,.json" /><button id="save">
+        Save pair
+      </button>
+    </header>
+    <main class="sheet">
+      <div class="actions">
+        <select aria-label="Document frame" id="frames"></select
+        ><button id="insert">Insert frame</button>
+      </div>
+      <div id="prose"></div>
+      <details>
+        <summary>Markdown source</summary>
+        <pre id="source"></pre>
+      </details>
+    </main>
+    <dialog id="surface" aria-label="Drawing surface">
+      <div class="bar">
+        <strong>Drawing surface</strong
+        ><select aria-label="Surface frame" id="targets"></select
+        ><button id="focus">Focus frame</button><button id="crop">Crop</button
+        ><button id="link">Insert into document</button><button id="pen">Pen</button
+        ><button id="highlight">Highlighter</button><button id="media">Image</button
+        ><input hidden id="image" type="file" accept="image/png,image/jpeg,image/webp" /><button
+          id="close"
+        >
+          Done
+        </button>
+      </div>
+      <div id="canvas"></div>
+    </dialog>
+    <dialog id="geometry" aria-label="Frame crop">
+      <form method="dialog">
+        <strong>Frame crop</strong>
+        <label
+          >X<input type="number" step="any" min="-100000" max="100000" required id="x"
+        /></label>
+        <label
+          >Y<input type="number" step="any" min="-100000" max="100000" required id="y"
+        /></label>
+        <label>Width<input type="number" step="any" min="32" max="4096" required id="w" /></label>
+        <label>Height<input type="number" step="any" min="32" max="4096" required id="h" /></label>
+        <button>Apply crop</button><button type="button" id="cancelCrop">Cancel</button>
+      </form>
+    </dialog>
+    <dialog id="search" aria-label="Link document">
+      <h2>Link a document</h2>
+      <input type="search" aria-label="Search documents" placeholder="Search by name" />
+      <div id="results"></div>
+      <button id="browse">Choose Markdown files</button
+      ><input type="file" accept=".md" multiple hidden id="catalog" /><button id="cancel">
+        Cancel
+      </button>
+    </dialog>
+    <output id="status" role="status"></output>
+    <script type="module" src="/blocksuite.ts"></script>
+  </body>
+</html>

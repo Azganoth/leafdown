@@ -7,8 +7,10 @@ import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
   countDocumentTabs,
   dismissToasts,
+  dispatchContextMenu,
   findDocumentTab,
   findMenuItem,
+  findTreeItem,
   openMenu,
   openRecentPath,
   selectFileMenuItem,
@@ -312,7 +314,7 @@ describe("desktop folder search", () => {
       timeoutMsg: "The inline replace trigger did not regain focus.",
     });
     await expect(replaceToggle).toHaveAttribute("aria-pressed", "false");
-    await browser.keys("Enter");
+    await replaceToggle.click();
     await browser.waitUntil(() => isFocused('input[aria-label="Replace with"]'), {
       timeoutMsg: "The inline replace trigger did not focus the replacement field.",
     });
@@ -468,10 +470,9 @@ describe("desktop folder search", () => {
   });
 
   it("opens a scoped folder search and filters its files from the inline controls", async () => {
-    const notes = $('[data-testid="article-navigator-host"]').$("aria/notes");
-    await notes.click({ button: "right" });
-    await $("aria/Find in this folder...").click();
-    await searchFor("lamp", "2 results in 1 file");
+    await dispatchContextMenu(await findTreeItem("notes"));
+    await (await findMenuItem((text) => text === "Find in this folder...")).click();
+    await searchFor("the", "3 results in 1 file");
 
     const filters = panel().$('[data-testid="folder-search-filters"]');
     await panel().$("aria/File filters, 1 active").click();

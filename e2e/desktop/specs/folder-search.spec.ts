@@ -451,7 +451,10 @@ describe("desktop folder search", () => {
     await mkdir(ARTIFACTS_DIR, { recursive: true });
     await browser.saveScreenshot(path.join(ARTIFACTS_DIR, "folder-replace-report.png"));
 
-    await pressKey("Escape");
+    // The Replace all tooltip gets the first Escape while it is open.
+    await replacementField().click();
+    await $('[data-slot="tooltip-content"][data-open]').waitForExist({ reverse: true });
+    expect(await pressKey("Escape")).toBe(true);
     await expect(panel()).not.toExist();
   });
 

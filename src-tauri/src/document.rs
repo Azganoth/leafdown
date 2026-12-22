@@ -20,6 +20,7 @@ use crate::{
     },
 };
 
+pub(crate) mod drawing;
 mod watch;
 
 pub(crate) use watch::{
@@ -34,6 +35,8 @@ const FINGERPRINT_CHUNK_SIZE: u64 = 64 * 1024;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct OpenMarkdownFileResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) drawing: Option<drawing::Drawing>,
     pub(crate) path: String,
     pub(crate) parent_folder_path: String,
     pub(crate) content: String,
@@ -61,6 +64,8 @@ pub(crate) struct FileMetadataSnapshot {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SaveMarkdownFileResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) drawing: Option<drawing::Drawing>,
     pub(crate) path: String,
     pub(crate) parent_folder_path: String,
     pub(crate) metadata: FileMetadataSnapshot,
@@ -204,6 +209,9 @@ pub(crate) async fn open_with_history(
     let error_path = path_to_string(path.as_path());
 
     tauri::async_runtime::spawn_blocking(move || {
+        history
+            .recover_pair(&path)
+            .map_err(|e| open_read_error(e, &path_to_string(&path)))?;
         history.observe_read(
             &path,
             || read_markdown_file(&path, encoding),
@@ -361,6 +369,7 @@ pub(crate) fn read_markdown_file(
         read_markdown_file_content(path, serialized_path.as_str(), chosen_encoding)?;
 
     Ok(OpenMarkdownFileResult {
+        drawing: drawing::load(path),
         path: serialized_path,
         parent_folder_path,
         line_ending: detect_line_ending(&text),
@@ -421,14 +430,37 @@ fn write_markdown_file_with_history(
                 path: serialized_path.clone(),
             })?;
 
-    let bytes =
+    let ink_only = capture
+        .drawing
+        .as_ref()
+        .is_some_and(|change| change.ink_only);
+    let paired = capture.drawing.is_some();
+    let bytes = if ink_only {
+        let bytes =
+            read_file_with_size_limit(path, MAX_MARKDOWN_FILE_SIZE_BYTES).map_err(|_| {
+                save_write_error(io::ErrorKind::InvalidData.into(), path, &serialized_path)
+            })?;
+        if capture
+            .drawing
+            .as_ref()
+            .is_none_or(|change| change.markdown != fingerprint_bytes(&bytes))
+        {
+            return Err(save_write_error(
+                io::ErrorKind::InvalidData.into(),
+                path,
+                &serialized_path,
+            ));
+        }
+        std::borrow::Cow::Owned(bytes)
+    } else {
         encode_text(content, encoding).map_err(|UnrepresentableCharacters { characters }| {
             SaveMarkdownFileError::UnrepresentableCharacters {
                 path: serialized_path.clone(),
                 encoding: encoding.name,
                 characters,
             }
-        })?;
+        })?
+    };
 
     let fingerprint = fingerprint_bytes(&bytes);
     capture.original_encoding = if overwrite && capture.original_fingerprint.is_none() {
@@ -450,10 +482,15 @@ fn write_markdown_file_with_history(
         |error| save_write_error(error, path, &serialized_path),
     )?;
 
-    let metadata = file_metadata_snapshot(staged_metadata)
-        .map_err(|error| save_metadata_error(error, serialized_path.as_str()))?;
+    let metadata = file_metadata_snapshot(if paired {
+        fs::metadata(path)
+    } else {
+        staged_metadata
+    })
+    .map_err(|error| save_metadata_error(error, serialized_path.as_str()))?;
 
     Ok(SaveMarkdownFileResult {
+        drawing: drawing::load(path),
         path: serialized_path,
         parent_folder_path,
         metadata,

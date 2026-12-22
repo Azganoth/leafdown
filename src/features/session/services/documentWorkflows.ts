@@ -1,6 +1,7 @@
 import { documentDir, join } from "@tauri-apps/api/path";
 
 import {
+  drawingChange,
   ensureMarkdownExtension,
   formatEncodingName,
   formatMarkdownForSave,
@@ -220,7 +221,10 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
     return false;
   }
 
-  const serializedDocument = serializeDocumentForSave(latestDocument);
+  const serializedDocument = serializeDocumentForSave(
+    latestDocument,
+    latestDocument.status !== "saved" || !isSamePath(latestDocument.path, path),
+  );
   const edits = watchEditsDuringSave(getActiveDocumentKey(latestDocument));
   const source =
     latestDocument.status === "saved" && isSamePath(latestDocument.path, path)
@@ -236,7 +240,10 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
         serializedDocument.content,
         serializedDocument.encoding,
         {
-          newLineage: true,
+          ...(latestDocument.drawing?.scene && {
+            drawing: drawingChange(latestDocument.drawing, source?.fingerprint),
+          }),
+          newLineage: !source?.drawing?.scene,
           originalEncoding: source?.fileEncoding,
           originalFingerprint: source?.fingerprint,
         },
@@ -275,6 +282,7 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
       encoding: serializedDocument.encoding,
       metadata: result.metadata,
       fingerprint: result.fingerprint,
+      ...(result.drawing && { drawing: result.drawing }),
     }),
   );
 
@@ -289,9 +297,14 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
   return true;
 };
 
-const serializeDocumentForSave = (document: ActiveDocumentState): SerializedDocumentForSave => {
+const serializeDocumentForSave = (
+  document: ActiveDocumentState,
+  copy = false,
+): SerializedDocumentForSave => {
   const { defaultNewDocumentLineEnding, insertFinalNewline } = useSettingsStore.getState();
   const lineEnding = document.lineEnding ?? defaultNewDocumentLineEnding;
+  if (!copy && document.status === "saved" && document.drawing?.inkOnly)
+    return { content: document.content, lineEnding, encoding: document.encoding };
   const documentKey = getActiveDocumentKey(document);
   const markdown = documentEditorBridge.getMarkdown(documentKey) ?? document.content;
 
@@ -309,6 +322,7 @@ const serializeDocumentForSave = (document: ActiveDocumentState): SerializedDocu
  * editor's text for an editor that a new document key remounts.
  */
 const watchEditsDuringSave = (documentKey: string) => {
+  const drawing = findTabByDocumentKey(useSessionStore.getState(), documentKey)?.document.drawing;
   let isEdited = false;
   const subscription = documentEditorBridge.onDidChangeContent((editedKey) => {
     if (isSamePath(editedKey, documentKey)) {
@@ -318,14 +332,29 @@ const watchEditsDuringSave = (documentKey: string) => {
 
   return {
     dispose: () => subscription.dispose(),
-    settle: (saved: SavedDocumentState): SavedDocumentState =>
-      isEdited
+    settle: (saved: SavedDocumentState): SavedDocumentState => {
+      const latest = findTabByDocumentKey(useSessionStore.getState(), documentKey)?.document
+        .drawing;
+      const settled =
+        latest?.dirty && latest.scene !== drawing?.scene
+          ? {
+              ...saved,
+              isDirty: true,
+              drawing: {
+                ...latest,
+                fingerprint: saved.drawing?.fingerprint ?? null,
+                inkOnly: !isEdited,
+              },
+            }
+          : saved;
+      return isEdited
         ? {
-            ...saved,
+            ...settled,
             content: documentEditorBridge.getMarkdown(documentKey) ?? saved.content,
             isDirty: true,
           }
-        : saved,
+        : settled;
+    },
   };
 };
 
@@ -362,6 +391,9 @@ const saveExistingMarkdownDocument = async (
       serializedDocument.content,
       serializedDocument.encoding,
       {
+        ...(document.drawing?.scene && {
+          drawing: drawingChange(document.drawing, document.fingerprint),
+        }),
         expectedMetadata: document.metadata,
         overwrite,
         originalEncoding: document.fileEncoding,
@@ -383,6 +415,7 @@ const saveExistingMarkdownDocument = async (
           encoding: serializedDocument.encoding,
           metadata: result.metadata,
           fingerprint: result.fingerprint,
+          ...(result.drawing && { drawing: result.drawing }),
         }),
       ),
       { keep: true },
@@ -454,7 +487,13 @@ export const saveDocumentWithoutPrompts = (documentKey: string) =>
         document.path,
         serializedDocument.content,
         serializedDocument.encoding,
-        { expectedMetadata: document.metadata, originalEncoding: document.fileEncoding },
+        {
+          ...(document.drawing?.scene && {
+            drawing: drawingChange(document.drawing, document.fingerprint),
+          }),
+          expectedMetadata: document.metadata,
+          originalEncoding: document.fileEncoding,
+        },
       ).finally(edits.dispose);
     } catch (error) {
       if (isSaveMarkdownFileError(error)) {
@@ -475,6 +514,7 @@ export const saveDocumentWithoutPrompts = (documentKey: string) =>
             encoding: serializedDocument.encoding,
             metadata: result.metadata,
             fingerprint: result.fingerprint,
+            ...(result.drawing && { drawing: result.drawing }),
           }),
         ),
         { keep: true },

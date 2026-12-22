@@ -991,3 +991,37 @@ fn tree_contains_path(tree: &Value, expected_path: &str) -> bool {
         .iter()
         .any(|child| tree_contains_path(child, expected_path))
 }
+
+#[test]
+fn drawing_only_save_preserves_markdown_and_rejects_stale_companions() {
+    let root = TestDirectory::new("drawing-command");
+    let path = root.write_file_with_content("notes.md", b"prose");
+    let history = History::new(Some(root.path("history")));
+    let save = |expected: Option<String>, title: &str| {
+        let capture=serde_json::from_value(serde_json::json!({"drawing":{
+            "expected":expected,"markdown":document::fingerprint_bytes(b"prose"),"inkOnly":true,"changed":true,
+            "scene":{"format":"leafdown-drawing","owner":"","id":"s","version":1,"objects":[],"assets":[],
+            "frames":[{"id":"a","bounds":[0,0,40,50],"title":title,"scale":1,"order":0}]}
+        }})).unwrap();
+        tauri::async_runtime::block_on(document::save_with_history(
+            history.clone(),
+            path.to_string_lossy().into_owned(),
+            "ignored".into(),
+            DocumentEncoding::UTF8,
+            None,
+            None,
+            Some(capture),
+        ))
+    };
+    let time = fs::metadata(&path).unwrap().modified().unwrap();
+    let first = serde_json::to_value(save(None, "one").unwrap()).unwrap();
+    let digest = first["drawing"]["fingerprint"].as_str().unwrap();
+    assert_eq!(first["drawing"]["scene"]["owner"], "notes.md");
+    assert!(save(None, "collision").is_err());
+    assert!(!save(Some(digest.into()), "two").unwrap().history_warning);
+    assert!(save(Some(digest.into()), "stale").is_err());
+    let opened = serde_json::to_value(document::read_markdown_file(&path, None).unwrap()).unwrap();
+    assert_eq!(opened["drawing"]["scene"]["frames"][0]["title"], "two");
+    assert_eq!(fs::read(&path).unwrap(), b"prose");
+    assert_eq!(time, fs::metadata(&path).unwrap().modified().unwrap());
+}

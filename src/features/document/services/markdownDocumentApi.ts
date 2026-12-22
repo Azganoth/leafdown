@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import markdownFileExtensions from "../../../../src-tauri/markdown-file-extensions.json";
 import type { DocumentEncoding, TextEncodingName } from "../utils/documentEncoding";
 import type { FileMetadataSnapshot, LineEnding } from "../utils/documentState";
+import type { DrawingState, DrawingChange } from "../utils/drawing";
 
 export const MARKDOWN_FILE_EXTENSIONS: readonly string[] = markdownFileExtensions;
 
@@ -26,6 +27,7 @@ export interface OpenMarkdownFileArgs {
 export interface OpenMarkdownFileResult {
   path: string;
   parentFolderPath: string;
+  drawing?: DrawingState;
   metadata: FileMetadataSnapshot;
   content: string;
   lineEnding: LineEnding | null;
@@ -56,6 +58,7 @@ export interface SaveMarkdownFileArgs {
   expectedMetadata: FileMetadataSnapshot | null;
   overwrite: boolean;
   capture?: {
+    drawing?: DrawingChange;
     newLineage?: boolean;
     originalEncoding?: DocumentEncoding;
     originalFingerprint?: string;
@@ -65,6 +68,7 @@ export interface SaveMarkdownFileArgs {
 export interface SaveMarkdownFileResult {
   path: string;
   parentFolderPath: string;
+  drawing?: DrawingState;
   metadata: FileMetadataSnapshot;
   fingerprint: string;
   historyWarning: boolean;

@@ -24,6 +24,7 @@ import {
   type SaveMarkdownFileError,
 } from "../utils/documentErrors";
 import type { FileMetadataSnapshot, SavedDocumentState } from "../utils/documentState";
+import type { DrawingChange } from "../utils/drawing";
 import {
   inspectMarkdownFile,
   MARKDOWN_FILE_EXTENSIONS,
@@ -45,6 +46,7 @@ export type OpenedMarkdownDocument = OpenMarkdownFileResult;
 export type SavedMarkdownDocument = SaveMarkdownFileResult;
 
 export interface WriteMarkdownDocumentOptions {
+  drawing?: DrawingChange;
   expectedMetadata?: FileMetadataSnapshot | null;
   overwrite?: boolean;
   newLineage?: boolean;
@@ -124,8 +126,9 @@ export const saveMarkdownDocument = async (
       ? options.originalEncoding
       : undefined;
   const capture =
-    options.newLineage || originalEncoding
+    options.newLineage || originalEncoding || options.drawing
       ? {
+          ...(options.drawing && { drawing: options.drawing }),
           newLineage: options.newLineage,
           originalEncoding,
           originalFingerprint: options.originalFingerprint,

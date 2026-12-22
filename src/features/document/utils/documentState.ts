@@ -1,6 +1,7 @@
 import { isSamePath } from "@/lib/path";
 
 import type { DocumentEncoding } from "./documentEncoding";
+import type { DrawingState } from "./drawing";
 
 export const LINE_ENDINGS = ["crlf", "lf"] as const;
 export type LineEnding = (typeof LINE_ENDINGS)[number];
@@ -24,6 +25,7 @@ export interface SavedDocumentState {
    */
   content: string;
   isDirty: boolean;
+  drawing?: DrawingState;
   lineEnding: LineEnding | null;
   encoding: DocumentEncoding;
   /** The encoding the file holds as last read or written, which `encoding` can be converted back to. */
@@ -43,6 +45,7 @@ export interface UntitledDocumentState {
    */
   content: string;
   isDirty: boolean;
+  drawing?: DrawingState;
   lineEnding: LineEnding;
   encoding: DocumentEncoding;
 }

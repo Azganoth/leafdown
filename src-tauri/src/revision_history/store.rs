@@ -105,6 +105,8 @@ struct Pending {
 
 #[derive(Debug, Deserialize, Serialize)]
 struct Header {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    drawing: Option<(u64, String)>,
     version: u32,
     document_id: Uuid,
     captured_at_ns: u64,
@@ -129,6 +131,7 @@ pub(super) struct Capture {
     existing: Option<Lineage>,
     replaced: Option<Lineage>,
     baseline: Option<Vec<u8>>,
+    prior_drawing: Option<Vec<u8>>,
     baseline_encoding: Option<DocumentEncoding>,
     newest: Option<Header>,
 }
@@ -175,6 +178,7 @@ impl Store {
             new_lineage,
             original_encoding,
             original_fingerprint,
+            ..
         } = options.unwrap_or_default();
         let path = association_path(path)?;
         let original = open_optional(&path)?;
@@ -225,6 +229,9 @@ impl Store {
         });
 
         Ok(Some(Capture {
+            prior_drawing: baseline
+                .as_ref()
+                .and_then(|_| crate::document::drawing::verified(&path).ok().flatten()),
             path,
             staged,
             existing,
@@ -242,6 +249,7 @@ impl Store {
         is_save: bool,
     ) -> io::Result<()> {
         let Capture {
+            prior_drawing,
             path,
             staged,
             existing,
@@ -259,6 +267,8 @@ impl Store {
         let id = existing
             .as_ref()
             .map_or_else(Uuid::new_v4, |lineage| lineage.id);
+        let drawing =
+            revision.and_then(|_| crate::document::drawing::verified(&path).ok().flatten());
         let association = Association {
             version: FORMAT_VERSION,
             document_id: id,
@@ -304,22 +314,29 @@ impl Store {
             let latest_sha = match (&baseline, newest) {
                 (Some(baseline), _) => {
                     let digest = fingerprint_bytes(baseline);
-                    let entry =
-                        self.publish(&lineage, now, baseline, digest.clone(), baseline_encoding)?;
+                    let entry = self.publish(
+                        &lineage,
+                        now,
+                        baseline,
+                        digest.clone(),
+                        baseline_encoding,
+                        prior_drawing.as_deref(),
+                    )?;
                     added.push(entry.path.clone());
                     retained.push(entry);
-                    Some(digest)
+                    Some((digest, prior_drawing.as_deref().map(fingerprint_bytes)))
                 }
-                (None, Some(header)) => Some(header.revision.sha256),
+                (None, Some(header)) => Some((header.revision.sha256, header.drawing.map(|d| d.1))),
                 _ => None,
             };
-            if latest_sha.as_deref() != Some(sha256) {
+            if latest_sha != Some((sha256.to_owned(), drawing.as_deref().map(fingerprint_bytes))) {
                 let entry = self.publish(
                     &lineage,
                     now.saturating_add(1),
                     bytes,
                     sha256.to_owned(),
                     Some(encoding),
+                    drawing.as_deref(),
                 )?;
                 added.push(entry.path.clone());
                 retained.push(entry);
@@ -590,9 +607,11 @@ impl Store {
         bytes: &[u8],
         sha256: String,
         encoding: Option<DocumentEncoding>,
+        drawing: Option<&[u8]>,
     ) -> io::Result<Entry> {
         let id = Uuid::new_v4();
         let header = Header {
+            drawing: drawing.map(|v| (v.len() as u64, fingerprint_bytes(v))),
             version: FORMAT_VERSION,
             document_id: lineage.id,
             captured_at_ns,
@@ -605,7 +624,10 @@ impl Store {
             },
         };
         let serialized = serde_json::to_vec(&header)?;
-        let stored_bytes = bytes.len() as u64 + serialized.len() as u64 + 4;
+        let stored_bytes = drawing.unwrap_or_default().len() as u64
+            + bytes.len() as u64
+            + serialized.len() as u64
+            + 4;
         if stored_bytes > self.limits.document_bytes.min(self.limits.total_bytes) {
             return Err(io::ErrorKind::FileTooLarge.into());
         }
@@ -613,6 +635,9 @@ impl Store {
         stage_file(&path, |file| {
             file.write_all(&(serialized.len() as u32).to_le_bytes())?;
             file.write_all(&serialized)?;
+            if let Some(data) = drawing {
+                file.write_all(data)?;
+            }
             #[cfg(test)]
             if let Some(error) = self.publish_error.take() {
                 return Err(error.into());
@@ -718,7 +743,15 @@ impl Entry {
             || header.revision.id != revision_id
             || header.revision.captured_at_unix_ms != header.captured_at_ns / 1_000_000
             || header.revision.size_bytes > Limits::default().document_bytes
-            || stored_bytes != length as u64 + 4 + header.revision.size_bytes
+            || header
+                .drawing
+                .as_ref()
+                .is_some_and(|d| d.0 > crate::document::drawing::LIMIT)
+            || stored_bytes
+                != length as u64
+                    + 4
+                    + header.revision.size_bytes
+                    + header.drawing.as_ref().map_or(0, |d| d.0)
         {
             return Err(io::ErrorKind::InvalidData.into());
         }
@@ -738,9 +771,15 @@ impl Entry {
         if file.metadata()?.len() != self.stored_bytes {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        file.seek(SeekFrom::Start(
-            self.stored_bytes - self.header.revision.size_bytes,
-        ))?;
+        let start = self.stored_bytes - self.header.revision.size_bytes;
+        if let Some((length, digest)) = &self.header.drawing {
+            file.seek(SeekFrom::Start(start - length))?;
+            if &fingerprint_reader(Read::by_ref(&mut file).take(*length))? != digest {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+        } else {
+            file.seek(SeekFrom::Start(start))?;
+        }
         Ok(file)
     }
 

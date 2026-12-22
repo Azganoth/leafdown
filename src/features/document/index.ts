@@ -1,3 +1,4 @@
+export * from "./utils/drawing";
 export {
   ensureHtmlExtension,
   ensureMarkdownExtension,

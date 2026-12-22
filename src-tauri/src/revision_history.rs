@@ -16,6 +16,8 @@ use crate::{
 };
 
 mod native;
+use crate::document::drawing;
+pub(crate) use native::is_link;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -32,6 +34,7 @@ pub(crate) struct History {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct CaptureOptions {
+    pub(crate) drawing: Option<drawing::Change>,
     pub(crate) new_lineage: bool,
     pub(crate) original_encoding: Option<DocumentEncoding>,
     pub(crate) original_fingerprint: Option<String>,
@@ -107,6 +110,20 @@ impl History {
         operation(guard.as_deref())
     }
 
+    pub(crate) fn recover_pair(&self, path: &Path) -> io::Result<()> {
+        if !is_supported_markdown_path(path) {
+            return Ok(());
+        }
+        self.with_store(|store| {
+            if let Some(store) = store
+                && path.parent().is_some_and(Path::exists)
+            {
+                drawing::recover(&store.root.with_extension("drawings"), path)?;
+            }
+            Ok(())
+        })
+    }
+
     pub(crate) fn observe_read<T>(
         &self,
         path: &Path,
@@ -176,10 +193,18 @@ impl History {
                 stage_file(&target, |file| file.write_all(saved.content)).map_err(&write_error)?;
             let staged_result = inspect_staged(staged.path());
 
+            let mut options = options;
+            let change = options.as_mut().and_then(|o| o.drawing.take());
+            let unchanged_text = change.as_ref().is_some_and(|c| c.markdown == saved.sha256);
+            let capture_path = if unchanged_text {
+                &target
+            } else {
+                staged.path()
+            };
             let is_save = options.is_some();
             let capture = match store {
                 Some(store) => store
-                    .prepare(path, staged.path(), options)
+                    .prepare(path, capture_path, options)
                     .map(|capture| capture.map(|capture| (store, capture))),
                 None => Err(io::ErrorKind::NotFound.into()),
             };
@@ -188,7 +213,7 @@ impl History {
                 Err(_) => (None, true),
             };
             if let Some((_, capture)) = &prepared {
-                warning = capture.write_intent(staged.path(), saved.sha256).is_err();
+                warning = capture.write_intent(capture_path, saved.sha256).is_err();
             }
 
             let cancel_intent = || {
@@ -200,7 +225,21 @@ impl History {
                 cancel_intent();
                 return Err(error);
             }
-            if let Err(error) = staged.persist(&target) {
+            if let Some(change) = change {
+                let Some(store) = store else {
+                    return Err(write_error(io::ErrorKind::NotFound.into()));
+                };
+                if let Err(error) = drawing::publish(
+                    &store.root.with_extension("drawings"),
+                    &target,
+                    change,
+                    saved.content,
+                    &mut staged,
+                ) {
+                    cancel_intent();
+                    return Err(write_error(error));
+                }
+            } else if let Err(error) = staged.persist(&target) {
                 cancel_intent();
                 if error.kind() != io::ErrorKind::StorageFull || prepared.is_none() {
                     return Err(write_error(error));

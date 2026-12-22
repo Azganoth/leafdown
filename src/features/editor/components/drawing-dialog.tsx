@@ -17,6 +17,9 @@ import { DrawingHistory } from "../utils/drawingGeometry";
 
 const DrawingSurface = lazy(() => import("./drawing-surface"));
 export interface DrawingDialogProps {
+  paths: string[];
+  documentPath: string | null;
+  openCard: (target: string) => void;
   history: DrawingHistory;
   request: DrawingRequest;
   drawing?: DrawingState;
@@ -24,7 +27,16 @@ export interface DrawingDialogProps {
   close: () => void;
 }
 
-export function DrawingDialog({ history, request, drawing, change, close }: DrawingDialogProps) {
+export function DrawingDialog({
+  paths,
+  documentPath,
+  openCard,
+  history,
+  request,
+  drawing,
+  change,
+  close,
+}: DrawingDialogProps) {
   const { t } = useLocalization();
   const [initial] = useState(emptyDrawing);
   const scene = drawing?.scene ?? initial;
@@ -72,6 +84,9 @@ export function DrawingDialog({ history, request, drawing, change, close }: Draw
           }
         >
           <DrawingSurface
+            paths={paths}
+            documentPath={documentPath}
+            openCard={openCard}
             scene={scene}
             history={history}
             change={change}

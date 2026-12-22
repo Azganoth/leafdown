@@ -24,7 +24,7 @@ import type {
 } from "../utils/documentTypography";
 import { DrawingHistory } from "../utils/drawingGeometry";
 import type { HeadingOutlineState } from "../utils/headingOutline";
-import type { MarkdownLinkContext } from "../utils/linkActivation";
+import { activateMarkdownLink, type MarkdownLinkContext } from "../utils/linkActivation";
 import type { MarkdownReferenceContext } from "../utils/markdownReferences";
 import { DrawingDialog } from "./drawing-dialog";
 import { EditorBlockInsertionMenu } from "./editor-block-insertion-menu";
@@ -155,6 +155,17 @@ export function MilkdownEditor({
       <EditorSearchPanel search={search} />
       {request && onDrawingChange && (
         <DrawingDialog
+          paths={wikiCompletionPaths}
+          documentPath={documentPath}
+          openCard={(target) => {
+            if (onOpenMarkdownPath)
+              void activateMarkdownLink({
+                documentPath,
+                folderContextPath,
+                onOpenMarkdownPath,
+                target,
+              });
+          }}
           history={history}
           request={request}
           drawing={drawing}

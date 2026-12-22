@@ -42,3 +42,32 @@ it("moves just one crop, protects links and retains isolated histories", () => {
   expect(history.step(before, true)).toBe(after);
   expect(new DrawingHistory().canStep(false)).toBe(false);
 });
+
+it("keeps freehand paths, reversed connectors, and geometry in the saved coordinate system", async () => {
+  const { newObject, extendObject } = await import("./drawingTools");
+  const scene = emptyDrawing();
+  const stroke = extendObject(
+    { ...newObject("highlighter", [1, 2], scene), bounds: [1, 2, 1, 1] },
+    [1, 2],
+    [5, 6],
+  );
+  expect(stroke.points).toEqual([
+    [1, 2],
+    [5, 6],
+  ]);
+  expect(moveItem(stroke, 10, 3)).toMatchObject({
+    points: [
+      [11, 5],
+      [15, 9],
+    ],
+  });
+  const line = extendObject(newObject("connector", [100, 70], scene), [100, 70], [-3, 0]);
+  expect(line).toMatchObject({
+    points: [
+      [100, 70],
+      [-3, 0],
+    ],
+    bounds: [-3, 0, 103, 70],
+    end: "arrow",
+  });
+});

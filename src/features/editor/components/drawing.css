@@ -56,3 +56,31 @@
 .drawing-bar input[type="number"] {
   @apply w-20;
 }
+
+.drawing-tools button {
+  @apply h-11 min-w-11;
+}
+.drawing-tools svg {
+  @apply size-5;
+}
+.drawing-tools button:nth-child(5) {
+  color: #ffd652;
+}
+.drawing-tools button:nth-child(6) {
+  color: #eae9ef;
+}
+.drawing-tools button:nth-child(7) {
+  color: #84d2ff;
+}
+.drawing-tools button:nth-child(8) {
+  color: #ffb842;
+}
+.drawing-tools button:nth-child(n + 5) svg {
+  @apply size-7;
+}
+@media (max-width: 850px) {
+  .drawing-surface .drawing-bar.bottom-3.left-3 {
+    top: 7rem;
+    bottom: auto;
+  }
+}

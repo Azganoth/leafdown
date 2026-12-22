@@ -72,7 +72,7 @@ struct Object {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Asset {
+pub(crate) struct Asset {
     digest: String,
     mime: String,
     length: usize,
@@ -419,6 +419,31 @@ pub(crate) fn publish(
     journal.checksum = journal.hash()?;
     write_file_atomically(&file, &serde_json::to_vec(&journal)?)?;
     journal.finish(&file, Some(staged))
+}
+
+#[tauri::command]
+pub(crate) async fn validate_drawing_image(data: String) -> Result<Asset, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let invalid = || "invalidDrawingImage".to_owned();
+        if data.len() > 3 * 1024 * 1024 {
+            return Err(invalid());
+        }
+        let bytes = STANDARD.decode(&data).map_err(|_| invalid())?;
+        if bytes.len() > 2 * 1024 * 1024 {
+            return Err(invalid());
+        }
+        let format = image::guess_format(&bytes).map_err(|_| invalid())?;
+        let asset = Asset {
+            length: bytes.len(),
+            digest: fingerprint_bytes(&bytes),
+            mime: format.to_mime_type().to_owned(),
+            data,
+        };
+        asset_pixels(&asset).map_err(|_| invalid())?;
+        Ok(asset)
+    })
+    .await
+    .map_err(|_| "invalidDrawingImage".to_owned())?
 }
 
 #[cfg(test)]

@@ -124,12 +124,19 @@ export const drawObject = (
   ctx.restore();
 };
 
+const imageUrl = (data: string, type: string) =>
+  URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }));
+
 export const loadAsset = async (assets: DrawingScene["assets"], digest: string) => {
   const asset = assets.find((a) => a.digest === digest);
   if (!asset || !/^image\/(?:png|jpeg|webp)$/u.test(asset.mime)) throw new Error("Missing image");
   const image = new Image();
-  image.src = "data:" + asset.mime + ";base64," + asset.data;
-  await image.decode();
+  image.src = imageUrl(asset.data, asset.mime);
+  try {
+    await image.decode();
+  } finally {
+    URL.revokeObjectURL(image.src);
+  }
   return image;
 };
 
@@ -181,6 +188,12 @@ export const paintPreview = (
   const { signal } = controller;
   const cache = previews.get(scene) ?? new Map<string, { url: string; size: number }>();
   previews.set(scene, cache);
+  let url: string | undefined;
+  const clear = () => {
+    if (url) URL.revokeObjectURL(url);
+    url = undefined;
+    image.removeAttribute("src");
+  };
   let job = 0;
   const paint = async () => {
     try {
@@ -195,7 +208,9 @@ export const paintPreview = (
         size += item.size;
         if (size > CACHE_LIMIT) cache.delete(id);
       }
-      image.src = entry.url;
+      clear();
+      url = imageUrl(entry.url.split(",")[1], "image/png");
+      image.src = url;
     } catch {
       if (!signal.aborted) onError();
     }
@@ -204,13 +219,14 @@ export const paintPreview = (
     ([entry]) => {
       cancelAnimationFrame(job);
       if (entry.isIntersecting) job = requestAnimationFrame(() => void paint());
-      else image.removeAttribute("src");
+      else clear();
     },
     { rootMargin: "300px" },
   );
   observer.observe(image);
   return () => {
     observer.disconnect();
+    clear();
     controller.abort();
     cancelAnimationFrame(job);
   };

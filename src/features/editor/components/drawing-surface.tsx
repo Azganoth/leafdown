@@ -1,16 +1,6 @@
 import { Viewport } from "@blocksuite/block-std/gfx";
 import { Bound } from "@blocksuite/global/utils";
-import {
-  FocusIcon,
-  FrameIcon,
-  HandIcon,
-  MinusIcon,
-  MousePointer2Icon,
-  PlusIcon,
-  Redo2Icon,
-  Trash2Icon,
-  Undo2Icon,
-} from "lucide-react";
+import { FocusIcon, MinusIcon, PlusIcon, Redo2Icon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -23,6 +13,7 @@ import {
   type Bounds,
 } from "@/features/document";
 import { useLocalization } from "@/lib/i18n";
+import { getDocumentLinkTarget, getPathParts } from "@/lib/path";
 import { notifyError } from "@/lib/toast";
 
 import {
@@ -35,7 +26,9 @@ import {
   type DrawingHistory,
 } from "../utils/drawingGeometry";
 import { drawObject, loadAsset } from "../utils/drawingRenderer";
+import { newObject, extendObject, importRaster, type Tool } from "../utils/drawingTools";
 import type { DrawingDialogProps } from "./drawing-dialog";
+import { DrawingTools } from "./drawing-tools";
 
 interface Props extends DrawingDialogProps {
   scene: DrawingScene;
@@ -45,13 +38,13 @@ interface Gesture {
   start: Point;
   center: Point;
   item?: Item;
-  mode: "hand" | "select" | "frame";
+  mode: Tool;
   client: Point;
 }
 const fit = (viewport: Viewport, bounds: Bounds) => {
   const { zoom, centerX, centerY } = viewport.getFitToScreenData(
     new Bound(...bounds),
-    [75, 35, 138, 35],
+    [144, 35, 138, 35],
     3,
     0,
   );
@@ -70,9 +63,18 @@ const overview = (scene: DrawingScene): Bounds => {
   ];
 };
 
-export default function DrawingSurface({ scene, request, history, change, close }: Props) {
+export default function DrawingSurface({
+  paths,
+  openCard,
+  documentPath,
+  scene,
+  request,
+  history,
+  change,
+  close,
+}: Props) {
   const { t } = useLocalization();
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const viewport = useRef<Viewport | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const [initial] = useState(
@@ -82,13 +84,20 @@ export default function DrawingSurface({ scene, request, history, change, close 
   const visible = preview ?? scene;
   const [camera, setCamera] = useState({ zoom: 1, x: 0, y: 0 });
   const [tool, setTool] = useState<Gesture["mode"]>("select");
+  const [ratio, setRatio] = useState(0);
+  const [style, setStyle] = useState(() => newObject("pen", [0, 0], scene));
   const [selected, setSelected] = useState(request.reference?.id);
   const items = [...visible.frames, ...visible.objects];
   const selection = items.find((item) => item.id === selected);
   const frame = selection && !("kind" in selection) ? selection : null;
+  const latest = useRef(scene);
+  useLayoutEffect(() => {
+    latest.current = scene;
+  }, [scene]);
   const [images, setImages] = useState(new Map<string, HTMLImageElement>());
   useLayoutEffect(() => {
-    const element = canvas.current!;
+    const element = canvas;
+    if (!element) return;
     const vp = new Viewport();
     viewport.current = vp;
     const sync = () => setCamera({ zoom: vp.zoom, x: vp.viewportX, y: vp.viewportY });
@@ -109,7 +118,7 @@ export default function DrawingSurface({ scene, request, history, change, close 
       vp.dispose();
       viewport.current = null;
     };
-  }, [initial]);
+  }, [initial, canvas]);
   useLayoutEffect(() => {
     let live = true;
     void Promise.all(
@@ -128,15 +137,16 @@ export default function DrawingSurface({ scene, request, history, change, close 
     };
   }, [scene.assets, t]);
   useLayoutEffect(() => {
-    const el = canvas.current!;
+    const el = canvas;
+    if (!el) return;
     const ctx = el.getContext("2d");
     if (!ctx) return;
     const scale = Math.min(
       devicePixelRatio,
       Math.sqrt(4000000 / Math.max(1, el.clientWidth * el.clientHeight)),
     );
-    el.width = Math.floor(el.clientWidth * scale);
-    el.height = Math.floor(el.clientHeight * scale);
+    el.setAttribute("width", String(Math.floor(el.clientWidth * scale)));
+    el.setAttribute("height", String(Math.floor(el.clientHeight * scale)));
     const { zoom, x, y } = camera;
     ctx.scale(scale * zoom, scale * zoom);
     ctx.translate(-x, -y);
@@ -157,7 +167,7 @@ export default function DrawingSurface({ scene, request, history, change, close 
       ctx.strokeStyle = "#38bdf8";
       ctx.strokeRect(...selection.bounds);
     }
-  }, [visible, selection, selected, camera, images]);
+  }, [visible, selection, selected, camera, images, canvas]);
   const commit = (next: DrawingScene) => {
     if (next === scene) return;
     if (!fitsDrawing(next)) {
@@ -183,6 +193,51 @@ export default function DrawingSurface({ scene, request, history, change, close 
     commit(next);
     setSelected(undefined);
   };
+  const active = selection && "kind" in selection ? selection : undefined;
+  const choose = (mode: Tool) => {
+    setTool(mode);
+    setSelected(undefined);
+    if (mode !== "select" && mode !== "hand" && mode !== "eraser" && mode !== "frame")
+      setStyle(newObject(mode, [0, 0], scene));
+  };
+  const center = (): Point => [viewport.current!.centerX - 120, viewport.current!.centerY - 60];
+  const card = (path: string) => {
+    const target = getDocumentLinkTarget(documentPath, path);
+    if (target.startsWith("/") || target.includes(":") || !target) {
+      notifyError(t("drawing.relative"));
+      return;
+    }
+    const item = { ...newObject("card", center(), scene), text: getPathParts(path).name, target };
+    commit(putItem(scene, item));
+    setSelected(item.id);
+    setTool("select");
+  };
+  const image = async (file: File) => {
+    const vp = viewport.current;
+    try {
+      const asset = await importRaster(file);
+      if (!vp || vp !== viewport.current) return;
+      const assets = scene.assets.some((a) => a.digest === asset.digest)
+        ? scene.assets
+        : [...scene.assets, asset];
+      const img = await loadAsset(assets, asset.digest);
+      if (vp !== viewport.current || latest.current !== scene) {
+        notifyError(t("drawing.location"));
+        return;
+      }
+      const w = Math.min(520, img.naturalWidth),
+        h = (w * img.naturalHeight) / img.naturalWidth;
+      const item = newObject("image", [vp.centerX - w / 2, vp.centerY - h / 2], scene);
+      item.bounds[2] = w;
+      item.bounds[3] = h;
+      item.target = asset.digest;
+      commit(putItem({ ...scene, assets }, item));
+      setTool("select");
+      setSelected(item.id);
+    } catch {
+      notifyError(t("drawing.invalidImage"));
+    }
+  };
   const point = (e: PointerEvent) =>
     viewport.current!.toModelCoordFromClientCoord([e.clientX, e.clientY]);
   const start = (e: PointerEvent<HTMLCanvasElement>) => {
@@ -193,12 +248,34 @@ export default function DrawingSurface({ scene, request, history, change, close 
     const p = point(e);
     const mode = e.button === 1 ? "hand" : tool;
     let item: Item | undefined;
+    if (mode === "eraser") {
+      const target = hit(scene, p, 5 / vp.zoom);
+      if (target && "kind" in target) remove(target);
+      return;
+    }
+    if (mode === "card" || mode === "image") return;
+    if (
+      mode === "pen" ||
+      mode === "highlighter" ||
+      mode === "connector" ||
+      mode === "shape" ||
+      mode === "note"
+    ) {
+      const base = newObject(mode, p, scene);
+      item = {
+        ...style,
+        id: base.id,
+        kind: mode,
+        points: base.points,
+        bounds: mode === "pen" || mode === "highlighter" ? [...p, 1, 1] : base.bounds,
+      };
+    }
     if (mode === "select") item = hit(scene, p, 6 / vp.zoom);
     if (mode === "frame")
       item = {
         id: drawingId(scene),
         title: t("drawing.name", { number: scene.frames.length + 1 }),
-        bounds: [...p, 400, 300],
+        bounds: [...p, 400, ratio ? 400 / ratio : 300],
         order: scene.frames.length,
         scale: 1,
       };
@@ -223,15 +300,26 @@ export default function DrawingSurface({ scene, request, history, change, close 
         g.center[0] - (e.clientX - g.client[0]) / vp.zoom,
         g.center[1] - (e.clientY - g.client[1]) / vp.zoom,
       );
-    } else if (g.item && (g.mode === "frame" || dx || dy)) {
-      const next =
-        g.mode === "frame"
-          ? { ...g.item, bounds: Math.hypot(dx, dy) < 3 ? g.item.bounds : box(g.start, end) }
-          : moveItem(g.item, dx, dy);
+    } else if (g.item && (g.mode !== "select" || dx || dy)) {
+      let next: Item;
+      if (g.mode === "frame") {
+        const bounds = Math.hypot(dx, dy) < 3 ? g.item.bounds : box(g.start, end);
+        if (ratio) bounds[3] = bounds[2] / ratio;
+        next = { ...g.item, bounds };
+      } else if (g.mode !== "select" && "kind" in g.item) {
+        next = extendObject(g.item, g.start, end);
+        if (next.points.length > 100000) {
+          cancel();
+          notifyError(t("drawing.limit"));
+          return;
+        }
+        if (g.mode === "pen" || g.mode === "highlighter") g.item = next;
+      } else next = moveItem(g.item, dx, dy);
       const draft = putItem(scene, next);
       if (finish) {
         commit(draft);
-        setTool("select");
+        if (g.mode === "pen" || g.mode === "highlighter") setSelected(undefined);
+        else setTool("select");
       } else setPreview(draft);
     }
     if (finish) {
@@ -256,10 +344,17 @@ export default function DrawingSurface({ scene, request, history, change, close 
           target instanceof HTMLInputElement ||
           target instanceof HTMLTextAreaElement ||
           target instanceof HTMLSelectElement
-        )
+        ) {
+          event.stopPropagation();
+          if (event.key === "Escape") {
+            event.preventDefault();
+            canvas?.focus();
+          }
           return;
+        }
         const key = event.key.toLowerCase();
         if (key === "escape" && gesture.current) cancel();
+        else if (key === "escape" && tool !== "select") choose("select");
         else if ((event.ctrlKey || event.metaKey) && (key === "z" || key === "y"))
           step(event.shiftKey || key === "y");
         else if (selection && (key === "delete" || key === "backspace")) remove(selection);
@@ -282,7 +377,7 @@ export default function DrawingSurface({ scene, request, history, change, close 
     >
       <DialogTitle className="sr-only">{t("command.view.drawing")}</DialogTitle>
       <canvas
-        ref={canvas}
+        ref={setCanvas}
         aria-label={t("command.view.drawing")}
         tabIndex={0}
         className="absolute inset-0 size-full touch-none outline-none"
@@ -336,6 +431,20 @@ export default function DrawingSurface({ scene, request, history, change, close 
       </Button>
       {selection && (
         <div className="drawing-bar absolute top-17 left-1/2 -translate-x-1/2">
+          {active && ["note", "connector", "shape"].includes(active.kind) && (
+            <textarea
+              key={active.id + active.text}
+              aria-label={t("drawing.text")}
+              placeholder={t(active.kind === "note" ? "drawing.noteHint" : "drawing.text")}
+              className="min-w-64 resize-y rounded bg-black/30 p-2"
+              rows={active.kind === "note" ? 5 : 1}
+              defaultValue={active.text}
+              onBlur={(e) => {
+                if (e.target.value !== active.text)
+                  commit(putItem(scene, { ...active, text: e.target.value }));
+              }}
+            />
+          )}
           {frame && (
             <>
               <input
@@ -391,24 +500,24 @@ export default function DrawingSurface({ scene, request, history, change, close 
           <PlusIcon />
         </button>
       </div>
-      <div className="drawing-bar absolute bottom-3 left-1/2 -translate-x-1/2">
-        {(
-          [
-            ["select", MousePointer2Icon],
-            ["hand", HandIcon],
-            ["frame", FrameIcon],
-          ] as const
-        ).map(([mode, Icon]) => (
-          <button
-            key={mode}
-            title={t(`drawing.${mode}`)}
-            aria-pressed={mode === tool}
-            onClick={() => setTool(mode)}
-          >
-            <Icon />
-          </button>
-        ))}
-      </div>
+      <DrawingTools
+        tool={tool}
+        choose={choose}
+        style={style}
+        active={active}
+        update={(item) => (active ? commit(putItem(scene, item)) : setStyle(item))}
+        ratio={ratio}
+        setRatio={setRatio}
+        paths={paths}
+        link={card}
+        open={() => {
+          if (active) {
+            close();
+            openCard(active.target);
+          }
+        }}
+        image={(file) => void image(file)}
+      />
       <span aria-live="polite" className="sr-only">
         {frame?.title} {t(`drawing.${tool}`)}
       </span>

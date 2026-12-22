@@ -1025,3 +1025,15 @@ fn drawing_only_save_preserves_markdown_and_rejects_stale_companions() {
     assert_eq!(fs::read(&path).unwrap(), b"prose");
     assert_eq!(time, fs::metadata(&path).unwrap().modified().unwrap());
 }
+
+#[test]
+fn raster_import_refuses_svg_and_malformed_content() {
+    for input in ["PHN2Zy8+", "not-base64", "iVBORw0KGgo="] {
+        assert!(
+            tauri::async_runtime::block_on(document::drawing::validate_drawing_image(
+                input.to_string()
+            ))
+            .is_err()
+        );
+    }
+}

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { describe, expect, it, vi } from "vitest";
 
@@ -46,6 +47,30 @@ const MVP_SETTINGS_BY_TAB = {
 const POST_MVP_SETTINGS = ["Render/editor theme"];
 
 describe("preferences-dialog", () => {
+  it("clears local document history only after confirmation", async () => {
+    const { user } = renderWithUser(<PreferencesDialog open onOpenChange={vi.fn()} />);
+    await user.click(screen.getByRole("tab", { name: "Files" }));
+    expect(screen.getByText(/History stays on this computer/u)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear all history" }));
+    const confirmation = screen.getByRole("dialog", { name: "Clear all document history?" });
+    await user.click(within(confirmation).getByRole("button", { name: "Cancel" }));
+    expect(invoke).not.toHaveBeenCalled();
+
+    vi.mocked(invoke).mockResolvedValueOnce(undefined);
+    await user.click(screen.getByRole("button", { name: "Clear all history" }));
+    await user.click(
+      within(screen.getByRole("dialog", { name: "Clear all document history?" })).getByRole(
+        "button",
+        { name: "Clear all history" },
+      ),
+    );
+    expect(invoke).toHaveBeenCalledWith("clear_all_document_history");
+    expect(toastManager.add).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "success", title: "Cleared local document history." }),
+    );
+  });
+
   it("cancels a reset without changing preferences or native window state", async () => {
     setDefaultSettings({ theme: "dark", alwaysOnTop: true });
     const { user } = renderWithUser(<PreferencesDialog open onOpenChange={vi.fn()} />);

@@ -47,6 +47,10 @@ Leave **Restore session** on to reopen the windows left open at quit or crash, w
 
 **When dropping a folder** and **When dropping a Markdown file** each choose between opening the item and inserting a link into the active document. Both default to opening. The drag preview shows the configured action before you drop.
 
+### Clear local document history
+
+Choose **Files > Clear all history** in Preferences and confirm to remove the saved revisions Leafdown kept on this computer. History can contain older document paths and text you removed from your notes. Clearing history leaves your Markdown files intact. Clear it before uninstalling if you want to remove those older copies.
+
 ## Editor
 
 ### Reduce typing

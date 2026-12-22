@@ -74,6 +74,7 @@ describe("markdownDocumentApi", () => {
         sizeBytes: 24,
       },
       fingerprint: "fedcba9876543210",
+      historyWarning: true,
     } satisfies SaveMarkdownFileResult;
     vi.mocked(invoke).mockResolvedValueOnce(result);
 

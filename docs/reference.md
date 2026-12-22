@@ -47,6 +47,7 @@ Global settings persist across application launches unless specified otherwise.
   - Automatically reopens windows left at quit or crash, including their assigned retained folder sessions. Turning it off clears automatic restart state and unnamed sessions; bookmarks and retained folder drafts remain available. See [Kept Session](./specification.md#kept-session).
 - **When dropping a folder:** Open or Insert folder link. Default: Open.
 - **When dropping a Markdown file:** Open or Insert file link. Default: Open.
+- **Clear all history:** Confirm permanent removal of saved Markdown revisions on this computer. See [Local Document History](./specification.md#local-document-history).
 
 ### Editor
 

@@ -35,14 +35,27 @@ pub(crate) fn read_file_with_size_limit(
     Ok(content_bytes)
 }
 
-/// A truncating write would leave the previous contents unrecoverable if the process died
-/// mid-write, and the file on disk is the only copy Leafdown keeps.
 pub(crate) fn write_file_atomically(path: &Path, content: &[u8]) -> io::Result<()> {
     let target_path = resolve_symlinked_target(path);
-    let staging_file = StagingFile::create_beside(target_path.as_path())?;
+    stage_file(&target_path, |file| file.write_all(content))?.persist(&target_path)
+}
 
-    write_staged_contents(staging_file.path.as_path(), content)?;
-    staging_file.persist(target_path.as_path())
+pub(crate) fn stage_file(
+    target_path: &Path,
+    write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<StagingFile> {
+    let path = staging_path(target_path);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
+    let staging_file = StagingFile {
+        path,
+        persisted: false,
+    };
+    write(&mut file)?;
+    file.sync_all()?;
+    Ok(staging_file)
 }
 
 /// A rename replaces a symlink instead of writing through it, which would silently turn a
@@ -57,34 +70,17 @@ pub(crate) fn resolve_symlinked_target(path: &Path) -> PathBuf {
         .unwrap_or_else(|_| path.to_path_buf())
 }
 
-fn write_staged_contents(path: &Path, content: &[u8]) -> io::Result<()> {
-    let mut file = fs::OpenOptions::new().write(true).open(path)?;
-
-    file.write_all(content)?;
-    file.sync_all()
-}
-
-struct StagingFile {
+pub(crate) struct StagingFile {
     path: PathBuf,
     persisted: bool,
 }
 
 impl StagingFile {
-    fn create_beside(target_path: &Path) -> io::Result<Self> {
-        let path = staging_path(target_path);
-
-        fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path.as_path())?;
-
-        Ok(Self {
-            path,
-            persisted: false,
-        })
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
 
-    fn persist(mut self, target_path: &Path) -> io::Result<()> {
+    pub(crate) fn persist(&mut self, target_path: &Path) -> io::Result<()> {
         fs::rename(self.path.as_path(), target_path)?;
         self.persisted = true;
 

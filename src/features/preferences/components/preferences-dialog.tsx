@@ -28,7 +28,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { LineEnding, NewDocumentExtension } from "@/features/document";
+import {
+  clearAllDocumentHistory,
+  type LineEnding,
+  type NewDocumentExtension,
+} from "@/features/document";
 import type { DocumentFont, DocumentLineSpacing, DocumentTypography } from "@/features/editor";
 import type { ArticleSortOrder, FileIconStyle } from "@/features/folder-context";
 import { notifyOperationFailure } from "@/lib/errors";
@@ -42,6 +46,7 @@ import {
   useLocalization,
   type MessageId,
 } from "@/lib/i18n";
+import { notifyError, notifySuccess } from "@/lib/toast";
 
 import { restoreDefaultSettings } from "../services/windowPreferences";
 import {
@@ -427,7 +432,61 @@ function FilePreferences() {
         items={ignoredDirectories}
         onItemsChange={(items) => updateSetting("ignoredDirectories", items)}
       />
+      <HistoryPreference />
     </FieldGroup>
+  );
+}
+
+function HistoryPreference() {
+  const { t } = useLocalization();
+  const [open, setOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+
+  const clearHistory = async () => {
+    setClearing(true);
+    try {
+      await clearAllDocumentHistory();
+      setOpen(false);
+      notifySuccess(t("preferences.history.cleared"));
+    } catch {
+      setOpen(false);
+      notifyError(t("preferences.history.clearFailed"));
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  return (
+    <Field>
+      <FieldContent>
+        <FieldTitle>{t("preferences.history.label")}</FieldTitle>
+        <FieldDescription>{t("preferences.history.description")}</FieldDescription>
+      </FieldContent>
+      <Dialog open={open} onOpenChange={(nextOpen) => !clearing && setOpen(nextOpen)}>
+        <Button
+          type="button"
+          variant="outline"
+          className="self-start"
+          onClick={() => setOpen(true)}
+        >
+          {t("preferences.history.clear")}
+        </Button>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>{t("preferences.history.confirmTitle")}</DialogTitle>
+            <DialogDescription>{t("preferences.history.confirmation")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={clearing} autoFocus>
+              {t("preferences.reset.cancel")}
+            </Button>
+            <Button variant="destructive" onClick={() => void clearHistory()} disabled={clearing}>
+              {t("preferences.history.clear")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Field>
   );
 }
 

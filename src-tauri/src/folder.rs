@@ -9,6 +9,7 @@ use tauri::{AppHandle, State, Window};
 use crate::{
     document::{OpenMarkdownFileError, OpenMarkdownFileResult, read_markdown_file},
     path_utils::{IoErrorClass, classify_io_error, path_to_string},
+    revision_history::History,
 };
 
 mod defaults;
@@ -228,16 +229,30 @@ pub(crate) async fn preflight_folder_replacement(
 /// planned from just before it is written. The result covers the first files requested.
 #[tauri::command]
 pub(crate) async fn write_folder_replacement_files(
+    history: State<'_, History>,
     folder_path: String,
     files: Vec<FolderReplacementFile>,
 ) -> Result<Vec<FolderReplacementOutcome>, ReadFolderSearchFilesError> {
-    run_folder_replacement(folder_path, files, replace::write_replacement_files).await
+    write_folder_replacement_with_history(history.inner().clone(), folder_path, files).await
+}
+
+pub(crate) async fn write_folder_replacement_with_history(
+    history: History,
+    folder_path: String,
+    files: Vec<FolderReplacementFile>,
+) -> Result<Vec<FolderReplacementOutcome>, ReadFolderSearchFilesError> {
+    run_folder_replacement(folder_path, files, move |path, files| {
+        replace::write_replacement_files(&history, path, files)
+    })
+    .await
 }
 
 async fn run_folder_replacement(
     folder_path: String,
     files: Vec<FolderReplacementFile>,
-    run: fn(&Path, Vec<FolderReplacementFile>) -> Vec<FolderReplacementOutcome>,
+    run: impl FnOnce(&Path, Vec<FolderReplacementFile>) -> Vec<FolderReplacementOutcome>
+    + Send
+    + 'static,
 ) -> Result<Vec<FolderReplacementOutcome>, ReadFolderSearchFilesError> {
     let error_path = folder_path.clone();
 
@@ -318,15 +333,26 @@ pub(crate) async fn create_article_directory(
 
 #[tauri::command]
 pub(crate) async fn rename_folder_entry(
+    history: State<'_, History>,
+    folder_path: String,
+    path: String,
+    name: String,
+) -> Result<FolderEntryResult, FolderEntryError> {
+    rename_entry_with_history(history.inner().clone(), folder_path, path, name).await
+}
+
+pub(crate) async fn rename_entry_with_history(
+    history: History,
     folder_path: String,
     path: String,
     name: String,
 ) -> Result<FolderEntryResult, FolderEntryError> {
     run_folder_entry_operation(path.clone(), move || {
-        entries::rename_folder_entry(
-            Path::new(folder_path.as_str()),
-            Path::new(path.as_str()),
-            name.as_str(),
+        let path = Path::new(&path);
+        history.rename(
+            path,
+            || entries::rename_folder_entry(Path::new(&folder_path), path, &name),
+            |result| Path::new(&result.path),
         )
     })
     .await
@@ -334,11 +360,23 @@ pub(crate) async fn rename_folder_entry(
 
 #[tauri::command]
 pub(crate) async fn trash_folder_entry(
+    history: State<'_, History>,
+    folder_path: String,
+    path: String,
+) -> Result<(), FolderEntryError> {
+    trash_entry_with_history(history.inner().clone(), folder_path, path).await
+}
+
+pub(crate) async fn trash_entry_with_history(
+    history: History,
     folder_path: String,
     path: String,
 ) -> Result<(), FolderEntryError> {
     run_folder_entry_operation(path.clone(), move || {
-        entries::trash_folder_entry(Path::new(folder_path.as_str()), Path::new(path.as_str()))
+        let path = Path::new(&path);
+        history.delete(path, || {
+            entries::trash_folder_entry(Path::new(&folder_path), path)
+        })
     })
     .await
 }

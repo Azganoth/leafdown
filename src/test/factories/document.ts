@@ -110,6 +110,7 @@ export const createSavedMarkdownDocumentResult = (
     path: TEST_MARKDOWN_FILE_PATH,
     parentFolderPath: TEST_NOTES_FOLDER_PATH,
     fingerprint: TEST_FILE_FINGERPRINT,
+    historyWarning: false,
     ...documentOverrides,
     metadata: createFileMetadata(metadata),
   };

@@ -22,6 +22,7 @@ mod link;
 mod navigation;
 mod path_utils;
 mod remote_image;
+mod revision_history;
 #[cfg(test)]
 mod test_http_server;
 #[cfg(test)]
@@ -126,6 +127,7 @@ pub fn run() {
             );
 
             kept_session::load_kept_session(app.handle());
+            revision_history::History::initialize(app);
 
             Ok(())
         })
@@ -155,6 +157,10 @@ pub fn run() {
             document::inspect_markdown_file,
             document::watch_markdown_document,
             document::unwatch_markdown_document,
+            revision_history::list_document_revisions,
+            revision_history::read_document_revision,
+            revision_history::clear_document_history,
+            revision_history::clear_all_document_history,
             drop::inspect_dropped_path,
             export::read_markdown_image,
             export::write_html_export,

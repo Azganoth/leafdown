@@ -1,6 +1,6 @@
 name: Feature request
 description: Suggest an improvement to Leafdown
-labels: ["Feature"]
+type: Feature
 body:
   - type: textarea
     id: problem

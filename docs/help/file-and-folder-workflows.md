@@ -56,7 +56,7 @@ Renaming a file or folder moves its open tabs in every window and preserves edit
 
 ## Work in the article navigator
 
-Choose a Markdown row to preview it. Expand folders to reach nested notes. Keyboard focus moves with the arrow keys; `Enter` or `Space` opens the focused article. **View > Collapse all folders** and **Expand all folders** change the tree at once.
+Choose a Markdown row to preview it. A dot at the right edge marks any article with unsaved changes in this window. Expand folders to reach nested notes. Keyboard focus moves with the arrow keys; `Enter` or `Space` opens the focused article. **View > Collapse all folders** and **Expand all folders** change the tree at once.
 
 Right-click a row, or press `Shift+F10` on it, to open its context menu:
 
@@ -117,6 +117,8 @@ The result is one HTML page that works in a browser offline. Local images, math,
 ## Save and external changes
 
 Use **File > Save** (`Mod+S`) for the current file, or **File > Save as...** (`Mod+Shift+S`) for another path. Save as cannot overwrite a file open in another tab and does not switch the navigator's folder.
+
+Changed saves add a revision to local history. A save can still succeed when Leafdown cannot add the revision. To remove older copies, choose **Preferences > Files > Clear all history**.
 
 Leafdown watches every open file, including those outside the pinned folder:
 

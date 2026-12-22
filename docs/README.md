@@ -23,7 +23,7 @@ Help pages explain shipped behavior to app users. Review affected pages when pro
 
 ## Work Tracking
 
-The [issue tracker](https://github.com/Azganoth/leafdown/issues) is the source of truth for actionable work. The [Leafdown Project](https://github.com/users/Azganoth/projects/7) captures unshaped ideas as draft items and tracks prioritization and delivery state. [Contributing](../CONTRIBUTING.md) owns the issue lifecycle, triage fields, and Project statuses.
+The [issue tracker](https://github.com/Azganoth/leafdown/issues) owns actionable work, priority and delivery status. [Contributing](../CONTRIBUTING.md#maintainer-issue-management) explains how maintainers triage issues and verify completion.
 
 ## Conventions
 
@@ -40,3 +40,11 @@ Decisions use a lightweight ADR format:
 ## Development Corpus
 
 - [`../corpus/`](../corpus/): committed manual Markdown corpus covering CommonMark, GFM, nonstandard extensions, practical documents, syntax interactions, malformed input, byte and grammar boundaries, and focused environment scenarios.
+
+## Design proposals
+
+These proposals describe open design questions. The [specification](specification.md) and [reference](reference.md) describe current behavior.
+
+- [Table sizing and callout syntax](proposals/markdown-editing.md)
+- [Comparing unsaved edits with an external change](proposals/external-changes.md)
+- [Print and PDF output](proposals/print-pdf.md)

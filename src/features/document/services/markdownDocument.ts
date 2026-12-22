@@ -8,8 +8,13 @@ import {
 } from "@/features/diagnostics";
 import { CancellationToken, raceWithCancellation } from "@/lib/cancellation";
 import { t } from "@/lib/i18n";
+import { notifyWarning } from "@/lib/toast";
 
-import type { TextEncodingName, DocumentEncoding } from "../utils/documentEncoding";
+import {
+  isSameEncoding,
+  type TextEncodingName,
+  type DocumentEncoding,
+} from "../utils/documentEncoding";
 import {
   isInspectMarkdownFileError,
   isOpenMarkdownFileError,
@@ -42,6 +47,9 @@ export type SavedMarkdownDocument = SaveMarkdownFileResult;
 export interface WriteMarkdownDocumentOptions {
   expectedMetadata?: FileMetadataSnapshot | null;
   overwrite?: boolean;
+  newLineage?: boolean;
+  originalEncoding?: DocumentEncoding;
+  originalFingerprint?: string;
 }
 
 const MARKDOWN_FILTERS = [{ name: "Markdown", extensions: [...MARKDOWN_FILE_EXTENSIONS] }];
@@ -110,6 +118,19 @@ export const saveMarkdownDocument = async (
 ) => {
   const expectedMetadata = options.expectedMetadata ?? null;
   const overwrite = options.overwrite ?? false;
+  const originalEncoding =
+    options.originalEncoding &&
+    (options.originalFingerprint || !isSameEncoding(options.originalEncoding, encoding))
+      ? options.originalEncoding
+      : undefined;
+  const capture =
+    options.newLineage || originalEncoding
+      ? {
+          newLineage: options.newLineage,
+          originalEncoding,
+          originalFingerprint: options.originalFingerprint,
+        }
+      : undefined;
   const startedAtMs = startDiagnosticOperationTimer();
 
   try {
@@ -119,6 +140,7 @@ export const saveMarkdownDocument = async (
       encoding,
       expectedMetadata,
       overwrite,
+      capture,
     });
 
     writeDocumentOperationTimingDiagnostic("saveMarkdownDocument", startedAtMs, {
@@ -129,6 +151,9 @@ export const saveMarkdownDocument = async (
       sizeBytes: savedDocument.metadata.sizeBytes,
     });
 
+    if (savedDocument.historyWarning) {
+      notifyWarning(t("document.history.saveWarning"));
+    }
     return savedDocument;
   } catch (error) {
     if (isSaveMarkdownFileError(error)) {

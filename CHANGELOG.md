@@ -8,8 +8,8 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Keep local revisions of saved Markdown, including the original bytes on first overwrite. Clear saved revisions from **Preferences > Files > Clear all history**.
 - Narrow folder Find and Replace with inline Include and Exclude globs. Open either mode for a subtree from the folder's navigator menu.
-
 - Act on the link in context from the context popup, `Edit > Link`, or the command palette. `Copy destination` copies where it points, `Remove link` keeps its label as text, and `Choose file...` points an inline link at a file you pick.
 - Change a table column's alignment from `Format > Table > Column alignment`, the table popup's column actions, or the command palette. Default, Left, Center, and Right apply to every column the caret or selection touches and save as ordinary GFM delimiter rows.
 
@@ -27,6 +27,11 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Fixed
 
 - Keep a table column without an alignment that way when it is copied and pasted, instead of left-aligning it.
+- Keep article names steady when selected and mark articles with unsaved changes in the navigator.
+- Use the shared code-block toggle to collapse long blocks and add a selection grip to table headers.
+- Center the heading outline dots on the same axis and place notification actions below the message.
+- Open Help guides, What's new, and Changelog at the top of their content.
+- Open editor context submenus on hover.
 
 ## [0.1.0-alpha.5] - 2026-10-19
 

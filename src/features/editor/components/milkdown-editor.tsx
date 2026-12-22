@@ -2,8 +2,9 @@ import "@milkdown/kit/prose/tables/style/tables.css";
 import "@milkdown/kit/prose/view/style/prosemirror.css";
 import "katex/dist/katex.min.css";
 import "./milkdown-editor.css";
-import type { Ref } from "react";
+import { useLayoutEffect, useState, type Ref } from "react";
 
+import type { DrawingState, DrawingScene } from "@/features/document";
 import { cn } from "@/lib/utils";
 
 import {
@@ -11,7 +12,11 @@ import {
   type EditorViewState,
   type MilkdownEditorBridge,
 } from "../hooks/useMilkdownEditorInstance";
+
+import "./drawing.css";
+
 import type { CodeBlockSetting } from "../plugins/codeBlockControls";
+import type { DrawingRequest, DrawingRoot } from "../plugins/drawing";
 import type {
   DocumentFont,
   DocumentLineSpacing,
@@ -20,6 +25,7 @@ import type {
 import type { HeadingOutlineState } from "../utils/headingOutline";
 import type { MarkdownLinkContext } from "../utils/linkActivation";
 import type { MarkdownReferenceContext } from "../utils/markdownReferences";
+import { DrawingDialog } from "./drawing-dialog";
 import { EditorBlockInsertionMenu } from "./editor-block-insertion-menu";
 import { EditorCalloutTypePicker } from "./editor-callout-type-picker";
 import { EditorCodeBlockLanguagePicker } from "./editor-code-block-language-picker";
@@ -32,6 +38,8 @@ import { EditorSearchPanel } from "./editor-search-panel";
 export type { EditorViewState, MilkdownEditorBridge } from "../hooks/useMilkdownEditorInstance";
 
 export interface MilkdownEditorProps extends Partial<MarkdownReferenceContext> {
+  drawing?: DrawingState;
+  onDrawingChange?: (scene: DrawingScene) => void;
   initialMarkdown: string;
   initialViewState?: EditorViewState | null;
   onOpenMarkdownPath?: MarkdownLinkContext["onOpenMarkdownPath"];
@@ -53,6 +61,8 @@ export interface MilkdownEditorProps extends Partial<MarkdownReferenceContext> {
 }
 
 export function MilkdownEditor({
+  drawing,
+  onDrawingChange,
   initialMarkdown,
   initialViewState = null,
   documentPath = null,
@@ -117,6 +127,19 @@ export function MilkdownEditor({
     ref,
   });
 
+  const [request, setRequest] = useState<DrawingRequest | null>(null);
+  useLayoutEffect(() => {
+    const root = rootRef.current as DrawingRoot | null;
+    if (!root) return;
+    root.drawing = drawing;
+    root.dispatchEvent(new Event("drawing-refresh"));
+    const handle = (event: Event) => {
+      event.preventDefault();
+      setRequest((event as CustomEvent<DrawingRequest>).detail);
+    };
+    root.addEventListener("leafdown-drawing", handle);
+    return () => root.removeEventListener("leafdown-drawing", handle);
+  }, [rootRef, drawing]);
   return (
     <div
       className={cn("leafdown-editor", className)}
@@ -128,7 +151,18 @@ export function MilkdownEditor({
       data-testid="milkdown-editor-host"
     >
       <EditorSearchPanel search={search} />
-      <div ref={rootRef} className="min-h-full w-full" />
+      {request && onDrawingChange && (
+        <DrawingDialog
+          request={request}
+          drawing={drawing}
+          change={onDrawingChange}
+          close={() => {
+            setRequest(null);
+            requestAnimationFrame(request.focus);
+          }}
+        />
+      )}
+      <div data-drawing-host="" ref={rootRef} className="min-h-full w-full" />
       <EditorContextPopup
         commandState={commandState}
         onChooseCalloutType={chooseContextCalloutType}

@@ -1,0 +1,26 @@
+@reference "../../../app.css";
+.leafdown-editor .drawing-frame {
+  @apply relative my-3 w-full overflow-hidden rounded-lg border border-border;
+  background-color: #18191c;
+  background-image: radial-gradient(#ffffff16 1px, transparent 1px);
+  background-size: 18px 18px;
+  color: #eee;
+}
+.drawing-frame > img {
+  @apply m-0 w-full;
+}
+.drawing-frame > span:not([hidden]) {
+  @apply block p-5 text-sm;
+}
+.drawing-frame > div {
+  @apply absolute top-1 right-1 hidden flex-wrap gap-1;
+}
+.drawing-frame.ProseMirror-selectednode {
+  @apply border-sky-500 outline-none;
+}
+.drawing-frame.ProseMirror-selectednode > div {
+  @apply flex;
+}
+.drawing-frame button {
+  @apply rounded bg-black/80 px-2 py-1 text-xs text-white hover:bg-sky-800;
+}

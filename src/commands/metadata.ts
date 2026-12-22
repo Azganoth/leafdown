@@ -110,6 +110,8 @@ export const COMMAND_DEFINITIONS: Record<AppCommandId, CommandDefinition> = {
   "insert.link": commandDef({ key: "k", mod: true }),
   "insert.footnote": commandDef(),
   "insert.image": commandDef(),
+  "insert.drawing": commandDef(),
+  "view.drawing": commandDef(),
   "insert.orderedList": commandDef(),
   "insert.unorderedList": commandDef(),
   "insert.taskList": commandDef(),

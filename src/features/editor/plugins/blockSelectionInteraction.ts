@@ -41,6 +41,7 @@ const BOUNDARY_INSERT_KINDS: readonly BoundaryInsertKind[] = [
   "heading5",
   "heading6",
   "image",
+  "drawing",
   "blockquote",
   "callout",
   "unorderedList",

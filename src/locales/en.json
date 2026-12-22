@@ -898,5 +898,18 @@
   "session.bookmarks.folderUnavailable": "Choose an accessible folder.",
   "session.bookmarks.changed": "The bookmark changed in another window. Review it and try again.",
   "session.bookmarks.recover": "Recover drafts…",
-  "session.bookmarks.recoveryTitle": "Recover drafts"
+  "session.bookmarks.recoveryTitle": "Recover drafts",
+  "command.insert.drawing": "Drawing frame...",
+  "command.view.drawing": "Drawing surface",
+  "drawing.open": "Open drawing",
+  "drawing.describe": "Edit description...",
+  "drawing.relink": "Relink frame...",
+  "drawing.unlink": "Remove from page",
+  "drawing.unavailable": "The drawing file is invalid or unavailable. Restore it and reload the document.",
+  "drawing.missing": "Frame unavailable",
+  "drawing.new": "New frame",
+  "drawing.name": "Frame {number}",
+  "drawing.accept": "Apply",
+  "drawing.location": "Choose a new insertion point in the document.",
+  "drawing.limit": "This edit exceeds the drawing’s size or geometry limits."
 }

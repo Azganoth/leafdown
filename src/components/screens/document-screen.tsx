@@ -93,6 +93,8 @@ export function DocumentScreen({ active, tab, wikiCompletionPaths }: DocumentScr
             data-testid="document-surface-scroll-area"
           >
             <MilkdownEditor
+              drawing={document.drawing}
+              onDrawingChange={(scene) => useSessionStore.getState().setDrawing(documentKey, scene)}
               key={editorKey}
               ref={setEditorBridgeRef}
               initialMarkdown={document.content}

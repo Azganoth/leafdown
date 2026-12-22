@@ -248,7 +248,9 @@ export function CommandMenubar({
               labelId="menu.insert.frontmatter"
             />
             <MenubarSeparator />
-            <CommandItems commandIds={["insert.link", "insert.image", "insert.footnote"]} />
+            <CommandItems
+              commandIds={["insert.link", "insert.image", "insert.drawing", "insert.footnote"]}
+            />
             <MenubarSeparator />
             <CommandItems commandIds={INSERT_COMMAND_IDS_BEFORE_CALLOUT} />
             <InsertCalloutSubmenu />
@@ -293,7 +295,7 @@ export function CommandMenubar({
             <CommandCheckboxItem commandId="view.alwaysOnTop" />
             <CommandCheckboxItem commandId="view.fullscreen" />
             <MenubarSeparator />
-            <CommandItems commandIds={["view.toggleSectionFold"]} inset />
+            <CommandItems commandIds={["view.toggleSectionFold", "view.drawing"]} inset />
             <MenubarSeparator />
             <RadioSubmenu
               commandIds={[

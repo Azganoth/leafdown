@@ -53,7 +53,10 @@ export const getDefaultClipboardPayload = (view: EditorView): EditorClipboardPay
 
   return {
     html: serializedHtml.dom.innerHTML,
-    text: frontmatterText ?? serializedSelection.text,
+    text:
+      selectedNode?.type.name === "drawing_frame"
+        ? String(selectedNode.attrs.source)
+        : (frontmatterText ?? serializedSelection.text),
   };
 };
 

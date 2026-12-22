@@ -79,14 +79,14 @@ Right-click empty navigator space for actions at the folder root. These context-
 
 Files too large to search or not valid UTF-8 or UTF-16 are skipped and listed. To search only the active note, use **Edit > Find and replace > Find...** (`Mod+F`).
 
-Use **File filters** in the search header to narrow the Markdown files searched. For example, enter `guides/**/*.md` in **Include** and `**/archive/**` in **Exclude**. Paths are relative to the open folder. Right-click a folder in the navigator and choose **Find in this folder...** or **Replace in this folder...** to fill **Include** for that folder and its subfolders.
+Toggle **File filters** in the Find controls to narrow the Markdown files searched. For example, enter `guides/**/*.md` in **Include** and `**/archive/**` in **Exclude**. Paths are relative to the open folder. Choose **File filters** again or press `Escape` from a filter field to collapse the section. Active filters still apply when collapsed. Right-click a folder in the navigator and choose **Find in this folder...** or **Replace in this folder...** to fill **Include** for that folder and its subfolders.
 
 ## Replace across the folder
 
-1. Choose **Edit > Find and replace > Replace in folder...** (`Mod+Shift+H`), or choose **Show replace** beside the search field if the folder search is already open.
+1. Choose **Edit > Find and replace > Replace in folder...** (`Mod+Shift+H`), or toggle **Replace** in the Find controls.
 2. Enter the search text and **Replace with** text. The preview strikes out each match and shows its replacement beside it.
 3. Review the complete preview. Use **File filters** to narrow which files will be replaced. Editing a field updates the preview before any file is written.
-4. Choose the **Replace all** icon beside **Replace with** once the preview is complete. If a previewed open document has unsaved edits, save or discard them when asked. The preview refreshes before writing.
+4. Choose the **Replace all** icon beside the replacement field once the preview is complete. If a previewed open document has unsaved edits, save or discard them when asked. The preview refreshes before writing.
 
 Leafdown writes files in turn and reports results. A file changed since the preview, one that cannot be written, or one edited in another window is skipped and listed; other files can still be replaced. Normally only lines with replacements change. A warning-marked file is written as Save would write it and can also change formatting elsewhere, such as table padding.
 

@@ -266,7 +266,7 @@ describe("desktop folder search", () => {
         };
       });
 
-      if (layout.overflows || !layout.rowsFit || layout.queryWidth < 80) {
+      if (layout.overflows || !layout.rowsFit || layout.queryWidth < 120) {
         throw new Error(`The folder search view does not fit: ${JSON.stringify(layout)}`);
       }
     } finally {
@@ -305,10 +305,13 @@ describe("desktop folder search", () => {
     expect(await readFile(folderSearch.nearPath, "utf8")).toBe(nearMarkdown);
     expect(await readFile(folderSearch.farPath, "utf8")).toBe(farMarkdown);
 
-    await panel().$("aria/Hide replace").click();
-    await browser.waitUntil(() => isFocused('button[aria-label="Show replace"]'), {
+    const replaceToggle = panel().$('button[aria-label="Replace"]');
+    await expect(replaceToggle).toHaveAttribute("aria-pressed", "true");
+    await replaceToggle.click();
+    await browser.waitUntil(() => isFocused('button[aria-label="Replace"]'), {
       timeoutMsg: "The inline replace trigger did not regain focus.",
     });
+    await expect(replaceToggle).toHaveAttribute("aria-pressed", "false");
     await browser.keys("Enter");
     await browser.waitUntil(() => isFocused('input[aria-label="Replace with"]'), {
       timeoutMsg: "The inline replace trigger did not focus the replacement field.",
@@ -325,15 +328,28 @@ describe("desktop folder search", () => {
 
     try {
       await browser.setWindowSize(640, 720);
+      const filtersToggle = panel().$("aria/File filters");
+      await filtersToggle.click();
+      await expect(filtersToggle).toHaveAttribute("aria-pressed", "true");
       const layout = await browser.execute(async () => {
         const searchPanel = document.querySelector('[data-testid="folder-search-panel"]');
-        const query = searchPanel?.querySelector('input[aria-label="Search in folder"]');
-        const replacement = searchPanel?.querySelector('input[aria-label="Replace with"]');
-        const action = searchPanel?.querySelector('button[aria-label="Replace all"]');
-        const collapse = searchPanel?.querySelector('button[aria-label="Hide replace"]');
+        const action = searchPanel?.querySelector('[data-testid="folder-replace-all"]');
+        const groups = searchPanel?.querySelectorAll('[data-slot="input-group"]');
+        const toggles = searchPanel?.querySelectorAll('[aria-label="Find options"] button');
+        const dividers = searchPanel?.querySelectorAll(
+          '[data-testid="folder-search-filters"] [data-slot="separator"]',
+        );
+        const searchStatus = searchPanel?.querySelector('[data-testid="folder-search-status"]');
 
-        if (!searchPanel || !query || !replacement || !action || !collapse) {
-          throw new Error("The folder search panel or its replacement controls are missing.");
+        if (
+          !searchPanel ||
+          !action ||
+          groups?.length !== 4 ||
+          toggles?.length !== 4 ||
+          dividers?.length !== 2 ||
+          !searchStatus
+        ) {
+          throw new Error("The folder search fields or the replacement action are missing.");
         }
 
         const gridTransitions = searchPanel
@@ -341,26 +357,44 @@ describe("desktop folder search", () => {
           .filter(
             (animation) =>
               animation instanceof CSSTransition &&
-              (animation.transitionProperty === "grid-template-columns" ||
-                animation.transitionProperty === "grid-template-rows"),
+              animation.transitionProperty === "grid-template-rows",
           );
         await Promise.allSettled(gridTransitions.map((transition) => transition.finished));
 
-        const queryRect = query.getBoundingClientRect();
-        const replacementRect = replacement.getBoundingClientRect();
+        const [findRect, replaceRect, includeRect, excludeRect] = Array.from(groups, (group) =>
+          group.getBoundingClientRect(),
+        );
         const actionRect = action.getBoundingClientRect();
-        const collapseRect = collapse.getBoundingClientRect();
+        const toolbarTop = toggles[0].getBoundingClientRect().top;
+        const firstDivider = dividers[0].getBoundingClientRect();
+        const lastDivider = dividers[1].getBoundingClientRect();
 
         return {
           overflows: searchPanel.scrollWidth > searchPanel.clientWidth,
-          fieldsAligned: Math.abs(queryRect.left - replacementRect.left) < 1,
-          fieldsStacked: queryRect.bottom <= replacementRect.top,
+          fieldsAligned:
+            [replaceRect, includeRect, excludeRect].every(
+              (rect) => Math.abs(findRect.left - rect.left) < 1,
+            ) &&
+            [actionRect, includeRect, excludeRect].every(
+              (rect) => Math.abs(findRect.right - rect.right) < 1,
+            ),
+          fieldsStacked:
+            findRect.bottom + 6 <= replaceRect.top &&
+            replaceRect.bottom + 6 <= includeRect.top &&
+            includeRect.bottom + 6 <= excludeRect.top,
           actionBesideReplacement:
-            replacementRect.right <= actionRect.left &&
-            actionRect.top < replacementRect.bottom &&
-            actionRect.bottom > replacementRect.top,
-          collapseAfterAction:
-            actionRect.right <= collapseRect.left && actionRect.top === collapseRect.top,
+            !groups[1].contains(action) &&
+            replaceRect.right + 4 <= actionRect.left &&
+            Math.abs(actionRect.top - replaceRect.top) < 1 &&
+            Math.abs(actionRect.bottom - replaceRect.bottom) < 1,
+          filtersSeparated:
+            replaceRect.bottom <= firstDivider.top &&
+            firstDivider.bottom <= includeRect.top &&
+            excludeRect.bottom <= lastDivider.top &&
+            lastDivider.bottom <= searchStatus.getBoundingClientRect().top,
+          togglesTogether: Array.from(toggles).every(
+            (toggle) => Math.abs(toggle.getBoundingClientRect().top - toolbarTop) < 1,
+          ),
         };
       });
 
@@ -369,8 +403,13 @@ describe("desktop folder search", () => {
         fieldsAligned: true,
         fieldsStacked: true,
         actionBesideReplacement: true,
-        collapseAfterAction: true,
+        filtersSeparated: true,
+        togglesTogether: true,
       });
+      await filtersToggle.click();
+      await expect(
+        panel().$('[data-testid="folder-search-filters"] > [data-slot="separator"]'),
+      ).toBeDisplayed();
     } finally {
       await browser.setWindowSize(originalWindowSize.width, originalWindowSize.height);
     }
@@ -428,23 +467,47 @@ describe("desktop folder search", () => {
     await expect(panel()).not.toExist();
   });
 
-  it("opens a scoped folder search and filters its files from the header popover", async () => {
+  it("opens a scoped folder search and filters its files from the inline controls", async () => {
     const notes = $('[data-testid="article-navigator-host"]').$("aria/notes");
     await notes.click({ button: "right" });
     await $("aria/Find in this folder...").click();
     await searchFor("lamp", "2 results in 1 file");
 
+    const filters = panel().$('[data-testid="folder-search-filters"]');
     await panel().$("aria/File filters, 1 active").click();
-    const filters = $('[data-slot="popover-content"]');
-    const include = $('[data-slot="popover-content"] input[placeholder="docs/**/*.md"]');
-    const exclude = $('[data-slot="popover-content"] input[placeholder="**/archive/**"]');
+    const include = filters.$('input[placeholder="docs/**/*.md"]');
+    const exclude = filters.$('input[placeholder="**/archive/**"]');
     await expect(include).toHaveValue("notes/**");
+    await browser.waitUntil(() => isFocused('input[placeholder="docs/**/*.md"]'), {
+      timeoutMsg: "The inline Include field did not take focus.",
+    });
+
+    const fieldsFit = await browser.execute(() => {
+      const searchPanel = document.querySelector('[data-testid="folder-search-panel"]');
+      const searchQueryInput = searchPanel?.querySelector('input[aria-label="Search in folder"]');
+      const includeField = searchPanel?.querySelector('input[placeholder="docs/**/*.md"]');
+
+      if (!searchPanel || !searchQueryInput || !includeField) {
+        return false;
+      }
+
+      const panelBounds = searchPanel.getBoundingClientRect();
+      const fieldBounds = includeField.getBoundingClientRect();
+
+      return (
+        fieldBounds.top >= searchQueryInput.getBoundingClientRect().bottom &&
+        fieldBounds.left >= panelBounds.left &&
+        fieldBounds.right <= panelBounds.right
+      );
+    });
+    expect(fieldsFit).toBe(true);
+
     await exclude.setValue("**/beta.md");
     await browser.waitUntil(async () => (await status().getText()) === "No results", {
       timeoutMsg: "The Exclude glob did not remove the scoped file.",
     });
     await pressKey("Escape");
-    await expect(filters).not.toBeDisplayed();
+    await expect(panel().$("aria/File filters, 2 active")).toHaveAttribute("aria-pressed", "false");
     await expect(panel()).toBeDisplayed();
   });
 });

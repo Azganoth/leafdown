@@ -11,6 +11,7 @@ import {
   getSourceProjectionClipboardSlice,
   hasActiveSourceProjection,
 } from "../plugins/sourceProjection";
+import { tagCopiedFrame } from "./frameClipboard";
 
 export interface EditorClipboardPayload {
   html: string;
@@ -46,6 +47,7 @@ export const getDefaultClipboardPayload = (view: EditorView): EditorClipboardPay
     : serializedSelection;
   const selectedNode =
     view.state.selection instanceof NodeSelection ? view.state.selection.node : null;
+  if (selectedNode?.type.name === "drawing_frame") tagCopiedFrame(view, serializedHtml.dom);
   const frontmatterText =
     selectedNode?.type.name === FRONTMATTER_NODE_NAME
       ? serializeFrontmatter({ ...selectedNode.attrs, value: selectedNode.textContent })

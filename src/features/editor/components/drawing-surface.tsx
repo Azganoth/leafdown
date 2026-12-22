@@ -21,10 +21,10 @@ import {
   moveItem,
   putItem,
   removeItem,
-  hit,
   type Item,
   type DrawingHistory,
 } from "../utils/drawingGeometry";
+import { hit } from "../utils/drawingHit";
 import { drawObject, loadAsset } from "../utils/drawingRenderer";
 import { newObject, extendObject, importRaster, type Tool } from "../utils/drawingTools";
 import type { DrawingDialogProps } from "./drawing-dialog";
@@ -64,6 +64,8 @@ const overview = (scene: DrawingScene): Bounds => {
 };
 
 export default function DrawingSurface({
+  save,
+  removeDrawing,
   paths,
   openCard,
   documentPath,
@@ -240,20 +242,8 @@ export default function DrawingSurface({
   };
   const point = (e: PointerEvent) =>
     viewport.current!.toModelCoordFromClientCoord([e.clientX, e.clientY]);
-  const start = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (e.button > 1 || gesture.current) return;
-    e.currentTarget.focus();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const vp = viewport.current!;
-    const p = point(e);
-    const mode = e.button === 1 ? "hand" : tool;
+  const makeItem = (mode: Tool, p: Point, vp: Viewport) => {
     let item: Item | undefined;
-    if (mode === "eraser") {
-      const target = hit(scene, p, 5 / vp.zoom);
-      if (target && "kind" in target) remove(target);
-      return;
-    }
-    if (mode === "card" || mode === "image") return;
     if (
       mode === "pen" ||
       mode === "highlighter" ||
@@ -279,6 +269,22 @@ export default function DrawingSurface({
         order: scene.frames.length,
         scale: 1,
       };
+    return item;
+  };
+  const start = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (e.button > 1 || gesture.current) return;
+    e.currentTarget.focus();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const vp = viewport.current!;
+    const p = point(e);
+    const mode = e.button === 1 ? "hand" : tool;
+    if (mode === "eraser") {
+      const target = hit(scene, p, 5 / vp.zoom);
+      if (target && "kind" in target) remove(target);
+      return;
+    }
+    if (mode === "card" || mode === "image") return;
+    const item = makeItem(mode, p, vp);
     if (mode !== "hand") setSelected(item?.id);
     gesture.current = {
       start: p,
@@ -340,6 +346,13 @@ export default function DrawingSurface({
       className="drawing-surface h-[calc(100dvh-3rem)] w-[calc(100vw-2rem)] max-w-none overflow-hidden p-0 sm:max-w-none"
       onKeyDown={(event) => {
         const target = event.target;
+        if (save && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+          event.preventDefault();
+          event.stopPropagation();
+          canvas?.focus();
+          save(event.shiftKey);
+          return;
+        }
         if (
           target instanceof HTMLInputElement ||
           target instanceof HTMLTextAreaElement ||
@@ -358,7 +371,21 @@ export default function DrawingSurface({
         else if ((event.ctrlKey || event.metaKey) && (key === "z" || key === "y"))
           step(event.shiftKey || key === "y");
         else if (selection && (key === "delete" || key === "backspace")) remove(selection);
-        else if (selection && key.startsWith("arrow")) {
+        else if (target === canvas && key === "enter" && viewport.current && tool !== "select") {
+          const item = makeItem(tool, center(), viewport.current);
+          if (item) {
+            commit(putItem(scene, item));
+            setSelected(item.id);
+            setTool("select");
+          }
+        } else if (target === canvas && key.startsWith("arrow") && !selection && viewport.current) {
+          const vp = viewport.current;
+          const delta = (event.shiftKey ? 200 : 40) / vp.zoom;
+          vp.applyDeltaCenter(
+            key === "arrowright" ? delta : key === "arrowleft" ? -delta : 0,
+            key === "arrowdown" ? delta : key === "arrowup" ? -delta : 0,
+          );
+        } else if (selection && key.startsWith("arrow")) {
           const d = event.shiftKey ? 10 : 1;
           commit(
             putItem(
@@ -379,8 +406,9 @@ export default function DrawingSurface({
       <canvas
         ref={setCanvas}
         aria-label={t("command.view.drawing")}
+        aria-description={t("drawing.keys")}
         tabIndex={0}
-        className="absolute inset-0 size-full touch-none outline-none"
+        className="absolute inset-0 size-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-inset"
         style={{
           backgroundPosition: `${-camera.x * camera.zoom}px ${-camera.y * camera.zoom}px`,
           cursor: tool === "select" ? "default" : tool === "hand" ? "grab" : "crosshair",
@@ -426,6 +454,19 @@ export default function DrawingSurface({
           <Redo2Icon />
         </button>
       </div>
+      {removeDrawing &&
+        (scene.frames.length + scene.objects.length > 0 || !!scene.owner) &&
+        !request.linked().size && (
+          <button
+            className="absolute top-5 right-24 text-xs text-white/80 hover:text-white"
+            onClick={() => {
+              close();
+              removeDrawing();
+            }}
+          >
+            {t("drawing.remove")}
+          </button>
+        )}
       <Button className="absolute top-3 right-3" onClick={close}>
         {t("drawing.done")}
       </Button>

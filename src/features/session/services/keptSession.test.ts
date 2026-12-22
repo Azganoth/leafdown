@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { emptyDrawing } from "@/features/document";
 import type { MilkdownEditorBridge } from "@/features/editor";
 import { useSettingsStore } from "@/features/preferences";
 import type { Disposable } from "@/lib/lifecycle";
@@ -72,6 +73,29 @@ const editorWithText = (
 ): MilkdownEditorBridge => createMilkdownEditorBridge({ getSettledMarkdown: text, ...overrides });
 
 describe("kept session", () => {
+  it("restores a drawing-only untitled draft as a single generation", async () => {
+    const drawing = {
+      scene: emptyDrawing(),
+      dirty: true,
+      inkOnly: true,
+      fingerprint: null,
+      unavailable: false,
+    };
+    mockTauriApi({
+      restoreWindowSession: () =>
+        keptWindow(
+          { tabs: [keptUntitledTab({ snapshotId: "drawing-v1-a", isDirty: true })] },
+          { "drawing-v1-a": JSON.stringify({ markdown: "", drawing }) },
+        ),
+    });
+    await restoreKeptWindowSession();
+    expect(useSessionStore.getState().tabs[0].document).toMatchObject({
+      content: "",
+      isDirty: true,
+      drawing,
+    });
+  });
+
   let following: Disposable | null = null;
 
   const follow = () => {

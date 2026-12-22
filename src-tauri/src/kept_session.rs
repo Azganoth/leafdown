@@ -172,6 +172,12 @@ impl KeptSession {
         fs::create_dir_all(snapshots_directory.as_path()).map_err(write_failed)?;
 
         for snapshot in &snapshots {
+            if snapshot.id.starts_with("drawing-v1-")
+                && (snapshot.text.len() > 48 * 1024 * 1024
+                    || !crate::document::drawing::snapshot_valid(&snapshot.text))
+            {
+                return Err(write_failed(io::ErrorKind::InvalidData.into()));
+            }
             write_file_atomically(
                 snapshot_path(snapshots_directory.as_path(), snapshot.id.as_str()).as_path(),
                 snapshot.text.as_bytes(),
@@ -465,7 +471,24 @@ fn read_snapshots(directory: &Path, ids: &[String]) -> HashMap<String, String> {
     ids.iter()
         .filter(|id| validate_snapshot_id(id).is_ok())
         .filter_map(|id| {
-            match fs::read_to_string(snapshot_path(snapshots_directory.as_path(), id)) {
+            let path = snapshot_path(snapshots_directory.as_path(), id);
+            let metadata = fs::symlink_metadata(&path).ok()?;
+            if !metadata.is_file()
+                || crate::revision_history::is_link(&metadata)
+                || metadata.len() > 48 * 1024 * 1024
+            {
+                return None;
+            }
+            match fs::read_to_string(path) {
+                Ok(text)
+                    if id.starts_with("drawing-v1-")
+                        && !crate::document::drawing::snapshot_valid(&text) =>
+                {
+                    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+                    let markdown = value["markdown"].as_str()?;
+                    let readable = serde_json::json!({"markdown":markdown,"drawing":{"scene":null,"fingerprint":null,"unavailable":true},"partial":true});
+                    Some((id.clone(),readable.to_string()))
+                }
                 Ok(text) => Some((id.clone(), text)),
                 Err(error) => {
                     log::warn!("failed to read kept snapshot {id}: {error}");

@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
+import { undo } from "@milkdown/kit/prose/history";
 import { NodeSelection } from "@milkdown/kit/prose/state";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
+import { requestConfirmation } from "@/lib/confirmation";
 import { setupMilkdownEditorMount } from "@/test/utils/milkdown";
 
-import { getDefaultClipboardPayload } from "../utils/clipboard";
+import { deleteClipboardSelection, getDefaultClipboardPayload } from "../utils/clipboard";
+import { pasteCopiedFrame } from "../utils/frameClipboard";
 import { FRAME, requestDrawing, type DrawingRequest } from "./drawing";
+vi.mock("@/lib/confirmation", () => ({ requestConfirmation: vi.fn(async () => false) }));
 const mount = setupMilkdownEditorMount();
 it("preserves standalone references and ignores examples and inline images", async () => {
   const source = "![A &amp; B](leafdown-frame:f_7)";
@@ -40,4 +44,49 @@ it("inserts duplicate references without mutating the scene and rejects a stale 
   expect(requests[0].insert(frame)).toBe(true);
   expect(getMarkdown().match(/leafdown-frame:abc/gu)).toHaveLength(2);
   expect(requests[0].linked().size).toBe(1);
+});
+
+it("copies a frame reference without scene data and restores a cut in prose history", async () => {
+  const source = "![Shared crop](leafdown-frame:shared)";
+  const { root, view, getMarkdown } = await mount(source + "\n\nAfter");
+  root.dataset.drawingHost = "";
+  Object.assign(root, {
+    drawing: {
+      scene: {
+        id: "private-scene",
+        frames: [{ id: "shared", title: "Secret title", bounds: [0, 0, 300, 200] }],
+      },
+    },
+  });
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, 0)));
+  const payload = getDefaultClipboardPayload(view);
+  expect(payload?.text).toBe(source);
+  expect(payload?.html).toContain("data-clipboard-frame");
+  expect(payload?.html).not.toMatch(/private-scene|Secret title/u);
+  deleteClipboardSelection(view);
+  expect(getMarkdown()).not.toContain("leafdown-frame");
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(getMarkdown()).toContain(source);
+});
+
+it("offers only the description for an unavailable cross-document crop and honors cancellation", async () => {
+  const source = await mount("![Unavailable](leafdown-frame:shared)");
+  const destination = await mount("Target");
+  source.root.dataset.drawingHost = "";
+  destination.root.dataset.drawingHost = "";
+  source.view.dispatch(
+    source.view.state.tr.setSelection(NodeSelection.create(source.view.state.doc, 0)),
+  );
+  const html = getDefaultClipboardPayload(source.view)?.html;
+  expect(pasteCopiedFrame(source.view, html)).toBe(false);
+  expect(pasteCopiedFrame(destination.view, html)).toBe(true);
+  await Promise.resolve();
+  expect(requestConfirmation).toHaveBeenCalledWith(
+    expect.objectContaining({ confirmLabel: "Paste description" }),
+  );
+  expect(destination.getMarkdown()).toBe("Target\n");
+  vi.mocked(requestConfirmation).mockResolvedValueOnce(true);
+  expect(pasteCopiedFrame(destination.view, html)).toBe(true);
+  await vi.waitFor(() => expect(destination.getMarkdown()).toContain("Unavailable"));
+  expect(destination.getMarkdown()).not.toContain("leafdown-frame:");
 });

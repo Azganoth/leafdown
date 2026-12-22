@@ -6,6 +6,7 @@ import {
   toSavedDocument,
   toUntitledDocument,
   type ActiveDocumentState,
+  type DrawingState,
 } from "@/features/document";
 import { getScanFolderContextErrorMessage, scanFolderContext } from "@/features/folder-context";
 import { useSettingsStore } from "@/features/preferences";
@@ -75,7 +76,14 @@ class KeptSessionReporter {
 
     disposables.add(
       toDisposable(
-        useSessionStore.subscribe(() => {
+        useSessionStore.subscribe((current, previous) => {
+          for (const tab of current.tabs) {
+            if (
+              tab.document.drawing !==
+              previous.tabs.find((old) => old.id === tab.id)?.document.drawing
+            )
+              this.edited.add(tab.id);
+          }
           this.changed = true;
         }),
       ),
@@ -163,11 +171,17 @@ class KeptSessionReporter {
           let snapshotId = this.snapshotIds.get(tab.id);
 
           if (!snapshotId || this.edited.has(tab.id)) {
-            snapshotId = crypto.randomUUID();
+            snapshotId = (tab.document.drawing ? "drawing-v1-" : "") + crypto.randomUUID();
             snapshotTabIds.push(tab.id);
             this.snapshotIds.set(tab.id, snapshotId);
             this.edited.delete(tab.id);
-            snapshots.push({ id: snapshotId, text: readUnsavedText(tab) });
+            const markdown = readUnsavedText(tab);
+            snapshots.push({
+              id: snapshotId,
+              text: tab.document.drawing
+                ? JSON.stringify({ markdown, drawing: tab.document.drawing })
+                : markdown,
+            });
           }
 
           return { snapshotId, viewState };
@@ -379,7 +393,28 @@ const restoreTab = async (
   snapshots: Readonly<Record<string, string>>,
   reservedContext = false,
 ) => {
-  const text = tab.snapshotId === null ? undefined : snapshots[tab.snapshotId];
+  let text = tab.snapshotId === null ? undefined : snapshots[tab.snapshotId];
+  let drawing: DrawingState | undefined;
+  if (text !== undefined && tab.snapshotId?.startsWith("drawing-v1-")) {
+    try {
+      const snapshot = JSON.parse(text) as {
+        markdown: string;
+        drawing: DrawingState;
+        partial?: boolean;
+      };
+      if (typeof snapshot.markdown !== "string" || !snapshot.drawing)
+        throw new Error("Invalid paired draft");
+      text = snapshot.markdown;
+      drawing = snapshot.drawing;
+      if (snapshot.partial)
+        notifyPersistentWarning({
+          title: t("drawing.unavailable"),
+          description: t("drawing.partial"),
+        });
+    } catch {
+      text = undefined;
+    }
+  }
 
   if (tab.kind === "untitled") {
     if (tab.isDirty && text === undefined) {
@@ -390,6 +425,7 @@ const restoreTab = async (
       document: toUntitledDocument({
         id: tab.id,
         content: text ?? "",
+        ...(drawing && { drawing }),
         lineEnding: tab.lineEnding,
         encoding: tab.encoding,
         isDirty: tab.isDirty,
@@ -411,7 +447,7 @@ const restoreTab = async (
 
   const document =
     tab.isDirty && text !== undefined
-      ? toUnsavedDocument(tab, text)
+      ? { ...toUnsavedDocument(tab, text), ...(drawing && { drawing }) }
       : await reopenSavedDocument(tab, tab.isDirty);
 
   if (!document) {

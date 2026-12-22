@@ -16,7 +16,7 @@
 
 ### Keep one shared drawing beside the Markdown file
 
-**Decision:** A document can own one local drawing. Store it in a versioned JSON file beside the Markdown, appending `.drawing.json` to the complete filename. A standalone Markdown image with a stable frame ID identifies a region of the drawing. Keep prose editing in Milkdown and use BlockSuite Edgeless for the modal drawing editor. This is the selected direction for [#814](https://github.com/Azganoth/leafdown/issues/814), with implementation deferred.
+**Decision:** A document can own one local drawing. Store it in a versioned JSON file beside the Markdown, appending `.drawing.json` to the complete filename. A standalone Markdown image with a stable frame ID identifies a region of the drawing. Keep prose editing in Milkdown and use BlockSuite Edgeless for the modal drawing editor. This is the selected direction for [#814](https://github.com/Azganoth/leafdown/issues/814).
 
 **Rationale:** An inline payload travels with the text and fits a single replacement, but even one stroke changes the Markdown and exposes opaque data in other editors. A companion keeps prose readable and allows a drawing-only save to leave Markdown bytes and timestamps alone. Keeping the extension distinguishes `notes.md` from `notes.markdown`. The drawing is user content. Opening a folder creates no metadata. A separate editor lets a writer follow a drawing beyond a crop without intercepting selection, scrolling or typing in prose.
 

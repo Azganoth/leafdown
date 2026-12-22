@@ -26,6 +26,10 @@ export {
   closeDocumentTab,
   createNewMarkdownDocument,
   retainEditorMarkdown,
+  retryDocumentDrawing,
+  saveDocumentTab,
+  saveDocumentTabAs,
+  removeDocumentDrawing,
   saveActiveMarkdownDocument,
   saveActiveMarkdownDocumentAs,
 } from "./services/documentWorkflows";

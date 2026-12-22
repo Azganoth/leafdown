@@ -70,6 +70,16 @@ pub(crate) enum HistoryError {
     StorageUnavailable,
 }
 
+pub(crate) fn same_file(a: &Path, b: &Path) -> io::Result<bool> {
+    Ok(native::identity(&fs::File::open(a)?)?.id == native::identity(&fs::File::open(b)?)?.id)
+}
+
+fn drawing_root(store: &Store) -> PathBuf {
+    let mut root = store.root.as_os_str().to_owned();
+    root.push(".drawings");
+    PathBuf::from(root)
+}
+
 impl History {
     pub(crate) fn initialize<R: Runtime>(app: &impl Manager<R>) {
         let root = app.path().app_local_data_dir().ok().map(|directory| {
@@ -118,7 +128,7 @@ impl History {
             if let Some(store) = store
                 && path.parent().is_some_and(Path::exists)
             {
-                drawing::recover(&store.root.with_extension("drawings"), path)?;
+                drawing::recover(&drawing_root(store), path)?;
             }
             Ok(())
         })
@@ -187,15 +197,33 @@ impl History {
         inspect_staged: impl FnOnce(&Path) -> T,
     ) -> Result<(T, bool), E> {
         self.with_store(|store| {
-            verify()?;
             let target = resolve_symlinked_target(path);
+            if let Some(store) = store
+                && options.is_some()
+                && is_supported_markdown_path(&target)
+            {
+                drawing::recover(&drawing_root(store), &target).map_err(&write_error)?;
+            }
+            verify()?;
             let mut staged =
                 stage_file(&target, |file| file.write_all(saved.content)).map_err(&write_error)?;
             let staged_result = inspect_staged(staged.path());
 
             let mut options = options;
             let change = options.as_mut().and_then(|o| o.drawing.take());
-            let unchanged_text = change.as_ref().is_some_and(|c| c.markdown == saved.sha256);
+            if options.as_ref().is_some_and(|o| o.new_lineage)
+                && change.is_none()
+                && !matches!(drawing::verified(path), Ok(None))
+            {
+                return Err(write_error(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "Drawing already exists",
+                )));
+            }
+            let unchanged_text = change.as_ref().is_some_and(|c| {
+                c.markdown == saved.sha256
+                    || (c.markdown.is_empty() && drawing::same_text(&target, saved.content))
+            });
             let capture_path = if unchanged_text {
                 &target
             } else {
@@ -230,7 +258,7 @@ impl History {
                     return Err(write_error(io::ErrorKind::NotFound.into()));
                 };
                 if let Err(error) = drawing::publish(
-                    &store.root.with_extension("drawings"),
+                    &drawing_root(store),
                     &target,
                     change,
                     saved.content,
@@ -266,12 +294,12 @@ impl History {
     pub(crate) fn rename<T, E>(
         &self,
         path: &Path,
-        operation: impl FnOnce() -> Result<T, E>,
+        operation: impl FnOnce(Option<PathBuf>) -> Result<T, E>,
         destination: impl FnOnce(&T) -> &Path,
     ) -> Result<T, E> {
         self.with_store(|store| {
             let lineages = store.map(|store| store.under_path(path));
-            let result = operation()?;
+            let result = operation(store.map(drawing_root))?;
             if let (Some(store), Some(lineages)) = (store, lineages) {
                 report_maintenance_failure(
                     lineages.and_then(|lineages| store.moved(path, destination(&result), lineages)),

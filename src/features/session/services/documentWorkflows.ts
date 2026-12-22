@@ -1,6 +1,8 @@
 import { documentDir, join } from "@tauri-apps/api/path";
 
 import {
+  recoverDrawing,
+  trashDrawing,
   drawingChange,
   ensureMarkdownExtension,
   formatEncodingName,
@@ -221,6 +223,23 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
     return false;
   }
 
+  if (
+    (latestDocument.drawing?.unavailable ||
+      (!latestDocument.drawing?.scene &&
+        (
+          documentEditorBridge.getMarkdown(getActiveDocumentKey(latestDocument)) ??
+          latestDocument.content
+        ).includes("](leafdown-frame:"))) &&
+    (latestDocument.status !== "saved" || !isSamePath(latestDocument.path, path))
+  ) {
+    const accepted = await requestConfirmation({
+      title: t("drawing.unavailable"),
+      message: t("drawing.onlyMarkdown"),
+      confirmLabel: t("drawing.copyProse"),
+      cancelLabel: t("drawing.cancel"),
+    });
+    if (!accepted || getCurrentDocument(version) !== latestDocument) return false;
+  }
   const serializedDocument = serializeDocumentForSave(
     latestDocument,
     latestDocument.status !== "saved" || !isSamePath(latestDocument.path, path),
@@ -625,4 +644,63 @@ const getFolderContextAfterSaveAs = async (
   }
 
   return null;
+};
+
+export const retryDocumentDrawing = (tabId: string, ids: string[], confirmed?: string) =>
+  saveTaskQueue.run(async () => {
+    const tab = findTab(useSessionStore.getState(), tabId);
+    const doc = tab?.document;
+    if (!tab || doc?.status !== "saved" || doc.drawing?.scene) throw new Error("Drawing changed");
+    const recovery = await recoverDrawing(doc.path, doc.fingerprint, ids, confirmed);
+    if (findCurrentTab(useSessionStore.getState(), tab.id, tab.generation)?.document !== doc)
+      throw new Error("Document changed");
+    if (recovery.drawing?.scene)
+      useSessionStore
+        .getState()
+        .replaceTabDocument(tab.id, { ...doc, drawing: recovery.drawing, externalChange: null });
+    return recovery;
+  });
+
+export const removeDocumentDrawing = async (tabId: string) => {
+  const tab = findTab(useSessionStore.getState(), tabId);
+  if (!tab?.document.drawing?.scene) return;
+  const accepted = await requestConfirmation({
+    title: t("drawing.remove"),
+    message: t("drawing.confirmRemove"),
+    confirmLabel: t("drawing.removeNow"),
+    cancelLabel: t("drawing.cancel"),
+  });
+  if (!accepted || findTab(useSessionStore.getState(), tabId)?.document !== tab.document) return;
+  if (tab.document.isDirty && !(await saveDocumentTab(tabId))) return;
+  await saveTaskQueue.run(async () => {
+    const current = findTab(useSessionStore.getState(), tabId);
+    const doc = current?.document;
+    if (
+      !current ||
+      doc?.status !== "saved" ||
+      doc.isDirty ||
+      !doc.drawing?.fingerprint ||
+      doc.drawing.scene?.id !== tab.document.drawing?.scene?.id
+    )
+      return;
+    const markdown = documentEditorBridge.getSettledMarkdown(doc.path) ?? doc.content;
+    if (markdown.includes("leafdown-frame:")) {
+      notifyError(t("drawing.linked"));
+      return;
+    }
+    try {
+      await trashDrawing(doc.path, doc.fingerprint, doc.drawing.fingerprint);
+      const latest = findCurrentTab(
+        useSessionStore.getState(),
+        tabId,
+        current.generation,
+      )?.document;
+      if (latest === doc)
+        useSessionStore
+          .getState()
+          .replaceTabDocument(tabId, { ...doc, drawing: undefined }, { reload: true });
+    } catch {
+      notifyError(t("drawing.removeFailed"));
+    }
+  });
 };

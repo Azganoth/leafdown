@@ -71,3 +71,23 @@ it("keeps freehand paths, reversed connectors, and geometry in the saved coordin
     end: "arrow",
   });
 });
+
+it("selects ink and routed lines by their visible paths inside an overlapping crop", async () => {
+  const { hit } = await import("./drawingHit");
+  const { newObject } = await import("./drawingTools");
+  const scene = putItem(emptyDrawing(), {
+    id: "f",
+    title: "Frame",
+    order: 0,
+    scale: 1,
+    bounds: [0, 0, 200, 200],
+  });
+  const connector = newObject("connector", [0, 0], scene);
+  for (const variant of ["elbow", "straight", "curve"]) {
+    const drawing = putItem(scene, { ...connector, variant });
+    expect(hit(drawing, [90, 50], 3)?.id).toBe(connector.id);
+    expect(hit(drawing, [5, 85], 3)?.id).toBe("f");
+  }
+  const ink = putItem(scene, { ...connector, kind: "pen", variant: "" });
+  expect(hit(ink, [5, 85], 3)?.id).toBe("f");
+});

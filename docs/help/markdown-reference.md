@@ -219,6 +219,14 @@ As shown before [@doe2026, pp. 4-6].
 
 **Try it:** Type the bracketed form, then click or arrow into it to edit. Escape the `@` as `\@` to keep bracketed text literal instead.
 
+## Drawing frames
+
+Choose **Insert > Drawing frame...** to place a new frame or reuse one from the same document. Double-click the preview or press Enter on the selected frame to edit. **View > Drawing surface** opens the whole drawing. Select a frame to change its bounds or insert another reference. Overlapping frames show the same marks. **Remove from page** removes one reference and keeps the drawing.
+
+Choose a drawing tool with the keyboard and press Enter on the canvas to place an object. Use the object list to select a frame or mark. Arrow keys move the selection or pan when nothing is selected. Hold Shift for larger steps. Use **Done** to return to the document.
+
+Save a document named `notes.md` and its drawing lives in `notes.md.drawing.json`. Copy both files together. If the preview becomes unavailable, restore the matching drawing file, open the unavailable preview and choose **Retry**. If both files were renamed outside Leafdown, confirm the old and new document names before choosing **Use this drawing**. Export as HTML to share a read-only page with just the visible crops.
+
 ## Diagrams
 
 A fenced code block whose first info word is `mermaid` shows a diagram while the caret is elsewhere. It uses the current light or dark colors. Wide diagrams scroll horizontally. Configuration directives and frontmatter stay in the file but are not previewed.

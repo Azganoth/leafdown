@@ -127,6 +127,7 @@ const reloadExternalDocumentNow = async (
     return current?.document.status === "saved" &&
       getExternalChangeKey(current) === getExternalChangeKey(tab) &&
       getDocumentText(current) === expectedText &&
+      current.document.drawing === document.drawing &&
       current.document.isDirty === document.isDirty
       ? current.document
       : null;
@@ -162,16 +163,24 @@ const reloadExternalDocumentNow = async (
     return false;
   }
 
-  if (reloaded.fingerprint === latestDocument.fingerprint) {
+  const diskDrawing = reloaded.drawing?.unavailable
+    ? "unavailable"
+    : (reloaded.drawing?.fingerprint ?? "");
+  const baseline = latestDocument.drawing?.unavailable
+    ? "unavailable"
+    : (latestDocument.drawing?.fingerprint ?? "");
+  const observed =
+    baseline === diskDrawing ? reloaded.fingerprint : reloaded.fingerprint + "/" + diskDrawing;
+  if (observed === latestDocument.fingerprint) {
     setFileState(latestDocument, reloaded.metadata, null);
     return true;
   }
 
-  if (reloaded.fingerprint !== document.externalChange.fingerprint) {
+  if (observed !== document.externalChange.fingerprint) {
     setFileState(latestDocument, latestDocument.metadata, {
       kind: "modified",
       metadata: reloaded.metadata,
-      fingerprint: reloaded.fingerprint,
+      fingerprint: observed,
     });
     return false;
   }
@@ -181,6 +190,7 @@ const reloadExternalDocumentNow = async (
     toSavedDocument({
       path: latestDocument.path,
       content: reloaded.content,
+      ...(reloaded.drawing && { drawing: reloaded.drawing }),
       lineEnding: reloaded.lineEnding,
       encoding: reloaded.encoding,
       metadata: reloaded.metadata,
@@ -198,7 +208,9 @@ const getUnchangedBaseline = ({ document, generation, tabId }: CheckedDocument) 
   if (
     latestDocument?.status !== "saved" ||
     latestDocument.metadata !== document.metadata ||
-    latestDocument.fingerprint !== document.fingerprint
+    latestDocument.fingerprint !== document.fingerprint ||
+    latestDocument.drawing?.fingerprint !== document.drawing?.fingerprint ||
+    latestDocument.drawing?.unavailable !== document.drawing?.unavailable
   ) {
     return null;
   }

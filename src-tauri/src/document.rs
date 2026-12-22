@@ -287,23 +287,62 @@ pub(crate) async fn inspect_markdown_file(
     path: String,
     metadata: FileMetadataSnapshot,
     fingerprint: String,
+    drawing_version: Option<String>,
 ) -> Result<MarkdownFileState, InspectMarkdownFileError> {
-    inspect_with_history(history.inner().clone(), path, metadata, fingerprint).await
+    inspect_pair(
+        history.inner().clone(),
+        path,
+        metadata,
+        fingerprint,
+        drawing_version.unwrap_or_default(),
+    )
+    .await
 }
 
+#[cfg(test)]
 pub(crate) async fn inspect_with_history(
     history: History,
     path: String,
     metadata: FileMetadataSnapshot,
     fingerprint: String,
 ) -> Result<MarkdownFileState, InspectMarkdownFileError> {
-    let path = PathBuf::from(path);
-    let error_path = path_to_string(path.as_path());
+    inspect_pair(history, path, metadata, fingerprint, String::new()).await
+}
 
+async fn inspect_pair(
+    history: History,
+    path: String,
+    metadata: FileMetadataSnapshot,
+    fingerprint: String,
+    drawing_version: String,
+) -> Result<MarkdownFileState, InspectMarkdownFileError> {
+    let path = PathBuf::from(path);
+    let error_path = path_to_string(&path);
     tauri::async_runtime::spawn_blocking(move || {
         history.observe_read(
             &path,
-            || inspect_markdown_file_state(&path, metadata, &fingerprint),
+            || {
+                let state = inspect_markdown_file_state(&path, metadata, &fingerprint)?;
+                if matches!(state, MarkdownFileState::Missing) {
+                    return Ok(state);
+                }
+                let actual = drawing::version(&path);
+                if actual == drawing_version {
+                    return Ok(state);
+                }
+                let (metadata, text) = match state {
+                    MarkdownFileState::ContentChanged {
+                        metadata,
+                        fingerprint,
+                    } => (metadata, fingerprint),
+                    MarkdownFileState::MetadataChanged { metadata } => (metadata, fingerprint),
+                    _ => (metadata, fingerprint),
+                };
+                Ok(MarkdownFileState::ContentChanged {
+                    metadata,
+                    fingerprint: format!("{text}/{actual}"),
+                })
+            },
             |result| matches!(result, Ok(MarkdownFileState::Missing)),
         )
     })

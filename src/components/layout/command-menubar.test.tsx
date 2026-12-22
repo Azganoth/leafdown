@@ -102,7 +102,8 @@ describe("CommandMenubar", () => {
     const image = menuItem("Image");
     const footnote = menuItem("Footnote");
     expect(items.indexOf(image)).toBe(items.indexOf(link) + 1);
-    expect(items.indexOf(footnote)).toBe(items.indexOf(image) + 1);
+    expect(items.indexOf(menuItem("Drawing frame..."))).toBe(items.indexOf(image) + 1);
+    expect(items.indexOf(footnote)).toBe(items.indexOf(image) + 2);
     await user.click(footnote);
     expect(onExecute).toHaveBeenCalledWith("insert.footnote");
   });

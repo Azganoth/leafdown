@@ -21,7 +21,7 @@ export const showDocumentOpenedElsewhere = (path: string) => {
  */
 export const followDocumentsMovedElsewhere = (fromPath: string, toPath: string) =>
   runAfterPendingSaves(async () => {
-    moveOpenDocuments(fromPath, toPath);
+    await moveOpenDocuments(fromPath, toPath);
     useArticleNavigatorStore.getState().moveDirectoryPaths(fromPath, toPath);
   });
 

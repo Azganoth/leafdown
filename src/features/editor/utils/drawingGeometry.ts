@@ -27,11 +27,6 @@ export const removeItem = (scene: DrawingScene, id: string, linked: Set<string>)
     assets: scene.assets.filter((asset) => objects.some((o) => o.target === asset.digest)),
   };
 };
-export const hit = (scene: DrawingScene, [a, b]: Point, pad: number) => {
-  const inside = ({ bounds: [x, y, w, h] }: Item) =>
-    a >= x - pad && a <= x + w + pad && b >= y - pad && b <= y + h + pad;
-  return scene.objects.findLast(inside) ?? scene.frames.findLast(inside);
-};
 export const box = ([x, y]: Point, [a, b]: Point): Bounds => [
   Math.min(x, a),
   Math.min(y, b),

@@ -178,12 +178,22 @@ export const saveMarkdownDocument = async (
 };
 
 export const inspectMarkdownDocument = async (
-  { fingerprint, metadata, path }: Pick<SavedDocumentState, "fingerprint" | "metadata" | "path">,
+  {
+    drawing,
+    fingerprint,
+    metadata,
+    path,
+  }: Pick<SavedDocumentState, "drawing" | "fingerprint" | "metadata" | "path">,
   cancellationToken: CancellationToken = CancellationToken.None,
 ) => {
   try {
     return await raceWithCancellation(cancellationToken, () =>
-      inspectMarkdownFile({ fingerprint, metadata, path }),
+      inspectMarkdownFile({
+        drawingVersion: drawing?.unavailable ? "unavailable" : (drawing?.fingerprint ?? undefined),
+        fingerprint,
+        metadata,
+        path,
+      }),
     );
   } catch (error) {
     if (isInspectMarkdownFileError(error)) {

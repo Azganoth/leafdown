@@ -18,6 +18,8 @@ export {
   type WriteMarkdownDocumentOptions,
 } from "./services/markdownDocument";
 export {
+  recoverDrawing,
+  trashDrawing,
   MARKDOWN_DOCUMENT_CHANGED_EVENT,
   unwatchMarkdownDocument,
   watchMarkdownDocument,

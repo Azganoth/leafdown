@@ -1,3 +1,4 @@
+import { openMarkdownDocument } from "@/features/document";
 import {
   createFolderArticle,
   createFolderDirectory,
@@ -74,7 +75,7 @@ export const renameFolderEntry = (path: string, name: string) =>
     const nextPath = await renameFolderContextEntry({ folderPath, name, path });
 
     if (nextPath !== path) {
-      moveOpenDocuments(path, nextPath);
+      await moveOpenDocuments(path, nextPath);
       useRecentItemsStore.getState().moveRecentPaths(path, nextPath);
       useArticleNavigatorStore.getState().moveDirectoryPaths(path, nextPath);
       await notifyDocumentsMoved(path, nextPath).catch((error) =>
@@ -103,7 +104,7 @@ export const deleteFolderEntry = async (path: string, kind: FolderEntryKind) => 
         : "session.deleteEntry.fileMessage",
       { name, trash },
     ),
-    detail: path,
+    detail: kind === "file" ? t("drawing.trash", { path }) : path,
     confirmLabel: t("session.deleteEntry.confirm", { trash }),
     cancelLabel: t("session.deleteEntry.cancel"),
   });
@@ -148,7 +149,7 @@ const getTabIdsInside = (path: string) =>
 
 // The editor is keyed by the document path, so a moved document remounts from the Markdown its
 // editor holds now rather than from content that may predate the latest edit.
-export const moveOpenDocuments = (fromPath: string, toPath: string) => {
+export const moveOpenDocuments = async (fromPath: string, toPath: string) => {
   const session = useSessionStore.getState();
 
   for (const { document, id } of session.tabs) {
@@ -159,8 +160,18 @@ export const moveOpenDocuments = (fromPath: string, toPath: string) => {
     const nextPath = rebasePath(document.path, fromPath, toPath);
 
     if (nextPath !== null) {
+      const fingerprint = document.drawing?.fingerprint
+        ? (
+            await openMarkdownDocument(nextPath, undefined, document.fileEncoding.name).catch(
+              () => null,
+            )
+          )?.drawing?.fingerprint
+        : null;
+      const current = useSessionStore.getState().tabs.find((tab) => tab.id === id)?.document;
+      if (current?.status !== "saved") continue;
       session.replaceTabDocument(id, {
-        ...document,
+        ...current,
+        ...(fingerprint && current.drawing && { drawing: { ...current.drawing, fingerprint } }),
         content: documentEditorBridge.getMarkdown(document.path) ?? document.content,
         path: nextPath,
       });

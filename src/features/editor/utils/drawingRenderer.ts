@@ -147,7 +147,11 @@ export const renderFrame = async (
   signal?: AbortSignal,
 ) => {
   const [x, y, w, h] = frame.bounds;
-  const ratio = Math.min(width / w, Math.sqrt(MAX_PIXELS / (w * h)), 8192 / h);
+  if (![x, y, w, h, width].every(Number.isFinite) || Math.min(w, h, width) <= 0)
+    throw new Error("Invalid crop");
+  const ratio = Math.min(Math.min(width, 8192) / w, Math.sqrt(MAX_PIXELS / (w * h)), 8192 / h);
+  if (!Number.isFinite(ratio) || !Number.isFinite(w * ratio) || !Number.isFinite(h * ratio))
+    throw new Error("Invalid scale");
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.floor(w * ratio));
   canvas.height = Math.max(1, Math.floor(h * ratio));
@@ -178,6 +182,8 @@ export const renderFrame = async (
   return { url, size: canvas.width * canvas.height * 4 };
 };
 
+export const releasePreviews = (scene: DrawingScene) => previews.delete(scene);
+
 export const paintPreview = (
   image: HTMLImageElement,
   scene: DrawingScene,
@@ -195,12 +201,13 @@ export const paintPreview = (
     image.removeAttribute("src");
   };
   let job = 0;
+  let visible = false;
   const paint = async () => {
     try {
       const width = Math.min(2048, Math.ceil((image.clientWidth || 800) * devicePixelRatio));
       const key = frame.id + "/" + width;
       const entry = cache.get(key) ?? (await renderFrame(scene, frame, width, signal));
-      if (signal.aborted) return;
+      if (signal.aborted || !visible) return;
       cache.delete(key);
       cache.set(key, entry);
       let size = 0;
@@ -218,7 +225,8 @@ export const paintPreview = (
   const observer = new IntersectionObserver(
     ([entry]) => {
       cancelAnimationFrame(job);
-      if (entry.isIntersecting) job = requestAnimationFrame(() => void paint());
+      visible = entry.isIntersecting;
+      if (visible) job = requestAnimationFrame(() => void paint());
       else clear();
     },
     { rootMargin: "300px" },

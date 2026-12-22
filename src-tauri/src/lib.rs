@@ -166,6 +166,8 @@ pub fn run() {
             export::write_html_export,
             debug::open_webview_devtools,
             diagnostics::get_diagnostics_summary,
+            document::drawing::recover_document_drawing,
+            document::drawing::trash_document_drawing,
             document::drawing::validate_drawing_image,
             image::resolve_markdown_image_target,
             kept_session::clear_kept_session,

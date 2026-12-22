@@ -2,7 +2,11 @@ import { useCallback, useLayoutEffect, useState } from "react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { getActiveDocumentKey, openMarkdownDocument } from "@/features/document";
+import {
+  getActiveDocumentKey,
+  openMarkdownDocument,
+  getSaveMarkdownFileErrorMessage,
+} from "@/features/document";
 import {
   EMPTY_HEADING_OUTLINE,
   HeadingOutline,
@@ -16,17 +20,23 @@ import {
   getSessionFolderPath,
   notifyOpenMarkdownFileError,
   openMarkdownFileAtPath,
+  retryDocumentDrawing,
+  saveDocumentTab,
+  saveDocumentTabAs,
+  removeDocumentDrawing,
   retainEditorMarkdown,
   useSessionStore,
   type DocumentTab,
 } from "@/features/session";
 import { useLocalization } from "@/lib/i18n";
 import { getPathIdentityKey } from "@/lib/path";
+import { notifyError } from "@/lib/toast";
 
 interface DocumentScreenProps {
   tab: DocumentTab;
   active: boolean;
   wikiCompletionPaths: string[];
+  drawingPaths?: string[];
 }
 
 const handleOpenMarkdownPath = async (path: string, heading?: string) => {
@@ -40,7 +50,12 @@ const handleOpenMarkdownPath = async (path: string, heading?: string) => {
   }
 };
 
-export function DocumentScreen({ active, tab, wikiCompletionPaths }: DocumentScreenProps) {
+export function DocumentScreen({
+  active,
+  tab,
+  drawingPaths,
+  wikiCompletionPaths,
+}: DocumentScreenProps) {
   const { t } = useLocalization();
   const autoPairBracketsAndQuotes = useSettingsStore((state) => state.autoPairBracketsAndQuotes);
   const displayCodeBlockLineNumbers = useSettingsStore(
@@ -93,6 +108,17 @@ export function DocumentScreen({ active, tab, wikiCompletionPaths }: DocumentScr
             data-testid="document-surface-scroll-area"
           >
             <MilkdownEditor
+              onRetryDrawing={(ids, confirmed) => retryDocumentDrawing(tab.id, ids, confirmed)}
+              onSaveDrawing={(as) =>
+                void (as ? saveDocumentTabAs(tab.id) : saveDocumentTab(tab.id)).catch((error) =>
+                  notifyError(getSaveMarkdownFileErrorMessage(error)),
+                )
+              }
+              onRemoveDrawing={() =>
+                void removeDocumentDrawing(tab.id).catch((error) =>
+                  notifyError(getSaveMarkdownFileErrorMessage(error)),
+                )
+              }
               drawing={document.drawing}
               onDrawingChange={(scene) => useSessionStore.getState().setDrawing(documentKey, scene)}
               key={editorKey}
@@ -103,6 +129,7 @@ export function DocumentScreen({ active, tab, wikiCompletionPaths }: DocumentScr
               folderContextPath={folderContextPath}
               onOpenMarkdownPath={handleOpenMarkdownPath}
               onReadMarkdownPath={async (path) => (await openMarkdownDocument(path)).content}
+              drawingPaths={drawingPaths}
               wikiCompletionPaths={wikiCompletionPaths}
               autoPairBracketsAndQuotes={autoPairBracketsAndQuotes}
               displayCodeBlockLineNumbers={displayCodeBlockLineNumbers}

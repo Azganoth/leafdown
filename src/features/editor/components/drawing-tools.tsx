@@ -291,7 +291,11 @@ export function DrawingTools({
               key={mode}
               title={mode === "select" ? t("drawing.navigation") : t(`drawing.${mode}`)}
               aria-pressed={selected}
-              onClick={() => choose(mode === "select" && tool === "select" ? "hand" : mode)}
+              onClick={(event) => {
+                choose(mode === "select" && tool === "select" ? "hand" : mode);
+                if (event.detail === 0 && mode !== "card")
+                  event.currentTarget.closest('[role="dialog"]')?.querySelector("canvas")?.focus();
+              }}
             >
               <Glyph />
               {mode === "select" && <ChevronDownIcon className="size-3!" />}

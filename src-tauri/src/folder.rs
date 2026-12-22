@@ -351,7 +351,9 @@ pub(crate) async fn rename_entry_with_history(
         let path = Path::new(&path);
         history.rename(
             path,
-            || entries::rename_folder_entry(Path::new(&folder_path), path, &name),
+            |root| {
+                entries::rename_with_recovery(Path::new(&folder_path), path, &name, root.as_deref())
+            },
             |result| Path::new(&result.path),
         )
     })

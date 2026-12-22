@@ -29,6 +29,7 @@ export interface DesktopE2ERunContext {
   };
   documentWatcher: { path: string };
   historyDocumentPath: string;
+  drawing: { path: string };
   search: { path: string };
   outline: { path: string };
   images: {

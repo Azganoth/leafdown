@@ -150,6 +150,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
   const frontmatterJsonPath = path.join(fixtureRoot, "frontmatter-json.md");
   const definitionListPath = path.join(fixtureRoot, "definition-lists.md");
   const separatorPath = path.join(fixtureRoot, "separator-presentation.md");
+  const drawingPath = path.join(fixtureRoot, "drawing.md");
   const searchPath = path.join(fixtureRoot, "find-and-replace.md");
   const outlinePath = path.join(fixtureRoot, "heading-outline.md");
   const imagesFolderPath = path.join(fixtureRoot, "rendered-images");
@@ -213,6 +214,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
     },
     documentWatcher: { path: documentWatcherPath },
     historyDocumentPath,
+    drawing: { path: drawingPath },
     search: { path: searchPath },
     outline: { path: outlinePath },
     images: { path: imagesPath },
@@ -265,6 +267,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
       name: "frontmatter",
       recentFiles: [frontmatterYamlPath, frontmatterTomlPath, frontmatterJsonPath],
     },
+    { name: "drawing", recentFiles: [drawingPath] },
     { name: "diagnostics" },
     { name: "document-lifecycle", recentFiles: [documentPath, documentScrollPath] },
     {
@@ -436,6 +439,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
         '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"><rect width="1" height="1" fill="transparent" /></svg>',
       ),
       writeFile(remoteImagesPath, ""),
+      writeFile(drawingPath, "River crossing.\n"),
       writeFile(documentWatcherPath, "Watched fixture marker.\n"),
       writeFile(legacyEncodingPath, Buffer.from("Café legacy fixture marker.\n", "latin1")),
       writeFile(launchDocumentPath, "Launch fixture marker.\n"),

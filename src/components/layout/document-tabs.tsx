@@ -16,7 +16,7 @@ import {
 } from "@/features/session";
 import { handleUnexpectedError } from "@/lib/errors";
 import { useLocalization, type Translate } from "@/lib/i18n";
-import { getPathParts } from "@/lib/path";
+import { getPathIdentityKey, getPathParts } from "@/lib/path";
 import { cn } from "@/lib/utils";
 
 interface DocumentTabsProps {
@@ -72,6 +72,14 @@ export function DocumentTabs({ newDocumentLabel, onNewDocument }: DocumentTabsPr
   const activeTabId = useSessionStore((state) => state.activeTabId);
   const folderContext = useSessionStore((state) => state.folderContext);
   const wikiCompletionPaths = folderContext ? getArticlePaths(folderContext.tree) : [];
+  const drawingPaths = Array.from(
+    new Map(
+      [
+        ...wikiCompletionPaths,
+        ...tabs.flatMap(({ document }) => (document.status === "saved" ? [document.path] : [])),
+      ].map((path) => [getPathIdentityKey(path), path]),
+    ).values(),
+  );
   const listRef = useRef<HTMLDivElement>(null);
   const labels = getTabLabels(tabs, t);
 
@@ -130,6 +138,7 @@ export function DocumentTabs({ newDocumentLabel, onNewDocument }: DocumentTabsPr
           <DocumentScreen
             active={tab.id === activeTabId}
             tab={tab}
+            drawingPaths={drawingPaths}
             wikiCompletionPaths={wikiCompletionPaths}
           />
         </Tabs.Panel>

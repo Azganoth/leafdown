@@ -644,3 +644,40 @@ fn retention_prunes_by_age_then_document_bounds_then_global_bytes() {
     assert!(archived(&history, &third).is_empty());
     assert_eq!(revision_files(&history).len(), 3);
 }
+
+#[test]
+fn drawing_only_revisions_retain_both_generations_and_text_readers_stay_compatible() {
+    let root = TestDirectory::new("history-drawing");
+    let path = root.write_file_with_content("a.md", b"prose");
+    let history = History::new(Some(root.path("history")));
+    for title in ["alpha", "beta"] {
+        let prior = crate::document::drawing::verified(&path).unwrap();
+        let capture=serde_json::from_value(serde_json::json!({"drawing":{
+            "scene":{"id":"s","version":1,"format":"leafdown-drawing","owner":"a.md","assets":[],"objects":[],"frames":[{"id":"f","title":title,"scale":1,"order":0,"bounds":[0,0,100,100]}]},
+            "expected":prior.as_deref().map(fingerprint_bytes),"changed":true,"inkOnly":true,"markdown":fingerprint_bytes(b"prose")
+        }})).unwrap();
+        let outcome = history
+            .save(
+                &path,
+                SavedBytes {
+                    content: b"prose",
+                    sha256: &fingerprint_bytes(b"prose"),
+                    encoding: UTF8,
+                },
+                capture,
+                || Ok(()),
+                |e| e,
+            )
+            .unwrap();
+        assert!(!outcome.1);
+    }
+    assert_eq!(archived(&history, &path), vec![b"prose".to_vec(); 3]);
+    for title in [b"alpha".as_slice(), b"beta"] {
+        assert!(revision_files(&history).iter().any(|file| {
+            fs::read(file)
+                .unwrap()
+                .windows(title.len())
+                .any(|window| window == title)
+        }));
+    }
+}

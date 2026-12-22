@@ -16,7 +16,17 @@ import type { DrawingRequest } from "../plugins/drawing";
 import { DrawingHistory } from "../utils/drawingGeometry";
 
 const DrawingSurface = lazy(() => import("./drawing-surface"));
+interface Recovery {
+  path: string;
+  owner: string;
+  previousOwner: string;
+  fingerprint: string;
+  drawing: DrawingState | null;
+}
 export interface DrawingDialogProps {
+  retry?: (ids: string[], confirmed?: string) => Promise<Recovery>;
+  save?: (as: boolean) => void;
+  removeDrawing?: () => void;
   paths: string[];
   documentPath: string | null;
   openCard: (target: string) => void;
@@ -28,6 +38,9 @@ export interface DrawingDialogProps {
 }
 
 export function DrawingDialog({
+  retry,
+  save,
+  removeDrawing,
   paths,
   documentPath,
   openCard,
@@ -41,6 +54,26 @@ export function DrawingDialog({
   const [initial] = useState(emptyDrawing);
   const scene = drawing?.scene ?? initial;
   const [error, setError] = useState("");
+  const [candidate, setCandidate] = useState<Recovery>();
+  const [pending, setPending] = useState(false);
+  const recover = async () => {
+    if (!retry || pending) return;
+    setPending(true);
+    try {
+      const result = await retry([...request.linked()], candidate?.fingerprint);
+      if (result.drawing?.scene) {
+        close();
+        return;
+      }
+      setCandidate(result);
+      setError("");
+    } catch {
+      setCandidate(undefined);
+      setError(t("drawing.retryFailed"));
+    } finally {
+      setPending(false);
+    }
+  };
   const [description, setDescription] = useState(request.reference?.description ?? "");
   const choose = (frame: DrawingFrame) => {
     if (request.mode === "relink") request.update(frame.id, description);
@@ -84,6 +117,8 @@ export function DrawingDialog({
           }
         >
           <DrawingSurface
+            save={save}
+            removeDrawing={removeDrawing}
             paths={paths}
             documentPath={documentPath}
             openCard={openCard}
@@ -124,7 +159,33 @@ export function DrawingDialog({
               <Button type="submit">{t("drawing.accept")}</Button>
             </form>
           ) : drawing?.unavailable || (!drawing?.scene && request.linked().size > 0) ? (
-            <p>{t("drawing.unavailable")}</p>
+            <>
+              <p>
+                {candidate
+                  ? t("drawing.changeOwner", { from: candidate.previousOwner, to: candidate.owner })
+                  : t("drawing.unavailable")}
+              </p>
+              {candidate && (
+                <p className="text-sm break-all text-muted-foreground">{candidate.path}</p>
+              )}
+              {documentPath && retry && (
+                <Button disabled={pending} onClick={() => void recover()}>
+                  {t(candidate ? "drawing.confirmOwner" : "drawing.retry")}
+                </Button>
+              )}
+              {save && (
+                <Button
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => {
+                    close();
+                    save(true);
+                  }}
+                >
+                  {t("drawing.copyProse")}
+                </Button>
+              )}
+            </>
           ) : (
             <>
               {request.mode !== "relink" && <Button onClick={create}>{t("drawing.new")}</Button>}

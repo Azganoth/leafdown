@@ -80,9 +80,12 @@ const exportActiveMarkdownDocumentAsHtmlNow = async (): Promise<HtmlExportOutcom
     throw new HtmlExportUnavailableError();
   }
 
+  const drawing = findCurrentTab(session, activeTab.id, activeTab.generation)?.document.drawing
+    ?.scene;
   const path = await ensureHtmlExtension(selectedPath);
   const documentPath = activeDocument.status === "saved" ? activeDocument.path : null;
   const { html, warnings } = await renderHtmlExport(snapshot, {
+    ...(drawing && { drawing }),
     documentPath,
     folderContextPath: getSessionFolderPath(session),
     outputPath: path,

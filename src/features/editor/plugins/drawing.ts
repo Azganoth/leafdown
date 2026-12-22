@@ -248,4 +248,5 @@ export const drawingView = () =>
   });
 export interface DrawingRoot extends HTMLElement {
   drawing?: DrawingState;
+  changeDrawing?: (scene: import("@/features/document").DrawingScene) => void;
 }

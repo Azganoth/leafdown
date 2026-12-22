@@ -23,10 +23,11 @@ import type {
   DocumentTextSize,
 } from "../utils/documentTypography";
 import { DrawingHistory } from "../utils/drawingGeometry";
+import { releasePreviews } from "../utils/drawingRenderer";
 import type { HeadingOutlineState } from "../utils/headingOutline";
 import { activateMarkdownLink, type MarkdownLinkContext } from "../utils/linkActivation";
 import type { MarkdownReferenceContext } from "../utils/markdownReferences";
-import { DrawingDialog } from "./drawing-dialog";
+import { DrawingDialog, type DrawingDialogProps } from "./drawing-dialog";
 import { EditorBlockInsertionMenu } from "./editor-block-insertion-menu";
 import { EditorCalloutTypePicker } from "./editor-callout-type-picker";
 import { EditorCodeBlockLanguagePicker } from "./editor-code-block-language-picker";
@@ -39,6 +40,9 @@ import { EditorSearchPanel } from "./editor-search-panel";
 export type { EditorViewState, MilkdownEditorBridge } from "../hooks/useMilkdownEditorInstance";
 
 export interface MilkdownEditorProps extends Partial<MarkdownReferenceContext> {
+  onRetryDrawing?: DrawingDialogProps["retry"];
+  onSaveDrawing?: DrawingDialogProps["save"];
+  onRemoveDrawing?: () => void;
   drawing?: DrawingState;
   onDrawingChange?: (scene: DrawingScene) => void;
   initialMarkdown: string;
@@ -46,6 +50,7 @@ export interface MilkdownEditorProps extends Partial<MarkdownReferenceContext> {
   onOpenMarkdownPath?: MarkdownLinkContext["onOpenMarkdownPath"];
   onReadMarkdownPath?: MarkdownLinkContext["onReadMarkdownPath"];
   wikiCompletionPaths?: string[];
+  drawingPaths?: string[];
   className?: string;
   ref?: Ref<MilkdownEditorBridge>;
   onContentChanged?: () => void;
@@ -63,6 +68,9 @@ export interface MilkdownEditorProps extends Partial<MarkdownReferenceContext> {
 
 export function MilkdownEditor({
   drawing,
+  onRetryDrawing,
+  onSaveDrawing,
+  onRemoveDrawing,
   onDrawingChange,
   initialMarkdown,
   initialViewState = null,
@@ -71,6 +79,7 @@ export function MilkdownEditor({
   onOpenMarkdownPath,
   onReadMarkdownPath,
   wikiCompletionPaths = [],
+  drawingPaths = wikiCompletionPaths,
   className,
   ref,
   onContentChanged,
@@ -133,6 +142,14 @@ export function MilkdownEditor({
   useLayoutEffect(() => {
     const root = rootRef.current as DrawingRoot | null;
     if (!root) return;
+    root.changeDrawing = onDrawingChange;
+    return () => {
+      root.changeDrawing = undefined;
+    };
+  }, [rootRef, onDrawingChange]);
+  useLayoutEffect(() => {
+    const root = rootRef.current as DrawingRoot | null;
+    if (!root) return;
     root.drawing = drawing;
     root.dispatchEvent(new Event("drawing-refresh"));
     const handle = (event: Event) => {
@@ -140,7 +157,10 @@ export function MilkdownEditor({
       setRequest((event as CustomEvent<DrawingRequest>).detail);
     };
     root.addEventListener("leafdown-drawing", handle);
-    return () => root.removeEventListener("leafdown-drawing", handle);
+    return () => {
+      root.removeEventListener("leafdown-drawing", handle);
+      if (drawing?.scene) releasePreviews(drawing.scene);
+    };
   }, [rootRef, drawing]);
   return (
     <div
@@ -155,7 +175,10 @@ export function MilkdownEditor({
       <EditorSearchPanel search={search} />
       {request && onDrawingChange && (
         <DrawingDialog
-          paths={wikiCompletionPaths}
+          save={onSaveDrawing}
+          retry={onRetryDrawing}
+          removeDrawing={onRemoveDrawing}
+          paths={drawingPaths}
           documentPath={documentPath}
           openCard={(target) => {
             if (onOpenMarkdownPath)

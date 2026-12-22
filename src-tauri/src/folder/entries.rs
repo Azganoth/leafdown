@@ -7,7 +7,7 @@ use std::{
 use serde::Serialize;
 
 use crate::{
-    document::{is_supported_markdown_extension, is_supported_markdown_path},
+    document::{drawing, is_supported_markdown_extension, is_supported_markdown_path},
     path_utils::{IoErrorClass, classify_io_error, path_to_string},
 };
 
@@ -116,10 +116,20 @@ pub(super) fn create_article_directory(
     })
 }
 
-pub(super) fn rename_folder_entry(
+#[cfg(test)]
+fn rename_folder_entry(
     folder_path: &Path,
     path: &Path,
     name: &str,
+) -> Result<FolderEntryResult, FolderEntryError> {
+    rename_with_recovery(folder_path, path, name, None)
+}
+
+pub(super) fn rename_with_recovery(
+    folder_path: &Path,
+    path: &Path,
+    name: &str,
+    root: Option<&Path>,
 ) -> Result<FolderEntryResult, FolderEntryError> {
     let (parent_path, current_name) = split_folder_entry_path(folder_path, path)?;
     let metadata = fs::symlink_metadata(path).map_err(|error| entry_io_error(error, path))?;
@@ -153,7 +163,12 @@ pub(super) fn rename_folder_entry(
         });
     }
 
-    fs::rename(path, next_path.as_path()).map_err(|error| entry_io_error(error, path))?;
+    if metadata.is_file() && !crate::revision_history::is_link(&metadata) {
+        drawing::rename_document(path, &next_path, root)
+    } else {
+        fs::rename(path, &next_path)
+    }
+    .map_err(|error| entry_io_error(error, path))?;
 
     Ok(FolderEntryResult {
         path: path_to_string(next_path.as_path()),
@@ -176,6 +191,17 @@ pub(super) fn trash_folder_entry(folder_path: &Path, path: &Path) -> Result<(), 
 
     // `trash` never falls back to deleting permanently; on Windows an item the Recycle Bin
     // cannot hold is refused or confirmed by the shell's own warning.
+    if metadata.is_file()
+        && !crate::revision_history::is_link(&metadata)
+        && let Ok(Some(data)) = drawing::verified(path)
+    {
+        let sibling = drawing::sibling(path);
+        trash::delete(path).map_err(|error| trash_error(error, path))?;
+        if drawing::verified(path).ok().flatten() != Some(data) {
+            return Err(entry_io_error(io::ErrorKind::InvalidData.into(), &sibling));
+        }
+        return trash::delete(&sibling).map_err(|error| trash_error(error, &sibling));
+    }
     trash::delete(path).map_err(|error| trash_error(error, path))
 }
 

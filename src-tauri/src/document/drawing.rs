@@ -261,6 +261,208 @@ pub(crate) struct Drawing {
     unavailable: bool,
 }
 
+pub(crate) fn snapshot_valid(text: &str) -> bool {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+        return false;
+    };
+    let data = &value["drawing"];
+    if !value["markdown"].is_string() || !data["unavailable"].is_boolean() {
+        return false;
+    }
+    if data["unavailable"] == true {
+        return data["scene"].is_null();
+    }
+    let scene = &data["scene"];
+    let Some(name) = scene["owner"].as_str() else {
+        return false;
+    };
+    serde_json::to_vec(scene).is_ok_and(|bytes| parse(&bytes, name).is_ok())
+}
+
+pub(crate) fn same_text(path: &Path, bytes: &[u8]) -> bool {
+    matches!(read(path, MAX_MARKDOWN_FILE_SIZE_BYTES), Ok(Some(current)) if current == bytes)
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Rename {
+    from: PathBuf,
+    to: PathBuf,
+    text: String,
+    original: String,
+    drawing: String,
+    case_only: bool,
+    checksum: String,
+}
+
+impl Rename {
+    fn hash(&self) -> io::Result<String> {
+        Ok(fingerprint_bytes(&serde_json::to_vec(&(
+            &self.from,
+            &self.to,
+            &self.text,
+            &self.original,
+            &self.drawing,
+            self.case_only,
+        ))?))
+    }
+
+    fn finish(&self, file: &Path) -> io::Result<()> {
+        check(
+            self.hash()? == self.checksum
+                && self.from != self.to
+                && self.from.parent() == self.to.parent()
+                && is_supported_markdown_path(&self.from)
+                && is_supported_markdown_path(&self.to),
+        )?;
+        let before = sibling(&self.from);
+        let after = sibling(&self.to);
+        let bytes = STANDARD.decode(&self.drawing).map_err(io::Error::other)?;
+        let scene = parse(&bytes, owner(&self.to)?)?;
+        let original = read(&before, LIMIT)?;
+        let copy = read(&after, LIMIT)?;
+        let source = read(&self.from, MAX_MARKDOWN_FILE_SIZE_BYTES)?;
+        let destination = read(&self.to, MAX_MARKDOWN_FILE_SIZE_BYTES)?;
+        let matches_text = |data: &Option<Vec<u8>>| digest(data).as_ref() == Some(&self.text);
+        let matches_drawing =
+            |data: &Option<Vec<u8>>| digest(data).as_ref() == Some(&self.original);
+        if self.case_only {
+            check(
+                matches_text(&source)
+                    && source == destination
+                    && original == copy
+                    && dunce::canonicalize(&self.from)? == dunce::canonicalize(&self.to)?
+                    && dunce::canonicalize(&before)? == dunce::canonicalize(&after)?,
+            )?;
+            if copy.as_ref() != Some(&bytes) {
+                check(matches_drawing(&original))?;
+                let mut staged = stage_file(&after, |file| file.write_all(&bytes))?;
+                check(read(&before, LIMIT)? == original)?;
+                staged.persist(&after)?;
+            }
+            if dunce::canonicalize(&self.from)? != self.to {
+                fs::rename(&self.from, &self.to)?;
+            }
+            if dunce::canonicalize(&before)? != after {
+                fs::rename(&before, &after)?;
+            }
+        } else {
+            check(
+                source.as_ref().is_none_or(|_| matches_text(&source))
+                    && destination
+                        .as_ref()
+                        .is_none_or(|_| matches_text(&destination))
+                    && original.as_ref().is_none_or(|_| matches_drawing(&original))
+                    && copy.as_ref().is_none_or(|v| v == &bytes),
+            )?;
+            if destination.is_none() {
+                check(matches_text(&source) && matches_drawing(&original))?;
+                check(
+                    parse(
+                        original.as_deref().ok_or(io::ErrorKind::InvalidData)?,
+                        owner(&self.from)?,
+                    )?
+                    .id == scene.id,
+                )?;
+                if copy.is_none() {
+                    let staged = stage_file(&after, |f| f.write_all(&bytes))?;
+                    fs::hard_link(staged.path(), &after)?;
+                }
+                check(
+                    read(&after, LIMIT)?.as_ref() == Some(&bytes)
+                        && read(&self.from, MAX_MARKDOWN_FILE_SIZE_BYTES)? == source,
+                )?;
+                fs::hard_link(&self.from, &self.to)?;
+            }
+            check(
+                matches_text(&read(&self.to, MAX_MARKDOWN_FILE_SIZE_BYTES)?)
+                    && read(&after, LIMIT)?.as_ref() == Some(&bytes),
+            )?;
+            if source.is_some() {
+                check(
+                    crate::revision_history::same_file(&self.from, &self.to)?
+                        && matches_drawing(&original)
+                        && read(&self.from, MAX_MARKDOWN_FILE_SIZE_BYTES)? == source,
+                )?;
+                fs::remove_file(&self.from)?;
+            }
+            if original.is_some() {
+                check(read(&before, LIMIT)? == original)?;
+                fs::remove_file(before)?;
+            }
+        }
+        check(
+            matches_text(&read(&self.to, MAX_MARKDOWN_FILE_SIZE_BYTES)?)
+                && verified(&self.to)?.as_ref() == Some(&bytes),
+        )?;
+        fs::remove_file(file)
+    }
+}
+
+fn rename_file(root: &Path, path: &Path) -> io::Result<PathBuf> {
+    let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    Ok(journal_path(root, parent).with_extension("rename"))
+}
+
+fn recover_rename(root: &Path, path: &Path) -> io::Result<()> {
+    let file = rename_file(root, path)?;
+    if let Some(bytes) = read(&file, 12 * MIB)? {
+        let pending: Rename = serde_json::from_slice(&bytes)?;
+        if pending.from == path || pending.to == path {
+            pending.finish(&file)?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn rename_document(
+    path: &Path,
+    destination: &Path,
+    root: Option<&Path>,
+) -> io::Result<()> {
+    let from = target(path)?;
+    let to = from.with_file_name(destination.file_name().ok_or(io::ErrorKind::InvalidInput)?);
+    let case_only = to.try_exists()? && dunce::canonicalize(&to)? == from;
+    check(case_only || read(&sibling(&to), LIMIT)?.is_none())?;
+    let Some(before) = verified(&from)? else {
+        if case_only {
+            check(read(&sibling(&to), LIMIT)?.is_none())?;
+        }
+        return fs::rename(path, destination);
+    };
+    let root = root.ok_or(io::ErrorKind::NotFound)?;
+    let file = rename_file(root, &from)?;
+    check(
+        !file.try_exists()?
+            && !journal_path(root, &from).try_exists()?
+            && !journal_path(root, &to).try_exists()?,
+    )?;
+    let mut scene = parse(&before, owner(&from)?)?;
+    scene.owner = owner(&to)?.to_owned();
+    let data = serde_json::to_vec(&scene)?;
+    parse(&data, &scene.owner)?;
+    let mut journal = Rename {
+        text: digest(&read(&from, MAX_MARKDOWN_FILE_SIZE_BYTES)?).ok_or(io::ErrorKind::NotFound)?,
+        from,
+        to,
+        case_only,
+        original: fingerprint_bytes(&before),
+        drawing: STANDARD.encode(data),
+        checksum: String::new(),
+    };
+    journal.checksum = journal.hash()?;
+    fs::create_dir_all(root)?;
+    write_file_atomically(&file, &serde_json::to_vec(&journal)?)?;
+    journal.finish(&file)
+}
+
+pub(crate) fn version(path: &Path) -> String {
+    match verified(path) {
+        Ok(data) => digest(&data).unwrap_or_default(),
+        Err(_) => "unavailable".to_owned(),
+    }
+}
+
 pub(super) fn load(path: &Path) -> Option<Drawing> {
     match verified(path) {
         Ok(None) => None,
@@ -371,11 +573,18 @@ impl Journal {
 }
 
 pub(crate) fn recover(root: &Path, path: &Path) -> io::Result<()> {
+    if dunce::canonicalize(path).is_ok_and(|p| !is_supported_markdown_path(&p)) {
+        return Ok(());
+    }
     let path = target(path)?;
+    recover_rename(root, &path)?;
     let file = journal_path(root, &path);
     if let Some(bytes) = read(&file, 24 * MIB)? {
         let journal: Journal = serde_json::from_slice(&bytes)?;
         check(journal.path == path)?;
+        if journal.before_text.is_none() && journal.before_drawing.is_none() {
+            check(path.try_exists()? || sibling(&path).try_exists()?)?;
+        }
         journal.finish(&file, None)?;
     }
     Ok(())
@@ -395,6 +604,9 @@ pub(crate) fn publish(
     check(digest(&existing) == change.expected)?;
     if !change.changed {
         check(existing.is_some())?;
+        if current.as_deref() == Some(text) {
+            return Ok(());
+        }
         return staged.persist(&path);
     }
     let mut scene = change.scene;
@@ -421,10 +633,147 @@ pub(crate) fn publish(
     journal.finish(&file, Some(staged))
 }
 
+#[derive(Debug, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum DrawingError {
+    InvalidImage,
+    Changed,
+    TrashFailed,
+    Unavailable,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Recovery {
+    path: PathBuf,
+    owner: String,
+    previous_owner: String,
+    fingerprint: String,
+    drawing: Option<Drawing>,
+}
+
+fn recover_companion(
+    path: &Path,
+    markdown: &str,
+    ids: &[String],
+    confirmed: Option<&str>,
+) -> io::Result<Recovery> {
+    let path = target(path)?;
+    let file = sibling(&path);
+    let bytes = read(&file, LIMIT)?.ok_or(io::ErrorKind::NotFound)?;
+    let fingerprint = fingerprint_bytes(&bytes);
+    let current = read(&path, MAX_MARKDOWN_FILE_SIZE_BYTES)?.ok_or(io::ErrorKind::NotFound)?;
+    check(fingerprint_bytes(&current) == markdown)?;
+    let mut scene: Scene = serde_json::from_slice(&bytes)?;
+    let previous_owner = scene.owner.clone();
+    let owner = owner(&path)?.to_owned();
+    check(
+        !previous_owner.is_empty()
+            && !previous_owner.contains(['/', '\\', ':'])
+            && is_supported_markdown_path(Path::new(&previous_owner)),
+    )?;
+    parse(&bytes, &previous_owner)?;
+    check(
+        ids.len() <= 128
+            && ids
+                .iter()
+                .all(|id| scene.frames.iter().any(|frame| frame.id == *id)),
+    )?;
+    if let Some(expected) = confirmed {
+        check(expected == fingerprint && owner != previous_owner)?;
+        scene.owner = owner.clone();
+        let next = serde_json::to_vec(&scene)?;
+        parse(&next, &owner)?;
+        let mut staged = stage_file(&file, |out| out.write_all(&next))?;
+        check(read(&file, LIMIT)?.as_ref() == Some(&bytes) && same_text(&path, &current))?;
+        staged.persist(&file)?;
+        check(verified(&path)?.as_ref() == Some(&next))?;
+    }
+    let drawing = if confirmed.is_some() || owner == previous_owner {
+        load(&path)
+    } else {
+        None
+    };
+    Ok(Recovery {
+        path: file,
+        owner,
+        previous_owner,
+        fingerprint,
+        drawing,
+    })
+}
+
 #[tauri::command]
-pub(crate) async fn validate_drawing_image(data: String) -> Result<Asset, String> {
+pub(crate) async fn recover_document_drawing(
+    history: tauri::State<'_, crate::revision_history::History>,
+    path: String,
+    markdown: String,
+    ids: Vec<String>,
+    confirmed: Option<String>,
+) -> Result<Recovery, DrawingError> {
+    let history = history.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let invalid = || "invalidDrawingImage".to_owned();
+        let path = Path::new(&path);
+        history
+            .recover_pair(path)
+            .map_err(|_| DrawingError::Changed)?;
+        history.observe_read(
+            path,
+            || {
+                recover_companion(path, &markdown, &ids, confirmed.as_deref())
+                    .map_err(|_| DrawingError::Unavailable)
+            },
+            |_| false,
+        )
+    })
+    .await
+    .map_err(|_| DrawingError::Unavailable)?
+}
+
+#[tauri::command]
+pub(crate) async fn trash_document_drawing(
+    history: tauri::State<'_, crate::revision_history::History>,
+    path: String,
+    markdown: String,
+    expected: String,
+) -> Result<(), DrawingError> {
+    let history = history.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = target(Path::new(&path)).map_err(|_| DrawingError::Unavailable)?;
+        history.observe_read(
+            &path,
+            || {
+                if fingerprint_bytes(
+                    &read(&path, MAX_MARKDOWN_FILE_SIZE_BYTES)
+                        .map_err(|_| DrawingError::Unavailable)?
+                        .ok_or(DrawingError::Changed)?,
+                ) != markdown
+                {
+                    return Err(DrawingError::Changed);
+                }
+                let bytes = verified(&path)
+                    .map_err(|_| DrawingError::Unavailable)?
+                    .ok_or(DrawingError::Changed)?;
+                if fingerprint_bytes(&bytes) != expected {
+                    return Err(DrawingError::Changed);
+                }
+                trash::delete(sibling(&path)).map_err(|_| DrawingError::TrashFailed)
+            },
+            |_| false,
+        )
+    })
+    .await
+    .map_err(|_| DrawingError::Unavailable)?
+}
+
+#[tauri::command]
+pub(crate) async fn validate_drawing_image(data: String) -> Result<Asset, DrawingError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let invalid = || DrawingError::InvalidImage;
         if data.len() > 3 * 1024 * 1024 {
             return Err(invalid());
         }
@@ -443,7 +792,7 @@ pub(crate) async fn validate_drawing_image(data: String) -> Result<Asset, String
         Ok(asset)
     })
     .await
-    .map_err(|_| "invalidDrawingImage".to_owned())?
+    .map_err(|_| DrawingError::InvalidImage)?
 }
 
 #[cfg(test)]
@@ -452,6 +801,97 @@ mod tests {
     use crate::test_utils::TestDirectory;
 
     const DATA:&[u8]=br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"a.md","frames":[],"objects":[],"assets":[]}"#;
+    #[test]
+    fn rename_moves_a_verified_pair_without_overwriting_an_unrelated_neighbor() {
+        let root = TestDirectory::new("drawing-rename");
+        let a = root.write_file_with_content("a.md", b"hello");
+        let b = root.path("b.md");
+        fs::write(sibling(&a), DATA).unwrap();
+        fs::write(sibling(&b), b"other").unwrap();
+        assert!(rename_document(&a, &b, Some(&root.path)).is_err());
+        assert_eq!(fs::read(sibling(&b)).unwrap(), b"other");
+        assert!(a.exists());
+        let c = root.path("c.md");
+        rename_document(&a, &c, Some(&root.path)).unwrap();
+        assert!(verified(&c).unwrap().is_some());
+        assert!(!a.exists() && !sibling(&a).exists());
+    }
+
+    #[test]
+    fn reassociating_a_drawing_requires_matching_references_and_a_confirmed_version() {
+        let root = TestDirectory::new("drawing-reassociate");
+        let path = root.write_file_with_content("b.md", b"text");
+        fs::write(sibling(&path), DATA).unwrap();
+        let digest = fingerprint_bytes(b"text");
+        assert!(recover_companion(&path, &digest, &["missing".into()], None).is_err());
+        let preview = recover_companion(&path, &digest, &[], None).unwrap();
+        assert!(preview.drawing.is_none());
+        assert_eq!(preview.previous_owner, "a.md");
+        assert!(recover_companion(&path, &digest, &[], Some("stale")).is_err());
+        assert_eq!(fs::read(sibling(&path)).unwrap(), DATA);
+        let result = recover_companion(&path, &digest, &[], Some(&preview.fingerprint)).unwrap();
+        assert!(result.drawing.unwrap().scene.is_some());
+        assert!(verified(&path).unwrap().is_some());
+    }
+
+    #[test]
+    fn drawing_rename_recovery_at_each_boundary() {
+        for step in 0..=5 {
+            let root = TestDirectory::new("drawing-rename-resume");
+            let from = target(&root.write_file_with_content("a.md", b"hello")).unwrap();
+            let to = from.with_file_name("b.md");
+            fs::write(sibling(&from), DATA).unwrap();
+            let mut scene = parse(DATA, "a.md").unwrap();
+            scene.owner = "b.md".into();
+            let after = serde_json::to_vec(&scene).unwrap();
+            let file = rename_file(&root.path, &from).unwrap();
+            let mut journal = Rename {
+                from: from.clone(),
+                to: to.clone(),
+                text: fingerprint_bytes(b"hello"),
+                original: fingerprint_bytes(DATA),
+                drawing: STANDARD.encode(&after),
+                case_only: false,
+                checksum: String::new(),
+            };
+            journal.checksum = journal.hash().unwrap();
+            fs::write(&file, serde_json::to_vec(&journal).unwrap()).unwrap();
+            if step >= 1 {
+                fs::write(sibling(&to), &after).unwrap();
+            }
+            if step >= 2 {
+                fs::hard_link(&from, &to).unwrap();
+            }
+            if step == 5 {
+                fs::write(sibling(&from), b"external").unwrap();
+                assert!(recover(&root.path, &to).is_err());
+                assert_eq!(fs::read(sibling(&from)).unwrap(), b"external");
+                assert!(from.exists() && file.exists());
+                continue;
+            }
+            if step >= 3 {
+                fs::remove_file(&from).unwrap();
+            }
+            if step >= 4 {
+                fs::remove_file(sibling(&from)).unwrap();
+            }
+            recover(&root.path, &to).unwrap();
+            assert!(!file.exists() && !from.exists() && !sibling(&from).exists());
+            assert_eq!(verified(&to).unwrap().unwrap(), after);
+            assert_eq!(fs::read(&to).unwrap(), b"hello");
+        }
+    }
+    #[test]
+    fn drawing_rename_changes_case_and_owner_together() {
+        let root = TestDirectory::new("drawing-rename-case");
+        let path = root.write_file_with_content("a.md", b"hello");
+        let next = root.path("A.md");
+        fs::write(sibling(&path), DATA).unwrap();
+        rename_document(&path, &next, Some(&root.path)).unwrap();
+        let data = verified(&next).unwrap().unwrap();
+        assert!(parse(&data, "A.md").is_ok());
+    }
+
     #[test]
     fn recovery_recognizes_each_boundary_and_refuses_an_external_version() {
         for step in 0..4 {

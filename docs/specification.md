@@ -137,7 +137,7 @@ Every open document has its own state, kept while its tab is inactive: its edito
 
 ### Kept Session
 
-The [drawing lifecycle](#files-and-recovery) extends these text snapshots and restoration rules to a paired document when drawing support ships.
+The [drawing lifecycle](#files-and-recovery) extends these text snapshots and restoration rules to a paired document.
 
 While `Restore session` is on, Leafdown keeps each window's folder context and tabs, and the unsaved text of the documents in them, from one run to the next, after the session snapshot model of Notepad++. Only Save writes a document's file.
 
@@ -262,7 +262,7 @@ The editor is a unified hybrid Markdown surface. Behavior is governed by renderi
 
 ### Shared Drawings
 
-**Deferred.** Each document, including an untitled one, can have one drawing. Opening a document or entering and leaving an empty surface creates no file and makes no edit. The [drawing commands](./reference.md#drawing-commands) are available offline.
+Each document, including an untitled one, can have one drawing. Opening a document or entering and leaving an empty surface creates no file and makes no edit. The [drawing commands](./reference.md#drawing-commands) are available offline.
 
 #### Frames and editing
 
@@ -663,7 +663,7 @@ Workflows execute upon successful completion of dirty-state checks. If a dirty c
 
 ### Local Document History
 
-When [shared drawings](#shared-drawings) ship, each saved revision of a paired document includes the matching drawing bytes. Drawing-only saves count as changes. Both parts count toward the same retention limits and are cleared together. Existing text-only revisions stay readable.
+For [shared drawings](#shared-drawings), each saved revision of a paired document includes the matching drawing bytes. Drawing-only saves count as changes. Both parts count toward the same retention limits and are cleared together. Existing text-only revisions stay readable.
 
 - The first successful overwrite saves the previous file bytes and the newly written bytes in history. A new file starts its history with its first successful Save. Later Saves add a revision when their bytes differ from the newest retained revision. Closing a tab, keeping unsaved drafts, and editing without saving do not add revisions.
 - A folder replacement that writes a closed file keeps its existing association. Open documents saved by the replacement workflow follow the ordinary Save capture rules.
@@ -674,7 +674,7 @@ When [shared drawings](#shared-drawings) ship, each saved revision of a paired d
 
 ### Export As HTML
 
-The [drawing export rules](#files-and-recovery) extend this workflow to frame references when drawing support ships.
+The [drawing export rules](#files-and-recovery) extend this workflow to frame references.
 
 `File > Export > Export as HTML...` writes the active document as a standalone HTML page for reading outside Leafdown, offline and without the application.
 
@@ -784,7 +784,7 @@ File operations govern how Leafdown writes to disk and resolves conflicts or err
 
 ### Saving
 
-For documents with a [shared drawing](#shared-drawings), the deferred paired-save rules govern which files are written and how they recover. The replacement guarantee below applies to each file separately.
+For documents with a [shared drawing](#shared-drawings), the paired-save rules govern which files are written and how they recover. The replacement guarantee below applies to each file separately.
 
 - `Mod+S` saves the active document.
 - `Mod+Shift+S` opens `Save as`.

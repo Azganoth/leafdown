@@ -193,7 +193,7 @@ Separators distinguish text and metadata; Link, Image, and Footnote; lists and c
   - **JSON**
 - **Link** (`Mod+K`)
 - **Image**
-- **Drawing frame...** (Deferred, see [Drawing Commands](#drawing-commands))
+- **Drawing frame...** (see [Drawing Commands](#drawing-commands))
 - **Footnote**: Inserts a reference with a new generated label at the caret or after the selected text, appends its empty definition to the document, and moves the caret into the definition.
 - **Ordered list**
 - **Unordered list**
@@ -251,7 +251,7 @@ Separators distinguish text and metadata; Link, Image, and Footnote; lists and c
 
 #### View Menu
 
-- **Drawing surface** (Deferred, see [Drawing Commands](#drawing-commands))
+- **Drawing surface** (see [Drawing Commands](#drawing-commands))
 - **Command palette...** (`Mod+Shift+P`)
 - **Toggle sidebar** (`Mod+Shift+E`)
 - **Toggle status bar**
@@ -359,7 +359,7 @@ The article navigator's context menu opens on right-click, or with `Shift+F10` o
 
 ### Drawing Commands
 
-**Deferred.** These commands enter the inventory when [shared drawings](./specification.md#shared-drawings) ship. No global shortcut or setting is added.
+No global shortcut or setting is added.
 
 | Surface | Command or key | Availability and state |
 | --- | --- | --- |

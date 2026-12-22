@@ -14,6 +14,19 @@
 - Save operations serialize back to standard Markdown.
 - File workflows remain compatible with external editor tools.
 
+### Keep one shared drawing beside the Markdown file
+
+**Decision:** A document can own one local drawing. Store it in a versioned JSON file beside the Markdown, appending `.drawing.json` to the complete filename. A standalone Markdown image with a stable frame ID identifies a region of the drawing. Keep prose editing in Milkdown and use BlockSuite Edgeless for the modal drawing editor. This is the selected direction for [#814](https://github.com/Azganoth/leafdown/issues/814), with implementation deferred.
+
+**Rationale:** An inline payload travels with the text and fits a single replacement, but even one stroke changes the Markdown and exposes opaque data in other editors. A companion keeps prose readable and allows a drawing-only save to leave Markdown bytes and timestamps alone. Keeping the extension distinguishes `notes.md` from `notes.markdown`. The drawing is user content. Opening a folder creates no metadata. A separate editor lets a writer follow a drawing beyond a crop without intercepting selection, scrolling or typing in prose.
+
+**Consequences:**
+
+- Markdown remains authoritative for prose, descriptions and reference order. The sibling owns scene objects, assets and frame geometry, including unreferenced regions. Copy or sync both files together. Other readers can display the authored description but need an export to show the drawing.
+- Keep the editor dependency behind an adapter. The durable format and the read-only preview renderer can evolve independently of the editing engine. Store validated data with explicit versions and migrations. Do not persist a live editor, executable content or a credential.
+- A save has one logical outcome across two independently replaced files. A local recovery journal protects interrupted saves. Other programs can observe a mixed pair between replacements. An intact journal is required to distinguish an interrupted write from an external edit.
+- A kept draft covers both parts, including a drawing with no remaining references. Removing a reference never removes drawing data. [Drawing behavior](./specification.md#shared-drawings) and [file contracts](./architecture.md#drawing-contracts) define the boundaries.
+
 ### Preserve the form a file was written in
 
 **Decision:** Save preserves an authored Markdown spelling when a node or mark can carry it through edits. Content and round-trip correctness take precedence: serialization must neither lose document content nor produce a file that reloads as a different document. A spelling with no owner, or one invalidated by an edit, uses a canonical fallback. This replaces the earlier policy of normalizing files to application defaults; [issue #251](https://github.com/Azganoth/leafdown/issues/251) tracked the form classes.
@@ -145,7 +158,7 @@
 **Consequences:**
 
 - A snapshot is not a save. The document stays dirty, its file is untouched, and Save still reaches the external-change, missing-file, and encoding prompts.
-- Snapshots and the session record live in Leafdown's application data, never in opened folders. A snapshot holds only unsaved text: saving or discarding a document deletes it. Snapshots are not revisions and are not kept as history.
+- Snapshots and the session record live in Leafdown's application data, never in opened folders. A snapshot holds unsaved document state, including the paired drawing when supported. Saving or discarding that generation releases its snapshot. Snapshots are not revisions and are not kept as history.
 - Closing a tab, the folder, or a window while Leafdown keeps running still asks, since what it closes leaves the session.
 - A file that changed or went missing between runs restores its snapshot as an unsaved document with that change recorded, so Save warns before overwriting.
 - Turning `Restore session` off clears automatic restart state and unnamed snapshots, while retained folder sessions and their drafts remain available. Unnamed windows then ask about unsaved changes before closing; retained folder windows still park.
@@ -175,6 +188,7 @@
 - The document surface supports both reading and editing workflows.
 - Syntax markers display contextually based on the caret position.
 - Source-only workflows cannot rely on a permanent second pane.
+- A [drawing modal](#keep-one-shared-drawing-beside-the-markdown-file) is a temporary object editor for the shared drawing. Prose stays in the hybrid editor and displays read-only crops.
 - A raw Markdown view, if implemented, is an explicit secondary view rather than the default surface.
 
 ### Treat marker presentation as object-specific
@@ -530,7 +544,7 @@ Explicit modes made each diagram edit a two-control round trip that no other ren
 - The guarantee is atomic replacement, not crash-proof persistence: the rename's durability rests on filesystem metadata journaling.
 - A save replaces the file rather than rewriting it, so non-inherited ACLs, the hidden attribute, alternate data streams, and hardlink identity do not survive it.
 - Replacing a file requires delete access to the target, so a process holding the document open without delete sharing blocks a save that a truncating write would have completed.
-- Every save costs one fsync of the document contents.
+- Each replacement requires syncing its contents. A [paired save](./architecture.md#publication-and-recovery) also persists a local journal. Atomicity applies to each rename individually.
 
 ### Keep bounded local revisions of saved Markdown
 

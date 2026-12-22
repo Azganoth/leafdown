@@ -193,6 +193,7 @@ Separators distinguish text and metadata; Link, Image, and Footnote; lists and c
   - **JSON**
 - **Link** (`Mod+K`)
 - **Image**
+- **Drawing frame...** (Deferred, see [Drawing Commands](#drawing-commands))
 - **Footnote**: Inserts a reference with a new generated label at the caret or after the selected text, appends its empty definition to the document, and moves the caret into the definition.
 - **Ordered list**
 - **Unordered list**
@@ -250,6 +251,7 @@ Separators distinguish text and metadata; Link, Image, and Footnote; lists and c
 
 #### View Menu
 
+- **Drawing surface** (Deferred, see [Drawing Commands](#drawing-commands))
 - **Command palette...** (`Mod+Shift+P`)
 - **Toggle sidebar** (`Mod+Shift+E`)
 - **Toggle status bar**
@@ -354,6 +356,23 @@ The article navigator's context menu opens on right-click, or with `Shift+F10` o
 - **Directory row:** New file, New folder; Rename; Open folder location, Copy path, Copy relative path; Delete.
 - **Unsupported file row**, listed while `Show all files` is on: New file, New folder; Open file location, Copy path, Copy relative path.
 - **Empty navigator space (folder context root):** New file, New folder; Open folder location, Copy path, Copy relative path.
+
+### Drawing Commands
+
+**Deferred.** These commands enter the inventory when [shared drawings](./specification.md#shared-drawings) ship. No global shortcut or setting is added.
+
+| Surface | Command or key | Availability and state |
+| --- | --- | --- |
+| Insert menu, block insertion and command palette | **Drawing frame...** | At a boundary accepting a standalone frame. Offer **New frame** or a named existing frame. |
+| View menu and command palette | **Drawing surface** | Active document, including an untitled document or a drawing without linked frames. An unavailable drawing offers recovery. |
+| Selected preview | **Open drawing**, Enter or double-click | Open fitted to the linked frame. Offer **Retry** or **Relink frame...** for a broken reference when applicable. |
+| Selected preview | **Edit description...**, **Remove from page** | Affect only the selected occurrence, including unresolved references. |
+| Drawing dialog | **Focus frame**, **Crop...**, **Insert into document** | Require a frame. Insertion also requires a valid prose boundary. |
+| Drawing dialog | **Select / Hand**, **Frame**, **Connector**, **Link**, **Note**, **Pen / Highlighter**, **Eraser**, **Shape**, **Image** | Show the active tool and choices. Present object-specific styling and label actions on selection. |
+| Drawing dialog | **Delete frame**, **Remove drawing...** | An unlinked frame or an entirely unreferenced drawing, respectively. Removing the drawing requires confirmation. |
+| Drawing dialog | **Undo** (`Mod+Z`), **Redo** (`Mod+Y`, `Mod+Shift+Z`) | Require corresponding history in the focused drawing or text editor. |
+| Drawing dialog | **Save** (`Mod+S`), **Save as** (`Mod+Shift+S`) | Use the owning document and its drawing. |
+| Drawing dialog | **Done**, Escape | Close after nested controls or unfinished gestures have yielded focus. |
 
 ## Command State
 

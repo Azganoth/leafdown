@@ -20,13 +20,13 @@ desktop-e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
 
 [build-dependencies]
 tauri-build = { version = "2.7.2", features = [] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 
 [dependencies]
 tauri = { version = "2.12.3", features = ["devtools", "protocol-asset"] }
 tauri-plugin-opener = "2.7.1"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 tauri-plugin-frame = "1.1.8"
 tauri-plugin-zustand = "1.2.1"
 tauri-plugin-dialog = "2.8.2"

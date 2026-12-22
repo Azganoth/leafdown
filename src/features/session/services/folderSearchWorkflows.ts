@@ -9,8 +9,10 @@ import {
   type FolderContextState,
 } from "@/features/folder-context";
 import {
+  filterFolderSearchPaths,
   FolderSearchEngine,
   FolderSearchTextCache,
+  getFolderSearchIncludeGlob,
   useFolderSearchStore,
   type FolderSearchOpenDocument,
   type FolderSearchMatchKey,
@@ -188,7 +190,11 @@ class FolderSearchSession implements Disposable {
 
     if (!previous.open) {
       this.search(true);
-    } else if (hasQueryChanged(state, previous)) {
+    } else if (state.globs !== previous.globs || hasQueryChanged(state, previous)) {
+      if (state.globs !== previous.globs) {
+        this.engine?.dispose();
+        this.engine = null;
+      }
       globalThis.clearTimeout(this.queryTimeout);
       this.queryTimeout = globalThis.setTimeout(() => this.search(true), QUERY_DELAY_MS);
     }
@@ -274,7 +280,11 @@ class FolderSearchSession implements Disposable {
     );
     this.engine.start({
       folderPath: folderContext.path,
-      articlePaths: this.readArticlePaths(folderContext),
+      articlePaths: filterFolderSearchPaths(
+        folderContext.path,
+        this.readArticlePaths(folderContext),
+        searchState.globs,
+      ),
       query: { caseSensitive, text: query, wholeWord },
       replacement: getReplaceRequest(searchState),
       finalizeProjection,
@@ -332,14 +342,23 @@ export const startFolderSearchSession = (): Disposable => {
 };
 
 /** Opens the search surface in the sidebar, showing the sidebar if it is hidden. */
-export const openFolderSearch = (mode: "find" | "replace" = "find") => {
+export const openFolderSearch = (mode: "find" | "replace" = "find", include?: string) => {
   const settings = useSettingsStore.getState();
 
   if (!settings.sidebarVisible) {
     settings.updateSetting("sidebarVisible", true);
   }
 
-  useFolderSearchStore.getState().openFolderSearch(mode);
+  useFolderSearchStore.getState().openFolderSearch(mode, include);
+};
+
+export const openFolderSearchInDirectory = (path: string, mode: "find" | "replace") => {
+  const { folderContext } = useSessionStore.getState();
+  const include = folderContext && getFolderSearchIncludeGlob(folderContext.path, path);
+
+  if (include !== null) {
+    openFolderSearch(mode, include);
+  }
 };
 
 export const submitFolderSearch = () => activeSession?.searchNow();

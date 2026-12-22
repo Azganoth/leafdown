@@ -4,6 +4,7 @@ import { getPathIdentityKey, PathSet } from "@/lib/path";
 
 import type { FolderReplaceApplyState } from "../services/folderReplaceReport";
 import type { FolderSearchResults } from "../services/folderSearchEngine";
+import type { FolderSearchGlobs } from "../utils/folderSearchGlobs";
 
 /** One match of the current results, named by its file and its place among the file's matches. */
 export interface FolderSearchMatchKey {
@@ -19,6 +20,7 @@ export interface FolderSearchState {
   focusRequestId: number;
   focusTarget: FolderSearchField;
   query: string;
+  globs: FolderSearchGlobs;
   caseSensitive: boolean;
   wholeWord: boolean;
   /** Whether the replace row shows, which makes the search plan replacing every match. */
@@ -33,9 +35,10 @@ export interface FolderSearchState {
 }
 
 export interface FolderSearchStore extends FolderSearchState {
-  openFolderSearch: (mode?: "find" | "replace") => void;
+  openFolderSearch: (mode?: "find" | "replace", include?: string) => void;
   closeFolderSearch: () => void;
   setQuery: (query: string) => void;
+  setGlob: (field: keyof FolderSearchGlobs, value: string) => void;
   setCaseSensitive: (caseSensitive: boolean) => void;
   setWholeWord: (wholeWord: boolean) => void;
   setReplaceOpen: (replaceOpen: boolean) => void;
@@ -60,6 +63,7 @@ const INITIAL_FOLDER_SEARCH_STATE: FolderSearchState = {
   focusRequestId: 0,
   focusTarget: "query",
   query: "",
+  globs: { include: "", exclude: "" },
   caseSensitive: false,
   wholeWord: false,
   replaceOpen: false,
@@ -119,11 +123,17 @@ const keepMarksOfUnchangedFiles = (
 export const useFolderSearchStore = create<FolderSearchStore>()((set) => ({
   ...INITIAL_FOLDER_SEARCH_STATE,
 
-  openFolderSearch: (mode = "find") =>
+  openFolderSearch: (mode = "find", include) =>
     set((state) => {
-      const replaceOpen = mode === "replace" || state.replaceOpen;
+      const replaceOpen = mode === "replace" || (include === undefined && state.replaceOpen);
+      const scopeChanged = include !== undefined && include !== state.globs.include;
 
       return {
+        ...(scopeChanged && {
+          ...CLOSED_RESULTS,
+          ...changedPlan(state),
+          globs: { ...state.globs, include },
+        }),
         open: true,
         replaceOpen,
         focusRequestId: state.focusRequestId + 1,
@@ -133,6 +143,12 @@ export const useFolderSearchStore = create<FolderSearchStore>()((set) => ({
   closeFolderSearch: () =>
     set((state) => ({ open: false, ...CLOSED_RESULTS, ...changedPlan(state) })),
   setQuery: (query) => set((state) => ({ query, ...changedPlan(state) })),
+  setGlob: (field, value) =>
+    set((state) =>
+      state.globs[field] === value
+        ? state
+        : { ...CLOSED_RESULTS, ...changedPlan(state), globs: { ...state.globs, [field]: value } },
+    ),
   setCaseSensitive: (caseSensitive) => set((state) => ({ caseSensitive, ...changedPlan(state) })),
   setWholeWord: (wholeWord) => set((state) => ({ wholeWord, ...changedPlan(state) })),
   setReplaceOpen: (replaceOpen) => set((state) => ({ replaceOpen, ...changedPlan(state) })),

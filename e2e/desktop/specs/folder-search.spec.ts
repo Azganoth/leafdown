@@ -7,8 +7,10 @@ import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
   countDocumentTabs,
   dismissToasts,
+  dispatchContextMenu,
   findDocumentTab,
   findMenuItem,
+  findTreeItem,
   openMenu,
   openRecentPath,
   selectFileMenuItem,
@@ -266,7 +268,7 @@ describe("desktop folder search", () => {
         };
       });
 
-      if (layout.overflows || !layout.rowsFit || layout.queryWidth < 80) {
+      if (layout.overflows || !layout.rowsFit || layout.queryWidth < 120) {
         throw new Error(`The folder search view does not fit: ${JSON.stringify(layout)}`);
       }
     } finally {
@@ -305,6 +307,115 @@ describe("desktop folder search", () => {
     expect(await readFile(folderSearch.nearPath, "utf8")).toBe(nearMarkdown);
     expect(await readFile(folderSearch.farPath, "utf8")).toBe(farMarkdown);
 
+    const replaceToggle = panel().$('button[aria-label="Replace"]');
+    await expect(replaceToggle).toHaveAttribute("aria-pressed", "true");
+    await replaceToggle.click();
+    await browser.waitUntil(() => isFocused('button[aria-label="Replace"]'), {
+      timeoutMsg: "The inline replace trigger did not regain focus.",
+    });
+    await expect(replaceToggle).toHaveAttribute("aria-pressed", "false");
+    await replaceToggle.click();
+    await browser.waitUntil(() => isFocused('input[aria-label="Replace with"]'), {
+      timeoutMsg: "The inline replace trigger did not focus the replacement field.",
+    });
+    await expect(replacementField()).toHaveValue("lamp");
+    await browser.waitUntil(
+      async () => (await status().getText()) === "4 replacements in 2 files",
+      {
+        timeoutMsg: "The replacement did not replan after reopening.",
+      },
+    );
+
+    const originalWindowSize = await browser.getWindowSize();
+
+    try {
+      await browser.setWindowSize(640, 720);
+      const filtersToggle = panel().$("aria/File filters");
+      await filtersToggle.click();
+      await expect(filtersToggle).toHaveAttribute("aria-pressed", "true");
+      const layout = await browser.execute(async () => {
+        const searchPanel = document.querySelector('[data-testid="folder-search-panel"]');
+        const action = searchPanel?.querySelector('[data-testid="folder-replace-all"]');
+        const groups = searchPanel?.querySelectorAll('[data-slot="input-group"]');
+        const toggles = searchPanel?.querySelectorAll('[aria-label="Find options"] button');
+        const dividers = searchPanel?.querySelectorAll(
+          '[data-testid="folder-search-filters"] [data-slot="separator"]',
+        );
+        const searchStatus = searchPanel?.querySelector('[data-testid="folder-search-status"]');
+
+        if (
+          !searchPanel ||
+          !action ||
+          groups?.length !== 4 ||
+          toggles?.length !== 4 ||
+          dividers?.length !== 2 ||
+          !searchStatus
+        ) {
+          throw new Error("The folder search fields or the replacement action are missing.");
+        }
+
+        const gridTransitions = searchPanel
+          .getAnimations({ subtree: true })
+          .filter(
+            (animation) =>
+              animation instanceof CSSTransition &&
+              animation.transitionProperty === "grid-template-rows",
+          );
+        await Promise.allSettled(gridTransitions.map((transition) => transition.finished));
+
+        const [findRect, replaceRect, includeRect, excludeRect] = Array.from(groups, (group) =>
+          group.getBoundingClientRect(),
+        );
+        const actionRect = action.getBoundingClientRect();
+        const toolbarTop = toggles[0].getBoundingClientRect().top;
+        const firstDivider = dividers[0].getBoundingClientRect();
+        const lastDivider = dividers[1].getBoundingClientRect();
+
+        return {
+          overflows: searchPanel.scrollWidth > searchPanel.clientWidth,
+          fieldsAligned:
+            [replaceRect, includeRect, excludeRect].every(
+              (rect) => Math.abs(findRect.left - rect.left) < 1,
+            ) &&
+            [actionRect, includeRect, excludeRect].every(
+              (rect) => Math.abs(findRect.right - rect.right) < 1,
+            ),
+          fieldsStacked:
+            findRect.bottom + 6 <= replaceRect.top &&
+            replaceRect.bottom + 6 <= includeRect.top &&
+            includeRect.bottom + 6 <= excludeRect.top,
+          actionBesideReplacement:
+            !groups[1].contains(action) &&
+            replaceRect.right + 4 <= actionRect.left &&
+            Math.abs(actionRect.top - replaceRect.top) < 1 &&
+            Math.abs(actionRect.bottom - replaceRect.bottom) < 1,
+          filtersSeparated:
+            replaceRect.bottom <= firstDivider.top &&
+            firstDivider.bottom <= includeRect.top &&
+            excludeRect.bottom <= lastDivider.top &&
+            lastDivider.bottom <= searchStatus.getBoundingClientRect().top,
+          togglesTogether: Array.from(toggles).every(
+            (toggle) => Math.abs(toggle.getBoundingClientRect().top - toolbarTop) < 1,
+          ),
+        };
+      });
+
+      expect(layout).toEqual({
+        overflows: false,
+        fieldsAligned: true,
+        fieldsStacked: true,
+        actionBesideReplacement: true,
+        filtersSeparated: true,
+        togglesTogether: true,
+      });
+      await filtersToggle.click();
+      await expect(
+        panel().$('[data-testid="folder-search-filters"] > [data-slot="separator"]'),
+      ).toBeDisplayed();
+    } finally {
+      await browser.setWindowSize(originalWindowSize.width, originalWindowSize.height);
+    }
+
     await $('[data-testid="folder-search-panel"]').$("aria/Replace all").click();
     await browser.waitUntil(
       async () =>
@@ -340,7 +451,10 @@ describe("desktop folder search", () => {
     await mkdir(ARTIFACTS_DIR, { recursive: true });
     await browser.saveScreenshot(path.join(ARTIFACTS_DIR, "folder-replace-report.png"));
 
-    await pressKey("Escape");
+    // The Replace all tooltip gets the first Escape while it is open.
+    await replacementField().click();
+    await $('[data-slot="tooltip-content"][data-open]').waitForExist({ reverse: true });
+    expect(await pressKey("Escape")).toBe(true);
     await expect(panel()).not.toExist();
   });
 
@@ -356,5 +470,48 @@ describe("desktop folder search", () => {
 
     await pressKey("Escape");
     await expect(panel()).not.toExist();
+  });
+
+  it("opens a scoped folder search and filters its files from the inline controls", async () => {
+    await dispatchContextMenu(await findTreeItem("notes"));
+    await (await findMenuItem((text) => text === "Find in this folder...")).click();
+    await searchFor("the", "3 results in 1 file");
+
+    const filters = panel().$('[data-testid="folder-search-filters"]');
+    await panel().$("aria/File filters, 1 active").click();
+    const include = filters.$('input[placeholder="docs/**/*.md"]');
+    const exclude = filters.$('input[placeholder="**/archive/**"]');
+    await expect(include).toHaveValue("notes/**");
+    await browser.waitUntil(() => isFocused('input[placeholder="docs/**/*.md"]'), {
+      timeoutMsg: "The inline Include field did not take focus.",
+    });
+
+    const fieldsFit = await browser.execute(() => {
+      const searchPanel = document.querySelector('[data-testid="folder-search-panel"]');
+      const searchQueryInput = searchPanel?.querySelector('input[aria-label="Search in folder"]');
+      const includeField = searchPanel?.querySelector('input[placeholder="docs/**/*.md"]');
+
+      if (!searchPanel || !searchQueryInput || !includeField) {
+        return false;
+      }
+
+      const panelBounds = searchPanel.getBoundingClientRect();
+      const fieldBounds = includeField.getBoundingClientRect();
+
+      return (
+        fieldBounds.top >= searchQueryInput.getBoundingClientRect().bottom &&
+        fieldBounds.left >= panelBounds.left &&
+        fieldBounds.right <= panelBounds.right
+      );
+    });
+    expect(fieldsFit).toBe(true);
+
+    await exclude.setValue("**/beta.md");
+    await browser.waitUntil(async () => (await status().getText()) === "No results", {
+      timeoutMsg: "The Exclude glob did not remove the scoped file.",
+    });
+    await pressKey("Escape");
+    await expect(panel().$("aria/File filters, 2 active")).toHaveAttribute("aria-pressed", "false");
+    await expect(panel()).toBeDisplayed();
   });
 });

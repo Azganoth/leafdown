@@ -31,3 +31,4 @@ export {
   type FolderSearchMatchKey,
   type FolderSearchState,
 } from "./stores/folderSearch";
+export { filterFolderSearchPaths, getFolderSearchIncludeGlob } from "./utils/folderSearchGlobs";

@@ -9,6 +9,7 @@ import {
   createArticleInFolder,
   createDirectoryInFolder,
   deleteFolderEntry,
+  openFolderSearchInDirectory,
   renameFolderEntry,
 } from "@/features/session";
 import { notifyOperationFailure } from "@/lib/errors";
@@ -96,6 +97,7 @@ export const ARTICLE_NAVIGATOR_ENTRY_ACTIONS: ArticleNavigatorEntryActions = {
   createEntry: createNavigatorEntry,
   deleteEntry: (path, entryKind) => void deleteNavigatorEntry(path, entryKind),
   renameEntry: renameNavigatorEntry,
+  searchFolder: openFolderSearchInDirectory,
   revealEntry: (path) =>
     void revealPathInFileManager(
       path,

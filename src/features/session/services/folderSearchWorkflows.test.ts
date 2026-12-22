@@ -27,6 +27,7 @@ import { documentEditorBridge } from "./documentEditorBridge";
 import {
   closeFolderSearch,
   openFolderSearch,
+  openFolderSearchInDirectory,
   openFolderSearchMatch,
   startFolderSearchSession,
 } from "./folderSearchWorkflows";
@@ -158,6 +159,33 @@ afterEach(() => {
 });
 
 describe("folder search workflows", () => {
+  it("uses the same scope to find text and plan replacements, invalidating the old scope on edit", async () => {
+    await search("leaf");
+    openFolderSearchInDirectory(`${FOLDER}/docs`, "find");
+    expect(useFolderSearchStore.getState().globs.include).toBe("docs/**");
+    expect(useFolderSearchStore.getState().results).toBeNull();
+    await vi.waitFor(() => expect(summarize()).toEqual([[BETA, 2]]));
+
+    useFolderSearchStore.getState().setReplacement("tree");
+    openFolderSearchInDirectory(`${FOLDER}/docs`, "replace");
+    await vi.waitFor(() => {
+      const results = useFolderSearchStore.getState().results;
+      expect(results?.status).toBe("completed");
+      expect(results?.replacement).toBe("tree");
+      expect(results?.files.map(({ path }) => path)).toEqual([BETA]);
+    });
+
+    useFolderSearchStore.getState().setGlob("exclude", "**/beta.md");
+    expect(useFolderSearchStore.getState().results).toBeNull();
+    await vi.waitFor(() => {
+      expect(useFolderSearchStore.getState().results).toMatchObject({
+        status: "completed",
+        articleCount: 0,
+        matchCount: 0,
+      });
+    });
+  });
+
   it("opens in the sidebar and searches the folder's articles once the query settles", async () => {
     await search("leaf");
 

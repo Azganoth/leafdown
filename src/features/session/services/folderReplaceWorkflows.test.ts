@@ -292,6 +292,19 @@ afterEach(() => {
 });
 
 describe("applying a folder replacement", () => {
+  it("rechecks the preview before writing when a filter changes during Apply", async () => {
+    await plan("leaf", "tree");
+    const applying = applyFolderReplacement();
+    useFolderSearchStore.getState().setGlob("exclude", "**/beta.md");
+
+    expect(await applying).toBe(false);
+    expect(writeOrder).toEqual([]);
+
+    await waitForPlan("tree");
+    expect(await applyFolderReplacement()).toBe(true);
+    expect(writeOrder).toEqual([ALPHA]);
+  });
+
   it("previews without writing, then writes every planned file in the order it lists them", async () => {
     const results = await plan("leaf", "tree");
 

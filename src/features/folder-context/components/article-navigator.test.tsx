@@ -901,6 +901,7 @@ const createEntryActions = (): ArticleNavigatorEntryActions => ({
     outcome: "cancelled",
   })),
   revealEntry: vi.fn(),
+  searchFolder: vi.fn(),
 });
 
 const renderNavigatorWithActions = (actions = createEntryActions()) => ({
@@ -943,7 +944,7 @@ describe("article-navigator entry actions", () => {
   });
 
   it("offers folder actions on a directory row", async () => {
-    const { user } = renderNavigatorWithActions();
+    const { actions, user } = renderNavigatorWithActions();
 
     await user.pointer({
       keys: "[MouseRight]",
@@ -955,11 +956,23 @@ describe("article-navigator entry actions", () => {
       "New file",
       "New folder",
       "Rename",
+      "Find in this folder...",
+      "Replace in this folder...",
       "Open folder location",
       "Copy path",
       "Copy relative path",
       "Delete",
     ]);
+
+    await user.click(screen.getByRole("menuitem", { name: "Find in this folder..." }));
+    expect(actions.searchFolder).toHaveBeenCalledWith(TEST_NESTED_DIRECTORY_PATH, "find");
+
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: screen.getByRole("treeitem", { name: "docs" }),
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Replace in this folder..." }));
+    expect(actions.searchFolder).toHaveBeenCalledWith(TEST_NESTED_DIRECTORY_PATH, "replace");
   });
 
   it("offers location and path actions, but no open, rename, or delete, on an unsupported file", async () => {

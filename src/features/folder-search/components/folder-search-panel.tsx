@@ -1,14 +1,16 @@
 import {
   CaseSensitiveIcon,
   ChevronRightIcon,
+  ListFilterIcon,
+  ReplaceAllIcon,
   ReplaceIcon,
-  SearchIcon,
   TriangleAlertIcon,
   WholeWordIcon,
   XIcon,
 } from "lucide-react";
 import {
   useEffect,
+  useId,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -23,7 +25,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Toggle } from "@/components/ui/toggle";
 import {
   createTooltipHandle,
@@ -45,6 +46,7 @@ import { isPrimaryModifierEvent } from "@/lib/input";
 import { getRelativePath } from "@/lib/path";
 import { cn } from "@/lib/utils";
 
+import { useFolderSearchDisclosure } from "../hooks/useFolderSearchDisclosure";
 import type { FolderReplaceApplyState, FolderReplaceReport } from "../services/folderReplaceReport";
 import {
   hasCompleteReplacementPlan,
@@ -61,6 +63,8 @@ import {
   type FolderSearchRow,
 } from "../utils/folderSearchRows";
 import { NoResultsArt } from "./folder-search-art";
+import { FolderSearchDisclosure, FolderSearchField } from "./folder-search-controls";
+import { FolderSearchFilters } from "./folder-search-filters";
 
 const ROW_HEIGHT = 28;
 const SKIPPED_FILES_SHOWN = 100;
@@ -94,11 +98,11 @@ export function FolderSearchPanel({
   const { t } = localization;
   const panelRef = useRef<HTMLDivElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
-  const replacementRef = useRef<HTMLInputElement>(null);
   const resultRowsRef = useRef<FolderSearchResultRowsHandle>(null);
   const query = useFolderSearchStore((state) => state.query);
   const caseSensitive = useFolderSearchStore((state) => state.caseSensitive);
   const wholeWord = useFolderSearchStore((state) => state.wholeWord);
+  const globs = useFolderSearchStore((state) => state.globs);
   const results = useFolderSearchStore((state) => state.results);
   const focusRequestId = useFolderSearchStore((state) => state.focusRequestId);
   const replaceOpen = useFolderSearchStore((state) => state.replaceOpen);
@@ -110,6 +114,20 @@ export function FolderSearchPanel({
   const setReplaceOpen = useFolderSearchStore((state) => state.setReplaceOpen);
   const setReplacement = useFolderSearchStore((state) => state.setReplacement);
   const setApplyState = useFolderSearchStore((state) => state.setApplyState);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const replaceDisclosureId = useId();
+  const filtersDisclosureId = useId();
+  const {
+    inputRef: replacementRef,
+    triggerRef: replaceToggleRef,
+    setExpanded: toggleReplace,
+  } = useFolderSearchDisclosure(replaceOpen, setReplaceOpen);
+  const {
+    inputRef: includeRef,
+    triggerRef: filtersToggleRef,
+    setExpanded: toggleFilters,
+  } = useFolderSearchDisclosure(filtersOpen, setFiltersOpen);
+  const filterCount = Number(globs.include.trim() !== "") + Number(globs.exclude.trim() !== "");
   const canApply =
     replaceOpen &&
     apply.status !== "applying" &&
@@ -117,16 +135,6 @@ export function FolderSearchPanel({
       query: { caseSensitive, text: query, wholeWord },
       replacement,
     });
-
-  // Replace all leaves while it writes, so focus that went with it returns to the replacement.
-  useEffect(() => {
-    if (
-      apply.status === "done" &&
-      (document.activeElement === null || document.activeElement === document.body)
-    ) {
-      replacementRef.current?.focus();
-    }
-  }, [apply.status]);
   const title = t("folderSearch.title", { folder: folderName || folderPath });
 
   useEffect(() => {
@@ -155,10 +163,15 @@ export function FolderSearchPanel({
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [focusRequestId]);
+  }, [focusRequestId, replacementRef]);
 
   const handlePanelKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape" && !isComposing(event) && !event.defaultPrevented) {
+    if (
+      event.key === "Escape" &&
+      !isComposing(event) &&
+      !event.defaultPrevented &&
+      event.currentTarget.contains(event.target as Node)
+    ) {
       event.preventDefault();
       onClose();
     }
@@ -197,7 +210,7 @@ export function FolderSearchPanel({
   return (
     <Card
       aria-label={title}
-      className="min-h-0 min-w-0 flex-1"
+      className="min-h-0 min-w-0 flex-1 gap-3"
       data-testid="folder-search-panel"
       onKeyDown={handlePanelKeyDown}
       ref={panelRef}
@@ -214,40 +227,26 @@ export function FolderSearchPanel({
               <TooltipContent side="bottom">{folderPath}</TooltipContent>
             </Tooltip>
           )}
-          <PanelButton label={t("folderSearch.close")} onClick={onClose} tooltip={false}>
+          <PanelButton
+            className="size-7"
+            label={t("folderSearch.close")}
+            onClick={onClose}
+            tooltip={false}
+          >
             <XIcon />
           </PanelButton>
         </CardTitle>
       </CardHeader>
 
-      <CardContent className="min-h-0 flex-1 gap-2">
-        <div className="flex shrink-0 items-start gap-0.5">
-          <PanelButton
-            aria-expanded={replaceOpen}
-            className="mt-0.5 size-6"
-            label={t(replaceOpen ? "folderSearch.hideReplace" : "folderSearch.showReplace")}
-            onClick={() => setReplaceOpen(!replaceOpen)}
-          >
-            <ChevronRightIcon className={cn("transition-transform", replaceOpen && "rotate-90")} />
-          </PanelButton>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <InputGroup className="h-7 shrink-0">
-              <InputGroupAddon align="inline-start">
-                <SearchIcon className="size-4" />
-              </InputGroupAddon>
-              <InputGroupInput
-                aria-label={t("folderSearch.query")}
-                autoComplete="off"
-                className="text-[0.8125rem]/5 md:text-[0.8125rem]/5"
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={handleQueryKeyDown}
-                placeholder={t("folderSearch.placeholder")}
-                ref={queryRef}
-                spellCheck={false}
-                type="text"
-                value={query}
-              />
-              <InputGroupAddon align="inline-end" className="gap-0.5">
+      <CardContent className="min-h-0 flex-1 [scrollbar-gutter:stable] gap-3 overflow-y-auto pt-1">
+        <div className="flex min-w-0 shrink-0 flex-col">
+          <FolderSearchField
+            actions={
+              <div
+                aria-label={t("folderSearch.options")}
+                className="ms-auto flex items-center gap-1 @min-[12rem]/search-field:gap-1.5"
+                role="group"
+              >
                 <PanelToggle
                   label={t("folderSearch.matchCase")}
                   onPressedChange={setCaseSensitive}
@@ -262,35 +261,81 @@ export function FolderSearchPanel({
                 >
                   <WholeWordIcon />
                 </PanelToggle>
-              </InputGroupAddon>
-            </InputGroup>
-            {replaceOpen && (
-              <InputGroup className="h-7 shrink-0">
-                <InputGroupAddon align="inline-start">
-                  <ReplaceIcon className="size-4" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  aria-label={t("folderSearch.replacement")}
-                  autoComplete="off"
-                  className="text-[0.8125rem]/5 md:text-[0.8125rem]/5"
-                  onChange={(event) => setReplacement(event.target.value)}
-                  onKeyDown={handleReplacementKeyDown}
-                  placeholder={t("folderSearch.replacementPlaceholder")}
-                  ref={replacementRef}
-                  spellCheck={false}
-                  type="text"
-                  value={replacement}
-                />
-              </InputGroup>
-            )}
-          </div>
+                <PanelToggle
+                  aria-controls={replaceDisclosureId}
+                  aria-expanded={replaceOpen}
+                  label={t("folderSearch.replaceLabel")}
+                  onPressedChange={toggleReplace}
+                  pressed={replaceOpen}
+                  ref={replaceToggleRef}
+                >
+                  <ReplaceIcon />
+                </PanelToggle>
+                <PanelToggle
+                  aria-controls={filtersDisclosureId}
+                  aria-expanded={filtersOpen}
+                  label={t("folderSearch.filters.trigger", { count: filterCount })}
+                  onPressedChange={toggleFilters}
+                  pressed={filtersOpen}
+                  ref={filtersToggleRef}
+                >
+                  <ListFilterIcon />
+                  {filterCount > 0 && (
+                    <Badge
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -end-1 -top-1 h-3 min-w-3 px-0 text-[0.5625rem]"
+                      variant="secondary"
+                    >
+                      {filterCount}
+                    </Badge>
+                  )}
+                </PanelToggle>
+              </div>
+            }
+            ariaLabel={t("folderSearch.query")}
+            clearLabel={t("folderSearch.clearQuery")}
+            inputRef={queryRef}
+            label={t("folderSearch.findLabel")}
+            onKeyDown={handleQueryKeyDown}
+            onValueChange={setQuery}
+            placeholder={t("folderSearch.placeholder")}
+            value={query}
+          />
+          <FolderSearchDisclosure id={replaceDisclosureId} open={replaceOpen}>
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5">
+              <FolderSearchField
+                ariaLabel={t("folderSearch.replacement")}
+                clearLabel={t("folderSearch.clearReplacement")}
+                inputRef={replacementRef}
+                onKeyDown={handleReplacementKeyDown}
+                onValueChange={setReplacement}
+                placeholder={t("folderSearch.replacementPlaceholder")}
+                value={replacement}
+              />
+              <PanelButton
+                className="size-8 aria-disabled:opacity-50"
+                data-testid="folder-replace-all"
+                disabled={!canApply}
+                focusableWhenDisabled
+                label={t("folderSearch.replaceAll")}
+                onClick={onApply}
+                variant="outline"
+              >
+                <ReplaceAllIcon />
+              </PanelButton>
+            </div>
+          </FolderSearchDisclosure>
+          <FolderSearchFilters
+            id={filtersDisclosureId}
+            inputRef={includeRef}
+            onClose={() => toggleFilters(false)}
+            open={filtersOpen}
+          />
         </div>
 
         <FolderSearchStatus
           apply={apply}
-          canApply={canApply}
           localization={localization}
-          onApply={onApply}
           onCancel={onCancel}
           onSearchFurther={onSearchFurther}
           query={query}
@@ -324,9 +369,7 @@ export function FolderSearchPanel({
 
 interface FolderSearchStatusProps {
   apply: FolderReplaceApplyState;
-  canApply: boolean;
   localization: Localization;
-  onApply: () => void;
   onCancel: () => void;
   onSearchFurther: () => void;
   query: string;
@@ -385,9 +428,7 @@ const describeResults = ({ formatNumber, t }: Localization, results: FolderSearc
 
 function FolderSearchStatus({
   apply,
-  canApply,
   localization,
-  onApply,
   onCancel,
   onSearchFurther,
   query,
@@ -464,24 +505,6 @@ function FolderSearchStatus({
           {t("folderSearch.searchFurther")}
         </Button>
       )}
-      {/* Kept in place while a plan is made again, so focus is not lost with it. */}
-      {replaceOpen &&
-        results.replacement !== null &&
-        (canApply || results.status === "searching") && (
-          <Button
-            aria-disabled={canApply ? undefined : true}
-            className="h-5 px-1.5 text-[0.8125rem]/5 aria-disabled:opacity-50"
-            onClick={() => {
-              if (canApply) {
-                onApply();
-              }
-            }}
-            size="xs"
-            type="button"
-          >
-            {t("folderSearch.replaceAll")}
-          </Button>
-        )}
     </div>
   );
 }
@@ -734,7 +757,7 @@ function FolderSearchResultRows({ onActivateMatch, ref, results }: FolderSearchR
 
   return (
     <VirtualList
-      className="-mx-1 min-h-0 flex-1"
+      className="-mx-1 min-h-14 flex-1"
       estimateHeight={ROW_HEIGHT}
       getItemKey={(row) => row.key}
       items={rows}
@@ -1018,7 +1041,14 @@ function PanelToggle({
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Toggle aria-label={label} className="size-6 min-w-6 px-0" size="sm" {...props} />}
+        render={
+          <Toggle
+            aria-label={label}
+            className="relative size-6.5 min-w-6.5 px-0 @min-[12rem]/search-field:size-7 @min-[12rem]/search-field:min-w-7"
+            size="sm"
+            {...props}
+          />
+        }
       >
         {children}
       </TooltipTrigger>

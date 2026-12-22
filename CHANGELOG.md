@@ -9,6 +9,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Added
 
 - Keep local revisions of saved Markdown, including the original bytes on first overwrite. Clear saved revisions from **Preferences > Files > Clear all history**.
+- Narrow folder Find and Replace with inline Include and Exclude globs. Open either mode for a subtree from the folder's navigator menu.
 - Act on the link in context from the context popup, `Edit > Link`, or the command palette. `Copy destination` copies where it points, `Remove link` keeps its label as text, and `Choose file...` points an inline link at a file you pick.
 - Change a table column's alignment from `Format > Table > Column alignment`, the table popup's column actions, or the command palette. Default, Left, Center, and Right apply to every column the caret or selection touches and save as ordinary GFM delimiter rows.
 
@@ -21,6 +22,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Unify menu and context-popup surfaces, align checkmarks and shortcuts, and separate navigator Delete from ordinary actions. Keep the menu bar text-based, group Insert with Footnote after Image, and use a faint neutral workspace background in the light appearance.
 - Give block context actions labeled movement rows and a Lists & quote submenu. Group the popup's Insert choices with a compact heading picker while retaining text-selection and table controls.
 - Open the same Insert menu from the gutter's insert button as from the context popup, with blocks that cannot go there disabled and every callout dialect offered at the slot. The popup's Insert menu gains Image.
+- Align the fields in Folder Find and Replace. **Replace** and **File filters** use inline icon toggles alongside the match options, and **Replace all** stays beside the replacement field while its preview updates.
 
 ### Fixed
 

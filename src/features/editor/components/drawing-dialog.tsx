@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTitle, DialogContent } from "@/components/ui/dialog";
@@ -13,15 +13,18 @@ import {
 import { useLocalization } from "@/lib/i18n";
 
 import type { DrawingRequest } from "../plugins/drawing";
+import { DrawingHistory } from "../utils/drawingGeometry";
 
+const DrawingSurface = lazy(() => import("./drawing-surface"));
 export interface DrawingDialogProps {
+  history: DrawingHistory;
   request: DrawingRequest;
   drawing?: DrawingState;
   change: (scene: DrawingScene) => void;
   close: () => void;
 }
 
-export function DrawingDialog({ request, drawing, change, close }: DrawingDialogProps) {
+export function DrawingDialog({ history, request, drawing, change, close }: DrawingDialogProps) {
   const { t } = useLocalization();
   const [initial] = useState(emptyDrawing);
   const scene = drawing?.scene ?? initial;
@@ -58,50 +61,70 @@ export function DrawingDialog({ request, drawing, change, close }: DrawingDialog
         if (!open) close();
       }}
     >
-      <DialogContent>
-        <DialogTitle>
-          {t(
-            request.mode === "description"
-              ? "drawing.describe"
-              : request.mode === "relink"
-                ? "drawing.relink"
-                : request.mode === "surface"
-                  ? "command.view.drawing"
-                  : "command.insert.drawing",
+      {request.mode === "surface" &&
+      !drawing?.unavailable &&
+      (drawing?.scene || !request.linked().size) ? (
+        <Suspense
+          fallback={
+            <DialogContent>
+              <DialogTitle>{t("drawing.loading")}</DialogTitle>
+            </DialogContent>
+          }
+        >
+          <DrawingSurface
+            scene={scene}
+            history={history}
+            change={change}
+            close={close}
+            request={request}
+          />
+        </Suspense>
+      ) : (
+        <DialogContent>
+          <DialogTitle>
+            {t(
+              request.mode === "description"
+                ? "drawing.describe"
+                : request.mode === "relink"
+                  ? "drawing.relink"
+                  : request.mode === "surface"
+                    ? "command.view.drawing"
+                    : "command.insert.drawing",
+            )}
+          </DialogTitle>
+          {request.mode === "description" && request.reference ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                request.update(request.reference!.id, description);
+                close();
+              }}
+            >
+              <input
+                className="w-full rounded border border-input p-2"
+                aria-label={t("drawing.describe")}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+              <Button type="submit">{t("drawing.accept")}</Button>
+            </form>
+          ) : drawing?.unavailable || (!drawing?.scene && request.linked().size > 0) ? (
+            <p>{t("drawing.unavailable")}</p>
+          ) : (
+            <>
+              {request.mode !== "relink" && <Button onClick={create}>{t("drawing.new")}</Button>}
+              <div className="flex max-h-72 flex-col gap-1 overflow-auto">
+                {scene.frames.map((frame) => (
+                  <Button key={frame.id} variant="outline" onClick={() => choose(frame)}>
+                    {frame.title}
+                  </Button>
+                ))}
+              </div>
+            </>
           )}
-        </DialogTitle>
-        {request.mode === "description" && request.reference ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              request.update(request.reference!.id, description);
-              close();
-            }}
-          >
-            <input
-              className="w-full rounded border border-input p-2"
-              aria-label={t("drawing.describe")}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-            <Button type="submit">{t("drawing.accept")}</Button>
-          </form>
-        ) : drawing?.unavailable || (!drawing?.scene && request.linked().size > 0) ? (
-          <p>{t("drawing.unavailable")}</p>
-        ) : (
-          <>
-            {request.mode !== "relink" && <Button onClick={create}>{t("drawing.new")}</Button>}
-            <div className="flex max-h-72 flex-col gap-1 overflow-auto">
-              {scene.frames.map((frame) => (
-                <Button key={frame.id} variant="outline" onClick={() => choose(frame)}>
-                  {frame.title}
-                </Button>
-              ))}
-            </div>
-          </>
-        )}
-        {error && <p role="alert">{error}</p>}
-      </DialogContent>
+          {error && <p role="alert">{error}</p>}
+        </DialogContent>
+      )}
     </Dialog>
   );
 }

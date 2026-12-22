@@ -22,6 +22,7 @@ import type {
   DocumentLineSpacing,
   DocumentTextSize,
 } from "../utils/documentTypography";
+import { DrawingHistory } from "../utils/drawingGeometry";
 import type { HeadingOutlineState } from "../utils/headingOutline";
 import type { MarkdownLinkContext } from "../utils/linkActivation";
 import type { MarkdownReferenceContext } from "../utils/markdownReferences";
@@ -127,6 +128,7 @@ export function MilkdownEditor({
     ref,
   });
 
+  const [history] = useState(() => new DrawingHistory());
   const [request, setRequest] = useState<DrawingRequest | null>(null);
   useLayoutEffect(() => {
     const root = rootRef.current as DrawingRoot | null;
@@ -153,6 +155,7 @@ export function MilkdownEditor({
       <EditorSearchPanel search={search} />
       {request && onDrawingChange && (
         <DrawingDialog
+          history={history}
           request={request}
           drawing={drawing}
           change={onDrawingChange}

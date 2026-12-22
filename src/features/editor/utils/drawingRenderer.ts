@@ -124,8 +124,8 @@ export const drawObject = (
   ctx.restore();
 };
 
-export const loadAsset = async (scene: DrawingScene, digest: string) => {
-  const asset = scene.assets.find((a) => a.digest === digest);
+export const loadAsset = async (assets: DrawingScene["assets"], digest: string) => {
+  const asset = assets.find((a) => a.digest === digest);
   if (!asset || !/^image\/(?:png|jpeg|webp)$/u.test(asset.mime)) throw new Error("Missing image");
   const image = new Image();
   image.src = "data:" + asset.mime + ";base64," + asset.data;
@@ -160,7 +160,11 @@ export const renderFrame = async (
       item.kind !== "highlighter"
     )
       continue;
-    drawObject(ctx, item, item.kind === "image" ? await loadAsset(scene, item.target) : undefined);
+    drawObject(
+      ctx,
+      item,
+      item.kind === "image" ? await loadAsset(scene.assets, item.target) : undefined,
+    );
   }
   const url = canvas.toDataURL("image/png");
   if (!url.startsWith("data:image/png;")) throw new Error("Invalid crop");

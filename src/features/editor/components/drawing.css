@@ -24,3 +24,35 @@
 .drawing-frame button {
   @apply rounded bg-black/80 px-2 py-1 text-xs text-white hover:bg-sky-800;
 }
+
+.drawing-surface {
+  background: #151618;
+  color: #ebedf0;
+  color-scheme: dark;
+}
+.drawing-surface canvas {
+  background-image: radial-gradient(#ffffff15 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.drawing-bar {
+  @apply flex max-w-[94%] items-center gap-1 overflow-auto rounded-xl border border-white/10 p-1.5 text-xs shadow-lg;
+  background: #222326;
+}
+.drawing-bar button,
+.drawing-bar select,
+.drawing-bar input {
+  @apply flex h-8 shrink-0 items-center justify-center rounded-md px-2 whitespace-nowrap hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-sky-400 disabled:opacity-35;
+}
+.drawing-bar button[aria-pressed="true"] {
+  @apply bg-sky-400/15 text-sky-300;
+}
+.drawing-bar svg {
+  @apply size-4;
+}
+.drawing-bar input,
+.drawing-bar select {
+  @apply max-w-36 bg-black/25;
+}
+.drawing-bar input[type="number"] {
+  @apply w-20;
+}

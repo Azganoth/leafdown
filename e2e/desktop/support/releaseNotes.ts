@@ -7,4 +7,4 @@ export const CURRENT_VERSION = (
 ).version;
 
 export const CURRENT_RELEASE_HIGHLIGHT =
-  "Keep named folders with their own tabs and unsaved drafts.";
+  "Draw on a shared canvas and show different parts of it as frames in your Markdown.";

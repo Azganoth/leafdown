@@ -120,7 +120,7 @@
 
 **Rationale:** The same link should resolve from ordinary files and folders without requiring a vault, database, or application-specific IDs. The extension order and duplicate-heading rule make ambiguous targets deterministic.
 
-**Consequences:** A target may be outside the current folder context and follows the existing local Markdown navigation rule. Untitled documents cannot resolve relative wiki links until saved. Completion does not affect resolution, and frontmatter aliases, embeds, backlinks, and block identifiers remain outside the wiki-link model.
+**Consequences:** On the local desktop a target may be outside the current folder context and follows the existing local Markdown navigation rule. A connected folder can resolve targets only within its authorized root. Untitled documents cannot resolve relative wiki links until saved. Completion does not affect resolution, and frontmatter aliases, embeds, backlinks, and block identifiers remain outside the wiki-link model.
 
 ### Always folder-aware
 
@@ -145,7 +145,7 @@
 
 - Opening a document replaces only the document in the preview tab, which never has unsaved changes, so opening does not ask about them.
 - Native watchers, their events, and close requests belong to one window, and each open saved document has its own watch.
-- Closing a window asks about its unsaved documents, and closing the last window quits. Quitting asks once per window only while the session is not kept, as [Keep the session and its unsaved text across restarts](#keep-the-session-and-its-unsaved-text-across-restarts) describes.
+- Closing the last window quits by default. While the [embedded server](#desktop-first-with-browser-and-mobile-access) is running, closing that window leaves the host in the system tray. In both cases the same [session and unsaved text rules](#keep-the-session-and-its-unsaved-text-across-restarts) apply.
 - Settings and recent items apply live to every window.
 - Moving tabs between windows and split views are outside the model.
 
@@ -159,7 +159,7 @@
 
 - A snapshot is not a save. The document stays dirty, its file is untouched, and Save still reaches the external-change, missing-file, and encoding prompts.
 - Snapshots and the session record live in Leafdown's application data, never in opened folders. A snapshot holds unsaved document state, including the paired drawing when supported. Saving or discarding that generation releases its snapshot. Snapshots are not revisions and are not kept as history.
-- Closing a tab, the folder, or a window while Leafdown keeps running still asks, since what it closes leaves the session.
+- Closing a tab, the folder, or one of several windows still asks when the action would discard unsaved work. The last editor window follows the same session rules even when hosting continues in the tray.
 - A file that changed or went missing between runs restores its snapshot as an unsaved document with that change recorded, so Save warns before overwriting.
 - Turning `Restore session` off clears automatic restart state and unnamed snapshots, while retained folder sessions and their drafts remain available. Unnamed windows then ask about unsaved changes before closing; retained folder windows still park.
 - Recovery after a crash reaches back only to the last snapshot.
@@ -207,15 +207,15 @@
 
 ### Local-first
 
-**Decision:** Leafdown has no accounts, telemetry, cloud sync, or proprietary remote storage.
+**Decision:** Local desktop editing works offline without an account or a service. A writer can opt into hosting selected folders through Leafdown Desktop's embedded document server. The ordinary files on that computer are authoritative for each connection. Neither mode collects telemetry.
 
 **Rationale:** The application is built around direct user ownership of local files.
 
 **Consequences:**
 
-- Core workflows function offline.
+- Opening a local folder never publishes it or enrolls it in synchronization. Local assistant access through the Model Context Protocol (MCP) also requires a separate folder grant.
 - Configuration, recent lists, and a kept session persist locally.
-- Network access is not required for standard operations.
+- Connected editing and remote MCP require a reachable computer running Leafdown with hosting enabled. Closing its editor windows can leave the server running. Quitting Leafdown, sleep, or shutdown takes it offline. The owner provides storage, backups, and network access.
 - Loading a remote image is optional network use that only an explicit per-image action starts; nothing depends on it.
 - Checking for updates is optional network use that only `Help > Check for updates` starts. It reads the public release list, sends nothing about the installation, and never checks on its own.
 
@@ -628,17 +628,19 @@ Explicit modes made each diagram edit a two-control round trip that no other ren
 - Windows UX is optimized first.
 - Operating system differences (shortcuts, paths, line endings) are handled explicitly.
 
-### Desktop first, web-possible later
+### Desktop first, with browser and mobile access
 
-**Decision:** Leafdown is desktop-first; a limited web version may be explored later.
+**Decision:** Ship the optional Rust document server inside Leafdown Desktop. The desktop release bundles a browser build of the same React and Milkdown frontend. The server hosts that build and the connected-folder API for browsers and the installable mobile web app.
 
-**Rationale:** Core workflows rely on direct file IO, which is limited or inconsistent in standard web browsers.
+**Rationale:** Embedding the server gives the owner one installation and update path, lets all clients share the desktop's file operations, and avoids operating a Leafdown cloud. Live access depends on the host computer staying awake and connected. A standalone server could run independently on a dedicated machine but adds a second installation and configuration path. Defer that option until there is demand for headless hosting.
+
+A browser directory picker depends on browser support and permission renewal and reaches only files on the granting device. Browser-private storage suits a cache or draft. Direct third-party drive integrations would each need their own identity, revision, and permission mappings. They remain optional future providers. [Browser file access and permissions](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access)
 
 **Consequences:**
 
-- Desktop workflows are the primary design target.
-- UI components avoid implicit desktop-only assumptions where practical.
-- Any future web implementation may require a restricted filesystem subset.
+- The initial browser build proves opening, editing, and navigation without loading Tauri. Connected editing, durable offline saves, and the mobile layout follow in stages. Native phone packaging is a separate evaluation.
+- Keep one authority per connected root. A local path, a browser grant, and a service connection are distinct even when their folder names match. Leafdown neither infers a mirror nor creates per-document IDs inside Markdown.
+- Both MCP integrations use the same scoped file operations and conflict rules. A local assistant can work without a running editor or account. A remote assistant can work only through the service's authorized endpoint. [Cross-platform access architecture](./architecture.md#cross-platform-document-access)
 
 ## Distribution Decisions
 

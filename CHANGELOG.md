@@ -9,8 +9,13 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Added
 
 - Bookmark individual Markdown files and open them from Bookmarks or the command palette, even outside the current folder.
+- Middle-click a Markdown file or choose Open in background tab to read it later without leaving your current document. Right-click the folder name or the space below the last row for creation, search, and view controls.
 - Right-click a document tab or press Shift+F10 on it to save, reveal, copy its path, or close tabs. Closing several tabs asks once about unsaved changes. The menu on unused tab-strip space can create an untitled document, open a file, or close all tabs while keeping the folder open.
 - Reopen recently closed saved tabs in the current window with **File > Reopen closed tab** or `Mod+Shift+T`. Tabs return to their former position when possible.
+
+### Changed
+
+- Create files and folders from the destination folder’s menu. Open on a Markdown file now keeps it in a regular tab. Unsupported files offer only location and path actions.
 
 ## [0.1.0-alpha.6] - 2026-12-23
 

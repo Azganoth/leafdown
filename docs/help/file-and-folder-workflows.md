@@ -31,9 +31,9 @@ Removing a folder bookmark keeps its session available when you reopen the folde
 
 ## Work with tabs
 
-Opening a file through Open, recent items, a drop, or the operating system gives it an ordinary tab after the active one. Opening an already open file switches to its tab.
+Opening a file through Open, recent items, a drop, or the operating system gives it an ordinary tab after the active one. These actions switch to the existing tab if the file is already open.
 
-Choosing an article in the navigator, a folder-search result, a link, or a folder's index opens a **preview tab**, named in italics. Choosing another such document can reuse that tab. Editing, saving, double-clicking the tab or navigator row, or **View > Keep tab** (`Mod+Shift+K`) makes it an ordinary tab. Unsaved work is never replaced by a preview.
+Single-clicking an article in the navigator, a folder-search result, a link, or a folder's index opens a **preview tab**, named in italics. Choosing another such document can reuse that tab. Editing, saving, double-clicking the tab or navigator row, or **View > Keep tab** (`Mod+Shift+K`) makes it an ordinary tab. Unsaved work is never replaced by a preview.
 
 ![An italic preview tab beside a kept tab; choosing another article reuses only the preview.](illustrations/tabs.svg)
 
@@ -59,7 +59,7 @@ To compare documents side by side, see [Work in more than one window](#work-in-m
 2. Open another folder or document there. Tabs, folder, navigator, folder search, and zoom belong to each window. Settings and recent items are shared.
 3. Arrange the windows side by side with your operating system.
 
-A file is open in only one window at a time. Opening it again brings its existing tab and window forward. A file opened from the operating system otherwise goes to the Leafdown window you used last.
+A file is open in only one window at a time. Opening it in the foreground brings its existing tab and window forward. A file opened from the operating system otherwise goes to the Leafdown window you used last.
 
 Renaming a file or folder moves its open tabs in every window and preserves edits. Deleting closes its tabs in the deleting window; other windows keep their text and mark the file missing. Folder replacement skips a file with unsaved edits in another window and reports it.
 
@@ -67,19 +67,24 @@ Renaming a file or folder moves its open tabs in every window and preserves edit
 
 ## Work in the article navigator
 
-Choose a Markdown row to preview it. A dot at the right edge marks any article with unsaved changes in this window. Expand folders to reach nested notes. Keyboard focus moves with the arrow keys; `Enter` or `Space` opens the focused article. **View > Collapse all folders** and **Expand all folders** change the tree at once.
+Click a Markdown file once to preview it. Double-click it or choose **Open** from its menu to keep it open.
 
-Right-click a row, or press `Shift+F10` on it, to open its context menu:
+To read a file later, middle-click it or choose **Open in background tab**. It opens beside your current tab without moving your caret. If the file already has a tab, Leafdown keeps that tab in place, even if it was a preview. If another window or folder session has the file, you’ll see a notice and stay where you are. The first tab in an empty window becomes active.
 
-- **New file / New folder:** Create beside an article or inside a folder. A new file opens in an ordinary tab.
+A dot at the right edge marks any article with unsaved changes in this window. Expand folders to reach nested notes. Keyboard focus moves with the arrow keys; `Enter` or `Space` opens the focused article. **View > Collapse all folders** and **Expand all folders** change the tree at once.
+
+Right-click a folder and choose **New file** or **New folder** to create inside it. To create at the top level, right-click the folder name above the tree or the blank space below the last row. Scroll past the last row if needed. Enter a name and press `Enter`. A new file opens in an ordinary tab.
+
+The top-level menu also lets you search, replace, sort articles, show all files, and collapse or expand all folders. Left-click the folder name for **Bookmarks**.
+
+Right-click a row or press `Shift+F10` or `Menu` on it for more actions.
+
 - **Rename:** Change the name while keeping open edits. Other files' links are not rewritten.
 - **Delete:** Confirm before moving an entry to the system Recycle Bin or Trash. Leafdown does not permanently delete it on its own.
 - **Open file location / Open folder location:** Reveal it in the system file manager.
 - **Copy path / Copy relative path:** Copy an absolute path or one relative to the open folder.
 
-Right-click empty navigator space for actions at the folder root. These context-menu actions have no default shortcuts.
-
-**View > Show all files** includes images, PDFs, and other unsupported files as dimmed rows. They cannot be opened, renamed, or deleted here. Empty folders remain visible, including one you just created. **File > Reveal in sidebar** locates the active document when it belongs to this folder.
+**View > Show all files** includes images, PDFs, and other unsupported files as dimmed rows. Their menus let you reveal the file or copy its path. Empty folders remain visible, including one you just created. **File > Reveal in sidebar** locates the active document when it belongs to this folder.
 
 ## Search the folder
 

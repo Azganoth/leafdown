@@ -135,9 +135,8 @@ export const openFolderContextAtPath = async (path: string) => {
   return runLatestOpenTransition(async (cancellationToken) => {
     const { folderContext, indexDocument, indexError } =
       prepared ?? (await openFolderContext(path, getSessionFolderOpenOptions(), cancellationToken));
-    const indexTab = indexDocument && findTabByPath(useSessionStore.getState(), indexDocument.path);
     const indexClaim =
-      indexDocument && !indexTab
+      indexDocument && !findTabByPath(useSessionStore.getState(), indexDocument.path)
         ? await claimDocumentForWindow(indexDocument.path, { activate: false })
         : null;
 
@@ -145,6 +144,7 @@ export const openFolderContextAtPath = async (path: string) => {
       throwIfCancelled(cancellationToken);
 
       const session = useSessionStore.getState();
+      const indexTab = indexDocument && findTabByPath(session, indexDocument.path);
 
       if (indexTab) {
         session.setFolderContext(folderContext);

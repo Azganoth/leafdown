@@ -397,6 +397,55 @@ describe("Shell", () => {
     expect(sidebarToggle).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("shares the root menu and View command state between the folder header and blank space", async () => {
+    setDefaultSession({ folderContext: nestedFolderContext });
+    setDefaultSettings({ showAllFiles: false, articleSortOrder: "name" });
+    const { user } = renderWithUser(<Shell />);
+    const header = screen.getByRole("button", { name: "Notes" });
+    await user.pointer({ keys: "[MouseRight]", target: header });
+    const menu = await screen.findByRole("menu", { name: "Folder context actions" });
+    expect([...menu.children].map((element) => element.getAttribute("role"))).toEqual([
+      "group",
+      "separator",
+      "group",
+      "separator",
+      "group",
+      "separator",
+      "group",
+    ]);
+    expect(
+      within(menu)
+        .getAllByRole("group")
+        .map((group) =>
+          [...group.querySelectorAll('[role^="menuitem"]')].map((item) => item.textContent?.trim()),
+        ),
+    ).toEqual([
+      ["New file", "New folder"],
+      ["Find in folder...", "Replace in folder..."],
+      ["Sort articles by", "Show all files", "Collapse all folders", "Expand all folders"],
+      ["Open folder location", "Copy path"],
+    ]);
+    await user.click(within(menu).getByRole("menuitem", { name: "Sort articles by" }));
+    const choices = await screen.findAllByRole("menuitemradio");
+    expect(choices.map((choice) => choice.textContent)).toEqual(["Name", "Modified date", "Type"]);
+    expect(choices[0]).toHaveAttribute("aria-checked", "true");
+    await user.keyboard("{Escape}{Escape}");
+    await waitFor(() => expect(header).toHaveFocus());
+    await user.click(header);
+    expect(await screen.findByRole("dialog", { name: "Bookmarks" })).toBeVisible();
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: screen.getByRole("textbox", { name: "Search bookmarks…" }),
+    });
+    expect(screen.queryByRole("menu", { name: "Folder context actions" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("tree") });
+    const toggle = await screen.findByRole("menuitemcheckbox", { name: "Show all files" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await user.click(toggle);
+    expect(useSettingsStore.getState().showAllFiles).toBe(true);
+  });
+
   it("frames the article navigator beside the document once a folder opens", () => {
     setDefaultSession({ folderContext: nestedFolderContext });
 

@@ -351,12 +351,16 @@ A callout in context also adds a `Callout type` submenu before Block type. It li
 
 ### Article Navigator Context Menu
 
-The article navigator's context menu opens on right-click, or with `Shift+F10` or the `Menu` key on the focused row. Its actions are not application commands and have no shortcuts; [Specification](./specification.md#article-navigator-actions) defines their behavior.
+Right-click a row, the folder name, or empty space. Press `Shift+F10` or `Menu` on a focused row or the folder name for the same actions. Each group after the first starts with a separator. See [Article Navigator Actions](./specification.md#article-navigator-actions).
 
-- **Markdown file row:** Open, Bookmark file or Remove bookmark; New file, New folder; Rename; Open file location, Copy path, Copy relative path; Delete.
-- **Directory row:** New file, New folder; Rename; Open folder location, Copy path, Copy relative path; Delete.
-- **Unsupported file row**, listed while `Show all files` is on: New file, New folder; Open file location, Copy path, Copy relative path.
-- **Empty navigator space (folder context root):** New file, New folder; Open folder location, Copy path, Copy relative path.
+| Target | Group 1 | Group 2 | Group 3 | Group 4 | Group 5 |
+| --- | --- | --- | --- | --- | --- |
+| Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Open file location | Copy path, Copy relative path | Rename, Delete |  |
+| Folder | New file, New folder | Find in this folder..., Replace in this folder... | Open folder location | Copy path, Copy relative path | Rename, Delete |
+| Unsupported file | Open file location | Copy path, Copy relative path |  |  |  |
+| Empty space or folder name | New file, New folder | Find in folder..., Replace in folder... | Sort articles by, Show all files, Collapse all folders, Expand all folders | Open folder location, Copy path |  |
+
+The **Sort articles by** submenu selects Name, Modified date, or Type. **Show all files** reflects the current setting with a checkmark.
 
 ### Document Tab Context Menus
 

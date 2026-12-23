@@ -34,6 +34,7 @@ import {
   reopenClosedMarkdownTab,
   reopenMarkdownFileWithChosenEncoding,
 } from "./openSession";
+import { cancelOpenSessionTransitions } from "./sessionTasks";
 import { confirmWindowClose } from "./windowClose";
 import { WindowDocumentsSync } from "./windowDocumentClaims";
 
@@ -730,6 +731,126 @@ describe("open session workflows", () => {
     ]);
   });
 
+  it("inserts rapid background opens after the active preview without replacing or activating it", async () => {
+    setDefaultSession({
+      folderContext: emptyNotesFolderContext,
+      documents: [createSavedDocument(), createUntitledDocument()],
+      activeIndex: 0,
+      previewIndex: 0,
+    });
+    const active = getActiveTab(useSessionStore.getState());
+    const first = Promise.withResolvers<OpenedMarkdownDocument>();
+    mockTauriApi({
+      openMarkdownFile: ({ path }) =>
+        path === OTHER_MARKDOWN_PATH ? first.promise : openedLatestMarkdownFile,
+    });
+
+    const opening = openMarkdownFileAtPath(OTHER_MARKDOWN_PATH, { activate: false });
+    await vi.waitFor(() => expect(countTauriApiCalls("openMarkdownFile")).toBe(1));
+    const next = openMarkdownFileAtPath(LATEST_MARKDOWN_PATH, { activate: false });
+    first.resolve(openedOtherMarkdownFile);
+
+    await expect(Promise.all([opening, next])).resolves.toEqual([true, true]);
+    expect(getActiveTab(useSessionStore.getState())).toBe(active);
+    expect(useSessionStore.getState().tabs).toMatchObject([
+      { document: { path: TEST_MARKDOWN_FILE_PATH }, preview: true },
+      { document: { path: LATEST_MARKDOWN_PATH }, preview: false },
+      { document: { path: OTHER_MARKDOWN_PATH }, preview: false },
+      { document: { status: "untitled" } },
+    ]);
+  });
+
+  it("keeps an inactive preview in place and reuses regular tabs without activating them", async () => {
+    setDefaultSession({
+      documents: [
+        createSavedDocument(),
+        createSavedDocument({ path: OTHER_MARKDOWN_PATH }),
+        createUntitledDocument(),
+      ],
+      previewIndex: 0,
+      activeIndex: 2,
+    });
+    const { tabs, activeTabId } = useSessionStore.getState();
+    mockTauriApi({});
+    await openMarkdownFileAtPath("c:\\notes\\README.md", { activate: false });
+    await openMarkdownFileAtPath(OTHER_MARKDOWN_PATH, { activate: false });
+    expect(useSessionStore.getState().activeTabId).toBe(activeTabId);
+    expect(useSessionStore.getState().tabs).toEqual([
+      { ...tabs[0], preview: false },
+      tabs[1],
+      tabs[2],
+    ]);
+    expect(countTauriApiCalls("claimWindowDocument")).toBe(0);
+    expect(countTauriApiCalls("openMarkdownFile")).toBe(0);
+  });
+
+  it("keeps a preview opened during a background read without interrupting foreground opens", async () => {
+    setDefaultSession({ folderContext: emptyNotesFolderContext });
+    const read = Promise.withResolvers<OpenedMarkdownDocument>();
+    mockTauriApi({
+      openMarkdownFile: ({ path }) =>
+        path === LATEST_MARKDOWN_PATH ? openedLatestMarkdownFile : read.promise,
+    });
+    const background = openMarkdownFileAtPath(OTHER_MARKDOWN_PATH, { activate: false });
+    await vi.waitFor(() => expect(countTauriApiCalls("openMarkdownFile")).toBe(1));
+    const preview = useSessionStore
+      .getState()
+      .openTab(createSavedDocument({ path: OTHER_MARKDOWN_PATH }), { preview: true });
+    await openMarkdownFileAtPath(LATEST_MARKDOWN_PATH);
+    read.resolve(openedOtherMarkdownFile);
+    await expect(background).resolves.toBe(true);
+    expect(useSessionStore.getState().tabs).toMatchObject([
+      { id: preview.id, preview: false },
+      { document: { path: LATEST_MARKDOWN_PATH } },
+    ]);
+    expect(useSessionStore.getState().activeDocument).toMatchObject({ path: LATEST_MARKDOWN_PATH });
+  });
+
+  it("activates the first background tab in an empty window", async () => {
+    setDefaultSession({ folderContext: emptyNotesFolderContext });
+    mockTauriApi({ openMarkdownFile: () => openedOtherMarkdownFile });
+    await openMarkdownFileAtPath(OTHER_MARKDOWN_PATH, { activate: false });
+    expect(getActiveTab(useSessionStore.getState())).toMatchObject({
+      preview: false,
+      document: { path: OTHER_MARKDOWN_PATH },
+    });
+  });
+
+  it.each([
+    { kind: "openElsewhere" as const },
+    { kind: "ownedByContext" as const, contextId: "parked" },
+  ])("reports a background ownership conflict without switching to $kind", async (owner) => {
+    setDefaultSession({ documents: [createSavedDocument()] });
+    const before = useSessionStore.getState();
+    mockTauriApi({ claimWindowDocument: () => owner });
+    await expect(openMarkdownFileAtPath(OTHER_MARKDOWN_PATH, { activate: false })).resolves.toBe(
+      false,
+    );
+    expect(getLastTauriApiArgs("claimWindowDocument")).toEqual({
+      path: OTHER_MARKDOWN_PATH,
+      activate: false,
+    });
+    expect(countTauriApiCalls("openMarkdownFile")).toBe(0);
+    expect(useSessionStore.getState()).toBe(before);
+    expect(toastManager.add).toHaveBeenCalledWith(
+      expect.objectContaining({ title: expect.stringContaining("other.md") }),
+    );
+  });
+
+  it("drops pending and queued background opens when switching sessions", async () => {
+    setDefaultSession({ folderContext: emptyNotesFolderContext });
+    const read = Promise.withResolvers<OpenedMarkdownDocument>();
+    mockTauriApi({ openMarkdownFile: () => read.promise });
+    const first = openMarkdownFileAtPath(OTHER_MARKDOWN_PATH, { activate: false });
+    await vi.waitFor(() => expect(countTauriApiCalls("openMarkdownFile")).toBe(1));
+    const second = openMarkdownFileAtPath(LATEST_MARKDOWN_PATH, { activate: false });
+    cancelOpenSessionTransitions();
+    read.resolve(openedOtherMarkdownFile);
+    await expect(Promise.all([first, second])).resolves.toEqual([false, false]);
+    expect(countTauriApiCalls("claimWindowDocument")).toBe(1);
+    expect(useSessionStore.getState().tabs).toHaveLength(0);
+  });
+
   it("opens a preview in the window's preview tab, replacing the document there", async () => {
     setDefaultSession({
       documents: [
@@ -921,6 +1042,38 @@ describe("open session workflows", () => {
     expect(useSessionStore.getState().activeDocument).toMatchObject({
       path: `${OTHER_FOLDER_PATH}/index.md`,
     });
+  });
+
+  it("reuses a background tab that finishes opening during a folder index claim", async () => {
+    const index = createOpenedMarkdownDocument({ path: OTHER_FOLDER_PATH + "/index.md" });
+    const read = Promise.withResolvers<OpenedMarkdownDocument>();
+    const claim = Promise.withResolvers<{ kind: "claimed" }>();
+    setDefaultSession({
+      folderContext: emptyNotesFolderContext,
+      activeDocument: createUntitledDocument(),
+    });
+    mockTauriApi({
+      openMarkdownFile: () => read.promise,
+      openMarkdownFolder: () => ({
+        folder: createEmptyFolderContext({ path: OTHER_FOLDER_PATH }),
+        indexDocument: index,
+        indexError: null,
+      }),
+      claimWindowDocument: () =>
+        countTauriApiCalls("claimWindowDocument") === 1 ? { kind: "claimed" } : claim.promise,
+    });
+    const background = openMarkdownFileAtPath(index.path, { activate: false });
+    await vi.waitFor(() => expect(countTauriApiCalls("openMarkdownFile")).toBe(1));
+    const folder = openFolderContextAtPath(OTHER_FOLDER_PATH);
+    await vi.waitFor(() => expect(countTauriApiCalls("claimWindowDocument")).toBe(2));
+    read.resolve(index);
+    await background;
+    const opened = useSessionStore.getState().tabs[1];
+    claim.resolve({ kind: "claimed" });
+    await folder;
+    expect(useSessionStore.getState().tabs).toHaveLength(2);
+    expect(getActiveTab(useSessionStore.getState())).toBe(opened);
+    expect(useSessionStore.getState().folderContext?.path).toBe(OTHER_FOLDER_PATH);
   });
 
   it("activates the index file's tab when the file is already open", async () => {

@@ -59,6 +59,7 @@ export interface DocumentReplaceOptions {
 }
 
 export interface TabOpenOptions {
+  activate?: boolean;
   folderContext?: FolderContextState;
   index?: number;
   /** Opens the document in the window's preview tab, replacing the document there. */
@@ -80,14 +81,14 @@ export interface SessionStore extends SessionState {
   closedTabs: readonly ClosedTab[];
   setFolderContext: (folderContext: FolderContextState | null) => void;
   /**
-   * Adds and activates a tab at the requested index or after the active tab. An existing preview
+   * Adds a tab and activates it by default at the requested index or after the active tab. An existing preview
    * takes precedence for preview opens. The caller can also replace the folder context.
    */
   openTab: (document: ActiveDocumentState, options?: TabOpenOptions) => DocumentTab;
   openTabWithFolderContextLoad: (
     folderPath: string,
     document: ActiveDocumentState,
-    options?: Pick<TabOpenOptions, "index" | "preview">,
+    options?: Pick<TabOpenOptions, "activate" | "index" | "preview">,
   ) => { tab: DocumentTab; folderContextLoad: FolderContextLoad };
   activateTab: (tabId: string) => void;
   /** Turns a preview tab into an ordinary one. */
@@ -202,7 +203,11 @@ const withTabs = (
  * Replaces a clean preview in place. Otherwise inserts at the requested position or after the
  * active tab.
  */
-const placeTab = (state: SessionState, tab: DocumentTab, index?: number) => {
+const placeTab = (
+  state: SessionState,
+  tab: DocumentTab,
+  { index, activate = true }: TabOpenOptions = {},
+) => {
   const previewIndex = tab.preview
     ? state.tabs.findIndex((candidate) => candidate.preview && !candidate.document.isDirty)
     : -1;
@@ -213,7 +218,10 @@ const placeTab = (state: SessionState, tab: DocumentTab, index?: number) => {
 
   const activeIndex = state.tabs.findIndex((candidate) => candidate.id === state.activeTabId);
   const insertionIndex = index ?? (activeIndex === -1 ? state.tabs.length : activeIndex + 1);
-  return withTabs(state.tabs.toSpliced(insertionIndex, 0, tab), tab.id);
+  return withTabs(
+    state.tabs.toSpliced(insertionIndex, 0, tab),
+    activate ? tab.id : (state.activeTabId ?? tab.id),
+  );
 };
 
 export const useSessionStore = create<SessionStore>()((set, get) => ({
@@ -225,7 +233,7 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
     const tab = createTab(document, options?.preview);
 
     set((state) => ({
-      ...placeTab(state, tab, options?.index),
+      ...placeTab(state, tab, options),
       ...(options?.folderContext && {
         folderContext: options.folderContext,
         folderContextLoad: null,
@@ -241,7 +249,7 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
     const folderContextLoad = { id: nextFolderContextLoadId, path: folderPath };
 
     set((state) => ({
-      ...placeTab(state, tab, options?.index),
+      ...placeTab(state, tab, options),
       folderContext: null,
       folderContextLoad,
     }));

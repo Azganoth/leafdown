@@ -13,10 +13,12 @@ import {
   type CancellationToken,
   isCancellationError,
   runWithCancellation,
+  throwIfCancelled,
 } from "@/lib/cancellation";
 import { t } from "@/lib/i18n";
 import type { MessageData } from "@/lib/messages";
-import { notifyError, notifyErrorWithActionMenu } from "@/lib/toast";
+import { getPathParts } from "@/lib/path";
+import { notifyError, notifyErrorWithActionMenu, notifyWarning } from "@/lib/toast";
 
 import {
   findTab,
@@ -27,14 +29,14 @@ import {
   type TabOpenOptions,
 } from "../stores/session";
 import { getSessionFolderScanOptions } from "./folderContextOptions";
-import { openTransitionRunner } from "./sessionTasks";
+import { openTransitionRunner, runBackgroundOpen } from "./sessionTasks";
 import { confirmDiscardTabChanges } from "./unsavedChanges";
 import { claimDocumentForWindow } from "./windowDocumentClaims";
 
 interface OpenMarkdownFileOptions extends Pick<TabOpenOptions, "index" | "preview"> {
   /** Reads the file again into the tab already holding it, instead of only activating that tab. */
   reload?: boolean;
-  /** Leaves the active tab as it is when reloading a document open in another tab. */
+  /** False opens a regular tab in the background, or reloads in place. */
   activate?: boolean;
   /** Skips asking about the open tab's unsaved changes, which the caller has already settled. */
   discardConfirmed?: boolean;
@@ -57,11 +59,11 @@ export const openMarkdownFileAtPath = (
     reload = false,
   }: OpenMarkdownFileOptions = {},
 ) =>
-  runLatestOpenTransition(async (cancellationToken) => {
+  runOpenTransition(activate || reload ? "foreground" : "background", async (cancellationToken) => {
     const openTab = findTabByPath(useSessionStore.getState(), path);
 
     if (openTab && !reload) {
-      activateOpenTab(openTab, preview);
+      reuseTab(openTab, activate, preview);
       recordRecentFile(openTab.document.status === "saved" ? openTab.document.path : path);
 
       return true;
@@ -71,27 +73,36 @@ export const openMarkdownFileAtPath = (
       return reloadTab(openTab, { activate, discardConfirmed, encoding }, cancellationToken);
     }
 
-    const claim = await claimDocumentForWindow(path, { activate: true });
+    const claim = await claimDocumentForWindow(path, { activate });
 
     if (!claim) {
+      throwIfCancelled(cancellationToken);
+      if (!activate) {
+        notifyWarning(t("session.backgroundOpenElsewhere", { name: getPathParts(path).name }));
+        return false;
+      }
       recordRecentFile(path);
 
       return true;
     }
 
     try {
-      return await openClaimedMarkdownFile(path, { encoding, index, preview }, cancellationToken);
+      return await openClaimedMarkdownFile(
+        path,
+        { activate, encoding, index, preview: activate && preview },
+        cancellationToken,
+      );
     } finally {
       claim.dispose();
     }
   });
 
-const activateOpenTab = (tab: DocumentTab, preview: boolean) => {
+const reuseTab = (tab: DocumentTab, activate: boolean, preview: boolean) => {
   const session = useSessionStore.getState();
 
-  session.activateTab(tab.id);
+  if (activate) session.activateTab(tab.id);
 
-  if (!preview) {
+  if (!preview || !activate) {
     session.keepTab(tab.id);
   }
 };
@@ -102,6 +113,7 @@ const openClaimedMarkdownFile = async (
     encoding,
     ...tabOptions
   }: Pick<OpenMarkdownFileOptions, "encoding" | "index"> & {
+    activate: boolean;
     preview: boolean;
   },
   cancellationToken: CancellationToken,
@@ -112,7 +124,7 @@ const openClaimedMarkdownFile = async (
   const tabOpenedMeanwhile = findTabByPath(session, documentFields.path);
 
   if (tabOpenedMeanwhile) {
-    activateOpenTab(tabOpenedMeanwhile, tabOptions.preview);
+    reuseTab(tabOpenedMeanwhile, tabOptions.activate, tabOptions.preview);
     recordRecentFile(documentFields.path);
 
     return true;
@@ -237,9 +249,16 @@ export const reopenMarkdownFileWithChosenEncoding = async (
 
 export const runLatestOpenTransition = async (
   transition: (cancellationToken: CancellationToken) => Promise<boolean>,
+) => runOpenTransition("foreground", transition);
+
+const runOpenTransition = async (
+  mode: "foreground" | "background",
+  transition: (cancellationToken: CancellationToken) => Promise<boolean>,
 ) => {
   try {
-    return await openTransitionRunner.run(transition);
+    return mode === "background"
+      ? await runBackgroundOpen(transition)
+      : await openTransitionRunner.run(transition);
   } catch (error) {
     if (isCancellationError(error)) {
       return false;

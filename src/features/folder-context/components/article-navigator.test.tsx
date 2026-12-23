@@ -921,8 +921,21 @@ const renderNavigatorWithActions = (actions = createEntryActions()) => ({
   ),
 });
 
-const getMenuItemNames = () =>
-  screen.getAllByRole("menuitem").map((item) => item.textContent?.trim());
+const expectMenuGroups = (groups: string[][]) => {
+  const menu = screen.getByRole("menu");
+  expect([...menu.children].map((child) => child.getAttribute("role"))).toEqual(
+    groups.flatMap((_, i) => (i === 0 ? ["group"] : ["separator", "group"])),
+  );
+  expect(
+    within(menu)
+      .getAllByRole("group")
+      .map((group) =>
+        within(group)
+          .getAllByRole("menuitem")
+          .map((item) => item.textContent?.trim()),
+      ),
+  ).toEqual(groups);
+};
 
 describe("article-navigator entry actions", () => {
   beforeEach(() => useArticleNavigatorStore.getState().reset());
@@ -936,16 +949,66 @@ describe("article-navigator entry actions", () => {
     });
 
     expect(await screen.findByRole("menu", { name: "File actions" })).toBeInTheDocument();
-    expect(getMenuItemNames()).toEqual([
-      "Open",
-      "New file",
-      "New folder",
-      "Rename",
-      "Open file location",
-      "Copy path",
-      "Copy relative path",
-      "Delete",
+    expectMenuGroups([
+      ["Open", "Open in background tab"],
+      ["Open file location"],
+      ["Copy path", "Copy relative path"],
+      ["Rename", "Delete"],
     ]);
+  });
+
+  it("keeps the active article from Open and returns focus after a background open", async () => {
+    const onOpenArticle = vi.fn();
+    const onKeepArticle = vi.fn();
+    const onOpenBackgroundArticle = vi.fn();
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        actions={createEntryActions()}
+        activeArticlePath={TEST_MARKDOWN_FILE_PATH}
+        folderContext={nestedFolderContext}
+        onOpenArticle={onOpenArticle}
+        onKeepArticle={onKeepArticle}
+        onOpenBackgroundArticle={onOpenBackgroundArticle}
+      />,
+    );
+    const active = screen.getByRole("treeitem", { name: "readme.md" });
+    await user.pointer({ keys: "[MouseRight]", target: active });
+    await user.click(await screen.findByRole("menuitem", { name: "Open" }));
+    expect(onKeepArticle).toHaveBeenCalledExactlyOnceWith(TEST_MARKDOWN_FILE_PATH);
+    await waitFor(() => expect(active).toHaveFocus());
+    const draft = screen.getByRole("treeitem", { name: "draft.markdown" });
+    await user.pointer({ keys: "[MouseRight]", target: draft });
+    await user.click(await screen.findByRole("menuitem", { name: "Open in background tab" }));
+    expect(onOpenBackgroundArticle).toHaveBeenCalledExactlyOnceWith("C:/Notes/draft.markdown");
+    expect(onOpenArticle).not.toHaveBeenCalled();
+    await waitFor(() => expect(active).toHaveFocus());
+  });
+
+  it("prevents autoscroll and opens only Markdown rows on middle-click", async () => {
+    const onOpenBackgroundArticle = vi.fn();
+    const onOpenArticle = vi.fn();
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        actions={createEntryActions()}
+        activeArticlePath={null}
+        folderContext={mixedFolderContext}
+        onOpenArticle={onOpenArticle}
+        onOpenBackgroundArticle={onOpenBackgroundArticle}
+        showAllFiles
+      />,
+    );
+    const filter = screen.getByRole("textbox", { name: "Filter articles" });
+    await user.click(filter);
+    for (const name of ["empty", "manual.pdf", "readme.md"]) {
+      const row = screen.getByRole("treeitem", { name });
+      const down = new MouseEvent("mousedown", { button: 1, bubbles: true, cancelable: true });
+      row.dispatchEvent(down);
+      expect(down.defaultPrevented).toBe(true);
+      await user.pointer({ keys: "[MouseMiddle]", target: row });
+    }
+    expect(filter).toHaveFocus();
+    expect(onOpenArticle).not.toHaveBeenCalled();
+    expect(onOpenBackgroundArticle).toHaveBeenCalledExactlyOnceWith(TEST_MARKDOWN_FILE_PATH);
   });
 
   it("offers folder actions on a directory row", async () => {
@@ -957,16 +1020,12 @@ describe("article-navigator entry actions", () => {
     });
 
     expect(await screen.findByRole("menu", { name: "Folder actions" })).toBeInTheDocument();
-    expect(getMenuItemNames()).toEqual([
-      "New file",
-      "New folder",
-      "Rename",
-      "Find in this folder...",
-      "Replace in this folder...",
-      "Open folder location",
-      "Copy path",
-      "Copy relative path",
-      "Delete",
+    expectMenuGroups([
+      ["New file", "New folder"],
+      ["Find in this folder...", "Replace in this folder..."],
+      ["Open folder location"],
+      ["Copy path", "Copy relative path"],
+      ["Rename", "Delete"],
     ]);
 
     await user.click(screen.getByRole("menuitem", { name: "Find in this folder..." }));
@@ -999,25 +1058,11 @@ describe("article-navigator entry actions", () => {
     });
 
     expect(await screen.findByRole("menu", { name: "File actions" })).toBeInTheDocument();
-    expect(getMenuItemNames()).toEqual([
-      "New file",
-      "New folder",
-      "Open file location",
-      "Copy path",
-      "Copy relative path",
-    ]);
+    expectMenuGroups([["Open file location"], ["Copy path", "Copy relative path"]]);
 
     await user.click(screen.getByRole("menuitem", { name: "Open file location" }));
 
     expect(actions.revealEntry).toHaveBeenCalledWith(path);
-
-    await user.pointer({
-      keys: "[MouseRight]",
-      target: screen.getByRole("treeitem", { name: "manual.pdf" }),
-    });
-    await user.click(await screen.findByRole("menuitem", { name: "New file" }));
-
-    expect(screen.getByRole("treeitem", { name: "New file" })).toHaveAttribute("aria-level", "1");
   });
 
   it("opens the focused row's menu from the keyboard and returns focus on Escape", async () => {
@@ -1046,17 +1091,87 @@ describe("article-navigator entry actions", () => {
     await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("tree") });
     await screen.findByRole("menu", { name: "Folder context actions" });
 
-    expect(getMenuItemNames()).toEqual([
-      "New file",
-      "New folder",
-      "Open folder location",
-      "Copy path",
-      "Copy relative path",
+    expectMenuGroups([
+      ["New file", "New folder"],
+      ["Find in folder...", "Replace in folder..."],
+      ["Open folder location", "Copy path"],
     ]);
 
-    await user.click(screen.getByRole("menuitem", { name: "Copy relative path" }));
+    await user.click(screen.getByRole("menuitem", { name: "Copy path" }));
+    expect(actions.copyPath).toHaveBeenCalledWith(TEST_NOTES_FOLDER_PATH);
+  });
 
-    expect(actions.copyPath).toHaveBeenCalledWith(".");
+  it("offers root search on no matches and leaves text field menus alone", async () => {
+    const { actions, user } = renderNavigatorWithActions();
+    const filter = screen.getByRole("textbox", { name: "Filter articles" });
+    await user.type(filter, "no-match");
+    await user.pointer({ keys: "[MouseRight]", target: filter });
+    expect(screen.queryByRole("menu")).toBeNull();
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByText("No matching articles.") });
+    await user.click(await screen.findByRole("menuitem", { name: "Find in folder..." }));
+    expect(actions.searchFolder).toHaveBeenCalledWith(TEST_NOTES_FOLDER_PATH, "find");
+  });
+
+  it("retargets a long press on the header after showing file actions", async () => {
+    const { user } = renderNavigatorWithActions();
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: screen.getByRole("treeitem", { name: "readme.md" }),
+    });
+    await screen.findByRole("menu", { name: "File actions" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    const title = screen.getByText("Notes");
+    act(() => {
+      title.dispatchEvent(
+        Object.assign(new Event("touchstart", { bubbles: true }), {
+          touches: [{ clientX: 12, clientY: 14 }],
+        }),
+      );
+    });
+    expect(await screen.findByRole("menu", { name: "Folder context actions" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+  });
+
+  it("keeps the destination visible when clearing a filter for nested creation", async () => {
+    const actions = createEntryActions();
+    const parent = TEST_NESTED_DIRECTORY_PATH + "/deep";
+    const context = createFolderContext({
+      tree: createArticleTree({
+        children: [
+          {
+            kind: "directory",
+            name: "docs",
+            path: TEST_NESTED_DIRECTORY_PATH,
+            children: [
+              {
+                kind: "directory",
+                name: "deep",
+                path: parent,
+                children: [{ kind: "file", name: "target.md", path: parent + "/target.md" }],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        actions={actions}
+        activeArticlePath={null}
+        folderContext={context}
+        onOpenArticle={vi.fn()}
+      />,
+    );
+    await user.type(screen.getByRole("textbox", { name: "Filter articles" }), "target");
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: screen.getByRole("treeitem", { name: "deep" }),
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "New file" }));
+    expect(screen.getByRole("textbox", { name: "File name" })).toHaveFocus();
+    await user.keyboard("next{Enter}");
+    expect(actions.createEntry).toHaveBeenCalledWith(parent, "file", "next");
   });
 
   it("targets the invoked row for location, path, and delete actions", async () => {
@@ -1145,7 +1260,7 @@ describe("article-navigator entry actions", () => {
     expect(screen.getByRole("textbox", { name: "File name" })).toHaveValue("draft.md");
   });
 
-  it("creates a file beside a file row and a folder inside a directory row", async () => {
+  it("creates a file at the root and a folder inside a directory row", async () => {
     const actions = createEntryActions();
     vi.mocked(actions.createEntry).mockResolvedValue({
       outcome: "applied",
@@ -1155,7 +1270,7 @@ describe("article-navigator entry actions", () => {
 
     await user.pointer({
       keys: "[MouseRight]",
-      target: screen.getByRole("treeitem", { name: "readme.md" }),
+      target: screen.getByText("Notes"),
     });
     await user.click(await screen.findByRole("menuitem", { name: "New file" }));
 
@@ -1230,6 +1345,8 @@ describe("article-navigator entry actions", () => {
     await user.keyboard("notes");
 
     const input = screen.getByRole("textbox", { name: "File name" });
+    await user.pointer({ keys: "[MouseRight]", target: input });
+    expect(screen.queryByRole("menu")).toBeNull();
     const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
 
     act(() => input.blur());

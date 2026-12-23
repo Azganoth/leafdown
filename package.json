@@ -73,7 +73,7 @@
     "micromark-util-decode-numeric-character-reference": "^2.0.2",
     "micromark-util-html-tag-name": "2.0.1",
     "minimatch": "11.0.20",
-    "parse5": "8.0.1",
+    "parse5": "8.1.1",
     "react": "^19.3.0",
     "react-colorful": "^5.9.0",
     "react-dom": "^19.3.0",

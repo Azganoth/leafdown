@@ -432,14 +432,18 @@ describe("article-navigator", () => {
     expect(document.body).toHaveFocus();
   });
 
-  it("focuses the revealed row and hands it the tab stop", () => {
-    render(
+  it("clears the filter to focus a revealed row and hand it the tab stop", async () => {
+    const { user } = renderWithUser(
       <ArticleNavigator
         activeArticlePath={null}
         folderContext={nestedFolderContext}
         onOpenArticle={vi.fn()}
       />,
     );
+
+    const filter = screen.getByRole("textbox", { name: "Filter articles" });
+    await user.type(filter, "readme");
+    expect(screen.queryByRole("treeitem", { name: "spec.md" })).toBeNull();
 
     act(() =>
       useArticleNavigatorStore
@@ -449,6 +453,7 @@ describe("article-navigator", () => {
 
     const revealedRow = screen.getByRole("treeitem", { name: "spec.md" });
 
+    expect(filter).toHaveValue("");
     expect(revealedRow).toHaveFocus();
     expect(revealedRow.tabIndex).toBe(0);
   });

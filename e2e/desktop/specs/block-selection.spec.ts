@@ -603,14 +603,14 @@ describe("desktop block selection", () => {
     const textBefore = await browser.execute(
       () => document.querySelector("[data-testid=active-document-host] .ProseMirror")?.textContent,
     );
-    const sidebarHidden = await setSidebarVisible(false);
+    const sidebarShown = await setSidebarVisible(true);
 
     try {
-      await openMenu("File");
+      await openMenu("Help");
       await expect($('[data-slot="menubar-content"]')).toBeDisplayed();
       const points = await getGutterPointsAroundMenu();
       if (!points?.covered || !points.outside) {
-        throw new Error(`The File menu does not straddle the gutter: ${JSON.stringify(points)}`);
+        throw new Error(`The Help menu does not straddle the gutter: ${JSON.stringify(points)}`);
       }
 
       await browser
@@ -652,7 +652,7 @@ describe("desktop block selection", () => {
       if (await $('[data-slot="menubar-content"]').isExisting()) {
         await browser.keys(Key.Escape);
       }
-      if (sidebarHidden) await setSidebarVisible(true);
+      if (sidebarShown) await setSidebarVisible(false);
     }
   });
 

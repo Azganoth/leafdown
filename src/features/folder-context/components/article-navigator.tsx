@@ -58,6 +58,7 @@ import {
   type VirtualItem,
   type VirtualListHandle,
 } from "@/components/ui/virtual-list";
+import { isContextMenuKey, openContextMenuAtElement } from "@/lib/contextMenu";
 import { useLocalization } from "@/lib/i18n";
 import { hasNoShortcutModifier } from "@/lib/input";
 import { getRelativePath, isSameOrParentPath, isSamePath, type PathMap } from "@/lib/path";
@@ -94,7 +95,6 @@ import { FileEntryIcon, FolderEntryIcon } from "./entry-icons";
 const PATH_SIGNATURE_SEPARATOR = "\u0000";
 const ARTICLE_NAVIGATOR_ROW_HEIGHT = 32;
 const ROW_PATH_ATTRIBUTE = "data-navigator-path";
-const ROW_MENU_KEYBOARD_OFFSET_X = 16;
 
 export type { ArticleNavigatorEntryKind } from "../utils/articleNavigatorRows";
 
@@ -156,6 +156,15 @@ export function ArticleNavigator({
   const requestFocus = useArticleNavigatorStore((state) => state.requestFocus);
   const toggleDirectory = useArticleNavigatorStore((state) => state.toggleDirectory);
   const [filterQuery, setFilterQuery] = useState("");
+  useEffect(
+    () =>
+      useArticleNavigatorStore.subscribe((state, previous) => {
+        if (state.revealRequestId !== previous.revealRequestId) {
+          setFilterQuery("");
+        }
+      }),
+    [],
+  );
   const [menuTarget, setMenuTarget] = useState<ArticleNavigatorMenuTarget>({
     kind: "root",
     path: folderContext.path,
@@ -736,11 +745,13 @@ function ArticleNavigatorRows({
       // Also suppresses the native contextmenu event the key would produce, which would open
       // the menu a second time at the pointer's position.
       event.preventDefault();
-      openRowContextMenu(
+      const row =
         event.target instanceof Element
-          ? (event.target.closest<HTMLElement>('[role="treeitem"]') ?? undefined)
-          : undefined,
-      );
+          ? event.target.closest<HTMLElement>('[role="treeitem"]')
+          : null;
+      if (row) {
+        openContextMenuAtElement(row);
+      }
 
       return;
     }
@@ -847,29 +858,6 @@ function ArticleNavigatorRows({
 
 const getRowIndex = (rowIndexes: PathMap<number>, path: string | null) =>
   path === null ? -1 : (rowIndexes.get(path) ?? -1);
-
-const isContextMenuKey = (event: KeyboardEvent) =>
-  event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
-
-// The context menu opens from a contextmenu event, so the keyboard route raises one on the row
-// with coordinates that place the menu just below it.
-const openRowContextMenu = (rowElement: HTMLElement | undefined) => {
-  if (!rowElement) {
-    return;
-  }
-
-  const { bottom, left } = rowElement.getBoundingClientRect();
-
-  rowElement.dispatchEvent(
-    new MouseEvent("contextmenu", {
-      bubbles: true,
-      button: 2,
-      cancelable: true,
-      clientX: left + ROW_MENU_KEYBOARD_OFFSET_X,
-      clientY: bottom,
-    }),
-  );
-};
 
 const registerRowElement = (
   rowElements: Map<string, HTMLLIElement>,

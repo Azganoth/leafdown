@@ -357,6 +357,20 @@ The article navigator's context menu opens on right-click, or with `Shift+F10` o
 - **Unsupported file row**, listed while `Show all files` is on: New file, New folder; Open file location, Copy path, Copy relative path.
 - **Empty navigator space (folder context root):** New file, New folder; Open folder location, Copy path, Copy relative path.
 
+### Document Tab Context Menus
+
+Right-click a tab or press `Shift+F10` or `Menu` on the focused tab. Actions apply to that tab. The menu shows an application shortcut only when it applies to the target.
+
+| Group | Items in order | Availability |
+| --- | --- | --- |
+| Preview | Keep tab | Preview tabs. |
+| Save | Save, Save as... | Save is enabled for unsaved or untitled documents. Save as... is always available. |
+| Location | Reveal in sidebar, Open file location | Saved files. Reveal in sidebar requires a file in the current navigator. |
+| Copy | Copy path, Copy relative path | Saved files. Copy relative path requires a file within the current folder. |
+| Close | Close, Close others, Close tabs to the right, Close all | Each action requires at least one applicable tab. |
+
+The menu on unused tab-strip space offers **New document**, **Open...**, and **Close all tabs**. See [Tab actions and closing behavior](./specification.md#interface-model).
+
 ### Drawing Commands
 
 No global shortcut or setting is added.

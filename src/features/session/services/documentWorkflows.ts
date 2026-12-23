@@ -92,27 +92,42 @@ export const createNewMarkdownDocument = async () => {
   return true;
 };
 
-export const closeDocumentTab = async (tabId: string) => {
-  if (!findTab(useSessionStore.getState(), tabId)) {
+export const closeDocumentTabs = async (tabIds: readonly string[]) => {
+  const requested = new Set(tabIds);
+  const closing = useSessionStore.getState().tabs.filter((tab) => requested.has(tab.id));
+  const closingIds = closing.map((tab) => tab.id);
+  if (!closing.length || !(await confirmDiscardTabChanges(closingIds))) {
     return false;
   }
 
-  if (!(await confirmDiscardTabChanges([tabId]))) {
+  const session = useSessionStore.getState();
+  // A confirmation only covers the documents and unsaved edits present when it opened.
+  if (
+    closing.some((tab) => {
+      const current = findTab(session, tab.id);
+      return (
+        current &&
+        (current.generation !== tab.generation ||
+          (current.document.isDirty && current.document !== tab.document))
+      );
+    })
+  ) {
     return false;
   }
 
-  const wasActive = useSessionStore.getState().activeTabId === tabId;
-
-  useSessionStore.getState().closeTabs([tabId]);
+  const activeTabCloses = session.activeTabId !== null && requested.has(session.activeTabId);
+  session.closeTabs(closingIds);
 
   const nextActiveTab = getActiveTab(useSessionStore.getState());
 
-  if (wasActive && nextActiveTab) {
+  if (activeTabCloses && nextActiveTab) {
     documentEditorBridge.focusWhenShown(getActiveDocumentKey(nextActiveTab.document));
   }
 
   return true;
 };
+
+export const closeDocumentTab = (tabId: string) => closeDocumentTabs([tabId]);
 
 export const closeActiveMarkdownDocument = async () => {
   const { activeTabId } = useSessionStore.getState();

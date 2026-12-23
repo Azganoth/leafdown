@@ -1,13 +1,29 @@
 // @vitest-environment happy-dom
 
+import { save } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { describe, expect, it, vi } from "vitest";
 
-import { useSessionStore } from "@/features/session";
-import { createSavedDocument, createUntitledDocument } from "@/test/factories/document";
-import { setDefaultSession } from "@/test/utils/appStores";
+import { emptyDrawing } from "@/features/document";
+import { useArticleNavigatorStore } from "@/features/folder-context";
+import { useSettingsStore } from "@/features/preferences";
+import {
+  closeActiveMarkdownDocument,
+  createNewMarkdownDocument,
+  useSessionStore,
+} from "@/features/session";
+import {
+  createSavedDocument,
+  createSavedMarkdownDocumentResult,
+  createUntitledDocument,
+} from "@/test/factories/document";
+import { createFolderContext, createNestedArticleTree } from "@/test/factories/folderContext";
+import { setDefaultSession, setDefaultSettings } from "@/test/utils/appStores";
 import { act, renderWithUser, screen, waitFor, within } from "@/test/utils/react";
+import { getLastTauriApiArgs, mockTauriApi, mockTauriApiCommand } from "@/test/utils/tauriApi";
 import { hoverAndQueryTooltip, hoverTooltip } from "@/test/utils/tooltip";
 
+import { ConfirmationDialog } from "./confirmation-dialog";
 import { DocumentTabs } from "./document-tabs";
 
 vi.mock("@/components/screens/document-screen", () => ({
@@ -24,14 +40,22 @@ vi.mock("@/components/screens/document-screen", () => ({
   ),
 }));
 
-const renderTabs = (onNewDocument = vi.fn(), onOpenDrawing = vi.fn()) =>
+const renderTabs = (
+  onNewDocument: () => void = vi.fn(),
+  onOpenDrawing = vi.fn(),
+  onOpenDocument = vi.fn(),
+) =>
   renderWithUser(
-    <DocumentTabs
-      drawingEnabled
-      onOpenDrawing={onOpenDrawing}
-      newDocumentLabel="New"
-      onNewDocument={onNewDocument}
-    />,
+    <>
+      <DocumentTabs
+        drawingEnabled
+        onOpenDrawing={onOpenDrawing}
+        onOpenDocument={onOpenDocument}
+        newDocumentLabel="New"
+        onNewDocument={onNewDocument}
+      />
+      <ConfirmationDialog />
+    </>,
   );
 
 const getTabNames = () =>
@@ -198,5 +222,291 @@ describe("DocumentTabs", () => {
     await user.click(screen.getByRole("button", { name: "New" }));
 
     expect(onNewDocument).toHaveBeenCalledOnce();
+  });
+});
+
+const notes = createFolderContext({ tree: createNestedArticleTree() });
+const specPath = "C:/Notes/docs/spec.md";
+const outsidePath = "C:/Other/outside.md";
+const menuItemNames = () =>
+  screen.getAllByRole("menuitem").map((item) => item.firstChild?.textContent?.trim());
+const menuItem = (name: string) => screen.getByRole("menuitem", { name });
+const activeTab = () => screen.getByRole("tab", { selected: true });
+const stripSpace = () => screen.getByTestId("document-tab-strip-space");
+const rightClick = (user: ReturnType<typeof renderTabs>["user"], target: HTMLElement) =>
+  user.pointer({ keys: "[MouseRight]", target });
+
+describe("document tab context menus", () => {
+  it("groups inactive preview actions in order and keeps the preview without activating it", async () => {
+    setDefaultSession({
+      folderContext: notes,
+      documents: [createSavedDocument(), createSavedDocument({ path: specPath })],
+      previewIndex: 1,
+    });
+    const { user } = renderTabs();
+    const preview = screen.getByRole("tab", { name: "spec.md, preview" });
+    await rightClick(user, within(preview).getByTestId("document-tab-close"));
+
+    expect(screen.getByRole("menu", { name: "Actions for spec.md" })).toBeVisible();
+    expect(menuItemNames()).toEqual([
+      "Keep tab",
+      "Save",
+      "Save as...",
+      "Reveal in sidebar",
+      "Open file location",
+      "Copy path",
+      "Copy relative path",
+      "Close",
+      "Close others",
+      "Close tabs to the right",
+      "Close all",
+    ]);
+    expect(screen.getAllByRole("separator")).toHaveLength(4);
+    expect(menuItem("Save")).toHaveAttribute("aria-disabled", "true");
+    expect(menuItem("Save as...")).not.toHaveAttribute("aria-disabled");
+    expect(menuItem("Close tabs to the right")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menu").querySelector("[data-slot=context-menu-shortcut]")).toBeNull();
+
+    await user.click(menuItem("Keep tab"));
+    expect(screen.getByRole("tab", { name: "spec.md" })).toHaveAttribute("aria-selected", "false");
+    expect(activeTab()).toHaveAccessibleName("readme.md");
+  });
+
+  it("offers untitled Save, limits saved paths by navigator and folder membership, and shows active shortcuts", async () => {
+    setDefaultSession({
+      folderContext: notes,
+      documents: [
+        createUntitledDocument(),
+        createSavedDocument({ path: outsidePath }),
+        createSavedDocument({ path: "C:/Notes/missing.md" }),
+      ],
+    });
+    const { user } = renderTabs();
+    await rightClick(user, activeTab());
+    expect(menuItemNames()).toEqual([
+      "Save",
+      "Save as...",
+      "Close",
+      "Close others",
+      "Close tabs to the right",
+      "Close all",
+    ]);
+    expect(menuItem("Save")).not.toHaveAttribute("aria-disabled");
+    expect(menuItem("Save").querySelector("[data-slot=context-menu-shortcut]")).not.toBeNull();
+    expect(screen.getAllByRole("separator")).toHaveLength(1);
+    await user.keyboard("{Escape}");
+
+    await rightClick(user, screen.getByRole("tab", { name: "outside.md" }));
+    expect(menuItemNames()).toEqual([
+      "Save",
+      "Save as...",
+      "Open file location",
+      "Copy path",
+      "Close",
+      "Close others",
+      "Close tabs to the right",
+      "Close all",
+    ]);
+    expect(menuItem("Save")).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Escape}");
+
+    await rightClick(user, screen.getByRole("tab", { name: "missing.md" }));
+    expect(screen.queryByRole("menuitem", { name: "Reveal in sidebar" })).toBeNull();
+    expect(menuItem("Copy relative path")).toBeVisible();
+  });
+
+  it.each(["{Shift>}{F10}{/Shift}", "{ContextMenu}"])(
+    "opens with %s on the focused inactive tab and restores focus on dismissal",
+    async (key) => {
+      setDefaultSession({
+        documents: [createSavedDocument(), createSavedDocument({ path: specPath })],
+      });
+      const { user } = renderTabs();
+      const inactive = screen.getByRole("tab", { name: "spec.md" });
+      act(() => activeTab().focus());
+      await user.keyboard("{ArrowRight}");
+      expect(inactive).toHaveFocus();
+
+      await user.keyboard(key);
+      expect(screen.getByRole("menu", { name: "Actions for spec.md" })).toBeVisible();
+      await user.keyboard("{Escape}");
+
+      await waitFor(() => expect(inactive).toHaveFocus());
+      expect(activeTab()).toHaveAccessibleName("readme.md");
+    },
+  );
+
+  it("saves and saves as on the inactive tab through the native write workflow", async () => {
+    setDefaultSession({
+      documents: [
+        createSavedDocument(),
+        createSavedDocument({ path: specPath, content: "Edited spec", isDirty: true }),
+      ],
+    });
+    const { user } = renderTabs();
+    mockTauriApiCommand("saveMarkdownFile", () =>
+      createSavedMarkdownDocumentResult({ path: specPath }),
+    );
+    const dirty = screen.getByRole("tab", { name: "spec.md, unsaved" });
+    await rightClick(user, dirty);
+    expect(menuItem("Save")).not.toHaveAttribute("aria-disabled");
+    await user.click(menuItem("Save"));
+    await screen.findByRole("tab", { name: "spec.md" });
+    expect(getLastTauriApiArgs("saveMarkdownFile")).toMatchObject({
+      path: specPath,
+      content: expect.stringContaining("Edited spec"),
+    });
+    expect(activeTab()).toHaveAccessibleName("readme.md");
+
+    const copyPath = "C:/Notes/spec-copy.md";
+    vi.mocked(save).mockResolvedValueOnce(copyPath);
+    mockTauriApi({
+      saveMarkdownFile: () => createSavedMarkdownDocumentResult({ path: copyPath }),
+      scanMarkdownFolder: () => notes,
+    });
+    await rightClick(user, screen.getByRole("tab", { name: "spec.md" }));
+    await user.click(menuItem("Save as..."));
+    await screen.findByRole("tab", { name: "spec-copy.md" });
+    expect(getLastTauriApiArgs("saveMarkdownFile")).toMatchObject({
+      path: copyPath,
+      content: expect.stringContaining("Edited spec"),
+    });
+    expect(activeTab()).toHaveAccessibleName("readme.md");
+  });
+
+  it("reveals, opens the file location, and copies paths for the inactive tab", async () => {
+    setDefaultSettings({ sidebarVisible: false });
+    setDefaultSession({
+      folderContext: notes,
+      documents: [createSavedDocument(), createSavedDocument({ path: specPath })],
+    });
+    const { user } = renderTabs();
+    const tab = screen.getByRole("tab", { name: "spec.md" });
+    const writeClipboard = vi.spyOn(navigator.clipboard, "writeText");
+
+    await rightClick(user, tab);
+    await user.click(menuItem("Reveal in sidebar"));
+    expect(useSettingsStore.getState().sidebarVisible).toBe(true);
+    expect(useArticleNavigatorStore.getState()).toMatchObject({
+      revealPath: specPath,
+      expandedDirectoryPaths: ["C:/Notes/docs"],
+    });
+
+    for (const action of ["Open file location", "Copy path", "Copy relative path"]) {
+      await rightClick(user, tab);
+      await user.click(menuItem(action));
+      expect(activeTab()).toHaveAccessibleName("readme.md");
+    }
+    expect(revealItemInDir).toHaveBeenCalledExactlyOnceWith(specPath);
+    expect(writeClipboard.mock.calls).toEqual([[specPath], ["docs/spec.md"]]);
+  });
+
+  it("closes just the inactive tab from its menu", async () => {
+    setDefaultSession({
+      documents: [createSavedDocument(), createSavedDocument({ path: specPath })],
+    });
+    const { user } = renderTabs();
+    await rightClick(user, screen.getByRole("tab", { name: "spec.md" }));
+    await user.click(menuItem("Close"));
+    expect(getTabNames()).toEqual(["readme.md"]);
+    expect(activeTab()).toHaveAccessibleName("readme.md");
+  });
+
+  it("dismisses the menu if the tab closes through the window command", async () => {
+    setDefaultSession({
+      documents: [createSavedDocument(), createSavedDocument({ path: specPath })],
+    });
+    const { user } = renderTabs();
+    await rightClick(user, activeTab());
+    expect(screen.getByRole("menu", { name: "Actions for readme.md" })).toBeVisible();
+
+    await act(() => closeActiveMarkdownDocument());
+
+    expect(activeTab()).toHaveAccessibleName("spec.md");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await rightClick(user, activeTab());
+    expect(screen.getByRole("menu", { name: "Actions for spec.md" })).toBeVisible();
+  });
+
+  it.each([
+    { action: "Close others", remaining: ["spec.md"], active: "spec.md" },
+    { action: "Close tabs to the right", remaining: ["readme.md", "spec.md"], active: "readme.md" },
+    {
+      action: "Close tabs to the right",
+      activeIndex: 4,
+      remaining: ["readme.md", "spec.md"],
+      active: "spec.md",
+    },
+    { action: "Close all", remaining: [], active: null },
+    { action: "Close all tabs", remaining: [], active: null },
+  ])(
+    "confirms the whole set once for $action with $active surviving as active",
+    async ({ action, activeIndex, remaining, active }) => {
+      setDefaultSession({
+        folderContext: notes,
+        activeIndex,
+        documents: [
+          createSavedDocument(),
+          createSavedDocument({ path: specPath }),
+          createUntitledDocument({ isDirty: true }),
+          createSavedDocument({ path: "C:/Notes/sketch.md" }),
+          createSavedDocument({ path: outsidePath }),
+        ],
+      });
+      useSessionStore.getState().setDrawing("C:/Notes/sketch.md", emptyDrawing());
+      const { user } = renderTabs();
+      const initialTabs = getTabNames();
+      const initialActive = activeTab().getAttribute("aria-label");
+      const target =
+        action === "Close all tabs" ? stripSpace() : screen.getByRole("tab", { name: "spec.md" });
+
+      await rightClick(user, target);
+      await user.click(menuItem(action));
+      const prompt = screen.getByRole("dialog");
+      expect(prompt).toHaveTextContent("2 documents have unsaved changes");
+      expect(prompt).toHaveTextContent("Untitled");
+      expect(prompt).toHaveTextContent("sketch.md");
+      await user.click(within(prompt).getByRole("button", { name: "Cancel" }));
+      expect(getTabNames()).toEqual(initialTabs);
+      expect(activeTab()).toHaveAttribute("aria-label", initialActive);
+
+      await rightClick(user, target);
+      await user.click(menuItem(action));
+      await user.click(screen.getByRole("button", { name: "Discard all" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(screen.queryAllByRole("tab").map((tab) => tab.getAttribute("aria-label"))).toEqual(
+        remaining,
+      );
+      expect(
+        screen.queryByRole("tab", { selected: true })?.getAttribute("aria-label") ?? null,
+      ).toBe(active);
+      expect(useSessionStore.getState().folderContext).toBe(notes);
+    },
+  );
+
+  it("offers New document and Open on the empty strip and keeps the buttons independent", async () => {
+    setDefaultSession({ folderContext: notes });
+    const open = vi.fn();
+    const drawing = vi.fn();
+    const { user } = renderTabs(() => void createNewMarkdownDocument(), drawing, open);
+    await rightClick(user, stripSpace());
+    expect(menuItemNames()).toEqual(["New document", "Open...", "Close all tabs"]);
+    expect(menuItem("Close all tabs")).toHaveAttribute("aria-disabled", "true");
+    await user.click(menuItem("Open..."));
+    expect(open).toHaveBeenCalledOnce();
+
+    await rightClick(user, stripSpace());
+    await user.click(menuItem("New document"));
+    expect(activeTab()).toHaveAccessibleName("Untitled");
+    expect(useSessionStore.getState().activeDocument?.status).toBe("untitled");
+
+    const newButton = screen.getByRole("button", { name: "New" });
+    const drawingButton = screen.getByRole("button", { name: "Drawing surface" });
+    await rightClick(user, newButton);
+    await rightClick(user, drawingButton);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    await user.click(drawingButton);
+    expect(drawing).toHaveBeenCalledOnce();
   });
 });

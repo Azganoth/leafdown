@@ -6,6 +6,10 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added
+
+- Right-click a document tab or press Shift+F10 on it to save, reveal, copy its path, or close tabs. Closing several tabs asks once about unsaved changes. The menu on unused tab-strip space can create an untitled document, open a file, or close all tabs while keeping the folder open.
+
 ## [0.1.0-alpha.6] - 2026-12-23
 
 ### Highlights

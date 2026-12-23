@@ -24,6 +24,7 @@ export { documentEditorBridge } from "./services/documentEditorBridge";
 export {
   closeActiveMarkdownDocument,
   closeDocumentTab,
+  closeDocumentTabs,
   createNewMarkdownDocument,
   retainEditorMarkdown,
   retryDocumentDrawing,

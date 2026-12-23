@@ -8,6 +8,39 @@ interface SavedDrawing {
   objects: { id: string; label?: unknown; color: string; width: number }[];
 }
 
+type PointerStep = [
+  type: "pointerdown" | "pointermove" | "pointerup",
+  x: number,
+  y: number,
+  buttons: 0 | 1,
+];
+
+// The embedded driver sends mouse events for pointer actions. Edgeless tracks
+// primary pointer events, including the held button during a drag.
+const pointOnSurface = (...steps: PointerStep[]) =>
+  browser.execute((events) => {
+    for (const [type, x, y, buttons] of events) {
+      const target = document.elementFromPoint(x, y);
+      if (!target?.closest(".affine-edgeless-viewport"))
+        throw new Error("Drawing surface is obscured");
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          isPrimary: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          clientX: x,
+          clientY: y,
+          button: type === "pointermove" ? -1 : 0,
+          buttons,
+          pressure: buttons ? 0.5 : 0,
+        }),
+      );
+    }
+  }, steps);
+
 const selectTool = async (tool: "connector" | "shape" | "brush" | "highlighter") => {
   const toolbar = $(".drawing-surface edgeless-toolbar-widget");
   await toolbar.waitForDisplayed();
@@ -33,24 +66,38 @@ const selectTool = async (tool: "connector" | "shape" | "brush" | "highlighter")
     { timeoutMsg: `The drawing toolbar did not show ${tool}` },
   );
   const button = toolbar.shadow$(selector);
-  await button.click();
+  // The driver calls click() on the exact element, bypassing its shadow children.
+  const control = {
+    connector: ".edgeless-connector-button",
+    shape: "edgeless-toolbar-shape-draggable",
+    brush: ".edgeless-brush-button",
+    highlighter: ".edgeless-brush-button",
+  }[tool];
+  await button.shadow$(control).click();
+  await expect($(".drawing-surface edgeless-editor")).toHaveAttribute(
+    "data-tool",
+    tool === "highlighter" ? "brush" : tool,
+  );
   if (tool === "highlighter") {
     const menu = button.shadow$("edgeless-brush-menu");
     const highlighter = menu.shadow$("button[aria-label=Highlighter]");
     const pen = menu.shadow$("button[aria-label=Pen]");
-    await highlighter.waitForStable();
-    const penTip = pen.$("svg");
-    const highlighterTip = highlighter.$("svg");
+    await highlighter.waitForDisplayed();
+    const raisedTool = () =>
+      menu.execute((node) => {
+        const penTip = node.shadowRoot?.querySelector("button[aria-label=Pen] svg");
+        const highlighterTip = node.shadowRoot?.querySelector("button[aria-label=Highlighter] svg");
+        if (!penTip || !highlighterTip) throw new Error("Missing brush illustrations");
+        const offset =
+          penTip.getBoundingClientRect().top - highlighterTip.getBoundingClientRect().top;
+        return offset < 0 ? "pen" : offset > 0 ? "highlighter" : null;
+      });
     await expect(pen).toHaveAttribute("aria-pressed", "true");
-    await browser.waitUntil(
-      async () => (await penTip.getLocation()).y < (await highlighterTip.getLocation()).y,
-    );
+    await browser.waitUntil(async () => (await raisedTool()) === "pen");
     await highlighter.click();
     await expect(highlighter).toHaveAttribute("aria-pressed", "true");
     await expect(pen).toHaveAttribute("aria-pressed", "false");
-    await browser.waitUntil(
-      async () => (await highlighterTip.getLocation()).y < (await penTip.getLocation()).y,
-    );
+    await browser.waitUntil(async () => (await raisedTool()) === "highlighter");
   }
 };
 
@@ -61,26 +108,37 @@ const draw = async (tool: "shape" | "brush" | "highlighter") => {
   const { x, y } = await surface.getLocation();
   const left = Math.round(x + width * (tool === "shape" ? 0.32 : 0.55));
   const top = Math.round(y + height * 0.44);
-  await browser
-    .action("pointer")
-    .move({ x: left, y: top })
-    .down()
-    .move({ x: left + 25, y: top + 15, duration: 100 })
-    .move({ x: left + 108, y: top + 64, duration: 200 })
-    .up()
-    .perform();
+  await pointOnSurface(
+    ["pointerdown", left, top, 1],
+    ["pointermove", left + 25, top + 15, 1],
+    ["pointermove", left + 108, top + 64, 1],
+    ["pointerup", left + 108, top + 64, 0],
+  );
   await $(".drawing-surface button[aria-label=Undo]").waitForEnabled();
   if (tool === "shape") {
-    await browser
-      .action("pointer")
-      .move({ x: left + 52, y: top + 43 })
-      .down()
-      .up()
-      .down()
-      .up()
-      .perform();
-    await $("edgeless-shape-text-editor").waitForExist();
-    await browser.keys("Alpha");
+    const cx = left + 52;
+    const cy = top + 43;
+    await pointOnSurface(
+      ["pointerdown", cx, cy, 1],
+      ["pointerup", cx, cy, 0],
+      ["pointerdown", cx, cy, 1],
+      ["pointerup", cx, cy, 0],
+    );
+    const label = $('edgeless-shape-text-editor [contenteditable="true"]');
+    await label.waitForDisplayed();
+    // Synthetic key presses do not raise beforeinput on contenteditable labels.
+    await label.execute((node) => {
+      node.dispatchEvent(
+        new InputEvent("beforeinput", {
+          inputType: "insertText",
+          data: "Alpha",
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        }),
+      );
+    });
+    await expect(label).toHaveText("Alpha");
     await browser.keys("Escape");
     await $("edgeless-shape-text-editor").waitForExist({ reverse: true });
     await expect($("edgeless-editor")).toBeDisplayed();
@@ -100,10 +158,14 @@ describe("linked drawing frames", () => {
     const start = { x: Math.round(x + width * 0.32), y: Math.round(y + height * 0.45) };
     const end = { x: Math.round(x + width * 0.68), y: start.y };
     await selectTool("connector");
-    await browser.action("pointer").move(start).down().up().move(end).perform();
+    await pointOnSurface(
+      ["pointerdown", start.x, start.y, 1],
+      ["pointerup", start.x, start.y, 0],
+      ["pointermove", end.x, end.y, 0],
+    );
     const undo = $(".drawing-surface button[aria-label=Undo]");
     await expect(undo).not.toBeEnabled();
-    await browser.action("pointer").move(end).down().up().perform();
+    await pointOnSurface(["pointerdown", end.x, end.y, 1], ["pointerup", end.x, end.y, 0]);
     await undo.waitForEnabled();
     await $(".drawing-surface button[aria-label=Done]").click();
     await expect($(".drawing-frame")).not.toExist();
@@ -113,7 +175,12 @@ describe("linked drawing frames", () => {
     await $("button=New frame").click();
     const frame = $("[data-testid=active-document-host] .drawing-frame");
     await expect(frame).toBeDisplayed();
-    await frame.doubleClick();
+    // The embedded driver's doubleClick emits two clicks without a dblclick.
+    await frame.execute((node) => {
+      node.dispatchEvent(
+        new MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2 }),
+      );
+    });
     await draw("shape");
     await draw("highlighter");
     await selectFileMenuItem("Save");

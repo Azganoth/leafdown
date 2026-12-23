@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogTitle, DialogContent } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
   emptyDrawing,
   drawingId,
@@ -165,8 +166,7 @@ export function DrawingDialog({
                 close();
               }}
             >
-              <input
-                className="w-full rounded border border-input p-2"
+              <Input
                 aria-label={t("drawing.describe")}
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}

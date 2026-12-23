@@ -25,7 +25,7 @@ const draw = async (tool: "shape" | "brush" | "highlighter") => {
     .move({ x: left + 108, y: top + 64, duration: 200 })
     .up()
     .perform();
-  await $(".drawing-surface button[title=Undo]").waitForEnabled();
+  await $(".drawing-surface button[aria-label=Undo]").waitForEnabled();
   if (tool === "shape") {
     await browser
       .action("pointer")
@@ -48,6 +48,23 @@ describe("linked drawing frames", () => {
     const { drawing } = await getDesktopE2ERunContext();
     await openRecentPath(drawing.path);
     await $("[data-testid=active-document-host] .ProseMirror p").click();
+    await openMenu("View");
+    await (await findMenuItem((text) => text === "Drawing surface")).click();
+    const surface = $(".drawing-surface .affine-edgeless-viewport");
+    await surface.waitForDisplayed();
+    const { width, height } = await surface.getSize();
+    const { x, y } = await surface.getLocation();
+    const start = { x: Math.round(x + width * 0.32), y: Math.round(y + height * 0.45) };
+    const end = { x: Math.round(x + width * 0.68), y: start.y };
+    await $("edgeless-connector-tool-button").click();
+    await browser.action("pointer").move(start).down().up().move(end).perform();
+    const undo = $(".drawing-surface button[aria-label=Undo]");
+    await expect(undo).not.toBeEnabled();
+    await browser.action("pointer").move(end).down().up().perform();
+    await undo.waitForEnabled();
+    await $(".drawing-surface button[aria-label=Done]").click();
+    await expect($(".drawing-frame")).not.toExist();
+    await $("[data-testid=active-document-host] .ProseMirror p").click();
     await openMenu("Insert");
     await (await findMenuItem((text) => text === "Drawing frame...")).click();
     await $("button=New frame").click();
@@ -65,6 +82,7 @@ describe("linked drawing frames", () => {
     expect(saved).toMatchObject({
       version: 1,
       objects: [
+        { kind: "connector" },
         { kind: "shape", text: "Alpha", label: { align: "center" } },
         { kind: "highlighter" },
       ],
@@ -91,14 +109,14 @@ describe("linked drawing frames", () => {
         expect.objectContaining({
           kind: "shape",
           text: "Alpha",
-          id: saved.objects[0].id,
-          label: saved.objects[0].label,
+          id: saved.objects[1].id,
+          label: saved.objects[1].label,
         }),
         expect.objectContaining({
           kind: "highlighter",
-          id: saved.objects[1].id,
-          color: saved.objects[1].color,
-          width: saved.objects[1].width,
+          id: saved.objects[2].id,
+          color: saved.objects[2].color,
+          width: saved.objects[2].width,
         }),
         expect.objectContaining({ kind: "pen" }),
       ]),

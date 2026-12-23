@@ -11,8 +11,12 @@ import {
 } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Toolbar, ToolbarButton } from "@/components/ui/toolbar";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { drawingId, fitsDrawing, type DrawingScene, type Bounds } from "@/features/document";
+import { requestConfirmation } from "@/lib/confirmation";
 import { useLocalization } from "@/lib/i18n";
 import { getDocumentLinkTarget, getPathParts } from "@/lib/path";
 import { notifyError } from "@/lib/toast";
@@ -34,7 +38,13 @@ import { newObject, importRaster, validateMediaScene } from "../utils/drawingToo
 import type { Tool } from "../utils/drawingTools";
 import { EdgelessScene } from "../utils/edgelessScene";
 import type { DrawingDialogProps } from "./drawing-dialog";
-import { DrawingControls, DrawingLinks } from "./drawing-tools";
+import {
+  DrawingControls,
+  DrawingLinks,
+  DrawingSelect,
+  DrawingColor,
+  type ColorRequest,
+} from "./drawing-tools";
 
 interface Props extends DrawingDialogProps {
   scene: DrawingScene;
@@ -58,11 +68,61 @@ const same = (a: DrawingScene, b: DrawingScene) =>
   a.objects.every((o, i) => o === b.objects[i]) &&
   a.frames.every((o, i) => o === b.frames[i]);
 
+function DrawingAction({
+  label,
+  children,
+  ...rest
+}: {
+  label: string;
+  children: React.ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  "aria-expanded"?: boolean;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <ToolbarButton
+            {...rest}
+            aria-label={label}
+            render={<Button variant="ghost" size="icon-sm" />}
+          >
+            {children}
+          </ToolbarButton>
+        }
+      />
+      <TooltipContent side="left">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function useDrawingBounds(container: HTMLElement | null) {
+  const [bounds, setBounds] = useState<DOMRect>();
+  useLayoutEffect(() => {
+    if (!container) return;
+    const measure = () => setBounds(container.getBoundingClientRect());
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [container]);
+  return bounds;
+}
+
 export default function DrawingSurface(props: Props) {
   const { scene, request, save, close, history, documentPath, openCard, paths, removeDrawing } =
     props;
   const { t } = useLocalization();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const bounds = useDrawingBounds(request.container);
+  const [color, setColor] = useState<ColorRequest>();
+  const restoreFocus = useRef(false);
+  const displayed = useRef<EdgelessScene | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const runtime = useRef<EdgelessScene | null>(null);
   const latest = useRef(props);
@@ -135,6 +195,11 @@ export default function DrawingSurface(props: Props) {
   const camera = useRef<{ zoom: number; center: [number, number] } | null>(null);
   const step = (forward: boolean) => {
     const session = runtime.current;
+    if (!session) return;
+    if (session.pendingConnector) {
+      session.gfx.tool.setTool("default");
+      return;
+    }
     if (session?.gfx.selection.editing) {
       const { doc } = session;
       if (forward ? !doc.canRedo : !doc.canUndo) return;
@@ -159,6 +224,33 @@ export default function DrawingSurface(props: Props) {
     },
     [request, t],
   );
+  const deleteSelected = useCallback(
+    async (item: Item) => {
+      const session = runtime.current;
+      if (!session || item.locked) return;
+      if ("title" in item && request.linked().has(item.id)) {
+        const confirmed = await requestConfirmation({
+          title: t("drawing.deleteFrame"),
+          message: t("drawing.deleteLinked", { title: item.title }),
+          confirmLabel: t("drawing.unlinkDelete"),
+          cancelLabel: t("drawing.cancel"),
+        });
+        if (
+          !confirmed ||
+          runtime.current !== session ||
+          !latest.current.scene.frames.includes(item)
+        )
+          return;
+        if (!request.unlink(item.id)) return notifyError(t("drawing.location"));
+        setLinked(request.linked().size);
+      }
+      session.doc.captureSync();
+      session.gfx.deleteElement(session.native(item.id));
+      session.gfx.selection.clear();
+      session.doc.captureSync();
+    },
+    [request, t],
+  );
   useLayoutEffect(() => {
     if (!host) return;
     const controller = new AbortController();
@@ -170,10 +262,23 @@ export default function DrawingSurface(props: Props) {
     let changed = false;
     let restoring = false;
     let lastText = 0;
+    let pendingConnector: string | undefined;
     const cleanup: (() => void)[] = [];
     const sync = () => {
       queued = false;
       if (signal.aborted || gesture || restoring || !changed) return;
+      if (session.pendingConnector) {
+        pendingConnector = session.pendingConnector;
+        return;
+      }
+      if (pendingConnector) {
+        const canceled = !session.surface.getElementById(pendingConnector);
+        pendingConnector = undefined;
+        if (canceled) {
+          changed = false;
+          return;
+        }
+      }
       changed = false;
       try {
         const next = session.read(current);
@@ -229,6 +334,18 @@ export default function DrawingSurface(props: Props) {
       const pending = pendingSelection.current;
       pendingSelection.current = [];
       if (pending.length) selection.set({ elements: pending.map((id) => session.native(id)) });
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
+      signal.throwIfAborted();
+      displayed.current?.dispose();
+      displayed.current = session;
+      session.editor.style.visibility = "";
+      if (restoreFocus.current) {
+        session.editor.std.host.focus({ preventScroll: true });
+        restoreFocus.current = false;
+      }
+      setColor(undefined);
       select(pending[0] ?? "");
       setStatus("ready");
       let editing = false;
@@ -238,9 +355,26 @@ export default function DrawingSurface(props: Props) {
           doc.captureSync();
           lastText = 0;
         }
-        select(session.id(selection.selectedIds[0] ?? ""));
+        const id = session.id(selection.selectedIds[0] ?? "");
+        select(id);
       });
-      const unwatch = gfx.tool.currentToolName$.subscribe((value) => setTool(value));
+      const unwatch = gfx.tool.currentToolName$.subscribe((value) => {
+        setTool(value);
+        schedule();
+      });
+      host.addEventListener(
+        "leafdown-color",
+        (event) => {
+          const detail = (event as CustomEvent<ColorRequest>).detail;
+          const currentColor = session.color(detail.color || "transparent");
+          setPanel(null);
+          setColor({
+            color: currentColor === "transparent" ? "#ffffff" : currentColor,
+            select: detail.select,
+          });
+        },
+        { signal },
+      );
       const added = session.surface.elementAdded.on(({ id }) => {
         session.initializeConnector(id);
         const model = session.surface.getElementById(id);
@@ -260,6 +394,15 @@ export default function DrawingSurface(props: Props) {
         "leafdown-marker",
         (event) => {
           session.marker = (event as CustomEvent<boolean>).detail;
+        },
+        { signal },
+      );
+      host.addEventListener(
+        "leafdown-delete-frame",
+        (event) => {
+          const id = session.id((event as CustomEvent<string>).detail);
+          const frame = current.frames.find((f) => f.id === id);
+          if (frame) void deleteSelected(frame);
         },
         { signal },
       );
@@ -316,9 +459,20 @@ export default function DrawingSurface(props: Props) {
       }
       controller.abort();
       for (const dispose of cleanup) dispose();
-      session.dispose();
+      if (displayed.current === session) {
+        restoreFocus.current =
+          host.contains(document.activeElement) || document.activeElement === document.body;
+        session.editor.inert = true;
+      } else session.dispose();
     };
-  }, [host, request, history, generation, link, t]);
+  }, [host, request, history, generation, link, deleteSelected, t]);
+  useLayoutEffect(
+    () => () => {
+      displayed.current?.dispose();
+      displayed.current = null;
+    },
+    [],
+  );
   const card = (path: string) => {
     const target = getDocumentLinkTarget(documentPath, path);
     if (!target || target.startsWith("/") || target.includes(":") || target.includes("\\")) {
@@ -425,7 +579,17 @@ export default function DrawingSurface(props: Props) {
   return (
     <DialogContent
       showCloseButton={false}
-      className="drawing-surface block h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-none overflow-hidden p-0 sm:max-w-none"
+      className="drawing-surface block h-[calc(100dvh-7rem)] w-[calc(100vw-5rem)] max-w-none overflow-hidden p-0 sm:max-w-none"
+      style={
+        bounds
+          ? {
+              left: bounds.x + bounds.width / 2,
+              top: bounds.y + bounds.height / 2,
+              width: bounds.width - Math.min(64, bounds.width * 0.07),
+              height: bounds.height - Math.min(64, bounds.height * 0.08),
+            }
+          : undefined
+      }
       tabIndex={-1}
       onPointerDownCapture={(event) => {
         if (!host?.contains(event.target as Node))
@@ -443,7 +607,19 @@ export default function DrawingSurface(props: Props) {
               el instanceof HTMLTextAreaElement ||
               el instanceof HTMLSelectElement,
           );
+        if (
+          event.nativeEvent
+            .composedPath()
+            .some((el) => el instanceof Element && el.closest('[data-slot="select-content"]'))
+        )
+          return;
         if (key === "escape") {
+          if (color) {
+            event.stopPropagation();
+            event.preventDefault();
+            setColor(undefined);
+            return;
+          }
           if (panel) {
             setPanel(null);
             event.currentTarget.focus();
@@ -466,6 +642,19 @@ export default function DrawingSurface(props: Props) {
               session.editor.std.host.focus();
             });
           } else close();
+          return;
+        }
+        if (
+          !form &&
+          active &&
+          "title" in active &&
+          !session?.gfx.selection.editing &&
+          session?.gfx.selection.selectedIds.length === 1 &&
+          ["backspace", "delete"].includes(key)
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          void deleteSelected(active);
           return;
         }
         if (form && key !== "s") {
@@ -495,7 +684,7 @@ export default function DrawingSurface(props: Props) {
       <DialogTitle className="sr-only">{t("command.view.drawing")}</DialogTitle>
       <div
         ref={setHost}
-        className="absolute inset-y-0 right-12 left-0 overflow-hidden rounded-xl"
+        className="drawing-host absolute inset-y-0 right-12 left-0 overflow-hidden"
         data-theme="dark"
         onDropCapture={(e) => {
           e.preventDefault();
@@ -545,89 +734,107 @@ export default function DrawingSurface(props: Props) {
           if (file) void image(file);
         }}
       />
-      <div className="drawing-rail">
-        <button title={t("drawing.done")} aria-label={t("drawing.done")} onClick={close}>
+      <Toolbar orientation="vertical" aria-label={t("drawing.tools")} className="drawing-rail">
+        <DrawingAction label={t("drawing.done")} onClick={close}>
           <XIcon />
-        </button>
-        <button title={t("drawing.focus")} onClick={() => navigate(request.reference?.id ?? "")}>
+        </DrawingAction>
+        <DrawingAction
+          label={t("drawing.focus")}
+          onClick={() => navigate(request.reference?.id ?? "")}
+        >
           <FocusIcon />
-        </button>
-        <button
-          title={t("drawing.all")}
+        </DrawingAction>
+        <DrawingAction
+          label={t("drawing.all")}
           aria-expanded={panel === "objects"}
           onClick={() => setPanel(panel === "objects" ? null : "objects")}
         >
           <PanelsTopLeftIcon />
-        </button>
-        <button
-          title={t("drawing.undo")}
+        </DrawingAction>
+        <DrawingAction
+          label={t("drawing.undo")}
           disabled={!history.canStep(false)}
           onClick={() => step(false)}
         >
           <Undo2Icon />
-        </button>
-        <button
-          title={t("drawing.redo")}
+        </DrawingAction>
+        <DrawingAction
+          label={t("drawing.redo")}
           disabled={!history.canStep(true)}
           onClick={() => step(true)}
         >
           <Redo2Icon />
-        </button>
+        </DrawingAction>
         {active && "kind" in active && active.kind === "card" && (
-          <button
-            title={t("drawing.openCard")}
+          <DrawingAction
+            label={t("drawing.openCard")}
             onClick={() => {
               close();
               openCard(active.target);
             }}
           >
             <ExternalLinkIcon />
-          </button>
+          </DrawingAction>
         )}
-        {removeDrawing && !linked && (items.length > 0 || !!scene.owner) && (
-          <button
-            title={t("drawing.remove")}
+        {active && "title" in active && (
+          <DrawingAction
+            label={t("drawing.deleteFrame")}
+            disabled={active.locked}
+            onClick={() => deleteSelected(active)}
+          >
+            <Trash2Icon />
+          </DrawingAction>
+        )}
+        {removeDrawing && !active && !linked && (items.length > 0 || !!scene.owner) && (
+          <DrawingAction
+            label={t("drawing.remove")}
             onClick={() => {
               close();
               removeDrawing();
             }}
           >
             <Trash2Icon />
-          </button>
+          </DrawingAction>
         )}
-      </div>
-      {panel === "links" && <DrawingLinks paths={paths} link={card} close={() => setPanel(null)} />}
-      {panel === "objects" && (
-        <div className="drawing-panel">
-          <select
-            aria-label={t("drawing.focus")}
-            value={selected}
-            onChange={(event) => navigate(event.target.value)}
-          >
-            <option value="">{t("drawing.all")}</option>
-            {items.map((item, index) => (
-              <option key={item.id} value={item.id}>
-                {"title" in item
-                  ? item.title
-                  : item.text || t("drawing.object", { number: index + 1 })}
-              </option>
-            ))}
-          </select>
-          <DrawingControls item={active} choose={choose} apply={apply} />
-          {active && "title" in active && (
-            <button onClick={() => link(active.id)}>{t("drawing.link")}</button>
-          )}
-          {active && (
-            <button
-              onClick={() => {
-                const session = runtime.current;
-                if (session) session.gfx.deleteElement(session.native(active.id));
-              }}
-            >
-              {t("drawing.delete")}
-            </button>
-          )}
-        </div>
+      </Toolbar>
+      {color ? (
+        <DrawingColor request={color} close={() => setColor(undefined)} />
+      ) : panel === "links" ? (
+        <DrawingLinks paths={paths} link={card} close={() => setPanel(null)} />
+      ) : (
+        panel === "objects" && (
+          <div className="drawing-panel">
+            <DrawingSelect
+              label={t("drawing.focus")}
+              value={selected}
+              onChange={navigate}
+              options={[
+                { value: "", label: t("drawing.all") },
+                ...items.map((item, index) => ({
+                  value: item.id,
+                  label:
+                    ("title" in item ? item.title : item.text) ||
+                    t("drawing.object", { number: index + 1 }),
+                })),
+              ]}
+            />
+            <DrawingControls item={active} choose={choose} apply={apply} />
+            {active && "title" in active && (
+              <Button variant="outline" onClick={() => link(active.id)}>
+                {t("drawing.link")}
+              </Button>
+            )}
+            {active && (
+              <Button
+                disabled={active.locked}
+                variant="destructive"
+                onClick={() => deleteSelected(active)}
+              >
+                {t("drawing.delete")}
+              </Button>
+            )}
+          </div>
+        )
       )}
       <span className="sr-only" aria-live="polite">
         {active && "title" in active ? active.title : ""} {tool}

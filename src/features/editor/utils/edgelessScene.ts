@@ -347,7 +347,7 @@ export class EdgelessScene {
           id = this.surface.addElement({
             type: "brush",
             ...common,
-            color: o.kind === "highlighter" ? o.color + "59" : o.color,
+            color: o.kind === "highlighter" && o.color !== "transparent" ? o.color + "59" : o.color,
             lineWidth: o.width,
             points: o.points.map((p) => [...p]),
           });
@@ -357,8 +357,13 @@ export class EdgelessScene {
     }
     this.doc.resetHistory();
   }
+  get pendingConnector() {
+    const id: unknown = Reflect.get(this.doc, "leafdownPendingConnector");
+    return typeof id === "string" ? id : undefined;
+  }
   async mount(container: HTMLElement, signal: AbortSignal) {
-    container.replaceChildren(this.editor);
+    this.editor.style.visibility = "hidden";
+    container.append(this.editor);
     const theme = this.editor.std.get(ThemeProvider);
     theme.edgeless$.value = ColorScheme.Dark;
     theme.app$.value = ColorScheme.Dark;

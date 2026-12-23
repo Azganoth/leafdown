@@ -2,9 +2,14 @@ import "@milkdown/kit/prose/tables/style/tables.css";
 import "@milkdown/kit/prose/view/style/prosemirror.css";
 import "katex/dist/katex.min.css";
 import "./milkdown-editor.css";
+import { ExternalLinkIcon, LinkIcon, UnlinkIcon, TypeIcon } from "lucide-react";
 import { useLayoutEffect, useState, type Ref } from "react";
+import { createPortal } from "react-dom";
 
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import type { DrawingState, DrawingScene } from "@/features/document";
+import { useLocalization } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import {
@@ -16,7 +21,7 @@ import {
 import "./drawing.css";
 
 import type { CodeBlockSetting } from "../plugins/codeBlockControls";
-import type { DrawingRequest, DrawingRoot } from "../plugins/drawing";
+import type { DrawingRequest, DrawingRoot, FrameActions } from "../plugins/drawing";
 import type {
   DocumentFont,
   DocumentLineSpacing,
@@ -137,6 +142,23 @@ export function MilkdownEditor({
   });
 
   const [history] = useState(() => new DrawingHistory());
+  const { t } = useLocalization();
+  const [actions, setActions] = useState<FrameActions | null>(null);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const show = (event: Event) => setActions((event as CustomEvent<FrameActions>).detail);
+    const hide = (event: Event) =>
+      setActions((current) =>
+        current === (event as CustomEvent<FrameActions>).detail ? null : current,
+      );
+    root.addEventListener("drawing-select", show);
+    root.addEventListener("drawing-deselect", hide);
+    return () => {
+      root.removeEventListener("drawing-select", show);
+      root.removeEventListener("drawing-deselect", hide);
+    };
+  }, [rootRef]);
   const [request, setRequest] = useState<DrawingRequest | null>(null);
   useLayoutEffect(() => {
     const root = rootRef.current as DrawingRoot | null;
@@ -176,6 +198,38 @@ export function MilkdownEditor({
       data-testid="milkdown-editor-host"
     >
       <EditorSearchPanel search={search} />
+      {actions &&
+        createPortal(
+          (
+            [
+              ["surface", "drawing.open", ExternalLinkIcon],
+              ["description", "drawing.describe", TypeIcon],
+              ["relink", "drawing.relink", LinkIcon],
+              ["unlink", "drawing.unlink", UnlinkIcon],
+            ] as const
+          ).map(([mode, label, Icon]) => (
+            <Tooltip key={mode}>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t(label)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      actions.run(mode);
+                    }}
+                  >
+                    <Icon />
+                  </Button>
+                }
+              />
+              <TooltipContent>{t(label)}</TooltipContent>
+            </Tooltip>
+          )),
+          actions.container,
+        )}
       {request && onDrawingChange && (
         <DrawingDialog
           save={onSaveDrawing}

@@ -94,6 +94,8 @@ export const drawingFrame = $nodeSchema(FRAME, () => schema);
 export interface DrawingRequest {
   mode: "insert" | "surface" | "description" | "relink";
   reference?: Reference;
+  container: HTMLElement | null;
+  unlink: (id: string) => boolean;
   insert: (frame: DrawingFrame) => boolean;
   update: (id: string, description: string) => void;
   linked: () => Set<string>;
@@ -114,6 +116,21 @@ export const requestDrawing = (
   const request: DrawingRequest = {
     mode,
     reference,
+    container: view.dom.closest<HTMLElement>('[data-slot="card-content"]'),
+    unlink: (id) => {
+      if (view.isDestroyed || view.state.doc !== baseline) return false;
+      const tr = view.state.tr;
+      baseline.descendants((node, pos) => {
+        if (node.type.name !== FRAME || node.attrs.id !== id) return;
+        const start = tr.mapping.map(pos);
+        tr.delete(start, start + node.nodeSize);
+      });
+      if (!tr.docChanged) return false;
+      boundary = tr.mapping.map(boundary);
+      view.dispatch(tr);
+      baseline = view.state.doc;
+      return !request.linked().has(id);
+    },
     linked: () => {
       const ids = new Set<string>();
       view.state.doc.descendants((node) => {
@@ -207,38 +224,14 @@ export const drawingView = () =>
     badge.className = "drawing-name";
     const label = document.createElement("span");
     badge.append(icon("M5 2v20M19 2v20M2 5h20M2 19h20"), label);
-    const action = (glyph: string, name: string, run: () => void) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.title = name;
-      button.setAttribute("aria-label", name);
-      button.append(icon(glyph));
-      button.addEventListener("click", (event) => {
-        event.stopPropagation();
+    const actions: FrameActions = {
+      container: controls,
+      run: (mode) => {
         select();
-        run();
-      });
-      controls.append(button);
-      return button;
+        if (mode === "unlink") view.dispatch(view.state.tr.deleteSelection());
+        else requestDrawing(view, mode);
+      },
     };
-    action(
-      "M14 3h7v7M21 3 10 14M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5",
-      t("drawing.open"),
-      open,
-    );
-    action("M4 8V5h16v3M12 5v14M8 19h8", t("drawing.describe"), () =>
-      requestDrawing(view, "description"),
-    );
-    action(
-      "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
-      t("drawing.relink"),
-      () => requestDrawing(view, "relink"),
-    );
-    action(
-      "M4 4l16 16M13 6l1-1a4 4 0 0 1 6 6l-1 1M11 18l-1 1a4 4 0 0 1-6-6l1-1",
-      t("drawing.unlink"),
-      () => view.dispatch(view.state.tr.deleteSelection()),
-    );
     dom.append(image, caption, badge, controls);
     const root = view.dom.closest<HTMLElement>("[data-drawing-host]") ?? view.dom.parentElement;
     let cancel: (() => void) | undefined;
@@ -271,16 +264,30 @@ export const drawingView = () =>
     };
     root?.addEventListener("drawing-refresh", refresh);
     refresh();
+    const deselectNode = () => {
+      dom.classList.remove("ProseMirror-selectednode");
+      root?.dispatchEvent(new CustomEvent("drawing-deselect", { detail: actions }));
+    };
     return {
       dom,
+      selectNode: () => {
+        dom.classList.add("ProseMirror-selectednode");
+        root?.dispatchEvent(new CustomEvent("drawing-select", { detail: actions }));
+      },
+      deselectNode,
       stopEvent: (event) => controls.contains(event.target as Node),
       ignoreMutation: () => true,
       destroy: () => {
+        if (dom.classList.contains("ProseMirror-selectednode")) deselectNode();
         cancel?.();
         root?.removeEventListener("drawing-refresh", refresh);
       },
     };
   });
+export interface FrameActions {
+  container: HTMLElement;
+  run: (mode: "surface" | "description" | "relink" | "unlink") => void;
+}
 export interface DrawingRoot extends HTMLElement {
   drawing?: DrawingState;
   changeDrawing?: (scene: DrawingScene) => void;

@@ -44,6 +44,43 @@ it("inserts duplicate references without mutating the scene and rejects a stale 
   expect(requests[0].insert(frame)).toBe(true);
   expect(getMarkdown().match(/leafdown-frame:abc/gu)).toHaveLength(2);
   expect(requests[0].linked().size).toBe(1);
+  expect(requests[1].unlink(frame.id)).toBe(false);
+  expect(requests[0].unlink(frame.id)).toBe(true);
+  expect(getMarkdown().trim()).toBe("Hello");
+  expect(requests[0].insert(frame)).toBe(true);
+  expect(getMarkdown().match(/leafdown-frame:abc/gu)).toHaveLength(1);
+});
+
+it("opens the document surface without a reference and uses the document bounds", async () => {
+  const { root, view, getMarkdown } = await mount("No previews");
+  root.dataset.slot = "card-content";
+  const requests: DrawingRequest[] = [];
+  root.addEventListener("leafdown-drawing", (event) => {
+    event.preventDefault();
+    requests.push((event as CustomEvent<DrawingRequest>).detail);
+  });
+  expect(requestDrawing(view, "surface")).toBe(true);
+  expect(requests[0].container).toBe(root);
+  expect(requests[0].reference).toBeUndefined();
+  expect(requests[0].linked().size).toBe(0);
+  expect(getMarkdown().trim()).toBe("No previews");
+});
+
+it("removes only matching previews and restores them together in prose history", async () => {
+  const source =
+    "![One](leafdown-frame:a)\n\nProse\n\n![Keep](leafdown-frame:b)\n\n![Two](leafdown-frame:a)";
+  const { root, view, getMarkdown } = await mount(source);
+  root.addEventListener("leafdown-drawing", (event) => {
+    event.preventDefault();
+    const request = (event as CustomEvent<DrawingRequest>).detail;
+    expect(request.unlink("a")).toBe(true);
+    expect(request.linked()).toEqual(new Set(["b"]));
+    expect(request.unlink("a")).toBe(false);
+  });
+  requestDrawing(view, "surface");
+  expect(getMarkdown().trim()).toBe("Prose\n\n![Keep](leafdown-frame:b)");
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(getMarkdown().trim()).toBe(source);
 });
 
 it("copies a frame reference without scene data and restores a cut in prose history", async () => {

@@ -1,11 +1,107 @@
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectTrigger,
+  SelectValue,
+  SelectItem,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { type Bounds, selectMarkdownFilePath } from "@/features/document";
 import { useLocalization } from "@/lib/i18n";
 import { getPathIdentityKey, getPathParts } from "@/lib/path";
 
 import { withBounds, type Item } from "../utils/drawingGeometry";
 import type { Tool } from "../utils/drawingTools";
+
+export function DrawingSelect({
+  label,
+  options,
+  value,
+  onChange,
+  name,
+}: {
+  label: string;
+  options: { value: string; label: string }[];
+  value: string;
+  onChange?: (value: string) => void;
+  name?: string;
+}) {
+  return (
+    <Select
+      items={options}
+      name={name}
+      value={onChange ? value : undefined}
+      defaultValue={onChange ? undefined : value}
+      onValueChange={(next) => {
+        if (next !== null) onChange?.(next);
+      }}
+    >
+      <SelectTrigger className="w-full min-w-0" aria-label={label}>
+        <SelectValue className="truncate" />
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        {options.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            <span className="truncate">{item.label}</span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export interface ColorRequest {
+  color: string;
+  select: (value: string) => void;
+}
+
+export function DrawingColor({ request, close }: { request: ColorRequest; close: () => void }) {
+  const { t } = useLocalization();
+  const [value, setValue] = useState(request.color);
+  return (
+    <form
+      className="drawing-panel"
+      aria-label={t("drawing.color")}
+      onSubmit={(event) => {
+        event.preventDefault();
+        request.select(value);
+        close();
+      }}
+    >
+      <Label>
+        {t("drawing.color")}
+        <Input
+          type="color"
+          className="h-12 flex-1 cursor-pointer p-1"
+          value={/^#[0-9a-f]{6}$/iu.test(value) ? value : "#ffffff"}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </Label>
+      <Label>
+        {t("drawing.hex")}
+        <Input
+          className="flex-1"
+          value={value}
+          required
+          pattern="#[0-9a-fA-F]{6}"
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </Label>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={close}>
+          {t("drawing.cancel")}
+        </Button>
+        <Button type="submit">{t("drawing.accept")}</Button>
+      </div>
+    </form>
+  );
+}
 
 export function DrawingLinks({
   paths,
@@ -20,7 +116,7 @@ export function DrawingLinks({
   const { t } = useLocalization();
   return (
     <div role="dialog" className="drawing-panel" aria-label={t("drawing.card")}>
-      <input
+      <Input
         ref={(node) => {
           node?.focus();
         }}
@@ -33,12 +129,20 @@ export function DrawingLinks({
         {paths
           .filter((p) => p.toLowerCase().includes(query.toLowerCase()))
           .map((path) => (
-            <button key={getPathIdentityKey(path)} title={path} onClick={() => link(path)}>
-              {getPathParts(path).name}
-            </button>
+            <Tooltip key={getPathIdentityKey(path)}>
+              <TooltipTrigger
+                render={
+                  <Button variant="ghost" className="justify-start" onClick={() => link(path)}>
+                    <span className="truncate">{getPathParts(path).name}</span>
+                  </Button>
+                }
+              />
+              <TooltipContent side="left">{path}</TooltipContent>
+            </Tooltip>
           ))}
       </div>
-      <button
+      <Button
+        variant="outline"
         onClick={() =>
           void selectMarkdownFilePath().then((path) => {
             if (path) link(path);
@@ -46,8 +150,10 @@ export function DrawingLinks({
         }
       >
         {t("drawing.browse")}
-      </button>
-      <button onClick={close}>{t("drawing.cancel")}</button>
+      </Button>
+      <Button variant="ghost" onClick={close}>
+        {t("drawing.cancel")}
+      </Button>
     </div>
   );
 }
@@ -121,19 +227,13 @@ export function DrawingControls({ item, apply, choose }: DrawingControlsProps) {
           choose(choice);
         }}
       >
-        <select
-          className="flex-1"
-          aria-label={t("drawing.tools")}
+        <DrawingSelect
+          label={t("drawing.tools")}
           value={choice}
-          onChange={(e) => setChoice(e.target.value as Tool)}
-        >
-          {choices.map((k) => (
-            <option value={k} key={k}>
-              {t(`drawing.${k}`)}
-            </option>
-          ))}
-        </select>
-        <button type="submit">{t("drawing.accept")}</button>
+          onChange={(value) => setChoice(value as Tool)}
+          options={choices.map((k) => ({ value: k, label: t(`drawing.${k}`) }))}
+        />
+        <Button type="submit">{t("drawing.accept")}</Button>
       </form>
       {item && (
         <form
@@ -166,21 +266,21 @@ export function DrawingControls({ item, apply, choose }: DrawingControlsProps) {
           }}
         >
           {label !== undefined && (
-            <label className="grid gap-1">
+            <Label className="grid gap-1">
               {t(frame ? "drawing.title" : "drawing.text")}
-              <textarea
-                className="rounded bg-neutral-900 px-2 py-1"
+              <Textarea
+                className="min-h-9"
                 name="label"
                 rows={obj?.kind === "note" ? 5 : 1}
                 defaultValue={label}
                 maxLength={frame ? 256 : 16000}
               />
-            </label>
+            </Label>
           )}
           {item.bounds.map((value, index) => (
-            <label className="grid grid-cols-2 items-center" key={index}>
+            <Label className="grid grid-cols-2 items-center" key={index}>
               {t((["drawing.x", "drawing.y", "drawing.width", "drawing.height"] as const)[index])}
-              <input
+              <Input
                 name={String(index)}
                 type="number"
                 required
@@ -189,27 +289,28 @@ export function DrawingControls({ item, apply, choose }: DrawingControlsProps) {
                 max="1000000"
                 defaultValue={value}
               />
-            </label>
+            </Label>
           ))}
           {obj &&
             fields.map((k) => (
-              <label className="grid grid-cols-2 items-center" key={k}>
+              <Label className="grid grid-cols-2 items-center" key={k}>
                 {t(k === "color" ? "drawing.border" : "drawing.fill")}
-                <select name={k} defaultValue={obj[k]}>
-                  {!COLORS.some(([, hex]) => hex === obj[k]) && (
-                    <option value={obj[k]}>{obj[k]}</option>
-                  )}
-                  {COLORS.map(([name, hex]) =>
-                    k === "fill" || name !== "none" ? (
-                      <option key={hex} value={hex}>
-                        {t(`drawing.${name}`)}
-                      </option>
-                    ) : null,
-                  )}
-                </select>
-              </label>
+                <DrawingSelect
+                  label={t(k === "color" ? "drawing.border" : "drawing.fill")}
+                  name={k}
+                  value={obj[k]}
+                  options={[
+                    ...(!COLORS.some(([, hex]) => hex === obj[k])
+                      ? [{ value: obj[k], label: obj[k] }]
+                      : []),
+                    ...COLORS.filter(
+                      ([name]) => k === "fill" || obj.kind === "shape" || name !== "none",
+                    ).map(([name, hex]) => ({ value: hex, label: t(`drawing.${name}`) })),
+                  ]}
+                />
+              </Label>
             ))}
-          <button type="submit">{t("drawing.accept")}</button>
+          <Button type="submit">{t("drawing.accept")}</Button>
         </form>
       )}
     </>

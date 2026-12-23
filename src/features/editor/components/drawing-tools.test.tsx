@@ -5,8 +5,27 @@ import { expect, it, vi } from "vitest";
 import { act, renderWithUser, screen } from "@/test/utils/react";
 import { hoverTooltip, queryTooltip } from "@/test/utils/tooltip";
 
-import { DrawingColor, DrawingLinks } from "./drawing-tools";
+import { DrawingControls, DrawingColor, DrawingLinks } from "./drawing-tools";
 import { DrawingTooltips } from "./drawing-tooltips";
+
+it("keeps locked frame properties out of the edit form", () => {
+  renderWithUser(
+    <DrawingControls
+      item={{
+        id: "f",
+        title: "Protected",
+        locked: true,
+        bounds: [0, 0, 300, 100],
+        scale: 1,
+        order: 0,
+      }}
+      apply={vi.fn()}
+      choose={vi.fn()}
+    />,
+  );
+  expect(screen.queryByDisplayValue("Protected")).toBeNull();
+  expect(screen.queryByRole("spinbutton")).toBeNull();
+});
 
 it("renders the shared shortcut keycap for a native tooltip and dismisses it on disconnect", async () => {
   const host = document.createElement("div");

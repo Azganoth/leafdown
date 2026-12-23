@@ -1,4 +1,5 @@
 export * from "./utils/drawing";
+export * from "./utils/drawingReferences";
 export {
   ensureHtmlExtension,
   ensureMarkdownExtension,

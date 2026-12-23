@@ -278,13 +278,12 @@ export default function DrawingSurface(props: Props) {
     let queued = false;
     let gesture = false;
     let changed = false;
-    let restoring = false;
     let lastText = 0;
     let pendingConnector: string | undefined;
     const cleanup: (() => void)[] = [];
     const sync = () => {
       queued = false;
-      if (signal.aborted || gesture || restoring || !changed) return;
+      if (signal.aborted || gesture || session.restoring || !changed) return;
       if (session.pendingConnector) {
         pendingConnector = session.pendingConnector;
         return;
@@ -304,7 +303,7 @@ export default function DrawingSurface(props: Props) {
         const blocked = removedLinkedFrame(current, next, request.linked());
         if (blocked || !fitsDrawing(next)) {
           notifyError(t(blocked ? "drawing.linked" : "drawing.limit"));
-          restoring = true;
+          session.restoring = true;
           setGeneration((n) => n + 1);
           return;
         }
@@ -319,13 +318,13 @@ export default function DrawingSurface(props: Props) {
         latest.current.change(next);
       } catch (error) {
         console.error(error);
-        restoring = true;
+        session.restoring = true;
         notifyError(t("drawing.unsupported"));
         setGeneration((n) => n + 1);
       }
     };
     const schedule = () => {
-      if (queued || restoring) return;
+      if (queued || session.restoring) return;
       queued = true;
       queueMicrotask(sync);
     };
@@ -585,8 +584,27 @@ export default function DrawingSurface(props: Props) {
     }
   };
   const apply = (item: Item) => {
-    const next = putItem(scene, item);
+    let next = putItem(scene, item);
+    if (next === scene) return;
     if (!fitsDrawing(next)) return notifyError(t("drawing.limit"));
+    if (
+      "kind" in item &&
+      active?.id === item.id &&
+      item.bounds.some((v, i) => v !== active.bounds[i])
+    ) {
+      const session = runtime.current;
+      if (!session) return;
+      try {
+        next = session.reflowConnections(next, item);
+        if (!fitsDrawing(next)) {
+          setGeneration((n) => n + 1);
+          return notifyError(t("drawing.limit"));
+        }
+      } catch {
+        setGeneration((n) => n + 1);
+        return notifyError(t("drawing.unsupported"));
+      }
+    }
     history.record(scene);
     pendingSelection.current = [item.id];
     props.change(next);

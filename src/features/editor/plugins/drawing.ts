@@ -3,13 +3,18 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import type { MarkdownNode, NodeSchema } from "@milkdown/kit/transformer";
 import { $nodeSchema, $prose, $remark, $view } from "@milkdown/kit/utils";
 
-import type { DrawingFrame, DrawingScene, DrawingState } from "@/features/document";
+import {
+  FRAME_DESTINATION,
+  drawingFrameReference,
+  type DrawingFrame,
+  type DrawingScene,
+  type DrawingState,
+} from "@/features/document";
 import { t } from "@/lib/i18n";
 
 import { paintPreview, samePreview } from "../utils/drawingRenderer";
 
 export const FRAME = "drawing_frame";
-const DESTINATION = /^leafdown-frame:([a-zA-Z0-9_-]{1,64})$/u;
 interface Reference {
   id: string;
   description: string;
@@ -23,25 +28,10 @@ export const frameRemark = () =>
     const markdown = String(file);
     if (!markdown.includes("leafdown-frame:")) return;
     const visit = (node: MarkdownNode) => {
-      if (node.type === "paragraph" && node.children?.length === 1) {
-        const image = node.children[0] as MarkdownNode & {
-          url?: string;
-          title?: string;
-          alt?: string;
-        };
-        const id =
-          image.type === "image" && !image.title && image.url && DESTINATION.exec(image.url)?.[1];
-        const source = markdown.slice(image.position?.start.offset, image.position?.end.offset);
-        if (id && source.startsWith("![") && source.endsWith("](leafdown-frame:" + id + ")")) {
-          Object.assign(node, {
-            type: FRAME,
-            id,
-            source,
-            description: image.alt ?? "",
-            children: undefined,
-          });
-          return;
-        }
+      const reference = drawingFrameReference(node, markdown);
+      if (reference) {
+        Object.assign(node, { type: FRAME, ...reference, children: undefined });
+        return;
       }
       node.children?.forEach(visit);
     };
@@ -69,7 +59,7 @@ const schema: NodeSchema = {
       getAttrs: (el) => {
         const id = el.getAttribute("data-leafdown-frame") ?? "";
         const description = el.getAttribute("data-description") ?? "";
-        return DESTINATION.test("leafdown-frame:" + id)
+        return FRAME_DESTINATION.test("leafdown-frame:" + id)
           ? { id, description, source: frameSource(id, description) }
           : false;
       },

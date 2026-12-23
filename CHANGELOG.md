@@ -8,7 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
-- Insert read-only drawing frames in Markdown. Double-click a frame to open the BlockSuite Edgeless editor. Draw with the pen or highlighter, connect shapes, add notes and local images, or link another crop. The drawing lives beside the document in a `.drawing.json` file.
+- Insert read-only drawing frames in Markdown. Double-click a frame to open the BlockSuite Edgeless editor. Draw with a pressure-sensitive pen or highlighter, connect shapes, add notes and local images, or link another crop. The drawing lives beside the document in a `.drawing.json` file.
 
 - Keep local revisions of saved Markdown, including the original bytes on first overwrite. Clear saved revisions from **Preferences > Files > Clear all history**.
 - Narrow folder Find and Replace with inline Include and Exclude globs. Open either mode for a subtree from the folder's navigator menu.

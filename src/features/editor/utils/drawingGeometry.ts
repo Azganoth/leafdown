@@ -1,9 +1,14 @@
 import { fitsDrawing } from "@/features/document";
-import type { Bounds, DrawingScene, DrawingFrame, DrawingObject } from "@/features/document";
+import type { Point, Bounds, DrawingScene, DrawingFrame, DrawingObject } from "@/features/document";
 
 import type { DrawingClip } from "./drawingClipboard";
 
 export type Item = DrawingFrame | DrawingObject;
+export const brushPoints = ({ points, pressures }: DrawingObject) =>
+  points.map(([x, y], i): Point | [number, number, number] =>
+    pressures ? [x, y, pressures[i]] : [x, y],
+  );
+
 export const withBounds = (item: DrawingObject, bounds: Bounds): DrawingObject => {
   const [x, y, w, h] = item.bounds;
   return {
@@ -38,6 +43,8 @@ const put = <T extends Item>(items: T[], value: T) =>
     ? items.map((i) => (i.id === value.id ? value : i))
     : [...items, value];
 export const putItem = (scene: DrawingScene, item: Item): DrawingScene => {
+  const previous = [...scene.frames, ...scene.objects].find((i) => i.id === item.id);
+  if (previous?.locked) return scene;
   return "kind" in item
     ? { ...scene, objects: put(scene.objects, item) }
     : { ...scene, frames: put(scene.frames, item) };

@@ -316,7 +316,7 @@ export function DrawingControls({ item, apply, choose }: DrawingControlsProps) {
         />
         <Button type="submit">{t("drawing.accept")}</Button>
       </form>
-      {item && (
+      {item && !item.locked && (
         <form
           key={JSON.stringify([item.id, item.bounds, label, obj?.color, obj?.fill])}
           className="grid gap-2"
@@ -362,6 +362,7 @@ export function DrawingControls({ item, apply, choose }: DrawingControlsProps) {
             <Label className="grid grid-cols-2 items-center" key={index}>
               {t((["drawing.x", "drawing.y", "drawing.width", "drawing.height"] as const)[index])}
               <Input
+                readOnly={!!(obj?.from || obj?.to)}
                 name={String(index)}
                 type="number"
                 required

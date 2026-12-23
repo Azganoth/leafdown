@@ -161,6 +161,7 @@ const FOLDER_ENTRY_ERROR_KINDS = [
   "notDirectory",
   "permissionDenied",
   "operationFailed",
+  "partialTrash",
   "trashFailed",
 ] as const satisfies readonly FolderEntryError["kind"][];
 
@@ -222,6 +223,8 @@ export const getFolderEntryErrorMessage = (error: unknown, fallback: MessageData
         ...fallback,
         description: error.message || error.path,
       };
+    case "partialTrash":
+      return { title: t("folderContext.entryError.partialTrash"), description: error.path };
     case "trashFailed":
       return {
         title: t("folderContext.entryError.trashFailed"),

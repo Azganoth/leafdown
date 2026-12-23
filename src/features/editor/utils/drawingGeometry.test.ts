@@ -7,6 +7,7 @@ import { emptyDrawing, type DrawingFrame } from "@/features/document";
 
 import {
   DrawingHistory,
+  brushPoints,
   withBounds,
   putItem,
   removedLinkedFrame,
@@ -37,6 +38,8 @@ it("moves just one crop, protects links and retains isolated histories", () => {
     order: 0,
   };
   const before = putItem(putItem(emptyDrawing(), first), { ...first, id: "b" });
+  const locked = putItem(before, { ...first, locked: true });
+  expect(putItem(locked, { ...first, title: "Changed" })).toBe(locked);
   const after = putItem(before, { ...first, bounds: [10, 30, 400, 200] });
   expect(after.frames[1]).toBe(before.frames[1]);
   expect(after.frames[0].bounds).toEqual([10, 30, 400, 200]);
@@ -56,6 +59,7 @@ it("keeps freehand paths, reversed connectors, and geometry in the saved coordin
   const stroke = withBounds(
     {
       ...newObject("highlighter", [1, 2], scene),
+      pressures: [0.125, 0.75],
       bounds: [1, 2, 4, 4],
       points: [
         [1, 2],
@@ -64,6 +68,10 @@ it("keeps freehand paths, reversed connectors, and geometry in the saved coordin
     },
     [11, 5, 4, 4],
   );
+  expect(brushPoints(stroke)).toEqual([
+    [11, 5, 0.125],
+    [15, 9, 0.75],
+  ]);
   expect(stroke.points).toEqual([
     [11, 5],
     [15, 9],

@@ -4,6 +4,7 @@ import {
   recoverDrawing,
   trashDrawing,
   drawingChange,
+  hasDrawingFrame,
   ensureMarkdownExtension,
   formatEncodingName,
   formatMarkdownForSave,
@@ -216,6 +217,23 @@ const saveDocumentAsNow = async (version: TabVersion) => {
   }
 };
 
+const hasFrameReferences = (document: ActiveDocumentState) => {
+  const key = getActiveDocumentKey(document);
+  const snapshot = documentEditorBridge.getHtmlExportSnapshot(key);
+  if (!snapshot)
+    return hasDrawingFrame(
+      documentEditorBridge.getSettledMarkdown(key) ??
+        documentEditorBridge.getMarkdown(key) ??
+        document.content,
+    );
+  let linked = false;
+  snapshot.doc.descendants((node) => {
+    if (node.type.name === "drawing_frame") linked = true;
+    return !linked;
+  });
+  return linked;
+};
+
 const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise<boolean> => {
   const latestDocument = getCurrentDocument(version);
 
@@ -225,11 +243,7 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
 
   if (
     (latestDocument.drawing?.unavailable ||
-      (!latestDocument.drawing?.scene &&
-        (
-          documentEditorBridge.getMarkdown(getActiveDocumentKey(latestDocument)) ??
-          latestDocument.content
-        ).includes("](leafdown-frame:"))) &&
+      (!latestDocument.drawing?.scene && hasFrameReferences(latestDocument))) &&
     (latestDocument.status !== "saved" || !isSamePath(latestDocument.path, path))
   ) {
     const accepted = await requestConfirmation({
@@ -401,6 +415,7 @@ const saveExistingMarkdownDocument = async (
   serializedDocument: SerializedDocumentForSave,
   version: TabVersion,
   overwrite = false,
+  confirmedFingerprint?: string,
 ): Promise<boolean> => {
   const edits = watchEditsDuringSave(getActiveDocumentKey(document));
 
@@ -411,7 +426,11 @@ const saveExistingMarkdownDocument = async (
       serializedDocument.encoding,
       {
         ...(document.drawing?.scene && {
-          drawing: drawingChange(document.drawing, document.fingerprint),
+          drawing: drawingChange(
+            document.drawing,
+            confirmedFingerprint ?? document.fingerprint,
+            !!confirmedFingerprint,
+          ),
         }),
         expectedMetadata: document.metadata,
         overwrite,
@@ -450,12 +469,12 @@ const saveExistingMarkdownDocument = async (
       return handleMissingSavedFile(version);
     }
 
-    if (isExternalModificationSaveError(error)) {
+    if (isSaveMarkdownFileError(error) && error.kind === "externalModification") {
       if (!getCurrentDocument(version)) {
         return false;
       }
 
-      return handleExternalModification(version);
+      return handleExternalModification(version, error.currentFingerprint);
     }
 
     if (isUnrepresentableCharactersError(error)) {
@@ -471,6 +490,7 @@ const saveExistingMarkdownDocument = async (
           serializeDocumentForSave(latestDocument),
           version,
           overwrite,
+          confirmedFingerprint,
         );
       });
     }
@@ -587,7 +607,7 @@ const handleMissingSavedFile = async (version: TabVersion) => {
   return saveDocumentAsNow(version);
 };
 
-const handleExternalModification = async (version: TabVersion) => {
+const handleExternalModification = async (version: TabVersion, currentFingerprint?: string) => {
   const shouldOverwrite = await requestConfirmation({
     title: t("session.externalModification.title"),
     message: t("session.externalModification.message"),
@@ -610,14 +630,12 @@ const handleExternalModification = async (version: TabVersion) => {
     serializeDocumentForSave(latestDocument),
     version,
     true,
+    currentFingerprint,
   );
 };
 
 const isMissingFileSaveError = (error: unknown) =>
   isSaveMarkdownFileError(error) && error.kind === "missingFile";
-
-const isExternalModificationSaveError = (error: unknown) =>
-  isSaveMarkdownFileError(error) && error.kind === "externalModification";
 
 const getSaveAsDefaultPath = async (document: ActiveDocumentState) => {
   if (document.status === "saved") {
@@ -683,8 +701,7 @@ export const removeDocumentDrawing = async (tabId: string) => {
       doc.drawing.scene?.id !== tab.document.drawing?.scene?.id
     )
       return;
-    const markdown = documentEditorBridge.getSettledMarkdown(doc.path) ?? doc.content;
-    if (markdown.includes("leafdown-frame:")) {
+    if (hasFrameReferences(doc)) {
       notifyError(t("drawing.linked"));
       return;
     }

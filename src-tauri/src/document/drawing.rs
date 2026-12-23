@@ -158,6 +158,8 @@ struct Object {
     start: String,
     end: String,
     points: Vec<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pressures: Option<Vec<f64>>,
     target: String,
 }
 
@@ -366,6 +368,11 @@ fn parse(data: &[u8], owner: &str) -> io::Result<Scene> {
                 && bounds(o.bounds)
                 && count <= 2000
                 && points <= 100000
+                && o.pressures.as_ref().is_none_or(|samples| {
+                    matches!(o.kind.as_str(), "pen" | "highlighter")
+                        && samples.len() == o.points.len()
+                        && samples.iter().all(|p| (0.0..=1.0).contains(p))
+                })
                 && o.points.iter().flatten().all(|n| n.abs() <= MAX_DIMENSION)
                 && o.text.len() <= 65536
                 && color(&o.color)
@@ -730,7 +737,12 @@ impl Journal {
         file: &Path,
         staged: Option<&mut crate::file_utils::StagingFile>,
         before_replay: impl FnOnce(&Path, &Path, &str),
-    ) -> io::Result<()> {
+    ) -> io::Result<Option<PathBuf>> {
+        let quarantine = || {
+            let rejected = file.with_extension(format!("{}.rejected", uuid::Uuid::new_v4()));
+            fs::rename(file, &rejected)?;
+            Ok(Some(rejected))
+        };
         let path = &self.path;
         check(target(path)? == *path && self.hash()? == self.checksum)?;
         let companion = sibling(path);
@@ -743,10 +755,7 @@ impl Journal {
                     && digest(&read(path, MAX_MARKDOWN_FILE_SIZE_BYTES)?) == self.before_text
                     && digest(&read(&companion, LIMIT)?) == self.before_drawing,
             )?;
-            return fs::rename(
-                file,
-                file.with_extension(format!("{}.rejected", uuid::Uuid::new_v4())),
-            );
+            return quarantine();
         }
         parse(&drawing, owner(path)?)?;
         let current = read(path, MAX_MARKDOWN_FILE_SIZE_BYTES)?;
@@ -754,9 +763,15 @@ impl Journal {
         let ready = existing.as_deref() == Some(&drawing);
         let done = current.as_deref() == Some(&text);
         if !(ready && done) {
-            check(digest(&current) == self.before_text)?;
+            let original_text = digest(&current) == self.before_text;
+            let original_pair =
+                original_text && (ready || digest(&existing) == self.before_drawing);
+            // No published file distinguishes an interrupted first save from a deleted pair.
+            if staged.is_none() && (!original_pair || (current.is_none() && existing.is_none())) {
+                return quarantine();
+            }
+            check(original_pair)?;
             if !ready {
-                check(digest(&existing) == self.before_drawing)?;
                 if let Some(bytes) = &existing {
                     check(parse(bytes, owner(path)?)?.id == parse(&drawing, owner(path)?)?.id)?;
                 }
@@ -789,12 +804,13 @@ impl Journal {
             read(path, MAX_MARKDOWN_FILE_SIZE_BYTES)?.as_deref() == Some(&text)
                 && read(&companion, LIMIT)?.as_deref() == Some(&drawing),
         )?;
-        fs::remove_file(file)
+        fs::remove_file(file)?;
+        Ok(None)
     }
 }
 
 #[cfg(test)]
-fn recover(root: &Path, path: &Path) -> io::Result<()> {
+fn recover(root: &Path, path: &Path) -> io::Result<Option<PathBuf>> {
     recover_with_history(root, path, |_, _, _| {})
 }
 
@@ -802,9 +818,9 @@ pub(crate) fn recover_with_history(
     root: &Path,
     path: &Path,
     before_replay: impl FnOnce(&Path, &Path, &str),
-) -> io::Result<()> {
+) -> io::Result<Option<PathBuf>> {
     if dunce::canonicalize(path).is_ok_and(|p| !is_supported_markdown_path(&p)) {
-        return Ok(());
+        return Ok(None);
     }
     let path = target(path)?;
     recover_rename(root, &path)?;
@@ -812,12 +828,9 @@ pub(crate) fn recover_with_history(
     if let Some(bytes) = read(&file, 24 * MIB)? {
         let journal: Journal = serde_json::from_slice(&bytes)?;
         check(journal.path == path)?;
-        if journal.before_text.is_none() && journal.before_drawing.is_none() {
-            check(path.try_exists()? || sibling(&path).try_exists()?)?;
-        }
-        journal.finish(&file, None, before_replay)?;
+        return journal.finish(&file, None, before_replay);
     }
-    Ok(())
+    Ok(None)
 }
 
 pub(crate) fn publish(
@@ -861,7 +874,9 @@ pub(crate) fn publish(
     };
     journal.checksum = journal.hash()?;
     write_file_atomically(&file, &serde_json::to_vec(&journal)?)?;
-    journal.finish(&file, Some(staged), |_, _, _| {})
+    journal
+        .finish(&file, Some(staged), |_, _, _| {})
+        .map(|_| ())
 }
 
 #[derive(Debug, Serialize)]
@@ -1161,7 +1176,7 @@ mod tests {
 
     #[test]
     fn recovery_recognizes_each_boundary_and_refuses_an_external_version() {
-        for step in 0..4 {
+        for step in 0..5 {
             let dir = TestDirectory::new("drawing-recovery");
             let path = target(&dir.write_file_with_content("a.md", b"old")).unwrap();
             let mut journal = Journal {
@@ -1175,7 +1190,12 @@ mod tests {
             journal.checksum = journal.hash().unwrap();
             let file = journal_path(&dir.path, &path);
             fs::write(&file, serde_json::to_vec(&journal).unwrap()).unwrap();
-            if step > 0 {
+            if step == 4 {
+                journal.before_text = None;
+                journal.checksum = journal.hash().unwrap();
+                fs::write(&file, serde_json::to_vec(&journal).unwrap()).unwrap();
+                fs::remove_file(&path).unwrap();
+            } else if step > 0 {
                 fs::write(sibling(&path), DATA).unwrap();
             }
             if step == 2 {
@@ -1183,9 +1203,31 @@ mod tests {
             }
             if step == 3 {
                 fs::write(&path, b"other").unwrap();
-                assert!(recover(&dir.path, &path).is_err());
-                assert_eq!(fs::read(&path).unwrap(), b"other");
-                assert!(file.exists());
+            }
+            if step >= 3 {
+                let rejected = recover(&dir.path, &path).unwrap().unwrap();
+                assert!(!file.exists());
+                assert_eq!(
+                    fs::read(rejected).unwrap(),
+                    serde_json::to_vec(&journal).unwrap()
+                );
+                if step == 3 {
+                    assert_eq!(fs::read(&path).unwrap(), b"other");
+                    assert_eq!(fs::read(sibling(&path)).unwrap(), DATA);
+                } else {
+                    assert!(!path.exists() && !sibling(&path).exists());
+                    let mut staged = stage_file(&path, |f| f.write_all(b"retry")).unwrap();
+                    let change = Change {
+                        scene: parse(DATA, "a.md").unwrap(),
+                        expected: None,
+                        markdown: String::new(),
+                        ink_only: false,
+                        changed: true,
+                    };
+                    publish(&dir.path, &path, change, b"retry", &mut staged).unwrap();
+                    assert_eq!(fs::read(&path).unwrap(), b"retry");
+                    assert!(verified(&path).unwrap().is_some());
+                }
                 continue;
             }
             recover(&dir.path, &path).unwrap();
@@ -1251,13 +1293,19 @@ mod tests {
         connector["points"] = json!([[10.0, 20.0], [90.0, 120.0]]);
         connector["from"] = json!({"id":"shape","position":[1.0,0.5]});
         connector["to"] = json!({"id":"n","position":[0.0,0.5]});
-        scene["objects"] = json!([connector, note, shape]);
+        let mut pen = json!({"id":"p","kind":"pen","bounds":[10.0,20.0,80.0,100.0],
+            "color":"#ffffff","fill":"#000000","width":3.0,"style":"solid","text":"",
+            "variant":"","points":[[10.0,20.0],[90.0,120.0]],"start":"none","end":"none","target":""});
+        pen["pressures"] = json!([0.2, 0.9]);
+        scene["objects"] = json!([connector, note, shape, pen]);
         let decode = |v: &serde_json::Value| parse(&serde_json::to_vec(v).unwrap(), "a.md");
         assert_eq!(
             serde_json::to_value(decode(&scene).unwrap()).unwrap(),
             scene
         );
         for (field, value) in [
+            ("/objects/3/pressures", json!([0.1])),
+            ("/objects/3/pressures/1", json!(1.1)),
             ("/objects/1/note/shadow", json!("unknown")),
             ("/objects/0/from/id", json!("missing")),
             ("/objects/0/to/id", json!("edge")),

@@ -220,6 +220,7 @@ export type FolderEntryApiError =
   | { kind: "notDirectory"; path: string }
   | { kind: "permissionDenied"; path: string; message: string }
   | { kind: "operationFailed"; path: string; message: string }
+  | { kind: "partialTrash"; path: string }
   | { kind: "trashFailed"; path: string; message: string };
 
 export const createMarkdownArticle = ({

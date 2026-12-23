@@ -29,7 +29,7 @@ fn save(history: &History, path: &Path, content: &str) -> bool {
             |error| error,
         )
         .unwrap()
-        .1
+        .warning
 }
 
 fn archived(history: &History, path: &Path) -> Vec<Vec<u8>> {
@@ -669,7 +669,7 @@ fn drawing_only_revisions_retain_both_generations_and_text_readers_stay_compatib
                 |e| e,
             )
             .unwrap();
-        assert!(!outcome.1);
+        assert!(!outcome.warning);
     }
     assert_eq!(archived(&history, &path), vec![b"prose".to_vec(); 3]);
     for title in [b"alpha".as_slice(), b"beta"] {

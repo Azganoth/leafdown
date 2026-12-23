@@ -142,6 +142,72 @@ describe("document workflows", () => {
       expect(useSessionStore.getState().activeDocument?.drawing?.scene).toBeDefined();
       expect(invoke).not.toHaveBeenCalledWith("trash_document_drawing", expect.anything());
     });
+    it.each([
+      "`![A](leafdown-frame:a)`",
+      "~~~md\n![A](leafdown-frame:a)\n~~~",
+      "Text ![A](leafdown-frame:a)",
+      "[A](leafdown-frame:a)",
+      "![A](leafdown-frame:a/b)",
+    ])(
+      "does not treat examples as linked frames during removal or Save As (%s)",
+      async (content) => {
+        const doc = createSavedDocument({ content });
+        setDefaultSession({
+          activeDocument: {
+            ...doc,
+            drawing: { scene: emptyDrawing(), fingerprint: "ink", unavailable: false },
+          },
+        });
+        vi.mocked(requestConfirmation).mockResolvedValueOnce(true);
+        vi.mocked(invoke).mockResolvedValueOnce(undefined);
+        await removeDocumentDrawing(useSessionStore.getState().tabs[0].id);
+        expect(invoke).toHaveBeenCalledWith(
+          "trash_document_drawing",
+          expect.objectContaining({ expected: "ink" }),
+        );
+        expect(useSessionStore.getState().activeDocument?.drawing).toBeUndefined();
+        vi.mocked(save).mockResolvedValue(DRAFT_MD_PATH);
+        mockTauriApi({
+          saveMarkdownFile: () => createSavedMarkdownDocumentResult({ path: DRAFT_MD_PATH }),
+          scanMarkdownFolder: () => updatedFolderContext,
+        });
+        await expect(saveActiveMarkdownDocumentAs()).resolves.toBe(true);
+        expect(requestConfirmation).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("confirms each new Markdown version before overwriting with a drawing", async () => {
+      const doc = createSavedDocument({ content: "Local" });
+      setDefaultSession({ activeDocument: doc });
+      useSessionStore.getState().setDrawing(doc.path, emptyDrawing());
+      const saveFile = vi
+        .fn()
+        .mockRejectedValueOnce({
+          kind: "externalModification",
+          path: doc.path,
+          currentMetadata: doc.metadata,
+          currentFingerprint: "observed",
+        })
+        .mockRejectedValueOnce({
+          kind: "externalModification",
+          path: doc.path,
+          currentMetadata: doc.metadata,
+          currentFingerprint: "newer",
+        });
+      mockTauriApiCommand("saveMarkdownFile", saveFile);
+      vi.mocked(requestConfirmation).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      await expect(saveActiveMarkdownDocument()).resolves.toBe(false);
+      expect(requestConfirmation).toHaveBeenCalledTimes(2);
+      expect(getLastTauriApiArgs("saveMarkdownFile")).toMatchObject({
+        overwrite: true,
+        capture: {
+          originalFingerprint: doc.fingerprint,
+          drawing: { markdown: "observed", inkOnly: false, changed: true },
+        },
+      });
+      expect(useSessionStore.getState().activeDocument?.isDirty).toBe(true);
+    });
+
     it("saves ink without serializing prose and keeps a later stroke dirty", async () => {
       const pending = Promise.withResolvers<SavedMarkdownDocument>();
       const doc = createSavedDocument({ content: "No newline" });
@@ -183,6 +249,18 @@ describe("document workflows", () => {
         isDirty: true,
         drawing: { scene: newer, fingerprint: "saved" },
       });
+    });
+
+    it("points to the preserved recovery journal after retrying an interrupted save", async () => {
+      setDefaultSession({ activeDocument: createSavedDocument({ isDirty: true }) });
+      const recoveryPath = "C:/Data/old.rejected";
+      mockTauriApiCommand("saveMarkdownFile", () =>
+        createSavedMarkdownDocumentResult({ recoveryPath }),
+      );
+      await expect(saveActiveMarkdownDocument()).resolves.toBe(true);
+      expect(toastManager.add).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "warning", description: recoveryPath }),
+      );
     });
 
     it("keeps a successful save and shows a warning when history capture fails", async () => {

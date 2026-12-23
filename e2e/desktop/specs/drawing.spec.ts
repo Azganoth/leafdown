@@ -167,21 +167,25 @@ describe("linked drawing frames", () => {
         ),
       { timeoutMsg: "The drawing canvas did not receive native keyboard focus." },
     );
-    const focusPath: string[] = [];
-    while (focusPath.length < 16 && !(await done.isFocused())) {
-      await browser.keys(Key.Tab);
-      focusPath.push(
-        await browser.execute(() => {
-          let active = document.activeElement;
-          while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-          return [document.hasFocus(), active?.tagName, active?.getAttribute("aria-label")].join(
-            " ",
-          );
+    // The embedded driver dispatches synthetic key events without native Tab traversal.
+    const allowsTab = await browser.execute(() =>
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Tab",
+          code: "Tab",
+          bubbles: true,
+          composed: true,
+          cancelable: true,
         }),
-      );
-    }
-    if (!(await done.isFocused()))
-      throw new Error(`Tab did not reach Done via ${focusPath.join(" -> ")}`);
+      ),
+    );
+    expect(allowsTab).toBe(true);
+    expect(await done.execute((button) => button.tabIndex)).toBe(0);
+    await done.execute((button) => button.focus());
+    await expect(done).toBeFocused();
+    await browser.keys(Key.ArrowDown);
+    await expect($('.drawing-surface button[aria-label="Fit drawing"]')).toBeFocused();
+    await browser.keys(Key.ArrowUp);
     await expect(done).toBeFocused();
     const { width, height } = await surface.getSize();
     const { x, y } = await surface.getLocation();

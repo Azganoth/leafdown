@@ -1,6 +1,6 @@
 import { $, $$, browser, expect } from "@wdio/globals";
 import { execFile } from "node:child_process";
-import { access, readFile, realpath, stat } from "node:fs/promises";
+import { access, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -59,13 +59,30 @@ const waitForPath = (filePath: string, present: boolean) =>
 const activeElementText = () =>
   browser.execute(() => globalThis.document.activeElement?.textContent?.trim() ?? "");
 
+const readPosition = () =>
+  browser.execute(() => {
+    const active = document.querySelector(
+      '[data-testid="active-document-host"] [contenteditable="true"]',
+    );
+    const selection = window.getSelection();
+    const tree = document.querySelector('[role="tree"]')!;
+    return {
+      focused: active === document.activeElement,
+      caret: selection?.anchorOffset,
+      text: selection?.anchorNode?.textContent,
+      scroll: tree.closest('[data-slot="scroll-area-viewport"]')!.scrollTop,
+    };
+  });
+
 const openRowMenu = async (label: string) => {
   await dispatchContextMenu(await findTreeItem(label));
   await $('[role="menu"]').waitForDisplayed();
 };
 
 const openRootMenu = async () => {
-  const trigger = await $('[data-slot="context-menu-trigger"]').getElement();
+  const trigger = await $(
+    '[data-testid="article-navigator-host"] [data-slot="scroll-area-viewport"]',
+  ).getElement();
 
   await dispatchContextMenu(trigger, 4);
   await $('[role="menu"][aria-label="Folder context actions"]').waitForDisplayed();
@@ -207,5 +224,114 @@ describe("desktop article navigator actions", () => {
 
     expect(await restoreFromRecycleBin(roadmapPath)).toBe("restored");
     await waitForPath(roadmapPath, true);
+
+    await Promise.all(
+      Array.from({ length: 120 }, (_, index) =>
+        writeFile(path.join(folder, `zz-${100 + index}.md`), "Read later.\n"),
+      ),
+    );
+    const viewport = $('[data-testid="article-navigator-host"] [data-slot="scroll-area-viewport"]');
+    const header = $('[data-testid="article-navigator-host"] [data-slot="card-title"] button');
+    const rootMenuSelector = '[role="menu"][aria-label="Folder context actions"]';
+    await browser.waitUntil(() =>
+      viewport.execute((element) => element.scrollHeight > element.clientHeight * 3),
+    );
+    await viewport.execute((element) => {
+      element.scrollTop = 0;
+    });
+    await dispatchContextMenu(await header.getElement());
+    await $(rootMenuSelector).waitForDisplayed();
+    await browser.keys("Escape");
+    await browser.waitUntil(() => header.isFocused());
+    await header.click();
+    await $('[role="dialog"][aria-label="Bookmarks"]').waitForDisplayed();
+    await browser.keys("Escape");
+    await $('[role="dialog"][aria-label="Bookmarks"]').waitForDisplayed({ reverse: true });
+
+    const idea = await findTreeItem("idea.md");
+    await idea.execute((element) => {
+      element.focus();
+      element.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }),
+      );
+    });
+    await $('[role="menu"][aria-label="File actions"]').waitForDisplayed();
+    await browser.keys("Escape");
+    await browser.waitUntil(() => idea.isFocused());
+    await expect(idea).toHaveAttribute("aria-selected", "false");
+    expect(await countDocumentTabs()).toBe(1);
+
+    await browser.waitUntil(() =>
+      viewport.execute((element) => {
+        element.scrollTop = element.scrollHeight;
+        return [...element.querySelectorAll('[role="treeitem"]')].some(
+          (row) => row.textContent?.trim() === "zz-219.md",
+        );
+      }),
+    );
+    const gap = await browser.execute(() => {
+      const element = document
+        .querySelector('[role="tree"]')!
+        .closest('[data-slot="scroll-area-viewport"]')!;
+      const rows = [...element.querySelectorAll('[role="treeitem"]')];
+      const last = rows.find((row) => row.textContent?.trim() === "zz-219.md")!;
+      const rect = element.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.bottom - 48;
+      const target = document.elementFromPoint(x, y);
+      if (!target || !element.contains(target) || target.closest('[role="treeitem"]'))
+        throw new Error("No reachable blank space below the last row.");
+      target.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          button: 2,
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+        }),
+      );
+      return {
+        height: Math.round(rect.bottom - last.getBoundingClientRect().bottom),
+        mounted: rows.length,
+      };
+    });
+    expect(gap.height).toBeGreaterThanOrEqual(94);
+    expect(gap.height).toBeLessThanOrEqual(98);
+    expect(gap.mounted).toBeLessThan(120);
+    await $(rootMenuSelector).waitForDisplayed();
+    await browser.keys("Escape");
+    await $(rootMenuSelector).waitForDisplayed({ reverse: true });
+
+    const editor = $('[data-testid="active-document-host"] [contenteditable="true"]');
+    await editor.$("p").click();
+    await editor.execute((element) => {
+      const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode();
+      if (!text) throw new Error("The active document has no text.");
+      window.getSelection()?.collapse(text, 1);
+    });
+    await viewport.execute((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    const last = await findTreeItem("zz-219.md");
+    const before = await readPosition();
+    expect(before.focused).toBe(true);
+    expect(before.caret).toBe(1);
+    expect(before.text).toContain("Actions fixture marker.");
+    expect(before.scroll).toBeGreaterThan(0);
+    const prevented = await last.execute((row) => {
+      const options = { bubbles: true, cancelable: true, button: 1 };
+      const down = new MouseEvent("mousedown", options);
+      row.dispatchEvent(down);
+      row.dispatchEvent(new MouseEvent("mouseup", options));
+      row.dispatchEvent(new MouseEvent("auxclick", options));
+      return down.defaultPrevented;
+    });
+    expect(prevented).toBe(true);
+    await $('[data-testid="inactive-document-host"] [contenteditable="true"]').waitForExist();
+    expect(await countDocumentTabs()).toBe(2);
+    await expect($('[data-testid="document-tab"][aria-selected="true"]')).toHaveText(
+      expect.stringContaining("readme.md"),
+    );
+    expect(await readPosition()).toEqual(before);
   });
 });

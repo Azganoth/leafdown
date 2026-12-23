@@ -1,5 +1,12 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { BookmarkIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
+import {
+  ArrowDownAZIcon,
+  BookmarkIcon,
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+} from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { ARTICLE_NAVIGATOR_ENTRY_ACTIONS, getCommandLabelId, useAppCommands } from "@/commands";
@@ -14,7 +21,17 @@ import { EmptyFolderScreen } from "@/components/screens/empty-folder-screen";
 import { FolderOnlyScreen } from "@/components/screens/folder-only-screen";
 import { WelcomeScreen } from "@/components/screens/welcome-screen";
 import { Button } from "@/components/ui/button";
-import { ContextMenuItem } from "@/components/ui/context-menu";
+import {
+  ContextMenuCheckboxItem,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+} from "@/components/ui/context-menu";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DiagnosticsDialog } from "@/features/diagnostics";
@@ -75,6 +92,12 @@ const handleOpenArticle = (path: string) => {
 // still reading it.
 const handleKeepArticle = (path: string) => {
   void openMarkdownFileAtPath(path).catch((error) => {
+    notifyOpenMarkdownFileError(error);
+  });
+};
+
+const handleOpenBackgroundArticle = (path: string) => {
+  void openMarkdownFileAtPath(path, { activate: false }).catch((error) => {
     notifyOpenMarkdownFileError(error);
   });
 };
@@ -254,6 +277,8 @@ export function Shell() {
                           activeArticlePath={activeArticlePath}
                           fileIconStyle={fileIconStyle}
                           folderContext={folderContext}
+                          viewMenu={<NavigatorViewMenu commands={commands} />}
+                          onOpenBackgroundArticle={handleOpenBackgroundArticle}
                           onKeepArticle={handleKeepArticle}
                           onOpenArticle={handleOpenArticle}
                           showAllFiles={showAllFiles}
@@ -339,6 +364,75 @@ export function Shell() {
 
 function DeveloperRenderFailure(): never {
   throw new Error("Developer tools simulated document surface render failure.");
+}
+
+const ARTICLE_SORT_COMMANDS = [
+  "view.sort.name",
+  "view.sort.modifiedDate",
+  "view.sort.type",
+] as const;
+
+function NavigatorViewMenu({ commands }: { commands: ReturnType<typeof useAppCommands> }) {
+  const { t } = useLocalization();
+  const { commandState, executeCommand } = commands;
+  const showAll = commandState("view.showAllFiles");
+  const selected = ARTICLE_SORT_COMMANDS.find((id) => {
+    const state = commandState(id);
+    return state.enabled && state.checked;
+  });
+
+  return (
+    <>
+      <ContextMenuGroup>
+        <ContextMenuSub>
+          <ContextMenuSubTrigger
+            className="gap-2"
+            disabled={ARTICLE_SORT_COMMANDS.every((id) => !commandState(id).enabled)}
+          >
+            <ArrowDownAZIcon />
+            {t("menu.view.sortArticlesBy")}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            <ContextMenuRadioGroup
+              value={selected ?? ""}
+              onValueChange={(value) => {
+                const id = ARTICLE_SORT_COMMANDS.find((command) => command === value);
+                if (id) executeCommand(id);
+              }}
+            >
+              {ARTICLE_SORT_COMMANDS.map((id) => (
+                <ContextMenuRadioItem key={id} value={id} disabled={!commandState(id).enabled}>
+                  {t(getCommandLabelId(id))}
+                </ContextMenuRadioItem>
+              ))}
+            </ContextMenuRadioGroup>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        <ContextMenuCheckboxItem
+          checked={showAll.enabled && showAll.checked}
+          disabled={!showAll.enabled}
+          onCheckedChange={() => executeCommand("view.showAllFiles")}
+        >
+          {t(getCommandLabelId("view.showAllFiles"))}
+        </ContextMenuCheckboxItem>
+        <ContextMenuItem
+          disabled={!commandState("view.collapseAllFolders").enabled}
+          onClick={() => executeCommand("view.collapseAllFolders")}
+        >
+          <ChevronsDownUpIcon />
+          {t(getCommandLabelId("view.collapseAllFolders"))}
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={!commandState("view.expandAllFolders").enabled}
+          onClick={() => executeCommand("view.expandAllFolders")}
+        >
+          <ChevronsUpDownIcon />
+          {t(getCommandLabelId("view.expandAllFolders"))}
+        </ContextMenuItem>
+      </ContextMenuGroup>
+      <ContextMenuSeparator />
+    </>
+  );
 }
 
 const renderFileBookmarkItem = (path: string) => <FileBookmarkItem path={path} />;

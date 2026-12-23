@@ -52,6 +52,37 @@ describe("session store", () => {
     });
   });
 
+  it("extends the surviving background group and starts fresh after switching away and back", () => {
+    const { openTab, activateTab, closeTabs } = useSessionStore.getState();
+    const openBehind = (path: string) =>
+      openTab(createSavedDocument({ path }), { activate: false });
+    const preview = openTab(createSavedDocument(), { preview: true });
+    const sibling = openTab(createUntitledDocument());
+    activateTab(preview.id);
+    openBehind(OTHER_PATH);
+    const last = openBehind(THIRD_PATH);
+    closeTabs([last.id]);
+    openBehind("C:/Notes/fourth.md");
+    expect(getPaths()).toEqual([
+      TEST_MARKDOWN_FILE_PATH,
+      OTHER_PATH,
+      "C:/Notes/fourth.md",
+      TEST_UNTITLED_DOCUMENT_ID,
+    ]);
+
+    activateTab(sibling.id);
+    activateTab(preview.id);
+    openBehind(THIRD_PATH);
+    expect(getPaths()).toEqual([
+      TEST_MARKDOWN_FILE_PATH,
+      THIRD_PATH,
+      OTHER_PATH,
+      "C:/Notes/fourth.md",
+      TEST_UNTITLED_DOCUMENT_ID,
+    ]);
+    expect(getActiveTab(useSessionStore.getState())).toBe(preview);
+  });
+
   it("opens a preview after the active tab and later previews in its place", () => {
     const { openTab } = useSessionStore.getState();
     const first = openTab(createSavedDocument());

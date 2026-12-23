@@ -312,7 +312,9 @@ Validate sizes before allocation, reject duplicate identities, nonfinite values,
 
 ### Open Workflow
 
-Session activates the tab already holding the file -> Otherwise session claims the file for the window, and a window already holding it shows its tab and comes forward instead -> Backend reads target document -> Session opens it in a tab after the active one -> Session bootstraps folder context only when none exists.
+Foreground opens use the latest requested transition. Background opens run sequentially alongside it, claim without activation, and report an ownership conflict without routing to another window or session. Changing folder sessions cancels both pending and queued opens.
+
+Foreground workflow: Session activates the tab already holding the file -> Otherwise session claims the file for the window, and a window already holding it shows its tab and comes forward instead -> Backend reads target document -> Session opens it in a tab after the active one -> Session bootstraps folder context only when none exists.
 
 ### Launch Workflow
 

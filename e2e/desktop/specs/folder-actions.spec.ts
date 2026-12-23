@@ -232,7 +232,7 @@ describe("desktop article navigator actions", () => {
     );
     const viewport = $('[data-testid="article-navigator-host"] [data-slot="scroll-area-viewport"]');
     const header = $('[data-testid="article-navigator-host"] [data-slot="card-title"] button');
-    const rootMenu = $('[role="menu"][aria-label="Folder context actions"]');
+    const rootMenuSelector = '[role="menu"][aria-label="Folder context actions"]';
     await browser.waitUntil(() =>
       viewport.execute((element) => element.scrollHeight > element.clientHeight * 3),
     );
@@ -240,7 +240,7 @@ describe("desktop article navigator actions", () => {
       element.scrollTop = 0;
     });
     await dispatchContextMenu(await header.getElement());
-    await rootMenu.waitForDisplayed();
+    await $(rootMenuSelector).waitForDisplayed();
     await browser.keys("Escape");
     await browser.waitUntil(() => header.isFocused());
     await header.click();
@@ -298,9 +298,9 @@ describe("desktop article navigator actions", () => {
     expect(gap.height).toBeGreaterThanOrEqual(94);
     expect(gap.height).toBeLessThanOrEqual(98);
     expect(gap.mounted).toBeLessThan(120);
-    await rootMenu.waitForDisplayed();
+    await $(rootMenuSelector).waitForDisplayed();
     await browser.keys("Escape");
-    await rootMenu.waitForDisplayed({ reverse: true });
+    await $(rootMenuSelector).waitForDisplayed({ reverse: true });
 
     const editor = $('[data-testid="active-document-host"] [contenteditable="true"]');
     await editor.$("p").click();

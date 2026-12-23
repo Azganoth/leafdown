@@ -1087,13 +1087,16 @@ fn copy_refuses_aliases_conflicts_stale_confirmation_and_lossy_encoding() {
     let source = root.write_file_with_content("source.md", b"original");
     let alias = root.path("alias.md");
     fs::hard_link(&source, &alias).unwrap();
-    let destination = root.write_file_with_content("a.md", b"before");
+    let destination = root.write_file_with_content("./a.md", b"before");
     let history = History::new(Some(root.path("history")));
     let windows = crate::window_documents::WindowDocuments::default();
-    let copy = |path: &Path, encoding: &str, confirmed: Option<&str>| {
+    let copy = |path: &Path, encoding: &str, confirmation: Option<&serde_json::Value>| {
         let request = serde_json::from_value(json!({
-            "path":path,"sourcePath":source,"content":"edited 💡",
-            "encoding":{"name":encoding,"bom":false},"confirmation":confirmed.map(|fingerprint| json!({"path": destination, "fingerprint":fingerprint}))
+            "path": path,
+            "sourcePath": source,
+            "content": "edited 💡",
+            "encoding": {"name": encoding, "bom": false},
+            "confirmation": confirmation
         }))
         .unwrap();
         document::copy::write_copy(&history, &windows, &Default::default(), request)
@@ -1116,22 +1119,29 @@ fn copy_refuses_aliases_conflicts_stale_confirmation_and_lossy_encoding() {
         serialized(copy(&destination, "windows-1252", None).unwrap_err())["kind"],
         "unrepresentableCharacters"
     );
-    let conflict = serialized(copy(&destination, "UTF-8", None).unwrap_err());
-    assert_eq!(conflict["kind"], "externalModification");
-    let confirmed = conflict["currentFingerprint"].as_str();
+    let confirmation = || {
+        let conflict = serialized(copy(&destination, "UTF-8", None).unwrap_err());
+        assert_eq!(conflict["kind"], "externalModification");
+        assert_eq!(
+            conflict["path"],
+            path_string(&dunce::canonicalize(&destination).unwrap())
+        );
+        json!({"path": conflict["path"], "fingerprint": conflict["currentFingerprint"]})
+    };
+    let confirmed = confirmation();
     let redirected = root.write_file_with_content("different.md", b"before");
     assert_eq!(
-        serialized(copy(&redirected, "UTF-8", confirmed).unwrap_err())["kind"],
+        serialized(copy(&redirected, "UTF-8", Some(&confirmed)).unwrap_err())["kind"],
         "copyTargetChanged"
     );
     assert_eq!(fs::read(redirected).unwrap(), b"before");
     fs::write(&destination, b"newest").unwrap();
     assert_eq!(
-        serialized(copy(&destination, "UTF-8", confirmed).unwrap_err())["kind"],
+        serialized(copy(&destination, "UTF-8", Some(&confirmed)).unwrap_err())["kind"],
         "copyTargetChanged"
     );
     assert_eq!(fs::read(&destination).unwrap(), b"newest");
-    let latest = document::fingerprint_bytes(b"newest");
+    let latest = confirmation();
     copy(&destination, "UTF-8", Some(&latest)).unwrap();
     assert_eq!(fs::read_to_string(&destination).unwrap(), "edited 💡");
 

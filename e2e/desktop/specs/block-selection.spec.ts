@@ -595,7 +595,7 @@ describe("desktop block selection", () => {
   it("leaves the gutter under an open menu to the menu and restores it after dismissal", async () => {
     const { blocks } = await getDesktopE2ERunContext();
     await closeAllDocuments();
-    await openRecentPath(blocks.path);
+    await openRecentPath(blocks.menuGutterPath);
     await expect($("[data-testid=active-document-host] .ProseMirror")).toBeDisplayed();
     await dismissToasts();
     const button = $("[data-leafdown-block-insert]");

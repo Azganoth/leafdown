@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 export interface DesktopE2ERunContext {
   appIdentifier: string;
-  blocks: { path: string };
+  blocks: { path: string; menuGutterPath: string };
   modifierClick: { path: string };
   callouts: { path: string };
   citations: { path: string };

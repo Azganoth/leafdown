@@ -177,6 +177,7 @@ describe("DocumentTabs", () => {
     );
 
     expect(getTabNames()).toEqual(["readme.md", "todo.md"]);
+    expect(useSessionStore.getState().closedTabs).toEqual([{ path: "C:/Notes/plan.md", index: 1 }]);
     expect(useSessionStore.getState().activeDocument).toMatchObject({
       path: "C:/Notes/readme.md",
     });
@@ -188,6 +189,10 @@ describe("DocumentTabs", () => {
     });
 
     await waitFor(() => expect(getTabNames()).toEqual(["readme.md"]));
+    expect(useSessionStore.getState().closedTabs).toEqual([
+      { path: "C:/Notes/todo.md", index: 1 },
+      { path: "C:/Notes/plan.md", index: 1 },
+    ]);
   });
 
   it("opens a new document from the button after the tabs", async () => {

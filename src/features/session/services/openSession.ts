@@ -21,6 +21,7 @@ export {
   reopenMarkdownFileWithChosenEncoding,
 } from "./documentOpenWorkflows";
 let launchDocumentsOpened: Promise<unknown> = Promise.resolve();
+let reopeningClosedTab = false;
 export const openMarkdownFileAtPath = async (...args: Parameters<typeof openDocument>) => {
   if (useNamedFoldersStore.getState().transitioning) {
     return false;
@@ -72,6 +73,23 @@ export const pickAndOpenMarkdownFile = async () => {
   }
 
   return openMarkdownFileAtPath(selectedPath);
+};
+
+export const reopenClosedMarkdownTab = async () => {
+  const [tab] = useSessionStore.getState().closedTabs;
+  if (!tab || reopeningClosedTab) return false;
+
+  reopeningClosedTab = true;
+  try {
+    const opened = await openMarkdownFileAtPath(tab.path, { index: tab.index });
+    if (opened) useSessionStore.getState().forgetClosedTab(tab);
+    return opened;
+  } catch (error) {
+    useSessionStore.getState().forgetClosedTab(tab);
+    throw error;
+  } finally {
+    reopeningClosedTab = false;
+  }
 };
 
 /**

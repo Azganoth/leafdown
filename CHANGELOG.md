@@ -6,6 +6,10 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added
+
+- Reopen recently closed saved tabs in the current window with **File > Reopen closed tab** or `Mod+Shift+T`. Tabs return to their former position when possible.
+
 ## [0.1.0-alpha.6] - 2026-12-23
 
 ### Highlights

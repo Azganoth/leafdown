@@ -61,6 +61,7 @@ export {
   openFolderContextAtPath,
   openLaunchDocuments,
   openMarkdownFileAtPath,
+  reopenClosedMarkdownTab,
   pickAndOpenFolderContext,
   pickAndOpenMarkdownFile,
   reopenMarkdownFileWithChosenEncoding,

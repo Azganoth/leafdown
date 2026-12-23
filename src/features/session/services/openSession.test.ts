@@ -3,7 +3,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { ENCODING_CHOICES, type OpenedMarkdownDocument } from "@/features/document";
 import type { FolderContextState } from "@/features/folder-context";
-import { useRecentItemsStore } from "@/features/preferences";
+import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
 import { getActiveTab, useSessionStore } from "@/features/session";
 import { requestConfirmation } from "@/lib/confirmation";
 import { t } from "@/lib/i18n";
@@ -24,13 +24,17 @@ import {
   tauriApiCommand,
 } from "@/test/utils/tauriApi";
 
+import { closeActiveMarkdownDocument } from "./documentWorkflows";
+import { closeFolderContext } from "./folderContextWorkflows";
 import {
   notifyOpenMarkdownFileError,
   openFolderContextAtPath,
   openLaunchDocuments,
   openMarkdownFileAtPath,
+  reopenClosedMarkdownTab,
   reopenMarkdownFileWithChosenEncoding,
 } from "./openSession";
+import { confirmWindowClose } from "./windowClose";
 import { WindowDocumentsSync } from "./windowDocumentClaims";
 
 vi.mock("@/lib/confirmation", () => ({ requestConfirmation: vi.fn(async () => false) }));
@@ -50,6 +54,223 @@ const openedOtherMarkdownFile = createOpenedMarkdownDocument({
 const openedLatestMarkdownFile = createOpenedMarkdownDocument({
   path: LATEST_MARKDOWN_PATH,
   content: "# Latest",
+});
+
+describe("reopening closed tabs", () => {
+  it("restores the saved file as an active ordinary tab at its former position", async () => {
+    setDefaultSession({
+      documents: [
+        createSavedDocument(),
+        createSavedDocument({ path: OTHER_MARKDOWN_PATH }),
+        createSavedDocument({ path: LATEST_MARKDOWN_PATH }),
+      ],
+      activeIndex: 1,
+      previewIndex: 1,
+      folderContext: emptyNotesFolderContext,
+    });
+    mockTauriApi({ openMarkdownFile: () => openedOtherMarkdownFile });
+
+    await expect(closeActiveMarkdownDocument()).resolves.toBe(true);
+    expect(getActiveTab(useSessionStore.getState())?.document).toMatchObject({
+      path: LATEST_MARKDOWN_PATH,
+    });
+
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(true);
+    const session = useSessionStore.getState();
+    expect(session.tabs.map(({ document }) => document)).toMatchObject([
+      { path: TEST_MARKDOWN_FILE_PATH },
+      { path: OTHER_MARKDOWN_PATH },
+      { path: LATEST_MARKDOWN_PATH },
+    ]);
+    expect(getActiveTab(session)).toMatchObject({
+      preview: false,
+      document: { path: OTHER_MARKDOWN_PATH, content: "# Other" },
+    });
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(false);
+  });
+
+  it("appends when the former position no longer exists and supports closing again", async () => {
+    setDefaultSession({
+      documents: [
+        createSavedDocument(),
+        createSavedDocument({ path: OTHER_MARKDOWN_PATH }),
+        createSavedDocument({ path: LATEST_MARKDOWN_PATH }),
+        createUntitledDocument(),
+      ],
+      activeIndex: 2,
+      folderContext: emptyNotesFolderContext,
+    });
+    mockTauriApi({ openMarkdownFile: () => openedLatestMarkdownFile });
+    await closeActiveMarkdownDocument();
+    useSessionStore.getState().closeTabs(
+      useSessionStore
+        .getState()
+        .tabs.slice(1)
+        .map(({ id }) => id),
+    );
+
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(true);
+    expect(useSessionStore.getState().tabs.at(-1)?.document).toMatchObject({
+      path: LATEST_MARKDOWN_PATH,
+    });
+    await closeActiveMarkdownDocument();
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(true);
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(false);
+  });
+
+  it("deduplicates repeated closures and records the newest position by native path identity", async () => {
+    setDefaultSession({
+      documents: [createSavedDocument(), createSavedDocument({ path: OTHER_MARKDOWN_PATH })],
+      activeIndex: 1,
+      folderContext: emptyNotesFolderContext,
+    });
+    await closeActiveMarkdownDocument();
+    const variant = "c:\\NOTES\\OTHER.md";
+    useSessionStore.getState().openTab(createSavedDocument({ path: variant }), { index: 0 });
+    await closeActiveMarkdownDocument();
+
+    expect(useSessionStore.getState().closedTabs).toEqual([{ path: variant, index: 0 }]);
+  });
+
+  it("opens a file held by another window through the normal activation request", async () => {
+    setDefaultSession({ activeDocument: createSavedDocument() });
+    await closeActiveMarkdownDocument();
+    mockTauriApi({ claimWindowDocument: () => ({ kind: "openElsewhere" }) });
+
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(true);
+    expect(getLastTauriApiArgs("claimWindowDocument")).toEqual({
+      path: TEST_MARKDOWN_FILE_PATH,
+      activate: true,
+    });
+    expect(countTauriApiCalls("openMarkdownFile")).toBe(0);
+    expect(useSessionStore.getState().tabs).toEqual([]);
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(false);
+  });
+
+  it("drops a missing file and reaches the previous closure on the next use", async () => {
+    setDefaultSession({
+      documents: [
+        createSavedDocument({ path: LATEST_MARKDOWN_PATH }),
+        createSavedDocument({ path: OTHER_MARKDOWN_PATH }),
+      ],
+      folderContext: emptyNotesFolderContext,
+    });
+    await closeActiveMarkdownDocument();
+    await closeActiveMarkdownDocument();
+    mockTauriApi({
+      openMarkdownFile: ({ path }) => {
+        if (path === OTHER_MARKDOWN_PATH) throw { kind: "missingFile", path };
+        return openedLatestMarkdownFile;
+      },
+    });
+
+    await expect(reopenClosedMarkdownTab()).rejects.toMatchObject({
+      kind: "missingFile",
+      path: OTHER_MARKDOWN_PATH,
+    });
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(true);
+    expect(useSessionStore.getState().activeDocument).toMatchObject({ path: LATEST_MARKDOWN_PATH });
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(false);
+  });
+
+  it("lets a newer file open supersede reopening even after repeated requests", async () => {
+    const closedFileRead = Promise.withResolvers<OpenedMarkdownDocument>();
+    const latestFileRead = Promise.withResolvers<OpenedMarkdownDocument>();
+    setDefaultSession({
+      activeDocument: createSavedDocument({ path: OTHER_MARKDOWN_PATH }),
+      folderContext: emptyNotesFolderContext,
+    });
+    await closeActiveMarkdownDocument();
+    mockTauriApi({
+      openMarkdownFile: ({ path }) =>
+        path === OTHER_MARKDOWN_PATH ? closedFileRead.promise : latestFileRead.promise,
+    });
+
+    const reopening = reopenClosedMarkdownTab();
+    await vi.waitFor(() => expect(countTauriApiCalls("openMarkdownFile")).toBe(1));
+    const repeated = reopenClosedMarkdownTab();
+    const latest = openMarkdownFileAtPath(LATEST_MARKDOWN_PATH);
+
+    try {
+      await expect(reopening).resolves.toBe(false);
+      latestFileRead.resolve(openedLatestMarkdownFile);
+      await expect(latest).resolves.toBe(true);
+      await expect(repeated).resolves.toBe(false);
+      expect(useSessionStore.getState().closedTabs).toEqual([
+        { path: OTHER_MARKDOWN_PATH, index: 0 },
+      ]);
+    } finally {
+      closedFileRead.resolve(openedOtherMarkdownFile);
+      await repeated;
+    }
+
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(true);
+    expect(useSessionStore.getState().activeDocument).toMatchObject({ path: OTHER_MARKDOWN_PATH });
+  });
+
+  it("records no tabs while confirming a window close or closing a folder", async () => {
+    setDefaultSession({
+      documents: [createSavedDocument(), createSavedDocument({ path: OTHER_MARKDOWN_PATH })],
+      activeIndex: 1,
+      folderContext: emptyNotesFolderContext,
+    });
+    await closeActiveMarkdownDocument();
+    useSessionStore.getState().openTab(createSavedDocument({ path: LATEST_MARKDOWN_PATH }));
+
+    await expect(confirmWindowClose({ keepsSession: false })).resolves.toBe(true);
+    await expect(closeFolderContext()).resolves.toBe(true);
+    expect(useSessionStore.getState()).toMatchObject({
+      tabs: [],
+      folderContext: null,
+      closedTabs: [{ path: OTHER_MARKDOWN_PATH, index: 1 }],
+    });
+  });
+
+  it("excludes replaced previews and untitled tabs", async () => {
+    setDefaultSession({
+      documents: [createUntitledDocument(), createSavedDocument({ path: LATEST_MARKDOWN_PATH })],
+      previewIndex: 1,
+      folderContext: emptyNotesFolderContext,
+    });
+    mockTauriApi({ openMarkdownFile: () => openedOtherMarkdownFile });
+    await closeActiveMarkdownDocument();
+    await openMarkdownFileAtPath(OTHER_MARKDOWN_PATH, { preview: true });
+
+    expect(useSessionStore.getState().tabs.map(({ document }) => document)).toMatchObject([
+      { path: OTHER_MARKDOWN_PATH },
+    ]);
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(false);
+  });
+
+  it("uses disk contents after discarding edits and works independently of recent items", async () => {
+    const settings = useSettingsStore.getState();
+    settings.updateSetting("recordRecentItems", false);
+    setDefaultSession({
+      activeDocument: createSavedDocument({
+        path: OTHER_MARKDOWN_PATH,
+        content: "# Discarded",
+        isDirty: true,
+      }),
+    });
+    mockTauriApi({
+      openMarkdownFile: () => openedOtherMarkdownFile,
+      scanMarkdownFolder: () => emptyNotesFolderContext,
+    });
+
+    await expect(closeActiveMarkdownDocument()).resolves.toBe(false);
+    expect(useSessionStore.getState().closedTabs).toEqual([]);
+    vi.mocked(requestConfirmation).mockResolvedValueOnce(true);
+    await expect(closeActiveMarkdownDocument()).resolves.toBe(true);
+    useRecentItemsStore.getState().clearRecentItems();
+
+    await expect(reopenClosedMarkdownTab()).resolves.toBe(true);
+    expect(useSessionStore.getState().activeDocument).toMatchObject({ content: "# Other" });
+    await vi.waitFor(() =>
+      expect(useSessionStore.getState().folderContext).toEqual(emptyNotesFolderContext),
+    );
+    expect(useRecentItemsStore.getState().recentFiles).toEqual([]);
+    expect(useRecentItemsStore.getState().recentFolders).toEqual([]);
+  });
 });
 
 interface OpenFolderContextCommandResult {

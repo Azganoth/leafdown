@@ -43,6 +43,7 @@ export const COMMAND_DEFINITIONS: Record<AppCommandId, CommandDefinition> = {
   "file.revealInSidebar": commandDef(),
   "file.preferences": commandDef({ key: ",", mod: true }),
   "file.closeDocument": commandDef({ key: "w", mod: true }),
+  "file.reopenClosedTab": commandDef({ key: "t", mod: true, shift: true }),
   "file.closeFolder": commandDef(),
   "file.closeWindow": commandDef({ key: "F4", alt: true }),
   "file.quit": commandDef({ key: "q", mod: true }),

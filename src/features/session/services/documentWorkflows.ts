@@ -103,7 +103,7 @@ export const closeDocumentTab = async (tabId: string) => {
 
   const wasActive = useSessionStore.getState().activeTabId === tabId;
 
-  useSessionStore.getState().closeTabs([tabId]);
+  useSessionStore.getState().closeTabs([tabId], { remember: true });
 
   const nextActiveTab = getActiveTab(useSessionStore.getState());
 

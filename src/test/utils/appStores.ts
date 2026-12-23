@@ -89,6 +89,7 @@ export const setDefaultSession = (session: Partial<TestSessionState> = {}) => {
   useSessionStore.setState({
     folderContext: null,
     folderContextLoad: null,
+    closedTabs: [],
     tabs,
     activeTabId: activeTab?.id ?? null,
     activeDocument: activeTab?.document ?? null,

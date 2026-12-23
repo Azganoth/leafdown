@@ -7,7 +7,7 @@ import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
 import { useSessionStore } from "@/features/session";
 import { getPathParts } from "@/lib/path";
 import { toastManager } from "@/lib/toast";
-import { createSavedDocument } from "@/test/factories/document";
+import { createOpenedMarkdownDocument, createSavedDocument } from "@/test/factories/document";
 import {
   createArticleTree,
   createEmptyFolderContext,
@@ -27,7 +27,7 @@ import {
 } from "@/test/utils/appStores";
 import { dispatchKeyDown } from "@/test/utils/events";
 import { act, render, renderWithUser, screen, waitFor, within } from "@/test/utils/react";
-import { mockTauriApiCommand } from "@/test/utils/tauriApi";
+import { mockTauriApi, mockTauriApiCommand } from "@/test/utils/tauriApi";
 import { hoverAndQueryTooltip, hoverTooltip, setCutShort } from "@/test/utils/tooltip";
 
 import { Shell } from "./shell";
@@ -95,6 +95,66 @@ const emptyFolderContext = createEmptyFolderContext({
 });
 
 describe("Shell", () => {
+  it("enables Reopen closed tab in the File menu after a saved tab closes", async () => {
+    setDefaultSession({
+      activeDocument: createSavedDocument({ content: "# Old" }),
+      folderContext: nestedFolderContext,
+    });
+    mockTauriApiCommand("openMarkdownFile", () =>
+      createOpenedMarkdownDocument({ content: "# Reopened" }),
+    );
+    const { user } = renderWithUser(<Shell />);
+
+    await user.click(screen.getByRole("menuitem", { name: "File" }));
+    expect(await screen.findByRole("menuitem", { name: /^Reopen closed tab/u })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(screen.getByRole("menuitem", { name: /^Close document/u }));
+    expect(await screen.findByText("No document open")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("menuitem", { name: "File" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Reopen closed tab/u }));
+    expect(await screen.findByTestId("active-document-host")).toHaveTextContent("# Reopened");
+  });
+
+  it("reopens a saved tab by shortcut from the welcome screen", async () => {
+    setDefaultSession({ activeDocument: createSavedDocument() });
+    mockTauriApi({
+      openMarkdownFile: () => createOpenedMarkdownDocument({ content: "# Reopened" }),
+      scanMarkdownFolder: () => nestedFolderContext,
+    });
+    const { user } = renderWithUser(<Shell />);
+
+    await user.keyboard("{Control>}w{/Control}");
+    expect(await screen.findByRole("button", { name: "Open file" })).toBeInTheDocument();
+    await user.keyboard("{Control>}{Shift>}T{/Shift}{/Control}");
+    expect(await screen.findByTestId("active-document-host")).toHaveTextContent("# Reopened");
+  });
+
+  it("shows the normal open error when a closed tab's file is missing", async () => {
+    setDefaultSession({ activeDocument: createSavedDocument() });
+    mockTauriApiCommand("openMarkdownFile", () =>
+      Promise.reject({ kind: "missingFile", path: TEST_MARKDOWN_FILE_PATH }),
+    );
+    const { user } = renderWithUser(<Shell />);
+
+    await user.keyboard("{Control>}w{/Control}");
+    expect(await screen.findByRole("button", { name: "Open file" })).toBeInTheDocument();
+    await user.keyboard("{Control>}{Shift>}T{/Shift}{/Control}");
+
+    await waitFor(() =>
+      expect(toastManager.add).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Markdown file not found.", type: "error" }),
+      ),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "File" }));
+    expect(await screen.findByRole("menuitem", { name: /^Reopen closed tab/u })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
   it("opens and closes Help without changing the active document or folder context", async () => {
     setDefaultSession({
       activeDocument: createSavedDocument({ content: "# Unsaved notes", isDirty: true }),

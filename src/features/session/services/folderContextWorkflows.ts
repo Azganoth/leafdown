@@ -21,7 +21,7 @@ export const closeFolderContext = async () => {
     return false;
   }
 
-  useSessionStore.getState().reset();
+  useSessionStore.getState().clearWorkspace();
 
   return true;
 };

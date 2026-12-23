@@ -37,6 +37,7 @@ Each tab keeps its unsaved edits, undo history, position, and search. A dot mark
 - **Previous tab:** **View > Previous tab**, `Mod+Shift+Tab` or `Mod+PageUp`.
 - **Jump by position:** `Mod+1` through `Mod+8`; `Mod+9` selects the last tab. These commands are also in the command palette, not a menu.
 - **Close the active tab:** **File > Close document**, `Mod+W`. Its close button and a middle click work too. Unsaved changes prompt before the tab closes.
+- **Reopen a closed tab:** **File > Reopen closed tab**, `Mod+Shift+T`. The most recently closed saved file in this window returns to its former place in the tab strip when possible. Repeat to reopen earlier tabs. Leafdown opens the saved file, so any edits you discarded stay discarded.
 
 Newly opened documents begin at the top. Heading links and search results bring their target into view instead.
 

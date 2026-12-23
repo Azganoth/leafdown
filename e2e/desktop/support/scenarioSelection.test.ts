@@ -11,6 +11,7 @@ void test("runs every scenario when no focused target is requested", () => {
       ["citations"],
       ["command-palette"],
       ["frontmatter"],
+      ["drawing"],
       ["diagnostics"],
       ["document-lifecycle"],
       ["document-tabs"],

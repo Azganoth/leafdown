@@ -180,6 +180,7 @@ impl DocumentWatchTargets {
             targets.add(target_path.as_path())?;
         }
 
+        targets.add(&super::drawing::sibling(&target_path))?;
         Some(targets)
     }
 
@@ -251,7 +252,7 @@ mod tests {
             DocumentWatchTargets::for_document(path.as_path()),
             Some(DocumentWatchTargets {
                 directories: vec![root.path("docs")],
-                file_names: vec!["notes.md".to_owned()],
+                file_names: vec!["notes.md".to_owned(), "notes.md.drawing.json".to_owned()],
             })
         );
     }
@@ -276,7 +277,10 @@ mod tests {
                 PathBuf::from(canonical_path_string(root.path("target").as_path())),
             ]
         );
-        assert_eq!(targets.file_names, vec!["link.md", "notes.md"]);
+        assert_eq!(
+            targets.file_names,
+            vec!["link.md", "notes.md", "notes.md.drawing.json"]
+        );
     }
 
     #[test]

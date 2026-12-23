@@ -1,5 +1,6 @@
 import {
   Code2Icon,
+  FrameIcon,
   ImageIcon,
   InfoIcon,
   ListIcon,
@@ -41,6 +42,7 @@ export const INSERT_MENU_COMMAND_IDS = {
   heading5: "insert.heading5",
   heading6: "insert.heading6",
   image: "insert.image",
+  drawing: "insert.drawing",
   blockquote: "insert.blockquote",
   callout: "insert.callout",
   unorderedList: "insert.unorderedList",
@@ -72,6 +74,7 @@ const CONTAINER_ENTRIES = [
 
 const OBJECT_ENTRIES = [
   { kind: "image", icon: ImageIcon },
+  { kind: "drawing", icon: FrameIcon },
   { kind: "codeBlock", icon: Code2Icon },
   { kind: "table", icon: TableIcon },
   { kind: "horizontalRule", icon: MinusIcon },

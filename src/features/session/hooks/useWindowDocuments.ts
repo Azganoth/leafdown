@@ -49,7 +49,8 @@ export const useWindowDocuments = () => {
   );
   useTauriEvent<DocumentsMovedPayload>(
     DOCUMENTS_MOVED_EVENT,
-    ({ payload }) => followDocumentsMovedElsewhere(payload.fromPath, payload.toPath),
+    ({ payload }) =>
+      followDocumentsMovedElsewhere(payload.fromPath, payload.toPath, payload.drawingVersions),
     "documentsMoved",
   );
   useTauriEvent<DocumentPathPayload>(

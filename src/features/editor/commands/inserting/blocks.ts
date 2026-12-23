@@ -5,6 +5,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { areNonNullish } from "@/lib/predicates";
 
 import { canInsertCalloutAt } from "../../plugins/calloutType";
+import { requestDrawing, FRAME } from "../../plugins/drawing";
 import { getNodeType, setSelectionNear } from "../../utils/milkdown";
 
 export const IMAGE_MARKER = "![]()";
@@ -146,6 +147,7 @@ export type BoundaryInsertKind =
   | "heading4"
   | "heading5"
   | "heading6"
+  | "drawing"
   | "image"
   | "blockquote"
   | "callout"
@@ -170,6 +172,9 @@ const createBoundaryFragment = (state: EditorState, kind: BoundaryInsertKind) =>
     case "heading5":
     case "heading6":
       node = createNode(state, "heading", { level: Number(kind.slice(-1)) });
+      break;
+    case "drawing":
+      node = createNode(state, FRAME, { id: "preview", description: "", source: "" });
       break;
     case "image":
       node = createImageMarkdownParagraph(state);
@@ -221,6 +226,7 @@ export const insertBlockAtBoundary = (
   kind: BoundaryInsertKind,
 ) => {
   if (!canInsertBlockAtBoundary(view.state, boundary, kind)) return false;
+  if (kind === "drawing") return requestDrawing(view, "insert", boundary);
   const fragment = createBoundaryFragment(view.state, kind);
   if (!fragment) return false;
   const tr = view.state.tr.insert(boundary, fragment);

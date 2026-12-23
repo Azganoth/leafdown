@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State, Window};
 
 use crate::{
-    document::{OpenMarkdownFileError, OpenMarkdownFileResult, read_markdown_file},
+    document::{OpenMarkdownFileError, OpenMarkdownFileResult, read_with_history},
     path_utils::{IoErrorClass, classify_io_error, path_to_string},
     revision_history::History,
 };
@@ -161,6 +161,7 @@ pub(crate) async fn scan_markdown_folder(
 
 #[tauri::command]
 pub(crate) async fn open_markdown_folder(
+    history: State<'_, History>,
     path: String,
     index_file_names: Option<Vec<String>>,
     ignored_directories: Option<Vec<String>>,
@@ -172,8 +173,10 @@ pub(crate) async fn open_markdown_folder(
     let ignored_directories = ignored_directories.unwrap_or_else(defaults::ignored_directories);
     let sort_order = sort_order.unwrap_or(FileTreeSortOrder::Name);
 
+    let history = history.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         open_folder(
+            &history,
             path.as_path(),
             index_file_names,
             ignored_directories,
@@ -351,7 +354,9 @@ pub(crate) async fn rename_entry_with_history(
         let path = Path::new(&path);
         history.rename(
             path,
-            || entries::rename_folder_entry(Path::new(&folder_path), path, &name),
+            |root| {
+                entries::rename_with_recovery(Path::new(&folder_path), path, &name, root.as_deref())
+            },
             |result| Path::new(&result.path),
         )
     })
@@ -396,6 +401,7 @@ async fn run_folder_entry_operation<T: Send + 'static>(
 }
 
 fn open_folder(
+    history: &History,
     path: &Path,
     index_file_names: Vec<String>,
     ignored_directories: Vec<String>,
@@ -405,7 +411,7 @@ fn open_folder(
         .map_err(|error| OpenMarkdownFolderError::ScanFailed { error })?;
     let index_path = index::find_root_index_path(&folder.tree, index_file_names.as_slice());
     let (index_document, index_error) = match index_path {
-        Some(index_path) => match read_markdown_file(Path::new(index_path), None) {
+        Some(index_path) => match read_with_history(history, Path::new(index_path), None) {
             Ok(index_document) => (Some(index_document), None),
             Err(error) => (None, Some(error)),
         },
@@ -809,6 +815,7 @@ mod tests {
         root.write_file("nested/index.md");
 
         let result = open_folder(
+            &crate::revision_history::History::new(None),
             &root.path,
             vec!["index".to_owned(), "readme".to_owned()],
             ignored_directories(),
@@ -832,6 +839,7 @@ mod tests {
         let expected_index = root.write_file("README.MD");
 
         let result = open_folder(
+            &crate::revision_history::History::new(None),
             &root.path,
             vec!["readme".to_owned()],
             ignored_directories(),
@@ -853,6 +861,7 @@ mod tests {
         let root = TestDirectory::new("open-index-added-extension");
         let open_index_path = || {
             open_folder(
+                &crate::revision_history::History::new(None),
                 &root.path,
                 vec!["readme".to_owned()],
                 ignored_directories(),
@@ -881,6 +890,7 @@ mod tests {
         root.write_file("index.html");
 
         let result = open_folder(
+            &crate::revision_history::History::new(None),
             &root.path,
             vec!["readme".to_owned(), "index".to_owned()],
             ignored_directories(),
@@ -899,6 +909,7 @@ mod tests {
         root.write_file("nested/index.md");
 
         let result = open_folder(
+            &crate::revision_history::History::new(None),
             &root.path,
             vec!["index".to_owned()],
             ignored_directories(),
@@ -917,6 +928,7 @@ mod tests {
         root.write_file("article.md");
 
         let result = open_folder(
+            &crate::revision_history::History::new(None),
             &root.path,
             vec!["readme".to_owned()],
             ignored_directories(),

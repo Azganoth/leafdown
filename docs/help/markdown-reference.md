@@ -219,6 +219,18 @@ As shown before [@doe2026, pp. 4-6].
 
 **Try it:** Type the bracketed form, then click or arrow into it to edit. Escape the `@` as `\@` to keep bracketed text literal instead.
 
+## Drawing frames
+
+Choose **Insert > Drawing frame...** to place a new frame or reuse one from the same document. Double-click the preview or press Enter on the selected frame to edit. Choose **Drawing surface** on the tab bar or in **View** to open the whole drawing, even when the document has no previews. Drag a frame handle to resize a crop. Choose **Insert into Page** in the frame toolbar to place another reference. Overlapping frames show the same marks. **Remove from page** removes one reference and keeps the drawing. To delete an outline, select it in the drawing and choose **Delete frame**. If it has previews, Leafdown asks before removing them all. Objects inside stay in place. Undo the deletion in the drawing and undo the removal of previews in the document.
+
+Choose a tool in the floating dock to see its options. Choose the pen for ink or highlighting, the link for a document card, or the image for local media. To draw a connector, click its start and end points or drag between them. Press **Escape** to cancel the first click. Click an object with the eraser or drag across several objects. Select an object to edit its style or label. Choose **Fit drawing** to see everything or **Zoom to selection** to frame the selected objects. **Objects** opens the object list. Use the keyboard there to add an object or change its position, size, label or colors. Choose **Apply** to keep the changes. Double-click a formatted note to edit its contents on the surface. Press **Escape** to leave an active tool or editor. Choose **Done** to return to the document.
+
+Copy, cut and paste drawing objects within the same drawing while its tab stays open. Copy connected shapes and their connector together to keep the new copies connected. A frame is a crop, so copying its outline leaves the objects in place.
+
+When there are no previews left, **More drawing actions > Delete drawing…** asks for confirmation, saves pending changes and moves the drawing file to Trash. The Markdown document stays in place.
+
+Save a document named `notes.md` and its drawing lives in `notes.md.drawing.json`. Copy both files together. If the preview becomes unavailable, restore the matching drawing file, open the unavailable preview and choose **Retry**. If both files were renamed outside Leafdown, confirm the old and new document names before choosing **Use this drawing**. Export as HTML to share a read-only page with just the visible crops.
+
 ## Diagrams
 
 A fenced code block whose first info word is `mermaid` shows a diagram while the caret is elsewhere. It uses the current light or dark colors. Wide diagrams scroll horizontally. Configuration directives and frontmatter stay in the file but are not previewed.

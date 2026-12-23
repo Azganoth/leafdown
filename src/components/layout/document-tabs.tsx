@@ -1,5 +1,5 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { PlusIcon, XIcon } from "lucide-react";
+import { PenToolIcon, PlusIcon, XIcon } from "lucide-react";
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
 
 import { DocumentScreen } from "@/components/screens/document-screen";
@@ -16,10 +16,12 @@ import {
 } from "@/features/session";
 import { handleUnexpectedError } from "@/lib/errors";
 import { useLocalization, type Translate } from "@/lib/i18n";
-import { getPathParts } from "@/lib/path";
+import { getPathIdentityKey, getPathParts } from "@/lib/path";
 import { cn } from "@/lib/utils";
 
 interface DocumentTabsProps {
+  drawingEnabled: boolean;
+  onOpenDrawing: () => void;
   newDocumentLabel: string;
   onNewDocument: () => void;
 }
@@ -66,12 +68,25 @@ const closeTab = (tabId: string) => {
 };
 
 /** The open documents of the window: a strip of tabs above the active document's editor. */
-export function DocumentTabs({ newDocumentLabel, onNewDocument }: DocumentTabsProps) {
+export function DocumentTabs({
+  newDocumentLabel,
+  onNewDocument,
+  drawingEnabled,
+  onOpenDrawing,
+}: DocumentTabsProps) {
   const { t } = useLocalization();
   const tabs = useSessionStore((state) => state.tabs);
   const activeTabId = useSessionStore((state) => state.activeTabId);
   const folderContext = useSessionStore((state) => state.folderContext);
   const wikiCompletionPaths = folderContext ? getArticlePaths(folderContext.tree) : [];
+  const drawingPaths = Array.from(
+    new Map(
+      [
+        ...wikiCompletionPaths,
+        ...tabs.flatMap(({ document }) => (document.status === "saved" ? [document.path] : [])),
+      ].map((path) => [getPathIdentityKey(path), path]),
+    ).values(),
+  );
   const listRef = useRef<HTMLDivElement>(null);
   const labels = getTabLabels(tabs, t);
 
@@ -118,6 +133,23 @@ export function DocumentTabs({ newDocumentLabel, onNewDocument }: DocumentTabsPr
         >
           <PlusIcon className="size-4" data-icon="inline-start" />
         </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={t("command.view.drawing")}
+                disabled={!drawingEnabled}
+                onClick={onOpenDrawing}
+                size="icon-xs"
+                variant="ghost"
+                className="ml-auto size-7 shrink-0 text-muted-foreground"
+              >
+                <PenToolIcon />
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">{t("command.view.drawing")}</TooltipContent>
+        </Tooltip>
       </div>
       {tabs.map((tab) => (
         <Tabs.Panel
@@ -130,6 +162,7 @@ export function DocumentTabs({ newDocumentLabel, onNewDocument }: DocumentTabsPr
           <DocumentScreen
             active={tab.id === activeTabId}
             tab={tab}
+            drawingPaths={drawingPaths}
             wikiCompletionPaths={wikiCompletionPaths}
           />
         </Tabs.Panel>

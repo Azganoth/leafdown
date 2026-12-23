@@ -30,6 +30,7 @@ export const resolveMarkdownImage = async (
   }: ResolveMarkdownImageOptions,
   cancellationToken: CancellationToken = CancellationToken.None,
 ): Promise<MarkdownImageResolution> => {
+  if (/^leafdown-frame:/iu.test(target)) return { kind: "unsupportedTarget" };
   const result = await imageResolutionTaskLimiter.run(
     () =>
       raceWithCancellation(cancellationToken, () =>

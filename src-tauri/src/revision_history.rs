@@ -16,6 +16,8 @@ use crate::{
 };
 
 mod native;
+use crate::document::drawing;
+pub(crate) use native::is_link;
 mod store;
 #[cfg(test)]
 mod tests;
@@ -32,6 +34,7 @@ pub(crate) struct History {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct CaptureOptions {
+    pub(crate) drawing: Option<drawing::Change>,
     pub(crate) new_lineage: bool,
     pub(crate) original_encoding: Option<DocumentEncoding>,
     pub(crate) original_fingerprint: Option<String>,
@@ -65,6 +68,28 @@ pub(crate) enum HistoryError {
     InvalidRevisionId,
     RevisionUnavailable,
     StorageUnavailable,
+}
+
+pub(crate) fn same_file(a: &Path, b: &Path) -> io::Result<bool> {
+    Ok(native::identity(&fs::File::open(a)?)?.id == native::identity(&fs::File::open(b)?)?.id)
+}
+
+fn drawing_root(store: &Store) -> PathBuf {
+    let mut root = store.root.as_os_str().to_owned();
+    root.push(".drawings");
+    PathBuf::from(root)
+}
+
+fn recover_publication(store: &Store, path: &Path) -> io::Result<()> {
+    drawing::recover_with_history(&drawing_root(store), path, |target, staged, digest| {
+        // A replay has a new staging identity, even when the journaled bytes match.
+        report_maintenance_failure(store.prepare(target, staged, None).and_then(|capture| {
+            if let Some(capture) = capture {
+                capture.write_intent(staged, digest)?;
+            }
+            Ok(())
+        }));
+    })
 }
 
 impl History {
@@ -105,6 +130,20 @@ impl History {
     fn with_store<T>(&self, operation: impl FnOnce(Option<&Store>) -> T) -> T {
         let guard = self.store.as_ref().and_then(|store| store.lock().ok());
         operation(guard.as_deref())
+    }
+
+    pub(crate) fn recover_pair(&self, path: &Path) -> io::Result<()> {
+        if !is_supported_markdown_path(path) {
+            return Ok(());
+        }
+        self.with_store(|store| {
+            if let Some(store) = store
+                && path.parent().is_some_and(Path::exists)
+            {
+                recover_publication(store, path)?;
+            }
+            Ok(())
+        })
     }
 
     pub(crate) fn observe_read<T>(
@@ -170,16 +209,42 @@ impl History {
         inspect_staged: impl FnOnce(&Path) -> T,
     ) -> Result<(T, bool), E> {
         self.with_store(|store| {
-            verify()?;
             let target = resolve_symlinked_target(path);
+            if let Some(store) = store
+                && options.is_some()
+                && is_supported_markdown_path(&target)
+            {
+                recover_publication(store, &target).map_err(&write_error)?;
+            }
+            verify()?;
             let mut staged =
                 stage_file(&target, |file| file.write_all(saved.content)).map_err(&write_error)?;
             let staged_result = inspect_staged(staged.path());
 
+            let mut options = options;
+            let change = options.as_mut().and_then(|o| o.drawing.take());
+            if options.as_ref().is_some_and(|o| o.new_lineage)
+                && change.is_none()
+                && !matches!(drawing::verified(path), Ok(None))
+            {
+                return Err(write_error(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "Drawing already exists",
+                )));
+            }
+            let unchanged_text = change.as_ref().is_some_and(|c| {
+                c.markdown == saved.sha256
+                    || (c.markdown.is_empty() && drawing::same_text(&target, saved.content))
+            });
+            let capture_path = if unchanged_text {
+                &target
+            } else {
+                staged.path()
+            };
             let is_save = options.is_some();
             let capture = match store {
                 Some(store) => store
-                    .prepare(path, staged.path(), options)
+                    .prepare(path, capture_path, options)
                     .map(|capture| capture.map(|capture| (store, capture))),
                 None => Err(io::ErrorKind::NotFound.into()),
             };
@@ -188,7 +253,7 @@ impl History {
                 Err(_) => (None, true),
             };
             if let Some((_, capture)) = &prepared {
-                warning = capture.write_intent(staged.path(), saved.sha256).is_err();
+                warning = capture.write_intent(capture_path, saved.sha256).is_err();
             }
 
             let cancel_intent = || {
@@ -200,7 +265,21 @@ impl History {
                 cancel_intent();
                 return Err(error);
             }
-            if let Err(error) = staged.persist(&target) {
+            if let Some(change) = change {
+                let Some(store) = store else {
+                    return Err(write_error(io::ErrorKind::NotFound.into()));
+                };
+                if let Err(error) = drawing::publish(
+                    &drawing_root(store),
+                    &target,
+                    change,
+                    saved.content,
+                    &mut staged,
+                ) {
+                    cancel_intent();
+                    return Err(write_error(error));
+                }
+            } else if let Err(error) = staged.persist(&target) {
                 cancel_intent();
                 if error.kind() != io::ErrorKind::StorageFull || prepared.is_none() {
                     return Err(write_error(error));
@@ -227,12 +306,12 @@ impl History {
     pub(crate) fn rename<T, E>(
         &self,
         path: &Path,
-        operation: impl FnOnce() -> Result<T, E>,
+        operation: impl FnOnce(Option<PathBuf>) -> Result<T, E>,
         destination: impl FnOnce(&T) -> &Path,
     ) -> Result<T, E> {
         self.with_store(|store| {
             let lineages = store.map(|store| store.under_path(path));
-            let result = operation()?;
+            let result = operation(store.map(drawing_root))?;
             if let (Some(store), Some(lineages)) = (store, lineages) {
                 report_maintenance_failure(
                     lineages.and_then(|lineages| store.moved(path, destination(&result), lineages)),

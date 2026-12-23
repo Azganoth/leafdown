@@ -200,6 +200,7 @@ export interface TrashFolderEntryArgs {
 }
 
 export interface FolderEntryResult {
+  drawingVersions?: [string, string];
   path: string;
 }
 

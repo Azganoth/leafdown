@@ -1,0 +1,37 @@
+diff --git a/dist/rich-text/inline/presets/nodes/reference-node/reference-alias-popup.js b/dist/rich-text/inline/presets/nodes/reference-node/reference-alias-popup.js
+--- a/dist/rich-text/inline/presets/nodes/reference-node/reference-alias-popup.js
++++ b/dist/rich-text/inline/presets/nodes/reference-node/reference-alias-popup.js
+@@ -171,2 +171,2 @@
+-    input {
++    reference-alias-popup input {
+       display: flex;
+@@ -179,6 +179,6 @@
+     }
+-    input::placeholder {
++    reference-alias-popup input::placeholder {
+       color: var(--affine-placeholder-color);
+     }
+-    input:focus {
++    reference-alias-popup input:focus {
+       outline: none;
+diff --git a/dist/toolbar/tooltip.js b/dist/toolbar/tooltip.js
+--- a/dist/toolbar/tooltip.js
++++ b/dist/toolbar/tooltip.js
+@@ -210,6 +210,15 @@
+             super.connectedCallback();
+-            this._setUpHoverController();
++            this._leafdown = new AbortController();
++            const handled = !this.dispatchEvent(new CustomEvent('leafdown-tooltip', {
++                bubbles: true, composed: true, cancelable: true,
++                detail: { tip: this, signal: this._leafdown.signal },
++            }));
++            if (!handled) this._setUpHoverController();
++        }
++        disconnectedCallback() {
++            this._leafdown.abort();
++            super.disconnectedCallback();
+         }
+         getPortal() {
+-            return this._hoverController.portal;
++            return this._hoverController?.portal;
+         }

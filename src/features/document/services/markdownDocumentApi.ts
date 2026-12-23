@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import markdownFileExtensions from "../../../../src-tauri/markdown-file-extensions.json";
 import type { DocumentEncoding, TextEncodingName } from "../utils/documentEncoding";
 import type { FileMetadataSnapshot, LineEnding } from "../utils/documentState";
+import type { DrawingState, DrawingChange } from "../utils/drawing";
 
 export const MARKDOWN_FILE_EXTENSIONS: readonly string[] = markdownFileExtensions;
 
@@ -26,6 +27,7 @@ export interface OpenMarkdownFileArgs {
 export interface OpenMarkdownFileResult {
   path: string;
   parentFolderPath: string;
+  drawing?: DrawingState;
   metadata: FileMetadataSnapshot;
   content: string;
   lineEnding: LineEnding | null;
@@ -56,6 +58,7 @@ export interface SaveMarkdownFileArgs {
   expectedMetadata: FileMetadataSnapshot | null;
   overwrite: boolean;
   capture?: {
+    drawing?: DrawingChange;
     newLineage?: boolean;
     originalEncoding?: DocumentEncoding;
     originalFingerprint?: string;
@@ -65,6 +68,7 @@ export interface SaveMarkdownFileArgs {
 export interface SaveMarkdownFileResult {
   path: string;
   parentFolderPath: string;
+  drawing?: DrawingState;
   metadata: FileMetadataSnapshot;
   fingerprint: string;
   historyWarning: boolean;
@@ -105,6 +109,7 @@ export type WriteHtmlExportError =
   | { kind: "writeFailed"; path: string; message: string };
 
 export interface InspectMarkdownFileArgs {
+  drawingVersion?: string;
   path: string;
   metadata: FileMetadataSnapshot;
   fingerprint: string;
@@ -162,8 +167,18 @@ export const saveMarkdownFile = ({
     ...(capture && { capture }),
   });
 
-export const inspectMarkdownFile = ({ fingerprint, metadata, path }: InspectMarkdownFileArgs) =>
-  invoke<MarkdownFileState>(INSPECT_MARKDOWN_FILE_COMMAND, { path, metadata, fingerprint });
+export const inspectMarkdownFile = ({
+  drawingVersion,
+  fingerprint,
+  metadata,
+  path,
+}: InspectMarkdownFileArgs) =>
+  invoke<MarkdownFileState>(INSPECT_MARKDOWN_FILE_COMMAND, {
+    path,
+    metadata,
+    fingerprint,
+    ...(drawingVersion && { drawingVersion }),
+  });
 
 export const watchMarkdownDocument = ({ path, scopeId }: WatchMarkdownDocumentArgs) =>
   invoke<void>(WATCH_MARKDOWN_DOCUMENT_COMMAND, { path, scopeId });
@@ -173,3 +188,15 @@ export const unwatchMarkdownDocument = ({ scopeId }: UnwatchMarkdownDocumentArgs
 
 export const writeHtmlExport = ({ content, path, sourceDocumentPath }: WriteHtmlExportArgs) =>
   invoke<void>(WRITE_HTML_EXPORT_COMMAND, { path, content, sourceDocumentPath });
+
+export const trashDrawing = (path: string, markdown: string, expected: string) =>
+  invoke<void>("trash_document_drawing", { path, markdown, expected });
+
+export const recoverDrawing = (path: string, markdown: string, ids: string[], confirmed?: string) =>
+  invoke<{
+    path: string;
+    owner: string;
+    previousOwner: string;
+    fingerprint: string;
+    drawing: DrawingState | null;
+  }>("recover_document_drawing", { path, markdown, ids, confirmed });

@@ -95,6 +95,7 @@ export interface SessionStore extends SessionState {
   setDocumentContent: (documentKey: string, content: string) => void;
   setDocumentLineEnding: (documentKey: string, lineEnding: LineEnding) => void;
   setDocumentEncoding: (documentKey: string, encoding: DocumentEncoding) => void;
+  setDrawing: (documentKey: string, scene: import("@/features/document").DrawingScene) => void;
   markDocumentDirty: (documentKey: string) => void;
   /** Records what the file on disk holds without replacing the document or invalidating its decisions. */
   setDocumentFileState: (documentKey: string, fileState: DocumentFileState) => void;
@@ -321,6 +322,7 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
           : {
               ...document,
               isDirty: true,
+              ...(document.drawing && { drawing: { ...document.drawing, inkOnly: false } }),
               lineEnding,
             },
       ),
@@ -333,14 +335,33 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
           : {
               ...document,
               isDirty: true,
+              ...(document.drawing && { drawing: { ...document.drawing, inkOnly: false } }),
               encoding,
             },
       ),
     ),
+  setDrawing: (key, scene) =>
+    set((state) =>
+      updateDocumentByKey(state, key, (doc) => ({
+        ...doc,
+        isDirty: true,
+        drawing: {
+          scene,
+          dirty: true,
+          inkOnly: doc.drawing?.inkOnly ?? !doc.isDirty,
+          unavailable: false,
+          fingerprint: doc.drawing?.fingerprint ?? null,
+        },
+      })),
+    ),
   markDocumentDirty: (documentKey) =>
     set((state) =>
       updateDocumentByKey(state, documentKey, (document) =>
-        document.isDirty ? document : { ...document, isDirty: true },
+        document.drawing?.inkOnly
+          ? { ...document, drawing: { ...document.drawing, inkOnly: false } }
+          : document.isDirty
+            ? document
+            : { ...document, isDirty: true },
       ),
     ),
   setDocumentFileState: (documentKey, { externalChange, metadata }) =>

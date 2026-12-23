@@ -276,6 +276,8 @@ export function Shell() {
                   )}
                   {activeDocument && (
                     <DocumentTabs
+                      drawingEnabled={commands.commandState("view.drawing").enabled}
+                      onOpenDrawing={() => commands.executeCommand("view.drawing")}
                       newDocumentLabel={t(getCommandLabelId("file.new"))}
                       onNewDocument={() => commands.executeCommand("file.new")}
                     />

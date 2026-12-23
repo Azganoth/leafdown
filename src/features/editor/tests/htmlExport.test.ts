@@ -479,3 +479,11 @@ describe("export link helpers", () => {
     expect(slugifyHeading("a  b")).toBe("a--b");
   });
 });
+
+it("exports missing crops as descriptions without resolving the private frame scheme", async () => {
+  const { article, warnings } = await exportMarkdown("![River](leafdown-frame:f_1)");
+  expect(article.textContent).toContain("River");
+  expect(article.innerHTML).not.toContain("leafdown-frame:");
+  expect(warnings).toEqual([{ kind: "image", target: "River", reason: "missing" }]);
+  expect(countTauriApiCalls("readMarkdownImage")).toBe(0);
+});

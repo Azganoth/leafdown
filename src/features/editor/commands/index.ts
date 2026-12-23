@@ -4,6 +4,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 
 import { canMoveSelectedBlocks, moveSelectedBlocks } from "../plugins/blockSelectionOperations";
 import { canToggleCodeBlockCollapse, toggleCodeBlockCollapse } from "../plugins/codeBlockCollapse";
+import { requestDrawing } from "../plugins/drawing";
 import { canToggleSectionFold, toggleSectionFold } from "../plugins/headingFold";
 import { withEditorView } from "../utils/milkdown";
 import { EDITOR_COMMAND_IDS, type EditorCommandId, type EditorCommandState } from "./contract";
@@ -212,6 +213,8 @@ export const EDITOR_COMMANDS = {
   "insert.heading4": insertHeadingCommand(4),
   "insert.heading5": insertHeadingCommand(5),
   "insert.heading6": insertHeadingCommand(6),
+  "view.drawing": viewCommand((view) => requestDrawing(view, "overview")),
+  "insert.drawing": viewCommand((view) => requestDrawing(view, "insert")),
   "insert.image": viewCommand(blockInsertion.insertImage),
   "insert.orderedList": viewCommand(blockInsertion.insertOrderedList),
   "insert.unorderedList": viewCommand(blockInsertion.insertUnorderedList),

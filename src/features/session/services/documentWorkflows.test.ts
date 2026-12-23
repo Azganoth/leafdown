@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { emptyDrawing } from "@/features/document";
 import type { SavedMarkdownDocument } from "@/features/document";
 import { DEFAULT_IGNORED_DIRECTORIES } from "@/features/preferences";
 import { useSessionStore } from "@/features/session";
@@ -34,6 +35,7 @@ import {
   closeActiveMarkdownDocument,
   closeDocumentTab,
   createNewMarkdownDocument,
+  removeDocumentDrawing,
   retainEditorMarkdown,
   saveActiveMarkdownDocument,
   saveActiveMarkdownDocumentAs,
@@ -125,6 +127,64 @@ describe("document workflows", () => {
   });
 
   describe("save", () => {
+    it("retains a drawing on cancellation and blocks removal while references exist", async () => {
+      const document = createSavedDocument({ content: "![Sketch](leafdown-frame:a)" });
+      setDefaultSession({
+        activeDocument: {
+          ...document,
+          drawing: { scene: emptyDrawing(), fingerprint: "drawing", unavailable: false },
+        },
+      });
+      const id = useSessionStore.getState().tabs[0].id;
+      await removeDocumentDrawing(id);
+      vi.mocked(requestConfirmation).mockResolvedValueOnce(true);
+      await removeDocumentDrawing(id);
+      expect(useSessionStore.getState().activeDocument?.drawing?.scene).toBeDefined();
+      expect(invoke).not.toHaveBeenCalledWith("trash_document_drawing", expect.anything());
+    });
+    it("saves ink without serializing prose and keeps a later stroke dirty", async () => {
+      const pending = Promise.withResolvers<SavedMarkdownDocument>();
+      const doc = createSavedDocument({ content: "No newline" });
+      setDefaultSession({ activeDocument: doc });
+      setDefaultSettings({ insertFinalNewline: true });
+      const scene = emptyDrawing();
+      useSessionStore.getState().setDrawing(doc.path, scene);
+      mockTauriApiCommand("saveMarkdownFile", () => pending.promise);
+      const saving = saveActiveMarkdownDocument();
+      await vi.waitFor(() =>
+        expect(invoke).toHaveBeenCalledWith(
+          tauriApiCommand("saveMarkdownFile"),
+          expect.any(Object),
+        ),
+      );
+      expect(getLastTauriApiArgs("saveMarkdownFile")).toMatchObject({
+        content: "No newline",
+        capture: { drawing: { scene, inkOnly: true, changed: true } },
+      });
+      const newer = {
+        ...scene,
+        frames: [
+          {
+            id: "id",
+            bounds: [0, 0, 120, 60] as [number, number, number, number],
+            order: 0,
+            title: "First",
+            scale: 1,
+          },
+        ],
+      };
+      useSessionStore.getState().setDrawing(doc.path, newer);
+      pending.resolve({
+        ...createSavedMarkdownDocumentResult(),
+        drawing: { scene, unavailable: false, fingerprint: "saved" },
+      });
+      await saving;
+      expect(useSessionStore.getState().activeDocument).toMatchObject({
+        isDirty: true,
+        drawing: { scene: newer, fingerprint: "saved" },
+      });
+    });
+
     it("keeps a successful save and shows a warning when history capture fails", async () => {
       setDefaultSession({ activeDocument: createSavedDocument({ isDirty: true }) });
       mockTauriApiCommand("saveMarkdownFile", () =>

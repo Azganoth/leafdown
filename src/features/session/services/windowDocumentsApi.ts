@@ -38,6 +38,7 @@ export interface ClaimWindowDocumentArgs {
 }
 
 export interface DocumentsMovedPayload {
+  drawingVersions?: [string, string];
   fromPath: string;
   toPath: string;
 }
@@ -60,10 +61,15 @@ export const claimWindowDocument = (path: string, activate: boolean) =>
     activate,
   } satisfies ClaimWindowDocumentArgs);
 
-export const notifyDocumentsMoved = (fromPath: string, toPath: string) =>
+export const notifyDocumentsMoved = (
+  fromPath: string,
+  toPath: string,
+  drawingVersions?: [string, string],
+) =>
   invoke<void>(NOTIFY_DOCUMENTS_MOVED_COMMAND, {
     fromPath,
     toPath,
+    ...(drawingVersions && { drawingVersions }),
   } satisfies DocumentsMovedPayload);
 
 export const notifyDocumentsRemoved = (path: string) =>

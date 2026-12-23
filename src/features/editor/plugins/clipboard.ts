@@ -10,6 +10,7 @@ import { TEXT_HTML_MIME_TYPE, TEXT_PLAIN_MIME_TYPE } from "@/lib/mime";
 
 import { deleteClipboardSelection, getDefaultClipboardPayload } from "../utils/clipboard";
 import { isInsideTableCell, readCellCodeSpans } from "../utils/codeMarkdown";
+import { pasteCopiedFrame } from "../utils/frameClipboard";
 import { readEnclosingInlineConstructs } from "../utils/logicalLinkMarkdown";
 import { FRONTMATTER_NODE_NAME } from "./frontmatter";
 
@@ -137,6 +138,7 @@ export const createLeafdownClipboardPlugin = () =>
             cut: (view, event) => handleClipboardEvent(view, event, true),
           },
           handlePaste: (view, event, slice) =>
+            pasteCopiedFrame(view, event.clipboardData?.getData(TEXT_HTML_MIME_TYPE)) ||
             handleFrontmatterPaste(ctx, view, event, slice) ||
             handleCellTextPaste(ctx, view, event),
         },

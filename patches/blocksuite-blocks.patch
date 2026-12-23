@@ -1,0 +1,903 @@
+diff --git a/dist/root-block/edgeless/components/toolbar/tools.js b/dist/root-block/edgeless/components/toolbar/tools.js
+--- a/dist/root-block/edgeless/components/toolbar/tools.js
++++ b/dist/root-block/edgeless/components/toolbar/tools.js
+@@ -104,15 +104,14 @@
+     });
+     tools.push({
+-        name: 'Mind Map',
+-        content: html `<edgeless-mindmap-tool-button
+-      .edgeless=${edgeless}
+-      .toolbarContainer=${toolbarContainer}
+-    ></edgeless-mindmap-tool-button>`,
+-    });
+-    // Template
+-    tools.push({
+-        name: 'Template',
+-        content: html `<edgeless-template-button .edgeless=${edgeless}>
+-    </edgeless-template-button>`,
++        name: 'Media',
++        content: html `<button type="button" aria-label="Add image"
++          style="cursor:pointer;background:none;border:none;padding:4px;transform:rotate(-6deg) translateY(6px)"
++          @click=${() => edgeless.host.dispatchEvent(new CustomEvent('leafdown-media',{bubbles:true}))}>
++          <svg width="66" height="52" viewBox="0 0 66 52">
++            <rect x="10" y="4" width="52" height="40" rx="5" fill="#f7ce65" transform="rotate(14 36 24)"/>
++            <rect x="3" y="8" width="54" height="40" rx="5" fill="#83caff" stroke="white" stroke-width="3"/>
++            <circle cx="42" cy="19" r="5" fill="#fff5b2"/>
++            <path d="M5 41L19 23L32 36L40 29L55 43V46H5Z" fill="#28745f"/>
++          </svg><affine-tooltip>Add image</affine-tooltip></button>`,
+     });
+     return tools;
+diff --git a/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js b/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js
+--- a/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js
++++ b/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js
+@@ -17,31 +17,5 @@
+   `; }
+     _onClick() {
+-        const { insertedLinkType } = this.edgeless.std.command.exec('insertLinkByQuickSearch');
+-        insertedLinkType
+-            ?.then(type => {
+-            const flavour = type?.flavour;
+-            if (!flavour)
+-                return;
+-            this.edgeless.std
+-                .getOptional(TelemetryProvider)
+-                ?.track('CanvasElementAdded', {
+-                control: 'toolbar:general',
+-                page: 'whiteboard editor',
+-                module: 'toolbar',
+-                segment: 'toolbar',
+-                type: flavour.split(':')[1],
+-            });
+-            this.edgeless.std
+-                .getOptional(TelemetryProvider)
+-                ?.track('LinkedDocCreated', {
+-                control: 'links',
+-                page: 'whiteboard editor',
+-                module: 'edgeless toolbar',
+-                segment: 'whiteboard',
+-                type: flavour.split(':')[1],
+-                other: 'existing doc',
+-            });
+-        })
+-            .catch(console.error);
++        this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-link',{bubbles:true}));
+     }
+     render() {
+diff --git a/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js b/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js
+@@ -6,20 +6,5 @@
+     prefix: LinkIcon,
+     select: () => {
+-        const { insertedLinkType } = edgeless.std.command.exec('insertLinkByQuickSearch');
+-        insertedLinkType
+-            ?.then(type => {
+-            const flavour = type?.flavour;
+-            if (!flavour)
+-                return;
+-            edgeless.std
+-                .getOptional(TelemetryProvider)
+-                ?.track('CanvasElementAdded', {
+-                control: 'toolbar:general',
+-                page: 'whiteboard editor',
+-                module: 'toolbar',
+-                type: flavour.split(':')[1],
+-            });
+-        })
+-            .catch(console.error);
++        edgeless.host.dispatchEvent(new CustomEvent('leafdown-link',{bubbles:true}));
+     },
+ });
+diff --git a/dist/root-block/edgeless/components/toolbar/note/note-menu.js b/dist/root-block/edgeless/components/toolbar/note/note-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/note/note-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/note/note-menu.js
+@@ -156,49 +156,15 @@
+               .activeMode=${'background'}
+               .tooltip=${'Image'}
+-              @click=${this._addImages}
+-              .disabled=${this._imageLoading}
+-            >
+-              ${ImageIcon}
+-            </edgeless-tool-icon-button>
+-
+-            <edgeless-tool-icon-button
+-              .activeMode=${'background'}
+-              .tooltip=${getTooltipWithShortcut('Link', '@')}
+-              @click=${() => {
+-                this._onHandleLinkButtonClick();
+-            }}
+-            >
+-              ${LinkIcon}
+-            </edgeless-tool-icon-button>
+-
+-            <edgeless-tool-icon-button
+-              .activeMode=${'background'}
+-              .tooltip=${'File'}
+-              @click=${async () => {
+-                const file = await openFileOrFiles();
+-                if (!file)
+-                    return;
+-                await addAttachments(this.edgeless.std, [file]);
+-                this.edgeless.gfx.tool.setTool('default');
+-                this.edgeless.std
+-                    .getOptional(TelemetryProvider)
+-                    ?.track('CanvasElementAdded', {
+-                    control: 'toolbar:general',
+-                    page: 'whiteboard editor',
+-                    module: 'toolbar',
+-                    segment: 'toolbar',
+-                    type: 'attachment',
+-                });
+-            }}
+-            >
+-              ${AttachmentIcon}
+-            </edgeless-tool-icon-button>
++              @click=${() => this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-media',{bubbles:true}))}
++            >${ImageIcon}</edgeless-tool-icon-button>
++            <edgeless-tool-icon-button .tooltip=${'Link'}
++              @click=${() => this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-link',{bubbles:true}))}
++            >${LinkIcon}</edgeless-tool-icon-button>
+           </div>
+-
+-          <div class="divider"></div>
++        <div class="divider"></div>
+ 
+           <!-- add to note -->
+           <div class="button-group-container">
+-            ${repeat(NOTE_MENU_ITEMS, item => item.childFlavour, item => html `
++            ${repeat(NOTE_MENU_ITEMS, item => item.childType, item => html `
+                 <edgeless-tool-icon-button
+                   .active=${childType === item.childType}
+diff --git a/dist/root-block/widgets/element-toolbar/change-frame-button.js b/dist/root-block/widgets/element-toolbar/change-frame-button.js
+--- a/dist/root-block/widgets/element-toolbar/change-frame-button.js
++++ b/dist/root-block/widgets/element-toolbar/change-frame-button.js
+@@ -81,26 +81,5 @@
+         }
+         _insertIntoPage() {
+-            if (!this.edgeless.doc.root)
+-                return;
+-            const rootModel = this.edgeless.doc.root;
+-            const notes = rootModel.children.filter(model => matchFlavours(model, ['affine:note']) &&
+-                model.displayMode !== NoteDisplayMode.EdgelessOnly);
+-            const lastNote = notes[notes.length - 1];
+-            const referenceFrame = this.frames[0];
+-            let targetParent = lastNote?.id;
+-            if (!lastNote) {
+-                const targetXYWH = deserializeXYWH(referenceFrame.xywh);
+-                targetXYWH[1] = targetXYWH[1] + targetXYWH[3];
+-                targetXYWH[3] = DEFAULT_NOTE_HEIGHT;
+-                const newAddedNote = this.edgeless.doc.addBlock('affine:note', {
+-                    xywh: serializeXYWH(...targetXYWH),
+-                }, rootModel.id);
+-                targetParent = newAddedNote;
+-            }
+-            this.edgeless.doc.addBlock('affine:surface-ref', {
+-                reference: this.frames[0].id,
+-                refFlavour: 'affine:frame',
+-            }, targetParent);
+-            toast(this.edgeless.host, 'Frame has been inserted into doc');
++            this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-insert',{bubbles:true, detail:this.frames[0].id}));
+         }
+         _setFrameBackground(color) {
+@@ -142,22 +121,4 @@
+             `
+                     : nothing,
+-                html `
+-          <editor-icon-button
+-            aria-label="Ungroup"
+-            .tooltip=${'Ungroup'}
+-            .iconSize=${'20px'}
+-            @click=${() => {
+-                    this.edgeless.doc.captureSync();
+-                    const frameMgr = this.edgeless.std.get(GfxExtensionIdentifier('frame-manager'));
+-                    frames.forEach(frame => frameMgr.removeAllChildrenFromFrame(frame));
+-                    frames.forEach(frame => {
+-                        this.edgeless.service.removeElement(frame);
+-                    });
+-                    this.edgeless.service.selection.clear();
+-                }}
+-          >
+-            ${UngroupButtonIcon}
+-          </editor-icon-button>
+-        `,
+                 when(this.edgeless.doc.awarenessStore.getFlag('enable_color_picker'), () => {
+                     const { type, colors } = packColorsWithColorScheme(colorScheme, background, this.frames[0].background);
+diff --git a/dist/root-block/edgeless/frame-manager.js b/dist/root-block/edgeless/frame-manager.js
+--- a/dist/root-block/edgeless/frame-manager.js
++++ b/dist/root-block/edgeless/frame-manager.js
+@@ -189,5 +189,5 @@
+      */
+     addElementsToFrame(frame, elements) {
+-        if (frame.isLocked())
++        if (this.gfx.doc.leafdownCrops || frame.isLocked())
+             return;
+         if (frame.childElementIds === undefined) {
+diff --git a/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js b/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js
+@@ -36,4 +36,5 @@
+ import { SignalWatcher } from '@blocksuite/global/utils';
+ import { computed } from '@preact/signals-core';
++import { drawingColor } from '../../panel/color-panel.js';
+ import { css, html, LitElement } from 'lit';
+ import { property } from 'lit/decorators.js';
+@@ -61,2 +62,51 @@
++    edgeless-slide-menu {
++      position: relative;
++      height: 41px;
++    }
++    edgeless-slide-menu::before {
++      content: '';
++      position: absolute;
++      inset: 0;
++      background: var(--affine-background-overlay-panel-color);
++      border: 1px solid var(--affine-border-color);
++      border-radius: 8px 8px 0 0;
++      border-bottom: none;
++    }
++    edgeless-slide-menu::part(scroller) {
++      height: 53px;
++      margin-top: -12px;
++      padding-top: 12px;
++      overflow-y: hidden;
++      background: transparent;
++      border-color: transparent;
++    }
++    button {
++      position: relative;
++      overflow: clip;
++      overflow-clip-margin: 10px;
++      height: 40px;
++      width: 36px;
++      padding: 0;
++      cursor: pointer;
++      border: none;
++      border-radius: 6px;
++      background: transparent;
++    }
++    button:focus-visible {
++      outline: 2px solid var(--affine-primary-color);
++      outline-offset: -2px;
++    }
++    button svg {
++      position: absolute;
++      inset: auto 0 0;
++      margin-inline: auto;
++      pointer-events: none;
++      transform: translateY(24px);
++    }
++    button:is(:hover, :focus-visible) svg { transform: translateY(19px); }
++    button[aria-pressed=true] svg { transform: translateY(0); }
++    @media (prefers-reduced-motion: no-preference) {
++      button svg { transition: transform 150ms ease-out; }
++    }
+     .menu-content {
+       display: flex;
+@@ -77,4 +127,25 @@
+       <edgeless-slide-menu>
+         <div class="menu-content">
++          <button type="button" aria-label="Pen" aria-pressed=${this.edgeless.doc.leafdownMarker === false}
++            @click=${() => {
++              if (this.edgeless.doc.leafdownMarker === false) return;
++              this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-marker', { bubbles: true, detail: false }));
++              this.onChange({ lineWidth: 4 });
++              this.requestUpdate();
++            }}>
++            <affine-tooltip>Pen</affine-tooltip>
++            <svg width="22" height="48" viewBox="0 0 22 48"><path fill="#ddd" d="M4 48V21L11 0L18 21V48Z"/><path fill="#888" d="M9 48V21H13V48Z"/></svg>
++          </button>
++          <button type="button" aria-label="Highlighter" aria-pressed=${this.edgeless.doc.leafdownMarker === true}
++            @click=${() => {
++              if (this.edgeless.doc.leafdownMarker === true) return;
++              this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-marker', { bubbles: true, detail: true }));
++              this.onChange({ lineWidth: 12 });
++              this.requestUpdate();
++            }}>
++            <affine-tooltip>Highlighter</affine-tooltip>
++            <svg width="22" height="48" viewBox="0 0 22 48"><path fill="#8cf" d="M7 13V6L15 2V13Z"/><path fill="#777" d="M3 48V22L6 12H16L19 22V48Z"/><path stroke="#8cf" stroke-width="3" d="M2 46H20"/></svg>
++          </button>
++          <menu-divider .vertical=${true}></menu-divider>
+           <edgeless-line-width-panel
+             .selectedSize=${this._props$.value.lineWidth}
+@@ -85,6 +156,6 @@
+           <edgeless-one-row-color-panel
+             .value=${color}
+-            .hasTransparent=${!this.edgeless.doc.awarenessStore.getFlag('enable_color_picker')}
+-            @select=${(e) => this.onChange({ color: e.detail })}
++            .hasTransparent=${false}
++            @select=${(e) => this.onChange({ color: drawingColor(e.detail) })}
+           ></edgeless-one-row-color-panel>
+         </div>
+diff --git a/dist/code-block/code-block-service.js b/dist/code-block/code-block-service.js
+--- a/dist/code-block/code-block-service.js
++++ b/dist/code-block/code-block-service.js
+@@ -6,5 +6,5 @@
+ import { createHighlighterCore, } from 'shiki';
+ import { bundledLanguagesInfo } from 'shiki';
+-import getWasm from 'shiki/wasm';
++import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
+ import { CODE_BLOCK_DEFAULT_DARK_THEME, CODE_BLOCK_DEFAULT_LIGHT_THEME, } from './highlight/const.js';
+ export class CodeBlockService extends BlockService {
+@@ -27,5 +27,5 @@
+         this.bindHotKey(textKeymap(this.std));
+         createHighlighterCore({
+-            loadWasm: getWasm,
++            engine: createJavaScriptRegexEngine(),
+         })
+             .then(async (highlighter) => {
+diff --git a/dist/root-block/edgeless/components/rects/edgeless-selected-rect.js b/dist/root-block/edgeless/components/rects/edgeless-selected-rect.js
+--- a/dist/root-block/edgeless/components/rects/edgeless-selected-rect.js
++++ b/dist/root-block/edgeless/components/rects/edgeless-selected-rect.js
+@@ -341,5 +341,6 @@
+       width: 20px;
+       height: 20px;
+-      background-image: url("data:image/svg+xml,%3Csvg width='26' height='26' viewBox='0 0 26 26' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M23 3H19C10.1634 3 3 10.1634 3 19V23' stroke='black' stroke-opacity='0.3' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E");
++      border: 2px solid currentColor;
++      border-radius: 50%;
+       background-size: contain;
+       background-repeat: no-repeat;
+@@ -672,5 +673,5 @@
+                         }
+                         this._cursorRotate += angle || 0;
+-                        cursor = generateCursorUrl(this._cursorRotate);
++                        cursor = 'grab';
+                     }
+                     else {
+diff --git a/dist/root-block/edgeless/gfx-tool/default-tool.js b/dist/root-block/edgeless/gfx-tool/default-tool.js
+--- a/dist/root-block/edgeless/gfx-tool/default-tool.js
++++ b/dist/root-block/edgeless/gfx-tool/default-tool.js
+@@ -516,4 +516,5 @@
+         }
+         if (!selected) {
++            if (this.doc.leafdownCrops) return;
+             const textFlag = this.doc.awarenessStore.getFlag('enable_edgeless_text');
+             if (textFlag) {
+diff --git a/dist/root-block/widgets/element-toolbar/index.js b/dist/root-block/widgets/element-toolbar/index.js
+--- a/dist/root-block/widgets/element-toolbar/index.js
++++ b/dist/root-block/widgets/element-toolbar/index.js
+@@ -225,5 +225,5 @@
+                 ? [
+                     renderAddFrameButton(edgeless, selectedElements),
+-                    renderAddGroupButton(edgeless, selectedElements),
++                    edgeless.doc.leafdownCrops ? nothing : renderAddGroupButton(edgeless, selectedElements),
+                     renderAlignButton(edgeless, selectedElements),
+                 ]
+@@ -255,5 +255,5 @@
+                 }
+             }
+-            buttons.push(html `<edgeless-lock-button
++            if (!edgeless.doc.leafdownCrops || selectedElements.length === 1) buttons.push(html `<edgeless-lock-button
+         .edgeless=${this.edgeless}
+       ></edgeless-lock-button>`);
+diff --git a/dist/root-block/widgets/element-toolbar/more-menu/config.js b/dist/root-block/widgets/element-toolbar/more-menu/config.js
+--- a/dist/root-block/widgets/element-toolbar/more-menu/config.js
++++ b/dist/root-block/widgets/element-toolbar/more-menu/config.js
+@@ -144,5 +144,5 @@
+             label: 'Copy',
+             type: 'copy',
+-            action: ({ edgeless }) => edgeless.clipboardController.copy(),
++            action: ({ edgeless }) => edgeless.host.dispatchEvent(new CustomEvent('leafdown-copy',{bubbles:true})),
+         },
+         {
+@@ -150,5 +150,5 @@
+             label: 'Duplicate',
+             type: 'duplicate',
+-            action: ({ edgeless, selectedElements }) => duplicate(edgeless, selectedElements),
++            action: ({ edgeless }) => edgeless.host.dispatchEvent(new CustomEvent('leafdown-duplicate',{bubbles:true})),
+         },
+         {
+@@ -294,4 +294,8 @@
+             action: ({ doc, selection, selectedElements, edgeless }) => {
+                 doc.captureSync();
++                if (selectedElements.length === 1 && selectedElements[0].flavour === 'affine:frame') {
++                    edgeless.host.dispatchEvent(new CustomEvent('leafdown-delete-frame', { bubbles: true, detail: selectedElements[0].id }));
++                    return;
++                }
+                 deleteElements(edgeless, selectedElements);
+                 selection.set({
+@@ -304,9 +308,7 @@
+ };
+ export const BUILT_IN_GROUPS = [
+-    sectionGroup,
++    { ...sectionGroup, items: sectionGroup.items.filter(item => item.type !== 'create-group') },
+     reorderGroup,
+-    openGroup,
+-    clipboardGroup,
+-    conversionsGroup,
++    { ...clipboardGroup, items: clipboardGroup.items.filter(item => item.type !== 'reload') },
+     deleteGroup,
+ ];
+diff --git a/dist/root-block/edgeless/components/text/edgeless-connector-label-editor.js b/dist/root-block/edgeless/components/text/edgeless-connector-label-editor.js
+--- a/dist/root-block/edgeless/components/text/edgeless-connector-label-editor.js
++++ b/dist/root-block/edgeless/components/text/edgeless-connector-label-editor.js
+@@ -283,4 +283,13 @@
+                 const center = connector.getPointByOffsetDistance(connector.labelOffset.distance);
+                 const bounds = Bound.fromCenter(center, newWidth, newHeight);
++                if (edgeless.doc.leafdownCrops && connector.text?.length) {
++                    const measured = TextUtils.normalizeTextBound({
++                        yText: connector.text,
++                        ...connector.labelStyle,
++                        ...connector.labelConstraints,
++                    }, bounds.clone());
++                    bounds.w = Math.ceil(Math.max(bounds.w, measured.w));
++                    bounds.center = center;
++                }
+                 const labelXYWH = bounds.toXYWH();
+                 if (!connector.labelXYWH ||
+diff --git a/dist/root-block/edgeless/gfx-tool/eraser-tool.js b/dist/root-block/edgeless/gfx-tool/eraser-tool.js
+--- a/dist/root-block/edgeless/gfx-tool/eraser-tool.js
++++ b/dist/root-block/edgeless/gfx-tool/eraser-tool.js
+@@ -3,5 +3,5 @@
+ import { Bound } from '@blocksuite/global/utils';
+ import { deleteElementsV2 } from '../utils/crud.js';
+-import { isTopLevelBlock } from '../utils/query.js';
++import { isFrameBlock, isTopLevelBlock } from '../utils/query.js';
+ const { getSvgPathFromStroke, getStroke, linePolygonIntersects } = CommonUtils;
+ class EraserOverlay extends Overlay {
+@@ -78,4 +78,18 @@
+         this._reset();
+     }
++    _pick(point) {
++        return this.gfx.getElementByPoint(...point, { all: true, hitThreshold: 6 })
++            .filter(el => !isFrameBlock(el) && !el.isLocked()).at(-1);
++    }
++    click(e) {
++        const element = this._pick(this.gfx.viewport.toModelCoord(e.x, e.y));
++        if (!element) return;
++        this.doc.captureSync();
++        deleteElementsV2(this.gfx, [element]);
++        this.doc.captureSync();
++    }
++    deactivate() {
++        this.activate();
++    }
+     dragEnd(_) {
+         deleteElementsV2(this.gfx, Array.from(this._eraseTargets));
+@@ -85,5 +99,7 @@
+     dragMove(e) {
+         const currentPoint = this.gfx.viewport.toModelCoord(e.point.x, e.point.y);
++        const hit = this._pick(currentPoint);
+         this._erasable.forEach(erasable => {
++            if (isFrameBlock(erasable)) return;
+             if (erasable.isLocked())
+                 return;
+@@ -92,5 +108,5 @@
+             if (isTopLevelBlock(erasable)) {
+                 const bound = Bound.deserialize(erasable.xywh);
+-                if (linePolygonIntersects(this._prevPoint, currentPoint, bound.points)) {
++                if (hit === erasable || linePolygonIntersects(this._prevPoint, currentPoint, bound.points)) {
+                     this._eraseTargets.add(erasable);
+                     const ele = this.std.view.getBlock(erasable.id);
+@@ -99,5 +115,5 @@
+             }
+             else {
+-                if (erasable.getLineIntersections(this._prevPoint, currentPoint)) {
++                if (hit === erasable || erasable.getLineIntersections(this._prevPoint, currentPoint)) {
+                     this._eraseTargets.add(erasable);
+                     erasable.opacity = 0.3;
+diff --git a/dist/root-block/edgeless/gfx-tool/connector-tool.js b/dist/root-block/edgeless/gfx-tool/connector-tool.js
+--- a/dist/root-block/edgeless/gfx-tool/connector-tool.js
++++ b/dist/root-block/edgeless/gfx-tool/connector-tool.js
+@@ -56,5 +56,18 @@
+         this._connector = connector;
+     }
+-    click() {
++    click(e) {
++        if (this._mode === ConnectorToolMode.Dragging && this.doc.leafdownCrops) {
++            if (!this._connector) {
++                this._createConnector();
++                if (this._connector) {
++                    this._allowCancel = true;
++                    this.doc.leafdownPendingConnector = this._connector.id;
++                }
++            } else {
++                this.findTargetByPoint([e.x, e.y]);
++                this.dragEnd();
++            }
++            return;
++        }
+         if (this._mode === ConnectorToolMode.Dragging)
+             return;
+@@ -75,4 +88,5 @@
+             this.gfx.surface?.deleteElement(id);
+         }
++        if (this.doc.leafdownCrops) delete this.doc.leafdownPendingConnector;
+         this._overlay?.clear();
+         this._mode = ConnectorToolMode.Dragging;
+@@ -89,4 +103,6 @@
+             return;
+         const connector = this._connector;
++        this._allowCancel = false;
++        if (this.doc.leafdownCrops) delete this.doc.leafdownPendingConnector;
+         this.doc.captureSync();
+         this.gfx.tool.setTool('default');
+@@ -97,4 +113,5 @@
+     }
+     dragStart() {
++        if (this.doc.leafdownPendingConnector) return;
+         if (this._mode === ConnectorToolMode.Quick)
+             return;
+@@ -114,8 +131,13 @@
+     }
+     pointerDown(e) {
++        if (this.doc.leafdownPendingConnector) return;
+         this._startPoint = this.gfx.viewport.toModelCoord(e.x, e.y);
+         this._source = this._overlay?.renderConnector(this._startPoint) ?? null;
+     }
+     pointerMove(e) {
++        if (this.doc.leafdownPendingConnector) {
++            this.findTargetByPoint([e.x, e.y]);
++            return;
++        }
+         if (this._mode === ConnectorToolMode.Dragging)
+             return;
+diff --git a/dist/root-block/edgeless/components/panel/line-width-panel.js b/dist/root-block/edgeless/components/panel/line-width-panel.js
+--- a/dist/root-block/edgeless/components/panel/line-width-panel.js
++++ b/dist/root-block/edgeless/components/panel/line-width-panel.js
+@@ -108,3 +108,4 @@
+       position: relative;
+-      cursor: default;
++      cursor: pointer;
++      touch-action: none;
+     }
+@@ -182,58 +183,11 @@
+                 return;
+-            let width = 0;
+-            let dragHandleOffsetX = 0;
+-            switch (selectedSize) {
+-                case LineWidth.Two:
+-                    width = 0;
+-                    break;
+-                case LineWidth.Four:
+-                    width = 16;
+-                    dragHandleOffsetX = 1;
+-                    break;
+-                case LineWidth.Six:
+-                    width = 32;
+-                    dragHandleOffsetX = 2;
+-                    break;
+-                case LineWidth.Eight:
+-                    width = 48;
+-                    dragHandleOffsetX = 3;
+-                    break;
+-                case LineWidth.Ten:
+-                    width = 64;
+-                    dragHandleOffsetX = 4;
+-                    break;
+-                default:
+-                    width = 80;
+-                    dragHandleOffsetX = 4;
+-            }
+-            dragHandleOffsetX += 4;
+-            this._lineWidthOverlay.style.width = `${width}%`;
+-            this._dragHandle.style.left = `${width}%`;
+-            this._dragHandle.style.transform = `translateY(-50%) translateX(${dragHandleOffsetX}px)`;
++            const step = Math.min(5, Math.max(0, Math.round(selectedSize / 2) - 1));
++            const offset = step * (this._lineWidthPanel.clientWidth - 16) / 5;
++            const size = 8 + step;
++            this._lineWidthPanel.setAttribute('aria-valuenow', String(2 + 2 * step));
++            this._lineWidthOverlay.style.width = offset + 'px';
++            this._dragHandle.style.left = (8 + offset) + 'px';
++            this._dragHandle.style.transform = 'translate(-50%, -50%)';
++            this._dragHandle.style.width = this._dragHandle.style.height = size + 'px';
+             this._updateIconsColor();
+-        }
+-        _updateLineWidthPanelByDragHandlePosition(dragHandlerPosition) {
+-            // Calculate the selected size based on the drag handle position.
+-            // Need to select the nearest size.
+-            let selectedSize = this.selectedSize;
+-            if (dragHandlerPosition <= 12) {
+-                selectedSize = LineWidth.Two;
+-            }
+-            else if (dragHandlerPosition > 12 && dragHandlerPosition <= 26) {
+-                selectedSize = LineWidth.Four;
+-            }
+-            else if (dragHandlerPosition > 26 && dragHandlerPosition <= 40) {
+-                selectedSize = LineWidth.Six;
+-            }
+-            else if (dragHandlerPosition > 40 && dragHandlerPosition <= 54) {
+-                selectedSize = LineWidth.Eight;
+-            }
+-            else if (dragHandlerPosition > 54 && dragHandlerPosition <= 68) {
+-                selectedSize = LineWidth.Ten;
+-            }
+-            else {
+-                selectedSize = LineWidth.Twelve;
+-            }
+-            this._updateLineWidthPanel(selectedSize);
+-            this._onSelect(selectedSize);
+         }
+@@ -247,3 +201,6 @@
+             this._disposables.addFromEvent(this, 'pointerup', this._onPointerUp);
+-            this._disposables.addFromEvent(this, 'pointerout', this._onPointerOut);
++            this._disposables.addFromEvent(this, 'lostpointercapture', () => {
++                this._dragConfig = null;
++                this._updateLineWidthPanel(this.selectedSize);
++            });
+         }
+@@ -256,3 +213,13 @@
+       <div
+-        class="line-width-panel"
++        class="line-width-panel" role="slider" aria-label="Thickness"
++        aria-valuemin="2" aria-valuemax="12" aria-valuenow=${this.selectedSize}
++        tabindex=${this.disable ? -1 : 0} aria-disabled=${this.disable}
++        @keydown=${e => {
++          if (this.disable) return;
++          const next = {ArrowLeft:-2, ArrowDown:-2, ArrowUp:2, ArrowRight:2, Home:-12, End:12}[e.key];
++          if (!next) return;
++          e.stopPropagation();
++          e.preventDefault();
++          this._onSelect(Math.min(12, Math.max(2, this.selectedSize + next)));
++        }}
+         @mousedown="${(e) => e.preventDefault()}"
+@@ -317,62 +284,21 @@
+             this._dragConfig = null;
+-            this._getDragHandlePosition = (e, config) => {
+-                const x = e.clientX;
+-                const { boundLeft, bottomLineWidth, stepWidth, containerWidth } = config;
+-                let steps;
+-                if (x <= boundLeft) {
+-                    steps = 0;
+-                }
+-                else if (x - boundLeft >= containerWidth) {
+-                    steps = 100;
+-                }
+-                else {
+-                    steps = Math.floor((x - boundLeft) / stepWidth);
+-                }
+-                // The drag handle should not be dragged to the left of the first icon or right of the last icon.
+-                // Calculate the drag handle position based on the steps.
+-                const bottomLineOffsetX = 4;
+-                const bottomLineStepWidth = (bottomLineWidth - bottomLineOffsetX) / 100;
+-                const dragHandlerPosition = steps * bottomLineStepWidth;
+-                return dragHandlerPosition;
+-            };
+-            this._onPointerDown = (e) => {
++            this._onPointerDown = e => {
++                if (this.disable || e.button !== 0) return;
+                 e.preventDefault();
+-                if (this.disable)
+-                    return;
+-                const { left, width } = this._lineWidthPanel.getBoundingClientRect();
+-                const bottomLineWidth = this._bottomLine.getBoundingClientRect().width;
+-                this._dragConfig = {
+-                    stepWidth: width / 100,
+-                    boundLeft: left,
+-                    containerWidth: width,
+-                    bottomLineWidth,
+-                };
++                this.setPointerCapture(e.pointerId);
++                this._dragConfig = this._lineWidthPanel.getBoundingClientRect();
+                 this._onPointerMove(e);
+             };
+-            this._onPointerMove = (e) => {
+-                e.preventDefault();
+-                if (!this._dragConfig)
+-                    return;
+-                const dragHandlerPosition = this._getDragHandlePosition(e, this._dragConfig);
+-                this._dragHandle.style.left = `${dragHandlerPosition}%`;
+-                this._lineWidthOverlay.style.width = `${dragHandlerPosition}%`;
+-                this._updateIconsColor();
++            this._onPointerMove = e => {
++                if (!this._dragConfig || !this.hasPointerCapture(e.pointerId)) return;
++                const { left, width } = this._dragConfig;
++                const step = Math.round(5 * (e.clientX - left - 8) / (width - 16));
++                this._dragConfig.size = 2 + 2 * Math.min(5, Math.max(0, step));
++                this._updateLineWidthPanel(this._dragConfig.size);
+             };
+-            this._onPointerOut = (e) => {
+-                // If the pointer is out of the line width panel
+-                // Stop dragging and update the selected size by nearest size.
+-                e.preventDefault();
+-                if (!this._dragConfig)
+-                    return;
+-                const dragHandlerPosition = this._getDragHandlePosition(e, this._dragConfig);
+-                this._updateLineWidthPanelByDragHandlePosition(dragHandlerPosition);
+-                this._dragConfig = null;
+-            };
+-            this._onPointerUp = (e) => {
+-                e.preventDefault();
+-                if (!this._dragConfig)
+-                    return;
+-                const dragHandlerPosition = this._getDragHandlePosition(e, this._dragConfig);
+-                this._updateLineWidthPanelByDragHandlePosition(dragHandlerPosition);
+-                this._dragConfig = null;
++            this._onPointerUp = e => {
++                if (!this._dragConfig || !this.hasPointerCapture(e.pointerId)) return;
++                this._onPointerMove(e);
++                this._onSelect(this._dragConfig.size);
++                this.releasePointerCapture(e.pointerId);
+             };
+diff --git a/dist/root-block/edgeless/components/panel/color-panel.js b/dist/root-block/edgeless/components/panel/color-panel.js
+--- a/dist/root-block/edgeless/components/panel/color-panel.js
++++ b/dist/root-block/edgeless/components/panel/color-panel.js
+@@ -37,5 +37,7 @@
+ import { css, html, LitElement, nothing } from 'lit';
+ import { property } from 'lit/decorators.js';
+-import { repeat } from 'lit/directives/repeat.js';
++export const drawingColor = value => value === '--affine-palette-transparent'
++    ? { normal: 'transparent' }
++    : typeof value === 'string' && value.startsWith('#') ? { normal: value } : value;
+ import { styleMap } from 'lit/directives/style-map.js';
+ export class ColorEvent extends Event {
+@@ -306,5 +308,5 @@
+         get palettes() {
+             return this.hasTransparent
+-                ? ['--affine-palette-transparent', ...this.options]
++                ? ['--affine-palette-transparent', ...this.options.filter(color => !isTransparent(color))]
+                 : this.options;
+         }
+@@ -319,5 +321,5 @@
+         render() {
+             return html `
+-      ${repeat(this.palettes, color => color, color => {
++      ${this.palettes.map(color => {
+                 const unit = ColorUnit(color, {
+                     hollowCircle: this.hollowCircle,
+@@ -334,5 +336,10 @@
+           `;
+             })}
+-      </div>
++      <button type="button" class="color-container" aria-label="Custom color"
++        style="border:0;background:conic-gradient(#ff6171,#ffdb44,#43ce83,#57acff,#a473ff,#ff6171)"
++        @click=${event => this.dispatchEvent(new CustomEvent('leafdown-color', {
++            bubbles: true, composed: true,
++            detail: { anchor: event.currentTarget, color: this.value, select: value => this.onSelect(value) },
++        }))}><affine-tooltip>Custom color</affine-tooltip></button>
+       <slot name="custom"></slot>
+     `;
+diff --git a/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js b/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js
+@@ -38,4 +38,5 @@
+ import { SignalWatcher } from '@blocksuite/global/utils';
+ import { computed } from '@preact/signals-core';
++import { drawingColor } from '../../panel/color-panel.js';
+ import { css, html, LitElement } from 'lit';
+ import { property } from 'lit/decorators.js';
+@@ -140,6 +141,6 @@
+           <edgeless-one-row-color-panel
+             .value=${color}
+-            .hasTransparent=${!this.edgeless.doc.awarenessStore.getFlag('enable_color_picker')}
+-            @select=${(e) => this.onChange({ stroke: e.detail })}
++            .hasTransparent=${false}
++            @select=${(e) => this.onChange({ stroke: drawingColor(e.detail) })}
+           ></edgeless-one-row-color-panel>
+         </div>
+diff --git a/dist/root-block/edgeless/components/toolbar/shape/shape-menu.js b/dist/root-block/edgeless/components/toolbar/shape/shape-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/shape/shape-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/shape/shape-menu.js
+@@ -38,4 +38,5 @@
+ import { SignalWatcher, WithDisposable } from '@blocksuite/global/utils';
+ import { computed, effect, signal } from '@preact/signals-core';
++import { drawingColor } from '../../panel/color-panel.js';
+ import { css, html, LitElement } from 'lit';
+ import { property } from 'lit/decorators.js';
+@@ -184,6 +185,6 @@
+                     .recordLastProps(`shape:${shapeName}`, {
+                     filled,
+-                    fillColor,
+-                    strokeColor,
++                    fillColor: drawingColor(fillColor),
++                    strokeColor: drawingColor(strokeColor),
+                 });
+                 this.onChange(shapeName);
+diff --git a/dist/root-block/edgeless/edgeless-root-service.js b/dist/root-block/edgeless/edgeless-root-service.js
+--- a/dist/root-block/edgeless/edgeless-root-service.js
++++ b/dist/root-block/edgeless/edgeless-root-service.js
+@@ -1,2 +1,3 @@
++import { drawingColor } from './components/panel/color-panel.js';
+ import { elementRenderers, } from '@blocksuite/affine-block-surface';
+ import { MindmapElementModel, RootBlockSchema, } from '@blocksuite/affine-model';
+@@ -90,4 +91,13 @@
+         this.TemplateJob = TemplateJob;
+         this.updateElement = (id, props) => {
++            if (this.doc.leafdownCrops) {
++                props = { ...props };
++                for (const key of ['color', 'fillColor', 'strokeColor', 'stroke', 'background']) {
++                    if (key in props) props[key] = drawingColor(props[key]);
++                }
++                if (props.labelStyle?.color) {
++                    props.labelStyle = { ...props.labelStyle, color: drawingColor(props.labelStyle.color) };
++                }
++            }
+             const element = this._surface.getElementById(id);
+             if (element) {
+diff --git a/dist/root-block/widgets/element-toolbar/change-brush-button.js b/dist/root-block/widgets/element-toolbar/change-brush-button.js
+--- a/dist/root-block/widgets/element-toolbar/change-brush-button.js
++++ b/dist/root-block/widgets/element-toolbar/change-brush-button.js
+@@ -151,4 +151,5 @@
+             <edgeless-color-panel
+               .value=${selectedColor}
++              .hasTransparent=${false}
+               @select=${this._setBrushColor}
+             >
+diff --git a/dist/root-block/edgeless/components/toolbar/mixins/tool.mixin.js b/dist/root-block/edgeless/components/toolbar/mixins/tool.mixin.js
+--- a/dist/root-block/edgeless/components/toolbar/mixins/tool.mixin.js
++++ b/dist/root-block/edgeless/components/toolbar/mixins/tool.mixin.js
+@@ -118,4 +118,7 @@
+                 this._disposables.add(effect(() => {
+                     this._updateActiveEdgelessTool();
++                    const tool = this.edgeless.gfx.tool.currentToolName$.value;
++                    if (this.popper && !(Array.isArray(this.type) ? this.type.includes(tool) : this.type === tool))
++                        this.popper.dispose();
+                 }));
+             }
+diff --git a/dist/root-block/edgeless/components/toolbar/shape/shape-draggable.js b/dist/root-block/edgeless/components/toolbar/shape/shape-draggable.js
+--- a/dist/root-block/edgeless/components/toolbar/shape/shape-draggable.js
++++ b/dist/root-block/edgeless/components/toolbar/shape/shape-draggable.js
+@@ -191,5 +191,5 @@
+                 scopeElement: this.toolbarContainer,
+                 standardWidth: 100,
+-                clickToDrag: true,
++                clickToDrag: false,
+                 onOverlayCreated: (overlay, element) => {
+                     const shapeName = this.draggableController.states.draggingElement?.data.name;
+@@ -242,5 +242,5 @@
+                 onElementClick: el => {
+                     this.onShapeClick?.(el.data);
+-                    this._setShapeOverlayLock(true);
++                    this._setShapeOverlayLock(false);
+                 },
+                 onEnterOrLeaveScope: (overlay, isOutside) => {
+diff --git a/dist/root-block/edgeless/gfx-tool/note-tool.js b/dist/root-block/edgeless/gfx-tool/note-tool.js
+--- a/dist/root-block/edgeless/gfx-tool/note-tool.js
++++ b/dist/root-block/edgeless/gfx-tool/note-tool.js
+@@ -81,5 +81,5 @@
+         };
+         const point = new Point(e.point.x, e.point.y);
+-        addNote(this.std, point, options);
++        addNote(this.std, point, options, 320);
+     }
+     deactivate() {
+@@ -95,10 +95,10 @@
+             childFlavour,
+             childType,
+-            collapse: true,
++            collapse: false,
+         };
+         const [viewX, viewY] = this.gfx.viewport.toViewCoord(x, y);
+         const point = new Point(viewX, viewY);
+         this.doc.captureSync();
+-        addNote(this.std, point, options, Math.max(width, DEFAULT_NOTE_WIDTH), Math.max(height, DEFAULT_NOTE_HEIGHT));
++        addNote(this.std, point, options, Math.max(width, 200), Math.max(height, DEFAULT_NOTE_HEIGHT));
+     }
+     dragMove(e) {
+diff --git a/dist/note-block/note-edgeless-block.js b/dist/note-block/note-edgeless-block.js
+--- a/dist/note-block/note-edgeless-block.js
++++ b/dist/note-block/note-edgeless-block.js
+@@ -140,5 +140,5 @@
+ })();
+ export { EdgelessNoteMask };
+-const ACTIVE_NOTE_EXTRA_PADDING = 20;
++const ACTIVE_NOTE_EXTRA_PADDING = 0;
+ let EdgelessNoteBlockComponent = (() => {
+     let _classSuper = toGfxBlockComponent(NoteBlockComponent);
+diff --git a/dist/frame-block/frame-block.js b/dist/frame-block/frame-block.js
+--- a/dist/frame-block/frame-block.js
++++ b/dist/frame-block/frame-block.js
+@@ -52,4 +52,8 @@
+             if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+         }
++        createRenderRoot() {
++            if (!this.closest('edgeless-editor')?.doc?.leafdownCrops) return super.createRenderRoot();
++            return this.shadowRoot ?? this.attachShadow({ mode: 'open' });
++        }
+         get rootService() {
+             return this.std.getService('affine:page');
+@@ -102,4 +106,5 @@
+                 zIndex: `${frameIndex}`,
+                 backgroundColor,
++                boxSizing: 'border-box',
+                 height: '100%',
+                 width: '100%',
+diff --git a/dist/root-block/edgeless/components/toolbar/common/slide-menu.js b/dist/root-block/edgeless/components/toolbar/common/slide-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/common/slide-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/common/slide-menu.js
+@@ -193,5 +193,5 @@
+         </div>
+         <div
+-          class="menu-container"
++          class="menu-container" part="scroller"
+           style=${styleMap({ '--menu-height': this.height })}
+         >

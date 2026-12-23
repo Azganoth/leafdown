@@ -83,7 +83,11 @@ export class ExternalChangeDialogs {
     const viewState = documentEditorBridge.getViewState(document.path);
     const name = getPathParts(document.path).name;
     const options = {
-      detail: document.path,
+      detail:
+        document.externalChange.kind === "modified" &&
+        document.externalChange.fingerprint.includes("/")
+          ? document.path + ".drawing.json"
+          : document.path,
       cancelLabel: t("session.unsavedChanges.cancel"),
     };
     const missing = document.externalChange.kind === "missing";

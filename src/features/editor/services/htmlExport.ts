@@ -7,6 +7,7 @@ import {
 } from "@milkdown/kit/prose/model";
 import { Transform } from "@milkdown/kit/prose/transform";
 
+import type { DrawingScene } from "@/features/document";
 import { TaskLimiter } from "@/lib/async";
 import { encodeBase64 } from "@/lib/base64";
 import { t } from "@/lib/i18n";
@@ -15,6 +16,7 @@ import { getPathParts, getRelativePath, isSamePath, toSlashPath } from "@/lib/pa
 import { mermaidSourceError } from "../plugins/codeBlockView";
 import { isMermaidCodeBlock } from "../plugins/mermaidMode";
 import { readCodeFenced } from "../utils/codeMarkdown";
+import { renderFrame } from "../utils/drawingRenderer";
 import {
   FOOTNOTE_DEFINITION_NODE_NAME,
   getFootnoteDefinitionLabel,
@@ -47,6 +49,7 @@ export interface HtmlExportSnapshot {
 }
 
 export interface HtmlExportOptions extends MarkdownReferenceContext {
+  drawing?: DrawingScene;
   outputPath: string;
   title: string;
 }
@@ -282,6 +285,7 @@ export const renderHtmlExport = async (
       return { kind: "omitted" };
     };
 
+    if (/^leafdown-frame:/iu.test(target)) return omit("unsupported");
     if (remoteImage) {
       return { kind: "embedded", src: toImageDataUri(remoteImage) };
     }
@@ -421,8 +425,41 @@ export const renderHtmlExport = async (
     warnings.push({ kind: "mathFonts" });
   }
 
+  const crops = new Map<string, string>();
+  const references: ProseMirrorNode[] = [];
+  doc.descendants((node) => {
+    if (node.type.name === "drawing_frame") references.push(node);
+  });
+  let emitted = 0;
+  for (const node of references) {
+    const id = String(node.attrs.id);
+    const frame = options.drawing?.frames.find((item) => item.id === id);
+    try {
+      const url =
+        crops.get(id) ??
+        (options.drawing && frame ? (await renderFrame(options.drawing, frame)).url : undefined);
+      if (!url || emitted + url.length > 32 * 1024 * 1024) {
+        warnings.push({
+          kind: "image",
+          target: String(node.attrs.description),
+          reason: url ? "tooLarge" : "missing",
+        });
+        continue;
+      }
+      emitted += url.length;
+      crops.set(id, url);
+    } catch {
+      warnings.push({
+        kind: "image",
+        target: String(node.attrs.description),
+        reason: "unreadable",
+      });
+    }
+  }
   const page = document.implementation.createHTMLDocument("");
   const writer = new HtmlExportWriter(page, doc, {
+    crops,
+    remaining: emitted,
     images,
     links,
     wikiLinks,
@@ -436,6 +473,8 @@ export const renderHtmlExport = async (
 };
 
 interface HtmlExportResources {
+  crops: Map<string, string>;
+  remaining: number;
   images: ReadonlyMap<string, ImageEmbed>;
   links: ReadonlyMap<string, LinkResolution>;
   wikiLinks: ReadonlyMap<string, LinkResolution>;
@@ -549,6 +588,13 @@ class HtmlExportWriter {
       code_block: (node) => this.codeBlock(node),
       hr: () => ["hr"],
       hardbreak: () => ["br"],
+      drawing_frame: (node) => {
+        const src = this.resources.crops.get(String(node.attrs.id));
+        const alt = String(node.attrs.description);
+        if (!src || src.length > this.resources.remaining) return ["p", alt];
+        this.resources.remaining -= src.length;
+        return ["figure", { style: "background:#18191c;margin:1em 0" }, ["img", { src, alt }]];
+      },
       image: (node) => this.image(node),
       bullet_list: (node) => this.list("ul", node),
       ordered_list: (node) => this.list("ol", node),

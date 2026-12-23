@@ -1,0 +1,11 @@
+BlockSuite by toeverything
+
+Leafdown uses BlockSuite components under the Mozilla Public License 2.0.
+You can obtain the license at https://www.mozilla.org/MPL/2.0/
+and the corresponding source files in the src directories of these packages.
+
+https://registry.npmjs.org/@blocksuite/block-std/-/block-std-0.19.5.tgz
+https://registry.npmjs.org/@blocksuite/global/-/global-0.19.5.tgz
+https://registry.npmjs.org/@blocksuite/inline/-/inline-0.19.5.tgz
+https://registry.npmjs.org/@blocksuite/store/-/store-0.19.5.tgz
+https://registry.npmjs.org/@blocksuite/sync/-/sync-0.19.5.tgz

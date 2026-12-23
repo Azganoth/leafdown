@@ -97,6 +97,24 @@ describe("folder entry workflows", () => {
     expect(useSessionStore.getState().activeDocument).toEqual(activeDocument);
   });
 
+  it.each([
+    ["original", "renamed"],
+    ["stale", "stale"],
+  ])("rebases only the verified drawing version on rename (%s)", async (fingerprint, expected) => {
+    const activeDocument = createSavedDocument({
+      drawing: { scene: null, fingerprint, unavailable: false },
+    });
+    setDefaultSession({ activeDocument, folderContext });
+    mockFolderEntryCommands({
+      renameFolderEntry: () => ({
+        path: CREATED_ARTICLE_PATH,
+        drawingVersions: ["original", "renamed"],
+      }),
+    });
+    await renameFolderEntry(TEST_MARKDOWN_FILE_PATH, "plan");
+    expect(useSessionStore.getState().activeDocument?.drawing?.fingerprint).toBe(expected);
+  });
+
   it("moves the active document, its recent entry, and its editor content on rename", async () => {
     const renamedPath = `${TEST_NOTES_FOLDER_PATH}/intro.md`;
     const activeDocument = createSavedDocument({ content: "# Old", isDirty: true });

@@ -1,3 +1,4 @@
+export * from "./utils/drawing";
 export {
   ensureHtmlExtension,
   ensureMarkdownExtension,
@@ -17,6 +18,8 @@ export {
   type WriteMarkdownDocumentOptions,
 } from "./services/markdownDocument";
 export {
+  recoverDrawing,
+  trashDrawing,
   MARKDOWN_DOCUMENT_CHANGED_EVENT,
   unwatchMarkdownDocument,
   watchMarkdownDocument,

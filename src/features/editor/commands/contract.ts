@@ -85,6 +85,8 @@ export const EDITOR_COMMAND_IDS = [
   "insert.heading5",
   "insert.heading6",
   "insert.image",
+  "insert.drawing",
+  "view.drawing",
   "insert.orderedList",
   "insert.unorderedList",
   "insert.taskList",

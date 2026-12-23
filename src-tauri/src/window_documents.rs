@@ -47,6 +47,7 @@ struct DocumentPathPayload {
 struct DocumentsMovedPayload {
     from_path: String,
     to_path: String,
+    drawing_versions: Option<[String; 2]>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -345,6 +346,7 @@ pub(crate) fn notify_documents_moved(
     window: Window,
     from_path: String,
     to_path: String,
+    drawing_versions: Option<[String; 2]>,
 ) -> Result<(), WindowDocumentsError> {
     validate_path(from_path.as_str())?;
     validate_path(to_path.as_str())?;
@@ -353,7 +355,11 @@ pub(crate) fn notify_documents_moved(
         &app,
         window.label(),
         DOCUMENTS_MOVED_EVENT,
-        DocumentsMovedPayload { from_path, to_path },
+        DocumentsMovedPayload {
+            from_path,
+            to_path,
+            drawing_versions,
+        },
     );
 
     Ok(())

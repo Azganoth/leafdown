@@ -132,6 +132,7 @@ import {
 } from "../plugins/documentEnd";
 import { createLeafdownDocumentStatusPlugin } from "../plugins/documentStatus";
 import { createLeafdownDoubleClickSelectionPlugin } from "../plugins/doubleClickSelection";
+import { frameRemark, drawingFrame, drawingKeys, drawingView } from "../plugins/drawing";
 import {
   commitFootnoteDefinitionLabels,
   createLeafdownFootnoteDefinitionLabelPlugin,
@@ -404,6 +405,10 @@ export const createMilkdownEditor = async ({
     .use(createLeafdownAutolinkLiteralPositionPlugin())
     .use(createLeafdownMathRemarkPlugin())
     .use(createLeafdownCitationRemarkPlugin())
+    .use(frameRemark())
+    .use(drawingFrame)
+    .use(drawingKeys())
+    .use(drawingView())
     .use(createLeafdownFrontmatterRemarkPlugin())
     .use(createLeafdownCharacterReferencePlugin())
     .use(createLeafdownReferenceLinkPlugin())
@@ -538,6 +543,7 @@ export const createMilkdownEditor = async ({
           [MATH_MARKDOWN_TYPE]: serializeMath,
           [CITATION_MARKDOWN_TYPE]: serializeCitation,
           leafdownCallout: serializeCallout,
+          leafdownFrame: (node: { value?: string }) => node.value ?? "",
           leafdownFrontmatter: serializeFrontmatter,
           [RAW_HTML_MARKDOWN_TYPE]: serializeRawHtml,
           [WIKI_LINK_MARKDOWN_TYPE]: serializeWikiLink,

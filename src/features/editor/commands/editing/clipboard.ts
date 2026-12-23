@@ -15,6 +15,7 @@ import {
   getDefaultClipboardPayload,
   type EditorClipboardPayload,
 } from "../../utils/clipboard";
+import { pasteCopiedFrame } from "../../utils/frameClipboard";
 import { getEditorView } from "../../utils/milkdown";
 
 type ClipboardPayload = Omit<EditorClipboardPayload, "html"> &
@@ -164,7 +165,7 @@ const pasteRichText = async (view: EditorView) => {
 
   if (html) {
     view.focus();
-    return view.pasteHTML(html);
+    return pasteCopiedFrame(view, html) || view.pasteHTML(html);
   }
 
   return pasteText(view);
@@ -228,7 +229,7 @@ export const paste = async (editor: Editor, format: ClipboardPasteFormat) => {
 
       if (html) {
         view.focus();
-        return view.pasteHTML(html);
+        return pasteCopiedFrame(view, html) || view.pasteHTML(html);
       }
 
       return pasteMarkdown(editor, view);

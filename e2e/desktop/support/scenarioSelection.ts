@@ -4,6 +4,7 @@ const scenarioTargets = {
   citations: ["citations"],
   "command-palette": ["command-palette"],
   frontmatter: ["frontmatter"],
+  drawing: ["drawing"],
   diagnostics: ["diagnostics"],
   "document-lifecycle": ["document-lifecycle"],
   "document-tabs": ["document-tabs"],

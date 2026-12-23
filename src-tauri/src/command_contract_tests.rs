@@ -991,3 +991,83 @@ fn tree_contains_path(tree: &Value, expected_path: &str) -> bool {
         .iter()
         .any(|child| tree_contains_path(child, expected_path))
 }
+
+#[test]
+fn drawing_only_save_preserves_markdown_and_rejects_stale_companions() {
+    let root = TestDirectory::new("drawing-command");
+    let path = root.write_file_with_content("notes.md", b"prose");
+    let history = History::new(Some(root.path("history")));
+    let save = |expected: Option<String>, title: &str| {
+        let capture=serde_json::from_value(serde_json::json!({"drawing":{
+            "expected":expected,"markdown":document::fingerprint_bytes(b"prose"),"inkOnly":true,"changed":true,
+            "scene":{"format":"leafdown-drawing","owner":"","id":"s","version":1,"objects":[],"assets":[],
+            "frames":[{"id":"a","bounds":[0,0,40,50],"title":title,"scale":1,"order":0}]}
+        }})).unwrap();
+        tauri::async_runtime::block_on(document::save_with_history(
+            history.clone(),
+            path.to_string_lossy().into_owned(),
+            "ignored".into(),
+            DocumentEncoding::UTF8,
+            None,
+            None,
+            Some(capture),
+        ))
+    };
+    let time = fs::metadata(&path).unwrap().modified().unwrap();
+    let first = serde_json::to_value(save(None, "one").unwrap()).unwrap();
+    let digest = first["drawing"]["fingerprint"].as_str().unwrap();
+    assert_eq!(first["drawing"]["scene"]["owner"], "notes.md");
+    assert!(save(None, "collision").is_err());
+    assert!(!save(Some(digest.into()), "two").unwrap().history_warning);
+    assert!(save(Some(digest.into()), "stale").is_err());
+    let opened = serde_json::to_value(document::read_markdown_file(&path, None).unwrap()).unwrap();
+    assert_eq!(opened["drawing"]["scene"]["frames"][0]["title"], "two");
+    assert_eq!(fs::read(&path).unwrap(), b"prose");
+    assert_eq!(time, fs::metadata(&path).unwrap().modified().unwrap());
+}
+
+#[test]
+fn raster_import_refuses_svg_and_malformed_content() {
+    for input in ["PHN2Zy8+", "not-base64", "iVBORw0KGgo="] {
+        assert!(
+            tauri::async_runtime::block_on(document::drawing::validate_drawing_image(
+                input.to_string()
+            ))
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn drawing_import_rejects_over_budget_decoded_pixels_across_assets() {
+    use ::image::{GrayImage, ImageFormat, Luma};
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let mut assets = Vec::new();
+    for i in 0..5 {
+        let mut encoded = std::io::Cursor::new(Vec::new());
+        GrayImage::from_pixel(2000, 2000, Luma([i]))
+            .write_to(&mut encoded, ImageFormat::Png)
+            .unwrap();
+        let data = STANDARD.encode(encoded.into_inner());
+        let asset = tauri::async_runtime::block_on(document::drawing::validate_drawing_image(data))
+            .unwrap();
+        assets.push(asset);
+        if i == 0 {
+            let mut scene = serde_json::json!({"format":"leafdown-drawing","id":"s","owner":"a.md","version":1,"frames":[],"objects":[],"assets":assets});
+            assert_eq!(scene["assets"][0]["pixels"], 4_000_000);
+            scene["assets"][0]["pixels"] = serde_json::json!(1);
+            assert!(
+                tauri::async_runtime::block_on(document::drawing::validate_drawing_scene(scene))
+                    .is_err()
+            );
+        }
+        if i >= 3 {
+            let scene = serde_json::json!({"format":"leafdown-drawing","id":"s","owner":"a.md","version":1,"frames":[],"objects":[],"assets":assets});
+            assert_eq!(
+                tauri::async_runtime::block_on(document::drawing::validate_drawing_scene(scene))
+                    .is_ok(),
+                i == 3
+            );
+        }
+    }
+}

@@ -1,4 +1,4 @@
-import { Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
+import { NodeSelection, Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 
@@ -174,6 +174,11 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
     };
 
     const requestSelectionPopup = (view: EditorView, source: ContextPopupSource) => {
+      if (
+        view.state.selection instanceof NodeSelection &&
+        view.state.selection.node.type.name === "drawing_frame"
+      )
+        return false;
       if (!canMeasureSelection(view)) {
         return false;
       }

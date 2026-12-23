@@ -232,7 +232,7 @@ describe("editor-context-popup", () => {
       within(objects)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["Image", "Code block", "Table", "Horizontal rule"]);
+    ).toEqual(["Image", "Drawing frame...", "Code block", "Table", "Horizontal rule"]);
     expect(within(objects).getByRole("menuitem", { name: "Table" })).toHaveAttribute(
       "aria-disabled",
       "true",

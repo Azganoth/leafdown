@@ -1037,3 +1037,37 @@ fn raster_import_refuses_svg_and_malformed_content() {
         );
     }
 }
+
+#[test]
+fn drawing_import_rejects_over_budget_decoded_pixels_across_assets() {
+    use ::image::{GrayImage, ImageFormat, Luma};
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let mut assets = Vec::new();
+    for i in 0..5 {
+        let mut encoded = std::io::Cursor::new(Vec::new());
+        GrayImage::from_pixel(2000, 2000, Luma([i]))
+            .write_to(&mut encoded, ImageFormat::Png)
+            .unwrap();
+        let data = STANDARD.encode(encoded.into_inner());
+        let asset = tauri::async_runtime::block_on(document::drawing::validate_drawing_image(data))
+            .unwrap();
+        assets.push(asset);
+        if i == 0 {
+            let mut scene = serde_json::json!({"format":"leafdown-drawing","id":"s","owner":"a.md","version":1,"frames":[],"objects":[],"assets":assets});
+            assert_eq!(scene["assets"][0]["pixels"], 4_000_000);
+            scene["assets"][0]["pixels"] = serde_json::json!(1);
+            assert!(
+                tauri::async_runtime::block_on(document::drawing::validate_drawing_scene(scene))
+                    .is_err()
+            );
+        }
+        if i >= 3 {
+            let scene = serde_json::json!({"format":"leafdown-drawing","id":"s","owner":"a.md","version":1,"frames":[],"objects":[],"assets":assets});
+            assert_eq!(
+                tauri::async_runtime::block_on(document::drawing::validate_drawing_scene(scene))
+                    .is_ok(),
+                i == 3
+            );
+        }
+    }
+}

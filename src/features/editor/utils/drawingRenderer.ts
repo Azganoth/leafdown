@@ -9,9 +9,70 @@ import type {
 
 const CACHE_LIMIT = 32 * 1024 * 1024;
 const MAX_PIXELS = 4_000_000;
-const previews = new WeakMap<DrawingScene, Map<string, { url: string; size: number }>>();
+interface Preview {
+  url: string;
+  size: number;
+  scene: WeakRef<DrawingScene>;
+}
+const previews = new WeakMap<HTMLElement, Map<string, Preview>>();
 export const intersects = ([x, y, w, h]: Bounds, [a, b, c, d]: Bounds) =>
   x < a + c && a < x + w && y < b + d && b < y + h;
+export const paintsFrame = (item: DrawingObject, crop: Bounds) => {
+  if (item.kind === "connector") {
+    const [[a, b], [c, d]] = item.points;
+    const margin = 2 * Math.max(10, item.width * 3) + item.width;
+    const [x, y, w, h] = item.bounds;
+    return (
+      intersects(
+        [
+          Math.min(a, c) - margin,
+          Math.min(b, d) - margin,
+          Math.abs(a - c) + 2 * margin,
+          Math.abs(b - d) + 2 * margin,
+        ],
+        crop,
+      ) ||
+      (!!item.text && !!item.label?.bounds && intersects(item.label.bounds, crop)) ||
+      (!!item.text &&
+        intersects(
+          [
+            x + w / 2 - Math.max(60, w / 2),
+            y + h / 2 - 32,
+            Math.max(120, w),
+            64 + 30 * item.text.split("\n").length,
+          ],
+          crop,
+        ))
+    );
+  }
+  const [x, y, w, h] = item.bounds;
+  if (item.rotation) {
+    const r = (item.rotation * Math.PI) / 180;
+    const width = Math.abs(w * Math.cos(r)) + Math.abs(h * Math.sin(r)) + item.width;
+    const height = Math.abs(w * Math.sin(r)) + Math.abs(h * Math.cos(r)) + item.width;
+    return intersects([x + (w - width) / 2, y + (h - height) / 2, width, height], crop);
+  }
+  const pad = item.style === "none" || item.kind === "image" ? 0 : item.width / 2;
+  return intersects([x - pad, y - pad, w + 2 * pad, h + 2 * pad], crop);
+};
+
+export const samePreview = (before: DrawingScene, after: DrawingScene, id: string) => {
+  if (before.id !== after.id) return false;
+  const frame = after.frames.find((f) => f.id === id);
+  const prior = before.frames.find((f) => f.id === id);
+  if (
+    !frame ||
+    !prior ||
+    frame.background !== prior.background ||
+    frame.bounds.some((v, i) => v !== prior.bounds[i])
+  )
+    return false;
+  const visible = (o: DrawingObject) => paintsFrame(o, frame.bounds);
+  const a = before.objects.filter(visible);
+  const b = after.objects.filter(visible);
+  return a.length === b.length && a.every((o, i) => o === b[i]);
+};
+
 const endpoint = (ctx: CanvasRenderingContext2D, kind: Endpoint, [x, y]: Point, angle: number) => {
   if (kind === "none") return;
   ctx.save();
@@ -38,6 +99,11 @@ export const drawObject = (
 ) => {
   const [x, y, w, h] = o.bounds;
   ctx.save();
+  if (o.rotation) {
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.rotate((o.rotation * Math.PI) / 180);
+    ctx.translate(-x - w / 2, -y - h / 2);
+  }
   ctx.lineWidth = o.width;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -45,7 +111,17 @@ export const drawObject = (
   ctx.fillStyle = o.fill;
   ctx.beginPath();
   if (o.style === "dashed") ctx.setLineDash([o.width * 3, o.width * 2]);
-  if (o.kind === "image") {
+  if (o.kind === "note" && o.note) {
+    const { style, radius, border, scale } = o.note;
+    ctx.roundRect(x, y, w, h, radius * scale);
+    ctx.fill();
+    if (style !== "none" && border) {
+      ctx.strokeStyle = "rgba(128,128,128,0.3)";
+      ctx.lineWidth = border * scale;
+      if (style === "dashed") ctx.setLineDash([border * scale * 3, border * scale * 2]);
+      ctx.stroke();
+    }
+  } else if (o.kind === "image") {
     if (asset) ctx.drawImage(asset, x, y, w, h);
   } else if (o.kind === "pen" || o.kind === "highlighter") {
     if (o.kind === "highlighter") ctx.globalAlpha = 0.35;
@@ -87,23 +163,96 @@ export const drawObject = (
   }
   if (o.text) {
     const note = o.kind === "note";
-    ctx.fillStyle = o.kind === "connector" || o.fill === "transparent" ? o.color : "#202329";
-    ctx.textAlign = note ? "left" : "center";
+    const dark =
+      o.fill.startsWith("#") &&
+      [0.299, 0.587, 0.114].reduce(
+        (n, weight, i) => n + weight * parseInt(o.fill.slice(i * 2 + 1, i * 2 + 3), 16),
+        0,
+      ) < 128;
+    ctx.fillStyle =
+      o.kind === "connector" || o.fill === "transparent" ? o.color : dark ? "#eee" : "#202329";
+    if (o.label) ctx.fillStyle = o.label.color;
+    ctx.textAlign = note ? "left" : (o.label?.align ?? "center");
     ctx.textBaseline = "middle";
     if (o.kind !== "connector") {
       ctx.beginPath();
       ctx.rect(x, y, w, h);
       ctx.clip();
     }
-    let top = note ? y + 20 : y + h / 2;
+    const box = o.label?.bounds ?? o.bounds;
+    const [left, upper, width, height] = box;
+    const size = o.label?.size ?? 16;
+    let top = note
+      ? y + 20
+      : o.label?.vertical === "top" && o.kind === "shape"
+        ? y + size
+        : o.label?.vertical === "bottom" && o.kind === "shape"
+          ? y + h - size
+          : upper + height / 2;
+    if (note && o.blocks?.length) {
+      let collapsedDepth = Infinity;
+      for (const block of o.blocks) {
+        if (block.depth > collapsedDepth) continue;
+        collapsedDepth = block.collapsed ? block.depth : Infinity;
+        const heading = block.kind.startsWith("h");
+        const fontSize = (heading ? 26 - Number(block.kind[1]) * 2 : 16) * (o.note?.scale ?? 1);
+        const indent = x + 12 + block.depth * 18;
+        let pos = indent;
+        const prefix =
+          block.kind === "todo"
+            ? block.checked
+              ? "☑ "
+              : "☐ "
+            : block.kind === "quote"
+              ? "│ "
+              : block.kind === "numbered"
+                ? "1. "
+                : block.kind === "bulleted"
+                  ? "– "
+                  : "";
+        for (const run of [{ text: prefix }, ...block.runs]) {
+          ctx.font =
+            (run.italic ? "italic " : "") +
+            (heading || run.bold ? "bold " : "") +
+            fontSize +
+            "px " +
+            (block.kind === "code" || run.code ? "monospace" : "sans-serif");
+          for (const part of run.text.split(/(\n|[ 	]+)/u)) {
+            if (!part) continue;
+            const length = ctx.measureText(part).width;
+            if (part === "\n" || (pos > indent && pos + length > x + w - 8)) {
+              pos = indent;
+              top += fontSize + 6;
+            }
+            if (part === "\n" || top > y + h) continue;
+            ctx.fillText(part, pos, top);
+            if (run.underline) ctx.fillRect(pos, top + fontSize / 2, length, 1);
+            if (run.strike) ctx.fillRect(pos, top, length, 1);
+            pos += length;
+          }
+        }
+        top += fontSize + 6;
+        if (top > y + h) break;
+      }
+      ctx.restore();
+      return;
+    }
     for (const line of o.text.split("\n")) {
       if (note && top > y + h) break;
       const heading = /^(#{1,6}) /u.exec(line);
-      ctx.font = heading
-        ? "bold " + (26 - heading[1].length * 2) + "px sans-serif"
-        : line.startsWith("`")
-          ? "15px monospace"
-          : "16px sans-serif";
+      ctx.font = o.label
+        ? (o.label.italic ? "italic " : "") +
+          o.label.weight +
+          " " +
+          size +
+          'px "blocksuite:surface:' +
+          o.label.family +
+          '", sans-serif'
+        : heading
+          ? "bold " + (26 - heading[1].length * 2) + "px sans-serif"
+          : line.startsWith("`")
+            ? "15px monospace"
+            : "16px sans-serif";
       const label = note
         ? line
             .replace(/^#{1,6} /u, "")
@@ -114,7 +263,13 @@ export const drawObject = (
         : line;
       ctx.fillText(
         label,
-        note ? x + 12 : x + w / 2,
+        note
+          ? x + 12
+          : ctx.textAlign === "left"
+            ? left + 8
+            : ctx.textAlign === "right"
+              ? left + width - 8
+              : left + width / 2,
         top,
         o.kind === "connector" ? Math.max(120, w) : Math.max(1, w - 20),
       );
@@ -162,15 +317,13 @@ export const renderFrame = async (
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
+  if (frame.background) {
+    ctx.fillStyle = frame.background;
+    ctx.fillRect(x, y, w, h);
+  }
   for (const item of scene.objects) {
     signal?.throwIfAborted();
-    if (
-      !intersects(item.bounds, frame.bounds) &&
-      item.kind !== "connector" &&
-      item.kind !== "pen" &&
-      item.kind !== "highlighter"
-    )
-      continue;
+    if (!paintsFrame(item, frame.bounds)) continue;
     drawObject(
       ctx,
       item,
@@ -182,8 +335,6 @@ export const renderFrame = async (
   return { url, size: canvas.width * canvas.height * 4 };
 };
 
-export const releasePreviews = (scene: DrawingScene) => previews.delete(scene);
-
 export const paintPreview = (
   image: HTMLImageElement,
   scene: DrawingScene,
@@ -192,8 +343,9 @@ export const paintPreview = (
 ) => {
   const controller = new AbortController();
   const { signal } = controller;
-  const cache = previews.get(scene) ?? new Map<string, { url: string; size: number }>();
-  previews.set(scene, cache);
+  const root = image.closest<HTMLElement>("[data-drawing-host]") ?? image;
+  const cache = previews.get(root) ?? new Map<string, Preview>();
+  previews.set(root, cache);
   let url: string | undefined;
   const clear = () => {
     if (url) URL.revokeObjectURL(url);
@@ -206,10 +358,15 @@ export const paintPreview = (
     try {
       const width = Math.min(2048, Math.ceil((image.clientWidth || 800) * devicePixelRatio));
       const key = frame.id + "/" + width;
-      const entry = cache.get(key) ?? (await renderFrame(scene, frame, width, signal));
+      const cached = cache.get(key);
+      const previous = cached?.scene.deref();
+      const entry =
+        cached && previous && (previous === scene || samePreview(previous, scene, frame.id))
+          ? cached
+          : await renderFrame(scene, frame, width, signal);
       if (signal.aborted || !visible) return;
       cache.delete(key);
-      cache.set(key, entry);
+      cache.set(key, { ...entry, scene: new WeakRef(scene) });
       let size = 0;
       for (const [id, item] of Array.from(cache).toReversed()) {
         size += item.size;

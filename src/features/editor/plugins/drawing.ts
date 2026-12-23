@@ -3,10 +3,10 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import type { MarkdownNode, NodeSchema } from "@milkdown/kit/transformer";
 import { $nodeSchema, $prose, $remark, $view } from "@milkdown/kit/utils";
 
-import type { DrawingFrame, DrawingState } from "@/features/document";
+import type { DrawingFrame, DrawingScene, DrawingState } from "@/features/document";
 import { t } from "@/lib/i18n";
 
-import { paintPreview } from "../utils/drawingRenderer";
+import { paintPreview, samePreview } from "../utils/drawingRenderer";
 
 export const FRAME = "drawing_frame";
 const DESTINATION = /^leafdown-frame:([a-zA-Z0-9_-]{1,64})$/u;
@@ -170,6 +170,16 @@ export const drawingKeys = () =>
       }),
   );
 
+const icon = (d: string) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", d);
+  svg.append(path);
+  return svg;
+};
+
 export const drawingView = () =>
   $view(drawingFrame.node, () => (node, view, getPos) => {
     const dom = document.createElement("figure");
@@ -193,10 +203,16 @@ export const drawingView = () =>
     };
     dom.addEventListener("click", select);
     dom.addEventListener("dblclick", open);
-    const action = (name: string, run: () => void) => {
+    const badge = document.createElement("div");
+    badge.className = "drawing-name";
+    const label = document.createElement("span");
+    badge.append(icon("M5 2v20M19 2v20M2 5h20M2 19h20"), label);
+    const action = (glyph: string, name: string, run: () => void) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = name;
+      button.title = name;
+      button.setAttribute("aria-label", name);
+      button.append(icon(glyph));
       button.addEventListener("click", (event) => {
         event.stopPropagation();
         select();
@@ -205,19 +221,38 @@ export const drawingView = () =>
       controls.append(button);
       return button;
     };
-    action(t("drawing.open"), open);
-    action(t("drawing.describe"), () => requestDrawing(view, "description"));
-    action(t("drawing.relink"), () => requestDrawing(view, "relink"));
-    action(t("drawing.unlink"), () => view.dispatch(view.state.tr.deleteSelection()));
-    dom.append(image, caption, controls);
+    action(
+      "M14 3h7v7M21 3 10 14M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5",
+      t("drawing.open"),
+      open,
+    );
+    action("M4 8V5h16v3M12 5v14M8 19h8", t("drawing.describe"), () =>
+      requestDrawing(view, "description"),
+    );
+    action(
+      "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
+      t("drawing.relink"),
+      () => requestDrawing(view, "relink"),
+    );
+    action(
+      "M4 4l16 16M13 6l1-1a4 4 0 0 1 6 6l-1 1M11 18l-1 1a4 4 0 0 1-6-6l1-1",
+      t("drawing.unlink"),
+      () => view.dispatch(view.state.tr.deleteSelection()),
+    );
+    dom.append(image, caption, badge, controls);
     const root = view.dom.closest<HTMLElement>("[data-drawing-host]") ?? view.dom.parentElement;
     let cancel: (() => void) | undefined;
+    let previous: DrawingScene | undefined;
     const refresh = () => {
-      cancel?.();
       const drawing: DrawingState | undefined =
         root && "drawing" in root ? (root.drawing as DrawingState) : undefined;
       const scene = drawing?.scene;
       const frame = scene?.frames.find((f) => f.id === id);
+      label.textContent = frame?.title ?? description;
+      const unchanged = previous && scene && samePreview(previous, scene, id);
+      previous = scene ?? undefined;
+      if (unchanged && !image.hidden) return;
+      cancel?.();
       image.hidden = !frame;
       caption.hidden = !!frame;
       caption.textContent = [
@@ -248,5 +283,5 @@ export const drawingView = () =>
   });
 export interface DrawingRoot extends HTMLElement {
   drawing?: DrawingState;
-  changeDrawing?: (scene: import("@/features/document").DrawingScene) => void;
+  changeDrawing?: (scene: DrawingScene) => void;
 }

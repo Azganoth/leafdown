@@ -1,443 +1,563 @@
-import { Viewport } from "@blocksuite/block-std/gfx";
+import { BrushElementModel } from "@blocksuite/affine-model";
 import { Bound } from "@blocksuite/global/utils";
-import { FocusIcon, MinusIcon, PlusIcon, Redo2Icon, Trash2Icon, Undo2Icon } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-
-import { Button } from "@/components/ui/button";
-import { DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
-  drawingId,
-  fitsDrawing,
-  type DrawingScene,
-  type Point,
-  type Bounds,
-} from "@/features/document";
+  FocusIcon,
+  Redo2Icon,
+  Trash2Icon,
+  Undo2Icon,
+  XIcon,
+  PanelsTopLeftIcon,
+  ExternalLinkIcon,
+} from "lucide-react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+
+import { DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { drawingId, fitsDrawing, type DrawingScene, type Bounds } from "@/features/document";
 import { useLocalization } from "@/lib/i18n";
 import { getDocumentLinkTarget, getPathParts } from "@/lib/path";
 import { notifyError } from "@/lib/toast";
 
 import {
-  box,
-  moveItem,
+  captureSelection,
+  pasteSelection,
+  writeSelection,
+  type DrawingClip,
+} from "../utils/drawingClipboard";
+import {
+  onlyNoteHeightChanged,
   putItem,
-  removeItem,
+  removedLinkedFrame,
   type Item,
-  type DrawingHistory,
 } from "../utils/drawingGeometry";
-import { hit } from "../utils/drawingHit";
-import { drawObject, loadAsset } from "../utils/drawingRenderer";
-import { newObject, extendObject, importRaster, type Tool } from "../utils/drawingTools";
+import { loadAsset } from "../utils/drawingRenderer";
+import { newObject, importRaster, validateMediaScene } from "../utils/drawingTools";
+import type { Tool } from "../utils/drawingTools";
+import { EdgelessScene } from "../utils/edgelessScene";
 import type { DrawingDialogProps } from "./drawing-dialog";
-import { DrawingTools } from "./drawing-tools";
+import { DrawingControls, DrawingLinks } from "./drawing-tools";
 
 interface Props extends DrawingDialogProps {
   scene: DrawingScene;
-  history: DrawingHistory;
 }
-interface Gesture {
-  start: Point;
-  center: Point;
-  item?: Item;
-  mode: Tool;
-  client: Point;
-}
-const fit = (viewport: Viewport, bounds: Bounds) => {
-  const { zoom, centerX, centerY } = viewport.getFitToScreenData(
-    new Bound(...bounds),
-    [144, 35, 138, 35],
-    3,
-    0,
+type Panel = "links" | "objects" | null;
+const focus = (runtime: EdgelessScene, bounds?: Bounds) => {
+  const { viewport, elementsBound, gfxElements } = runtime.gfx;
+  if (!bounds && !gfxElements.length) {
+    viewport.setViewport(1, [0, 0]);
+    return;
+  }
+  viewport.setViewportByBound(
+    bounds ? new Bound(...bounds) : elementsBound,
+    [74, 20, 94, 20],
+    false,
   );
-  viewport.setViewport(zoom, [centerX, centerY]);
 };
-const overview = (scene: DrawingScene): Bounds => {
-  const items = [...scene.frames, ...scene.objects];
-  if (!items.length) return [-400, -200, 800, 400];
-  const x = Math.min(...items.map((i) => i.bounds[0]));
-  const y = Math.min(...items.map((i) => i.bounds[1]));
-  return [
-    x,
-    y,
-    Math.max(...items.map((i) => i.bounds[0] + i.bounds[2])) - x,
-    Math.max(...items.map((i) => i.bounds[1] + i.bounds[3])) - y,
-  ];
-};
+const same = (a: DrawingScene, b: DrawingScene) =>
+  a.objects.length === b.objects.length &&
+  a.frames.length === b.frames.length &&
+  a.objects.every((o, i) => o === b.objects[i]) &&
+  a.frames.every((o, i) => o === b.frames[i]);
 
-export default function DrawingSurface({
-  save,
-  removeDrawing,
-  paths,
-  openCard,
-  documentPath,
-  scene,
-  request,
-  history,
-  change,
-  close,
-}: Props) {
+export default function DrawingSurface(props: Props) {
+  const { scene, request, save, close, history, documentPath, openCard, paths, removeDrawing } =
+    props;
   const { t } = useLocalization();
-  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
-  const viewport = useRef<Viewport | null>(null);
-  const gesture = useRef<Gesture | null>(null);
-  const [initial] = useState(
-    () => scene.frames.find((f) => f.id === request.reference?.id)?.bounds ?? overview(scene),
-  );
-  const [preview, setPreview] = useState<DrawingScene>();
-  const visible = preview ?? scene;
-  const [camera, setCamera] = useState({ zoom: 1, x: 0, y: 0 });
-  const [tool, setTool] = useState<Gesture["mode"]>("select");
-  const [ratio, setRatio] = useState(0);
-  const [style, setStyle] = useState(() => newObject("pen", [0, 0], scene));
-  const [selected, setSelected] = useState(request.reference?.id);
-  const items = [...visible.frames, ...visible.objects];
-  const selection = items.find((item) => item.id === selected);
-  const frame = selection && !("kind" in selection) ? selection : null;
-  const latest = useRef(scene);
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const runtime = useRef<EdgelessScene | null>(null);
+  const latest = useRef(props);
   useLayoutEffect(() => {
-    latest.current = scene;
-  }, [scene]);
-  const [images, setImages] = useState(new Map<string, HTMLImageElement>());
-  useLayoutEffect(() => {
-    const element = canvas;
-    if (!element) return;
-    const vp = new Viewport();
-    viewport.current = vp;
-    const sync = () => setCamera({ zoom: vp.zoom, x: vp.viewportX, y: vp.viewportY });
-    vp.viewportUpdated.on(sync);
-    vp.sizeUpdated.on(sync);
-    vp.setViewportElement(element);
-    fit(vp, initial);
-    const wheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const [x, y] = vp.toModelCoordFromClientCoord([event.clientX, event.clientY]);
-      if (event.ctrlKey || event.metaKey)
-        vp.setZoom(vp.zoom * Math.exp(-event.deltaY / 300), { x, y });
-      else vp.applyDeltaCenter(event.deltaX / vp.zoom, event.deltaY / vp.zoom);
-    };
-    element.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      element.removeEventListener("wheel", wheel);
-      vp.dispose();
-      viewport.current = null;
-    };
-  }, [initial, canvas]);
-  useLayoutEffect(() => {
-    let live = true;
-    void Promise.all(
-      scene.assets.map(
-        async (asset) => [asset.digest, await loadAsset(scene.assets, asset.digest)] as const,
-      ),
-    )
-      .then((entries) => {
-        if (live) setImages(new Map(entries));
-      })
-      .catch(() => {
-        if (live) notifyError(t("drawing.unavailable"));
-      });
-    return () => {
-      live = false;
-    };
-  }, [scene.assets, t]);
-  useLayoutEffect(() => {
-    const el = canvas;
-    if (!el) return;
-    const ctx = el.getContext("2d");
-    if (!ctx) return;
-    const scale = Math.min(
-      devicePixelRatio,
-      Math.sqrt(4000000 / Math.max(1, el.clientWidth * el.clientHeight)),
-    );
-    el.setAttribute("width", String(Math.floor(el.clientWidth * scale)));
-    el.setAttribute("height", String(Math.floor(el.clientHeight * scale)));
-    const { zoom, x, y } = camera;
-    ctx.scale(scale * zoom, scale * zoom);
-    ctx.translate(-x, -y);
-    for (const o of visible.objects) drawObject(ctx, o, images.get(o.target));
-    for (const f of visible.frames) {
-      const [a, b, w, h] = f.bounds;
-      ctx.strokeStyle = f.id === selected ? "#38bdf8" : "#ffffff55";
-      ctx.lineWidth = (f.id === selected ? 2 : 1) / zoom;
-      ctx.strokeRect(a, b, w, h);
-      ctx.font = 12 / zoom + "px sans-serif";
-      ctx.fillStyle = "#f4f4f5";
-      ctx.fillRect(a, b - 25 / zoom, ctx.measureText(f.title).width + 14 / zoom, 20 / zoom);
-      ctx.fillStyle = "#16181b";
-      ctx.fillText(f.title, a + 7 / zoom, b - 11 / zoom);
+    latest.current = props;
+  });
+  const [generation, setGeneration] = useState(0);
+  const [tool, setTool] = useState("");
+  const pendingSelection = useRef<string[]>([]);
+  const nativeStep = useRef<"undo" | "redo" | null>(null);
+  const paste = async (clip: DrawingClip) => {
+    const session = runtime.current;
+    const result = pasteSelection(scene, clip);
+    if (!session || !result) return;
+    if (!fitsDrawing(result.scene)) return notifyError(t("drawing.limit"));
+    if (clip.assets.length) {
+      try {
+        await validateMediaScene(result.scene);
+      } catch {
+        return notifyError(t("drawing.limit"));
+      }
     }
-    if (selection) {
-      ctx.lineWidth = 1.5 / zoom;
-      ctx.strokeStyle = "#38bdf8";
-      ctx.strokeRect(...selection.bounds);
-    }
-  }, [visible, selection, selected, camera, images, canvas]);
-  const commit = (next: DrawingScene) => {
-    if (next === scene) return;
-    if (!fitsDrawing(next)) {
-      notifyError(t("drawing.limit"));
-      return;
-    }
+    if (runtime.current !== session || latest.current.scene !== scene) return;
     history.record(scene);
-    change(next);
+    pendingSelection.current = result.ids;
+    props.change(result.scene);
+    setGeneration((n) => n + 1);
   };
-  const step = (forward: boolean) => {
-    const next = history.step(scene, forward);
-    if (next) {
-      change(next);
-      setSelected(undefined);
-    }
-  };
-  const remove = (item: Item) => {
-    const next = removeItem(scene, item.id, request.linked());
-    if (next === scene) {
-      notifyError(t("drawing.linked"));
+  const copy = (cut: boolean, duplicate = false) => {
+    const session = runtime.current;
+    if (!session) return;
+    const { selection } = session.gfx;
+    const nativeIds = [...selection.selectedIds];
+    const ids = nativeIds.map((id) => session.id(id));
+    const clip = captureSelection(scene, ids);
+    if (!clip) return;
+    if (duplicate) {
+      void paste(clip);
       return;
     }
-    commit(next);
-    setSelected(undefined);
+    if (cut && clip.frames.some((f) => request.linked().has(f.id)))
+      return notifyError(t("drawing.linked"));
+    if (cut && [...clip.frames, ...clip.objects].some((item) => item.locked)) return;
+    const unchanged = () =>
+      session === runtime.current &&
+      latest.current.scene === scene &&
+      !selection.editing &&
+      selection.selectedIds.length === nativeIds.length &&
+      selection.selectedIds.every((id, i) => id === nativeIds[i]);
+    void writeSelection(clip, cut, unchanged, () => {
+      session.doc.transact(() => {
+        for (const id of nativeIds) session.gfx.deleteElement(id);
+      });
+      selection.clear();
+    })
+      .then(() => {
+        history.remember(clip);
+      })
+      .catch(() => notifyError(t("drawing.copyFailed")));
   };
-  const active = selection && "kind" in selection ? selection : undefined;
-  const choose = (mode: Tool) => {
-    setTool(mode);
-    setSelected(undefined);
-    if (mode !== "select" && mode !== "hand" && mode !== "eraser" && mode !== "frame")
-      setStyle(newObject(mode, [0, 0], scene));
+  const copyRef = useRef(copy);
+  useLayoutEffect(() => {
+    copyRef.current = copy;
+  });
+
+  const [selected, select] = useState("");
+  const [panel, setPanel] = useState<Panel>(null);
+  const [status, setStatus] = useState<"ready" | "loading" | "failed">("loading");
+  const [linked, setLinked] = useState(() => request.linked().size);
+  const camera = useRef<{ zoom: number; center: [number, number] } | null>(null);
+  const step = (forward: boolean) => {
+    const session = runtime.current;
+    if (session?.gfx.selection.editing) {
+      const { doc } = session;
+      if (forward ? !doc.canRedo : !doc.canUndo) return;
+      nativeStep.current = forward ? "redo" : "undo";
+      if (forward) doc.redo();
+      else doc.undo();
+      queueMicrotask(() => {
+        nativeStep.current = null;
+      });
+      return;
+    }
+    const next = history.step(scene, forward);
+    if (!next) return;
+    props.change({ ...next, owner: scene.owner });
+    setGeneration((n) => n + 1);
   };
-  const center = (): Point => [viewport.current!.centerX - 120, viewport.current!.centerY - 60];
+  const link = useCallback(
+    (id: string) => {
+      const frame = latest.current.scene.frames.find((f) => f.id === id);
+      if (!frame || !request.insert(frame)) notifyError(t("drawing.location"));
+      else setLinked(request.linked().size);
+    },
+    [request, t],
+  );
+  useLayoutEffect(() => {
+    if (!host) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const session = new EdgelessScene();
+    let current = latest.current.scene;
+    let queued = false;
+    let gesture = false;
+    let changed = false;
+    let restoring = false;
+    let lastText = 0;
+    const cleanup: (() => void)[] = [];
+    const sync = () => {
+      queued = false;
+      if (signal.aborted || gesture || restoring || !changed) return;
+      changed = false;
+      try {
+        const next = session.read(current);
+        if (same(current, next)) return;
+        const blocked = removedLinkedFrame(current, next, request.linked());
+        if (blocked || !fitsDrawing(next)) {
+          notifyError(t(blocked ? "drawing.linked" : "drawing.limit"));
+          restoring = true;
+          setGeneration((n) => n + 1);
+          return;
+        }
+        const typing = session.gfx.selection.editing;
+        const now = Date.now();
+        if (!onlyNoteHeightChanged(current, next)) {
+          if (nativeStep.current) history.step(current, nativeStep.current === "redo");
+          else if (!typing || now - lastText > 500 || !lastText) history.record(current);
+          lastText = typing && !nativeStep.current ? now : 0;
+        }
+        current = next;
+        latest.current.change(next);
+      } catch (error) {
+        console.error(error);
+        restoring = true;
+        notifyError(t("drawing.unsupported"));
+        setGeneration((n) => n + 1);
+      }
+    };
+    const schedule = () => {
+      if (queued || restoring) return;
+      queued = true;
+      queueMicrotask(sync);
+    };
+    const finish = () => {
+      if (gesture) {
+        gesture = false;
+        schedule();
+      }
+    };
+    const onChange = () => {
+      changed = true;
+      schedule();
+    };
+    const start = async () => {
+      await session.restore(current, signal);
+      signal.throwIfAborted();
+      await session.mount(host, signal);
+      signal.throwIfAborted();
+      runtime.current = session;
+      const { gfx, doc } = session;
+      const { viewport, selection } = gfx;
+      if (camera.current) viewport.setViewport(camera.current.zoom, camera.current.center, false);
+      else focus(session, current.frames.find((f) => f.id === request.reference?.id)?.bounds);
+      const pending = pendingSelection.current;
+      pendingSelection.current = [];
+      if (pending.length) selection.set({ elements: pending.map((id) => session.native(id)) });
+      select(pending[0] ?? "");
+      setStatus("ready");
+      let editing = false;
+      const selectionChange = selection.slots.updated.on(() => {
+        if (editing !== selection.editing) {
+          editing = selection.editing;
+          doc.captureSync();
+          lastText = 0;
+        }
+        select(session.id(selection.selectedIds[0] ?? ""));
+      });
+      const unwatch = gfx.tool.currentToolName$.subscribe((value) => setTool(value));
+      const added = session.surface.elementAdded.on(({ id }) => {
+        session.initializeConnector(id);
+        const model = session.surface.getElementById(id);
+        if (
+          model instanceof BrushElementModel &&
+          session.marker &&
+          gfx.tool.currentToolName$.value === "brush"
+        ) {
+          session.markers.add(id);
+          session.applyMarker(id);
+        }
+      });
+      const updated = session.surface.elementUpdated.on(({ id, props: changes }) => {
+        if ("color" in changes) session.applyMarker(id);
+      });
+      host.addEventListener(
+        "leafdown-marker",
+        (event) => {
+          session.marker = (event as CustomEvent<boolean>).detail;
+        },
+        { signal },
+      );
+      host.addEventListener("leafdown-copy", () => copyRef.current(false), { signal });
+      host.addEventListener("leafdown-duplicate", () => copyRef.current(false, true), { signal });
+      doc.spaceDoc.on("update", onChange);
+      cleanup.push(() => {
+        doc.spaceDoc.off("update", onChange);
+        unwatch();
+        selectionChange.dispose();
+        added.dispose();
+        updated.dispose();
+      });
+      host.addEventListener(
+        "pointerdown",
+        () => {
+          gesture = true;
+        },
+        { capture: true, signal },
+      );
+      window.addEventListener("pointerup", finish, { signal });
+      window.addEventListener("pointercancel", finish, { signal });
+      window.addEventListener("blur", finish, { signal });
+      host.addEventListener("leafdown-link", () => setPanel("links"), { signal });
+      host.addEventListener("leafdown-media", () => picker.current?.click(), { signal });
+      host.addEventListener(
+        "leafdown-insert",
+        (event) => link((event as CustomEvent<string>).detail),
+        { signal },
+      );
+      const observer = new MutationObserver((records) => {
+        for (const record of records)
+          for (const node of record.addedNodes)
+            if (
+              node instanceof HTMLElement &&
+              node.matches("edgeless-connector-label-editor,edgeless-shape-text-editor")
+            )
+              node.contentEditable = "false";
+      });
+      observer.observe(host, { childList: true, subtree: true });
+      cleanup.push(() => observer.disconnect());
+    };
+    void start().catch((error) => {
+      if (!signal.aborted) {
+        console.error(error);
+        setStatus("failed");
+      }
+    });
+    return () => {
+      if (runtime.current === session) {
+        const vp = session.gfx.viewport;
+        camera.current = { zoom: vp.zoom, center: [vp.centerX, vp.centerY] };
+        runtime.current = null;
+      }
+      controller.abort();
+      for (const dispose of cleanup) dispose();
+      session.dispose();
+    };
+  }, [host, request, history, generation, link, t]);
   const card = (path: string) => {
     const target = getDocumentLinkTarget(documentPath, path);
-    if (target.startsWith("/") || target.includes(":") || !target) {
+    if (!target || target.startsWith("/") || target.includes(":") || target.includes("\\")) {
       notifyError(t("drawing.relative"));
       return;
     }
-    const item = { ...newObject("card", center(), scene), text: getPathParts(path).name, target };
-    commit(putItem(scene, item));
-    setSelected(item.id);
-    setTool("select");
+    const session = runtime.current;
+    if (!session) return;
+    const { centerX, centerY } = session.gfx.viewport;
+    const item = {
+      ...newObject("card", [centerX - 160, centerY - 45], scene),
+      text: getPathParts(path).name,
+      target,
+    };
+    item.bounds[2] = 320;
+    const id = session.addCard(item);
+    session.associate(id, item.id);
+    session.gfx.selection.set({ elements: [id] });
+    setPanel(null);
   };
   const image = async (file: File) => {
-    const vp = viewport.current;
+    const session = runtime.current;
+    if (!session) return;
     try {
       const asset = await importRaster(file);
-      if (!vp || vp !== viewport.current) return;
       const assets = scene.assets.some((a) => a.digest === asset.digest)
         ? scene.assets
         : [...scene.assets, asset];
-      const img = await loadAsset(assets, asset.digest);
-      if (vp !== viewport.current || latest.current !== scene) {
-        notifyError(t("drawing.location"));
-        return;
-      }
-      const w = Math.min(520, img.naturalWidth),
-        h = (w * img.naturalHeight) / img.naturalWidth;
+      const bitmap = await loadAsset(assets, asset.digest);
+      const w = Math.min(520, bitmap.naturalWidth),
+        h = (w * bitmap.naturalHeight) / bitmap.naturalWidth;
+      if (runtime.current !== session) return;
+      const vp = session.gfx.viewport;
       const item = newObject("image", [vp.centerX - w / 2, vp.centerY - h / 2], scene);
       item.bounds[2] = w;
       item.bounds[3] = h;
       item.target = asset.digest;
-      commit(putItem({ ...scene, assets }, item));
-      setTool("select");
-      setSelected(item.id);
+      const candidate = { ...scene, assets, objects: [...scene.objects, item] };
+      if (!fitsDrawing(candidate)) throw new Error("Drawing too large");
+      await validateMediaScene(candidate);
+      const source = await session.register(asset);
+      if (runtime.current !== session || latest.current.scene !== scene) return;
+      const id = session.addImage(item, source);
+      session.associate(id, item.id);
+      session.gfx.selection.set({ elements: [id] });
     } catch {
       notifyError(t("drawing.invalidImage"));
     }
   };
-  const point = (e: PointerEvent) =>
-    viewport.current!.toModelCoordFromClientCoord([e.clientX, e.clientY]);
-  const makeItem = (mode: Tool, p: Point, vp: Viewport) => {
-    let item: Item | undefined;
-    if (
-      mode === "pen" ||
-      mode === "highlighter" ||
-      mode === "connector" ||
-      mode === "shape" ||
-      mode === "note"
-    ) {
-      const base = newObject(mode, p, scene);
-      item = {
-        ...style,
-        id: base.id,
-        kind: mode,
-        points: base.points,
-        bounds: mode === "pen" || mode === "highlighter" ? [...p, 1, 1] : base.bounds,
-      };
-    }
-    if (mode === "select") item = hit(scene, p, 6 / vp.zoom);
-    if (mode === "frame")
-      item = {
-        id: drawingId(scene),
-        title: t("drawing.name", { number: scene.frames.length + 1 }),
-        bounds: [...p, 400, ratio ? 400 / ratio : 300],
-        order: scene.frames.length,
-        scale: 1,
-      };
-    return item;
+  const items = [...scene.frames, ...scene.objects];
+  const active = items.find((item) => item.id === selected);
+  const navigate = (id: string) => {
+    const session = runtime.current;
+    if (!session) return;
+    session.gfx.tool.setTool("default");
+    session.gfx.selection.set({ elements: id ? [session.native(id)] : [] });
+    focus(session, items.find((item) => item.id === id)?.bounds);
   };
-  const start = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (e.button > 1 || gesture.current) return;
-    e.currentTarget.focus();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const vp = viewport.current!;
-    const p = point(e);
-    const mode = e.button === 1 ? "hand" : tool;
-    if (mode === "eraser") {
-      const target = hit(scene, p, 5 / vp.zoom);
-      if (target && "kind" in target) remove(target);
-      return;
-    }
-    if (mode === "card" || mode === "image") return;
-    const item = makeItem(mode, p, vp);
-    if (mode !== "hand") setSelected(item?.id);
-    gesture.current = {
-      start: p,
-      item,
-      mode,
-      center: [vp.centerX, vp.centerY],
-      client: [e.clientX, e.clientY],
-    };
+  const apply = (item: Item) => {
+    const next = putItem(scene, item);
+    if (!fitsDrawing(next)) return notifyError(t("drawing.limit"));
+    history.record(scene);
+    pendingSelection.current = [item.id];
+    props.change(next);
+    setGeneration((n) => n + 1);
   };
-  const move = (e: PointerEvent<HTMLCanvasElement>, finish = false) => {
-    const g = gesture.current;
-    if (!g) return;
-    const vp = viewport.current!;
-    const end = point(e);
-    const dx = end[0] - g.start[0],
-      dy = end[1] - g.start[1];
-    if (g.mode === "hand") {
-      vp.setCenter(
-        g.center[0] - (e.clientX - g.client[0]) / vp.zoom,
-        g.center[1] - (e.clientY - g.client[1]) / vp.zoom,
-      );
-    } else if (g.item && (g.mode !== "select" || dx || dy)) {
-      let next: Item;
-      if (g.mode === "frame") {
-        const bounds = Math.hypot(dx, dy) < 3 ? g.item.bounds : box(g.start, end);
-        if (ratio) bounds[3] = bounds[2] / ratio;
-        next = { ...g.item, bounds };
-      } else if (g.mode !== "select" && "kind" in g.item) {
-        next = extendObject(g.item, g.start, end);
-        if (next.points.length > 100000) {
-          cancel();
-          notifyError(t("drawing.limit"));
-          return;
-        }
-        if (g.mode === "pen" || g.mode === "highlighter") g.item = next;
-      } else next = moveItem(g.item, dx, dy);
-      const draft = putItem(scene, next);
-      if (finish) {
-        commit(draft);
-        if (g.mode === "pen" || g.mode === "highlighter") setSelected(undefined);
-        else setTool("select");
-      } else setPreview(draft);
+  const choose = (choice: Tool) => {
+    const session = runtime.current;
+    if (!session) return;
+    const { viewport, tool: tools } = session.gfx;
+    const { centerX: x, centerY: y } = viewport;
+    switch (choice) {
+      case "image":
+        picker.current?.click();
+        return;
+      case "card":
+        setPanel("links");
+        return;
+      case "select":
+        tools.setTool("default");
+        return;
+      case "hand":
+        tools.setTool("pan", { panning: false });
+        return;
+      case "eraser":
+        tools.setTool("eraser");
+        return;
+      case "frame":
+        apply({
+          id: drawingId(scene),
+          bounds: [x - 400, y - 200, 800, 400],
+          title: t("drawing.name", { number: scene.frames.length + 1 }),
+          order: scene.frames.length,
+          scale: 1,
+        });
+        return;
+      default: {
+        const item = newObject(choice, [x - 90, y - 50], scene);
+        if (choice === "pen" || choice === "highlighter") item.points.push([x + 90, y + 50]);
+        apply(item);
+      }
     }
-    if (finish) {
-      gesture.current = null;
-      setPreview(undefined);
-    }
-  };
-  const cancel = () => {
-    gesture.current = null;
-    setPreview(undefined);
-  };
-  const focus = (item?: Item) => {
-    if (viewport.current) fit(viewport.current, item?.bounds ?? overview(scene));
   };
   return (
     <DialogContent
       showCloseButton={false}
-      className="drawing-surface h-[calc(100dvh-3rem)] w-[calc(100vw-2rem)] max-w-none overflow-hidden p-0 sm:max-w-none"
-      onKeyDown={(event) => {
-        const target = event.target;
-        if (save && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-          event.preventDefault();
-          event.stopPropagation();
-          canvas?.focus();
-          save(event.shiftKey);
+      className="drawing-surface block h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-none overflow-hidden p-0 sm:max-w-none"
+      tabIndex={-1}
+      onPointerDownCapture={(event) => {
+        if (!host?.contains(event.target as Node))
+          runtime.current?.editor.std.selection.clear(["text"]);
+      }}
+      onKeyDownCapture={(event) => {
+        const shortcut = event.ctrlKey || event.metaKey;
+        const key = event.key.toLowerCase();
+        const session = runtime.current;
+        const form = event.nativeEvent
+          .composedPath()
+          .some(
+            (el) =>
+              el instanceof HTMLInputElement ||
+              el instanceof HTMLTextAreaElement ||
+              el instanceof HTMLSelectElement,
+          );
+        if (key === "escape") {
+          if (panel) {
+            setPanel(null);
+            event.currentTarget.focus();
+            event.stopPropagation();
+            event.preventDefault();
+          } else if (
+            session &&
+            (session.gfx.selection.editing ||
+              session.gfx.tool.dragging$.value ||
+              !session.gfx.selection.empty ||
+              session.gfx.tool.currentToolName$.value !== "default")
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            session.editor.std.selection.clear(["text"]);
+            session.gfx.tool.setTool("default");
+            requestAnimationFrame(() => {
+              if (runtime.current !== session) return;
+              session.gfx.selection.clear();
+              session.editor.std.host.focus();
+            });
+          } else close();
+          return;
+        }
+        if (form && key !== "s") {
+          if (shortcut && ["y", "z"].includes(key)) event.stopPropagation();
           return;
         }
         if (
-          target instanceof HTMLInputElement ||
-          target instanceof HTMLTextAreaElement ||
-          target instanceof HTMLSelectElement
+          !panel &&
+          !session?.gfx.selection.editing &&
+          !event.altKey &&
+          !event.nativeEvent.isComposing &&
+          ((!shortcut && ["t", "@"].includes(key)) || (shortcut && key === "g"))
         ) {
+          event.preventDefault();
           event.stopPropagation();
-          if (event.key === "Escape") {
-            event.preventDefault();
-            canvas?.focus();
-          }
+          if (key === "@") setPanel("links");
           return;
         }
-        const key = event.key.toLowerCase();
-        if (key === "escape" && gesture.current) cancel();
-        else if (key === "escape" && tool !== "select") choose("select");
-        else if ((event.ctrlKey || event.metaKey) && (key === "z" || key === "y"))
-          step(event.shiftKey || key === "y");
-        else if (selection && (key === "delete" || key === "backspace")) remove(selection);
-        else if (target === canvas && key === "enter" && viewport.current && tool !== "select") {
-          const item = makeItem(tool, center(), viewport.current);
-          if (item) {
-            commit(putItem(scene, item));
-            setSelected(item.id);
-            setTool("select");
-          }
-        } else if (target === canvas && key.startsWith("arrow") && !selection && viewport.current) {
-          const vp = viewport.current;
-          const delta = (event.shiftKey ? 200 : 40) / vp.zoom;
-          vp.applyDeltaCenter(
-            key === "arrowright" ? delta : key === "arrowleft" ? -delta : 0,
-            key === "arrowdown" ? delta : key === "arrowup" ? -delta : 0,
-          );
-        } else if (selection && key.startsWith("arrow")) {
-          const d = event.shiftKey ? 10 : 1;
-          commit(
-            putItem(
-              scene,
-              moveItem(
-                selection,
-                key === "arrowright" ? d : key === "arrowleft" ? -d : 0,
-                key === "arrowdown" ? d : key === "arrowup" ? -d : 0,
-              ),
-            ),
-          );
-        } else return;
-        event.preventDefault();
-        event.stopPropagation();
+        if (shortcut && ["s", "z", "y"].includes(key)) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (key === "s") save?.(event.shiftKey);
+          else step(key === "y" || event.shiftKey);
+        }
       }}
     >
       <DialogTitle className="sr-only">{t("command.view.drawing")}</DialogTitle>
-      <canvas
-        ref={setCanvas}
-        aria-label={t("command.view.drawing")}
-        aria-description={t("drawing.keys")}
-        tabIndex={0}
-        className="absolute inset-0 size-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-inset"
-        style={{
-          backgroundPosition: `${-camera.x * camera.zoom}px ${-camera.y * camera.zoom}px`,
-          cursor: tool === "select" ? "default" : tool === "hand" ? "grab" : "crosshair",
+      <div
+        ref={setHost}
+        className="absolute inset-y-0 right-12 left-0 overflow-hidden rounded-xl"
+        data-theme="dark"
+        onDropCapture={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const file = e.dataTransfer.files[0];
+          if (file) void image(file);
         }}
-        onPointerDown={start}
-        onPointerMove={(e) => move(e)}
-        onPointerUp={(e) => move(e, true)}
-        onPointerCancel={cancel}
+        onCopyCapture={(e) => {
+          if (runtime.current?.gfx.selection.editing) return;
+          e.stopPropagation();
+          e.preventDefault();
+          copy(false);
+        }}
+        onCutCapture={(e) => {
+          if (runtime.current?.gfx.selection.editing) return;
+          e.stopPropagation();
+          e.preventDefault();
+          copy(true);
+        }}
+        onPasteCapture={(e) => {
+          const file = e.clipboardData.files[0];
+          if (file) {
+            e.preventDefault();
+            e.stopPropagation();
+            void image(file);
+          } else if (!runtime.current?.gfx.selection.editing) {
+            e.preventDefault();
+            e.stopPropagation();
+            const clip = history.clip;
+            if (clip && e.clipboardData.getData("text/plain") === clip.token) void paste(clip);
+          }
+        }}
       />
-      <div className="drawing-bar absolute top-3 left-3">
-        <select
-          aria-label={t("drawing.focus")}
-          value={selection?.id ?? ""}
-          onChange={(e) => {
-            setSelected(e.target.value);
-            focus(items.find((i) => i.id === e.target.value));
-          }}
-        >
-          <option value="">{t("drawing.all")}</option>
-          {items.map((item, index) => (
-            <option key={item.id} value={item.id}>
-              {"title" in item
-                ? item.title
-                : item.text || t("drawing.object", { number: index + 1 })}
-            </option>
-          ))}
-        </select>
-        <button title={t("drawing.focus")} onClick={() => focus(selection)}>
+      {status !== "ready" && (
+        <p role="status" className="absolute top-1/2 left-1/2 -translate-x-1/2">
+          {t(status === "failed" ? "drawing.unavailable" : "drawing.loading")}
+        </p>
+      )}
+      <input
+        ref={picker}
+        className="hidden"
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void image(file);
+        }}
+      />
+      <div className="drawing-rail">
+        <button title={t("drawing.done")} aria-label={t("drawing.done")} onClick={close}>
+          <XIcon />
+        </button>
+        <button title={t("drawing.focus")} onClick={() => navigate(request.reference?.id ?? "")}>
           <FocusIcon />
+        </button>
+        <button
+          title={t("drawing.all")}
+          aria-expanded={panel === "objects"}
+          onClick={() => setPanel(panel === "objects" ? null : "objects")}
+        >
+          <PanelsTopLeftIcon />
         </button>
         <button
           title={t("drawing.undo")}
@@ -453,114 +573,64 @@ export default function DrawingSurface({
         >
           <Redo2Icon />
         </button>
-      </div>
-      {removeDrawing &&
-        (scene.frames.length + scene.objects.length > 0 || !!scene.owner) &&
-        !request.linked().size && (
+        {active && "kind" in active && active.kind === "card" && (
           <button
-            className="absolute top-5 right-24 text-xs text-white/80 hover:text-white"
+            title={t("drawing.openCard")}
+            onClick={() => {
+              close();
+              openCard(active.target);
+            }}
+          >
+            <ExternalLinkIcon />
+          </button>
+        )}
+        {removeDrawing && !linked && (items.length > 0 || !!scene.owner) && (
+          <button
+            title={t("drawing.remove")}
             onClick={() => {
               close();
               removeDrawing();
             }}
           >
-            {t("drawing.remove")}
-          </button>
-        )}
-      <Button className="absolute top-3 right-3" onClick={close}>
-        {t("drawing.done")}
-      </Button>
-      {selection && (
-        <div className="drawing-bar absolute top-17 left-1/2 -translate-x-1/2">
-          {active && ["note", "connector", "shape"].includes(active.kind) && (
-            <textarea
-              key={active.id + active.text}
-              aria-label={t("drawing.text")}
-              placeholder={t(active.kind === "note" ? "drawing.noteHint" : "drawing.text")}
-              className="min-w-64 resize-y rounded bg-black/30 p-2"
-              rows={active.kind === "note" ? 5 : 1}
-              defaultValue={active.text}
-              onBlur={(e) => {
-                if (e.target.value !== active.text)
-                  commit(putItem(scene, { ...active, text: e.target.value }));
-              }}
-            />
-          )}
-          {frame && (
-            <>
-              <input
-                key={frame.id + frame.title}
-                aria-label={t("drawing.title")}
-                defaultValue={frame.title}
-                onBlur={(e) => {
-                  if (e.target.value !== frame.title)
-                    commit(putItem(scene, { ...frame, title: e.target.value }));
-                }}
-              />
-              {frame.bounds.map((value, index) => (
-                <input
-                  key={frame.id + "-" + index + "-" + value}
-                  type="number"
-                  aria-label={t(
-                    (["drawing.x", "drawing.y", "drawing.width", "drawing.height"] as const)[index],
-                  )}
-                  defaultValue={value}
-                  onBlur={(e) => {
-                    const bounds: Bounds = [...frame.bounds];
-                    bounds[index] = Number(e.target.value);
-                    if (value !== bounds[index]) commit(putItem(scene, { ...frame, bounds }));
-                  }}
-                />
-              ))}
-              <button
-                onClick={() => {
-                  if (!request.insert(frame)) notifyError(t("drawing.location"));
-                }}
-              >
-                {t("drawing.link")}
-              </button>
-            </>
-          )}
-          <button title={t("drawing.delete")} onClick={() => remove(selection)}>
             <Trash2Icon />
           </button>
+        )}
+      </div>
+      {panel === "links" && <DrawingLinks paths={paths} link={card} close={() => setPanel(null)} />}
+      {panel === "objects" && (
+        <div className="drawing-panel">
+          <select
+            aria-label={t("drawing.focus")}
+            value={selected}
+            onChange={(event) => navigate(event.target.value)}
+          >
+            <option value="">{t("drawing.all")}</option>
+            {items.map((item, index) => (
+              <option key={item.id} value={item.id}>
+                {"title" in item
+                  ? item.title
+                  : item.text || t("drawing.object", { number: index + 1 })}
+              </option>
+            ))}
+          </select>
+          <DrawingControls item={active} choose={choose} apply={apply} />
+          {active && "title" in active && (
+            <button onClick={() => link(active.id)}>{t("drawing.link")}</button>
+          )}
+          {active && (
+            <button
+              onClick={() => {
+                const session = runtime.current;
+                if (session) session.gfx.deleteElement(session.native(active.id));
+              }}
+            >
+              {t("drawing.delete")}
+            </button>
+          )}
         </div>
       )}
-      <div className="drawing-bar absolute bottom-3 left-3">
-        <button
-          title={t("drawing.out")}
-          onClick={() => viewport.current?.setZoom(camera.zoom / 1.25)}
-        >
-          <MinusIcon />
-        </button>
-        {Math.round(camera.zoom * 100)}%
-        <button
-          title={t("drawing.in")}
-          onClick={() => viewport.current?.setZoom(camera.zoom * 1.25)}
-        >
-          <PlusIcon />
-        </button>
-      </div>
-      <DrawingTools
-        tool={tool}
-        choose={choose}
-        style={style}
-        active={active}
-        update={(item) => (active ? commit(putItem(scene, item)) : setStyle(item))}
-        ratio={ratio}
-        setRatio={setRatio}
-        paths={paths}
-        link={card}
-        open={() => {
-          if (active) {
-            close();
-            openCard(active.target);
-          }
-        }}
-        image={(file) => void image(file)}
-      />
-      <span aria-live="polite" className="sr-only">
-        {frame?.title} {t(`drawing.${tool}`)}
+      <span className="sr-only" aria-live="polite">
+        {active && "title" in active ? active.title : ""} {tool}
       </span>
     </DialogContent>
   );

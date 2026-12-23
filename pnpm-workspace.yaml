@@ -4,3 +4,7 @@ allowBuilds:
   geckodriver: false
   lefthook: true
 minimumReleaseAge: 0
+patchedDependencies:
+  "@blocksuite/blocks@0.19.5": patches/blocksuite-blocks.patch
+overrides:
+  "@blocksuite/icons": 2.1.75

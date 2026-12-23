@@ -1,8 +1,8 @@
 @reference "../../../app.css";
 .leafdown-editor .drawing-frame {
   @apply relative my-3 w-full overflow-hidden rounded-lg border border-border;
-  background-color: #18191c;
-  background-image: radial-gradient(#ffffff16 1px, transparent 1px);
+  background-color: #141414;
+  background-image: radial-gradient(#ffffff0e 0.8px, transparent 1px);
   background-size: 18px 18px;
   color: #eee;
 }
@@ -21,70 +21,54 @@
 .drawing-frame.ProseMirror-selectednode > div {
   @apply flex;
 }
-.drawing-frame button::selection {
-  color: white;
-  background: transparent;
+.drawing-frame > .drawing-name {
+  @apply right-auto left-1 max-w-1/2 items-center rounded bg-black/80 px-1.5 py-1 text-xs text-white;
+}
+.drawing-name span {
+  @apply truncate;
 }
 .leafdown-editor .ProseMirror .drawing-frame button {
-  @apply rounded bg-black/80 px-2 py-1 text-xs text-white! hover:bg-sky-800;
+  @apply grid size-6 place-items-center rounded bg-black/80 text-white! hover:bg-sky-800;
 }
-
+.drawing-frame svg {
+  @apply size-3.5 fill-none stroke-current;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.drawing-surface[data-slot="dialog-content"] {
+  animation: none;
+}
 .drawing-surface {
-  background: #151618;
+  background: #141414;
   color: #ebedf0;
   color-scheme: dark;
 }
-.drawing-surface canvas {
-  background-image: radial-gradient(#ffffff15 1px, transparent 1px);
-  background-size: 20px 20px;
+.drawing-surface edgeless-editor {
+  @apply block h-full;
 }
-.drawing-bar {
-  @apply flex max-w-[94%] items-center gap-1 overflow-auto rounded-xl border border-white/10 p-1.5 text-xs shadow-lg;
-  background: #222326;
+.drawing-surface .affine-edgeless-viewport {
+  --affine-background-primary-color: #141414;
+  --affine-background-secondary-color: #202020;
+  --affine-background-overlay-panel-color: #202020;
+  --affine-primary-color: #00a4ff;
 }
-.drawing-bar button,
-.drawing-bar select,
-.drawing-bar input {
-  @apply flex h-8 shrink-0 items-center justify-center rounded-md px-2 whitespace-nowrap hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-sky-400 disabled:opacity-35;
+.drawing-rail {
+  @apply absolute top-2 right-2 flex flex-col gap-2;
 }
-.drawing-bar button[aria-pressed="true"] {
-  @apply bg-sky-400/15 text-sky-300;
+.drawing-rail button {
+  @apply grid size-8 place-items-center rounded-lg bg-neutral-800 hover:bg-neutral-700 disabled:opacity-40;
 }
-.drawing-bar svg {
+.drawing-rail svg {
   @apply size-4;
 }
-.drawing-bar input,
-.drawing-bar select {
-  @apply max-w-36 bg-black/25;
+.drawing-panel {
+  @apply absolute top-2 right-12 flex max-h-[calc(100%-1rem)] w-72 max-w-[80vw] flex-col gap-2 overflow-y-auto rounded-xl border border-white/10 bg-neutral-800 p-3 text-sm text-white shadow-xl;
 }
-.drawing-bar input[type="number"] {
-  @apply w-20;
+.drawing-panel button {
+  @apply rounded-md px-2 py-1 text-left hover:bg-white/10;
 }
-
-.drawing-tools button {
-  @apply h-11 min-w-11;
-}
-.drawing-tools svg {
-  @apply size-5;
-}
-.drawing-tools button:nth-child(5) {
-  color: #ffd652;
-}
-.drawing-tools button:nth-child(6) {
-  color: #eae9ef;
-}
-.drawing-tools button:nth-child(7) {
-  color: #84d2ff;
-}
-.drawing-tools button:nth-child(8) {
-  color: #ffb842;
-}
-.drawing-tools button:nth-child(n + 5) svg {
-  @apply size-7;
-}
-@media (max-width: 850px) {
-  .drawing-surface .drawing-bar.bottom-3.left-3 {
-    top: 7rem;
-    bottom: auto;
-  }
+.drawing-panel input,
+.drawing-panel select {
+  @apply min-w-0 rounded border border-white/15 bg-neutral-900 px-2 py-1;
 }

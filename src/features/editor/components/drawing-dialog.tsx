@@ -96,13 +96,28 @@ export function DrawingDialog({
       setError(t("drawing.limit"));
       return;
     }
+    if (!request.insert(frame)) {
+      setError(t("drawing.location"));
+      return;
+    }
+    history.addFromProse(scene, next);
     change(next);
-    choose(frame);
+    close();
   };
   return (
     <Dialog
       open
-      onOpenChange={(open) => {
+      onOpenChange={(open, details) => {
+        if (
+          !open &&
+          details.reason === "escape-key" &&
+          request.mode === "surface" &&
+          !drawing?.unavailable &&
+          (drawing?.scene || !request.linked().size)
+        ) {
+          details.cancel();
+          return;
+        }
         if (!open) close();
       }}
     >

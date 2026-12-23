@@ -14,7 +14,7 @@ import { notifyError } from "@/lib/toast";
 
 import { frameSource } from "../plugins/drawing";
 import { renderFrame } from "./drawingRenderer";
-import { importRaster, newObject } from "./drawingTools";
+import { importRaster, newObject, validateMediaScene } from "./drawingTools";
 
 interface FrameHost extends HTMLElement {
   drawing?: DrawingState;
@@ -32,7 +32,7 @@ const hostFor = (view: EditorView) => view.dom.closest<FrameHost>("[data-drawing
 export const tagCopiedFrame = (view: EditorView, container: HTMLElement) => {
   const element = container.querySelector<HTMLElement>("figure[data-leafdown-frame]");
   const host = hostFor(view);
-  if (!element || !host || container.childElementCount !== 1) return;
+  if (!element || !host) return;
   const scene = host.drawing?.scene;
   const token = crypto.randomUUID();
   copied = {
@@ -42,7 +42,8 @@ export const tagCopiedFrame = (view: EditorView, container: HTMLElement) => {
     frame: scene?.frames.find((f) => f.id === element.dataset.leafdownFrame),
     description: element.dataset.description ?? "",
   };
-  element.dataset.clipboardFrame = token;
+  for (const figure of container.querySelectorAll<HTMLElement>("figure[data-leafdown-frame]"))
+    figure.dataset.clipboardFrame = token;
 };
 
 const confirm = (image: boolean) =>
@@ -102,6 +103,8 @@ const pasteFrame = async (view: EditorView, host: FrameHost, source: CopiedFrame
       };
       if (!unchanged()) return;
       if (fitsDrawing(next)) {
+        await validateMediaScene(next);
+        if (!unchanged()) return;
         const node = state.schema.nodes.drawing_frame.create({
           id: crop.id,
           description,
@@ -122,15 +125,49 @@ const pasteFrame = async (view: EditorView, host: FrameHost, source: CopiedFrame
 };
 
 export const pasteCopiedFrame = (view: EditorView, html: string | undefined) => {
-  if (!copied) return false;
+  if (!html?.includes("data-leafdown-frame")) return false;
   const host = hostFor(view);
+  if (!host) return false;
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const figures = Array.from(
+    template.content.querySelectorAll<HTMLElement>("figure[data-leafdown-frame]"),
+  );
+  if (!figures.length) return false;
+  const source = copied;
+  const verified = source && figures.every((el) => el.dataset.clipboardFrame === source.token);
+  if (verified && source.host.deref() === host) return false;
   if (
-    !html ||
-    !host ||
-    copied.host.deref() === host ||
-    !html.includes('data-clipboard-frame="' + copied.token + '"')
-  )
-    return false;
-  void pasteFrame(view, host, copied);
+    verified &&
+    figures.length === 1 &&
+    template.content.childElementCount === 1 &&
+    figures[0].parentNode === template.content &&
+    source.frame?.id === figures[0].dataset.leafdownFrame
+  ) {
+    void pasteFrame(view, host, source);
+    return true;
+  }
+  const { state } = view;
+  for (const figure of figures) {
+    const p = document.createElement("p");
+    p.textContent = figure.dataset.description ?? "";
+    figure.replaceWith(p);
+  }
+  void confirm(false).then((accepted) => {
+    if (
+      !accepted ||
+      view.isDestroyed ||
+      view.state.doc !== state.doc ||
+      !view.state.selection.eq(state.selection)
+    )
+      return;
+    if (
+      figures.length === 1 &&
+      template.content.childElementCount === 1 &&
+      template.content.firstElementChild?.tagName === "P"
+    )
+      view.dispatch(state.tr.insertText(template.content.textContent ?? "").scrollIntoView());
+    else view.pasteHTML(template.innerHTML);
+  });
   return true;
 };

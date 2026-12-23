@@ -23,7 +23,6 @@ import type {
   DocumentTextSize,
 } from "../utils/documentTypography";
 import { DrawingHistory } from "../utils/drawingGeometry";
-import { releasePreviews } from "../utils/drawingRenderer";
 import type { HeadingOutlineState } from "../utils/headingOutline";
 import { activateMarkdownLink, type MarkdownLinkContext } from "../utils/linkActivation";
 import type { MarkdownReferenceContext } from "../utils/markdownReferences";
@@ -142,11 +141,16 @@ export function MilkdownEditor({
   useLayoutEffect(() => {
     const root = rootRef.current as DrawingRoot | null;
     if (!root) return;
-    root.changeDrawing = onDrawingChange;
+    root.changeDrawing =
+      onDrawingChange &&
+      ((next) => {
+        if (root.drawing?.scene) history.addFromProse(root.drawing.scene, next);
+        onDrawingChange(next);
+      });
     return () => {
       root.changeDrawing = undefined;
     };
-  }, [rootRef, onDrawingChange]);
+  }, [rootRef, onDrawingChange, history]);
   useLayoutEffect(() => {
     const root = rootRef.current as DrawingRoot | null;
     if (!root) return;
@@ -159,7 +163,6 @@ export function MilkdownEditor({
     root.addEventListener("leafdown-drawing", handle);
     return () => {
       root.removeEventListener("leafdown-drawing", handle);
-      if (drawing?.scene) releasePreviews(drawing.scene);
     };
   }, [rootRef, drawing]);
   return (

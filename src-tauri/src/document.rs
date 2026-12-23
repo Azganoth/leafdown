@@ -191,6 +191,21 @@ pub(crate) enum InspectMarkdownFileError {
     MetadataFailed { path: String, message: String },
 }
 
+pub(crate) fn read_with_history(
+    history: &History,
+    path: &Path,
+    encoding: Option<TextEncoding>,
+) -> Result<OpenMarkdownFileResult, OpenMarkdownFileError> {
+    history
+        .recover_pair(path)
+        .map_err(|e| open_read_error(e, &path_to_string(path)))?;
+    history.observe_read(
+        path,
+        || read_markdown_file(path, encoding),
+        |result| matches!(result, Err(OpenMarkdownFileError::MissingFile { .. })),
+    )
+}
+
 #[tauri::command]
 pub(crate) async fn open_markdown_file(
     history: tauri::State<'_, History>,
@@ -208,23 +223,14 @@ pub(crate) async fn open_with_history(
     let path = PathBuf::from(path);
     let error_path = path_to_string(path.as_path());
 
-    tauri::async_runtime::spawn_blocking(move || {
-        history
-            .recover_pair(&path)
-            .map_err(|e| open_read_error(e, &path_to_string(&path)))?;
-        history.observe_read(
-            &path,
-            || read_markdown_file(&path, encoding),
-            |result| matches!(result, Err(OpenMarkdownFileError::MissingFile { .. })),
-        )
-    })
-    .await
-    .unwrap_or_else(|error| {
-        Err(OpenMarkdownFileError::ReadFailed {
-            path: error_path,
-            message: error.to_string(),
+    tauri::async_runtime::spawn_blocking(move || read_with_history(&history, &path, encoding))
+        .await
+        .unwrap_or_else(|error| {
+            Err(OpenMarkdownFileError::ReadFailed {
+                path: error_path,
+                message: error.to_string(),
+            })
         })
-    })
 }
 
 #[tauri::command]

@@ -79,6 +79,8 @@ export default defineConfig({
   ],
   clearScreen: false,
   build: {
+    // BlockSuite resolves services by constructor name.
+    rolldownOptions: { output: { keepNames: true } },
     // Inlined fonts become data URIs that `font-src 'self'` blocks, and the assets
     // ship with the app anyway.
     assetsInlineLimit: (filePath) => (filePath.endsWith(".woff2") ? false : undefined),

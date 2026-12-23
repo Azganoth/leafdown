@@ -80,6 +80,18 @@ fn drawing_root(store: &Store) -> PathBuf {
     PathBuf::from(root)
 }
 
+fn recover_publication(store: &Store, path: &Path) -> io::Result<()> {
+    drawing::recover_with_history(&drawing_root(store), path, |target, staged, digest| {
+        // A replay has a new staging identity, even when the journaled bytes match.
+        report_maintenance_failure(store.prepare(target, staged, None).and_then(|capture| {
+            if let Some(capture) = capture {
+                capture.write_intent(staged, digest)?;
+            }
+            Ok(())
+        }));
+    })
+}
+
 impl History {
     pub(crate) fn initialize<R: Runtime>(app: &impl Manager<R>) {
         let root = app.path().app_local_data_dir().ok().map(|directory| {
@@ -128,7 +140,7 @@ impl History {
             if let Some(store) = store
                 && path.parent().is_some_and(Path::exists)
             {
-                drawing::recover(&drawing_root(store), path)?;
+                recover_publication(store, path)?;
             }
             Ok(())
         })
@@ -202,7 +214,7 @@ impl History {
                 && options.is_some()
                 && is_supported_markdown_path(&target)
             {
-                drawing::recover(&drawing_root(store), &target).map_err(&write_error)?;
+                recover_publication(store, &target).map_err(&write_error)?;
             }
             verify()?;
             let mut staged =

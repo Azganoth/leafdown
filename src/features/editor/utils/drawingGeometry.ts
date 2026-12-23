@@ -1,13 +1,38 @@
-import type { Bounds, DrawingScene, DrawingFrame, DrawingObject, Point } from "@/features/document";
+import { fitsDrawing } from "@/features/document";
+import type { Bounds, DrawingScene, DrawingFrame, DrawingObject } from "@/features/document";
+
+import type { DrawingClip } from "./drawingClipboard";
 
 export type Item = DrawingFrame | DrawingObject;
-export const moveItem = (item: Item, dx: number, dy: number): Item => {
+export const withBounds = (item: DrawingObject, bounds: Bounds): DrawingObject => {
   const [x, y, w, h] = item.bounds;
-  const bounds: Bounds = [x + dx, y + dy, w, h];
-  if ("kind" in item)
-    return { ...item, bounds, points: item.points.map(([a, b]) => [a + dx, b + dy]) };
-  return { ...item, bounds };
+  return {
+    ...item,
+    ...(item.label?.bounds && {
+      label: {
+        ...item.label,
+        bounds: [
+          item.label.bounds[0] + bounds[0] - x,
+          item.label.bounds[1] + bounds[1] - y,
+          item.label.bounds[2],
+          item.label.bounds[3],
+        ] as Bounds,
+      },
+    }),
+    bounds,
+    points: item.points.map(([a, b]) => [
+      bounds[0] + ((a - x) * bounds[2]) / w,
+      bounds[1] + ((b - y) * bounds[3]) / h,
+    ]),
+  };
 };
+export const removedLinkedFrame = (
+  before: DrawingScene,
+  after: DrawingScene,
+  linked: Set<string>,
+) =>
+  before.frames.some((f) => linked.has(f.id) && !after.frames.some((frame) => frame.id === f.id));
+
 const put = <T extends Item>(items: T[], value: T) =>
   items.some((i) => i.id === value.id)
     ? items.map((i) => (i.id === value.id ? value : i))
@@ -17,26 +42,60 @@ export const putItem = (scene: DrawingScene, item: Item): DrawingScene => {
     ? { ...scene, objects: put(scene.objects, item) }
     : { ...scene, frames: put(scene.frames, item) };
 };
-export const removeItem = (scene: DrawingScene, id: string, linked: Set<string>) => {
-  if (linked.has(id)) return scene;
-  const objects = scene.objects.filter((item) => item.id !== id);
-  return {
-    ...scene,
-    objects,
-    frames: scene.frames.filter((item) => item.id !== id),
-    assets: scene.assets.filter((asset) => objects.some((o) => o.target === asset.digest)),
-  };
-};
-export const box = ([x, y]: Point, [a, b]: Point): Bounds => [
-  Math.min(x, a),
-  Math.min(y, b),
-  Math.max(1, Math.abs(a - x)),
-  Math.max(1, Math.abs(b - y)),
-];
+
+// Edgeless measures note content asynchronously after a text transaction.
+export const onlyNoteHeightChanged = (before: DrawingScene, after: DrawingScene) =>
+  before.frames.length === after.frames.length &&
+  before.frames.every((frame, i) => frame === after.frames[i]) &&
+  before.objects.length === after.objects.length &&
+  before.objects.every((item, i) => {
+    const next = after.objects[i];
+    if (item === next) return true;
+    if (
+      item.kind !== "note" ||
+      next.kind !== "note" ||
+      item.note?.collapsed ||
+      next.note?.collapsed
+    )
+      return false;
+    const [x, y, w] = next.bounds;
+    return JSON.stringify(item) === JSON.stringify({ ...next, bounds: [x, y, w, item.bounds[3]] });
+  });
 
 export class DrawingHistory {
+  clip?: DrawingClip;
+  remember(clip: DrawingClip) {
+    this.clip = clip;
+  }
   private undo: DrawingScene[] = [];
   private redo: DrawingScene[] = [];
+  addFromProse(before: DrawingScene, after: DrawingScene) {
+    const frames = after.frames.slice(before.frames.length);
+    const objects = after.objects.slice(before.objects.length);
+    this.redo = [];
+    this.undo = this.undo
+      .filter((scene) => scene.id === before.id)
+      .map((scene) => ({
+        ...scene,
+        frames: [...scene.frames, ...frames],
+        objects: [...scene.objects, ...objects],
+        assets: [
+          ...scene.assets,
+          ...after.assets.filter(
+            (a) =>
+              objects.some((o) => o.target === a.digest) &&
+              !scene.assets.some((b) => b.digest === a.digest),
+          ),
+        ],
+      }))
+      .filter(
+        (scene) =>
+          fitsDrawing(scene) &&
+          (scene.assets.reduce((sum, asset) => sum + (asset.pixels ?? 4_000_000), 0) <=
+            16_000_000 ||
+            scene.assets.every((a) => after.assets.some((b) => b.digest === a.digest))),
+      );
+  }
   record(scene: DrawingScene) {
     this.undo.push(scene);
     if (this.undo.length > 64) this.undo.shift();

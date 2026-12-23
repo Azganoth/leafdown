@@ -30,7 +30,7 @@ export const createFolderDirectory = async (args: CreateArticleDirectoryArgs) =>
   (await withFailureDiagnostic("createFolderDirectory", () => createArticleDirectory(args))).path;
 
 export const renameFolderContextEntry = async (args: RenameFolderEntryArgs) =>
-  (await withFailureDiagnostic("renameFolderContextEntry", () => renameFolderEntry(args))).path;
+  withFailureDiagnostic("renameFolderContextEntry", () => renameFolderEntry(args));
 
 export const trashFolderContextEntry = (args: TrashFolderEntryArgs) =>
   withFailureDiagnostic("trashFolderContextEntry", () => trashFolderEntry(args));

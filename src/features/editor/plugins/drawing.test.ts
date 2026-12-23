@@ -90,3 +90,17 @@ it("offers only the description for an unavailable cross-document crop and honor
   await vi.waitFor(() => expect(destination.getMarkdown()).toContain("Unavailable"));
   expect(destination.getMarkdown()).not.toContain("leafdown-frame:");
 });
+
+it("never binds an unknown clipboard token to a matching local ID", async () => {
+  const target = await mount("Target");
+  target.root.dataset.drawingHost = "";
+  vi.mocked(requestConfirmation).mockResolvedValueOnce(true);
+  expect(
+    pasteCopiedFrame(
+      target.view,
+      '<figure data-leafdown-frame="shared" data-clipboard-frame="other-window" data-description="Safe text"></figure>',
+    ),
+  ).toBe(true);
+  await vi.waitFor(() => expect(target.getMarkdown()).toContain("Safe text"));
+  expect(target.getMarkdown()).not.toContain("leafdown-frame");
+});

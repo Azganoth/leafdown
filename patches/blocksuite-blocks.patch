@@ -1,0 +1,344 @@
+diff --git a/dist/root-block/edgeless/components/toolbar/tools.js b/dist/root-block/edgeless/components/toolbar/tools.js
+--- a/dist/root-block/edgeless/components/toolbar/tools.js
++++ b/dist/root-block/edgeless/components/toolbar/tools.js
+@@ -104,15 +104,14 @@
+     });
+     tools.push({
+-        name: 'Mind Map',
+-        content: html `<edgeless-mindmap-tool-button
+-      .edgeless=${edgeless}
+-      .toolbarContainer=${toolbarContainer}
+-    ></edgeless-mindmap-tool-button>`,
+-    });
+-    // Template
+-    tools.push({
+-        name: 'Template',
+-        content: html `<edgeless-template-button .edgeless=${edgeless}>
+-    </edgeless-template-button>`,
++        name: 'Media',
++        content: html `<button title="Add image" aria-label="Add image"
++          style="cursor:pointer;background:none;border:none;padding:4px;transform:rotate(-6deg) translateY(6px)"
++          @click=${() => edgeless.host.dispatchEvent(new CustomEvent('leafdown-media',{bubbles:true}))}>
++          <svg width="66" height="52" viewBox="0 0 66 52">
++            <rect x="10" y="4" width="52" height="40" rx="5" fill="#f7ce65" transform="rotate(14 36 24)"/>
++            <rect x="3" y="8" width="54" height="40" rx="5" fill="#83caff" stroke="white" stroke-width="3"/>
++            <circle cx="42" cy="19" r="5" fill="#fff5b2"/>
++            <path d="M5 41L19 23L32 36L40 29L55 43V46H5Z" fill="#28745f"/>
++          </svg></button>`,
+     });
+     return tools;
+diff --git a/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js b/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js
+--- a/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js
++++ b/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js
+@@ -17,31 +17,5 @@
+   `; }
+     _onClick() {
+-        const { insertedLinkType } = this.edgeless.std.command.exec('insertLinkByQuickSearch');
+-        insertedLinkType
+-            ?.then(type => {
+-            const flavour = type?.flavour;
+-            if (!flavour)
+-                return;
+-            this.edgeless.std
+-                .getOptional(TelemetryProvider)
+-                ?.track('CanvasElementAdded', {
+-                control: 'toolbar:general',
+-                page: 'whiteboard editor',
+-                module: 'toolbar',
+-                segment: 'toolbar',
+-                type: flavour.split(':')[1],
+-            });
+-            this.edgeless.std
+-                .getOptional(TelemetryProvider)
+-                ?.track('LinkedDocCreated', {
+-                control: 'links',
+-                page: 'whiteboard editor',
+-                module: 'edgeless toolbar',
+-                segment: 'whiteboard',
+-                type: flavour.split(':')[1],
+-                other: 'existing doc',
+-            });
+-        })
+-            .catch(console.error);
++        this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-link',{bubbles:true}));
+     }
+     render() {
+diff --git a/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js b/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js
+@@ -6,20 +6,5 @@
+     prefix: LinkIcon,
+     select: () => {
+-        const { insertedLinkType } = edgeless.std.command.exec('insertLinkByQuickSearch');
+-        insertedLinkType
+-            ?.then(type => {
+-            const flavour = type?.flavour;
+-            if (!flavour)
+-                return;
+-            edgeless.std
+-                .getOptional(TelemetryProvider)
+-                ?.track('CanvasElementAdded', {
+-                control: 'toolbar:general',
+-                page: 'whiteboard editor',
+-                module: 'toolbar',
+-                type: flavour.split(':')[1],
+-            });
+-        })
+-            .catch(console.error);
++        edgeless.host.dispatchEvent(new CustomEvent('leafdown-link',{bubbles:true}));
+     },
+ });
+diff --git a/dist/root-block/edgeless/components/toolbar/note/note-menu.js b/dist/root-block/edgeless/components/toolbar/note/note-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/note/note-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/note/note-menu.js
+@@ -156,45 +156,11 @@
+               .activeMode=${'background'}
+               .tooltip=${'Image'}
+-              @click=${this._addImages}
+-              .disabled=${this._imageLoading}
+-            >
+-              ${ImageIcon}
+-            </edgeless-tool-icon-button>
+-
+-            <edgeless-tool-icon-button
+-              .activeMode=${'background'}
+-              .tooltip=${getTooltipWithShortcut('Link', '@')}
+-              @click=${() => {
+-                this._onHandleLinkButtonClick();
+-            }}
+-            >
+-              ${LinkIcon}
+-            </edgeless-tool-icon-button>
+-
+-            <edgeless-tool-icon-button
+-              .activeMode=${'background'}
+-              .tooltip=${'File'}
+-              @click=${async () => {
+-                const file = await openFileOrFiles();
+-                if (!file)
+-                    return;
+-                await addAttachments(this.edgeless.std, [file]);
+-                this.edgeless.gfx.tool.setTool('default');
+-                this.edgeless.std
+-                    .getOptional(TelemetryProvider)
+-                    ?.track('CanvasElementAdded', {
+-                    control: 'toolbar:general',
+-                    page: 'whiteboard editor',
+-                    module: 'toolbar',
+-                    segment: 'toolbar',
+-                    type: 'attachment',
+-                });
+-            }}
+-            >
+-              ${AttachmentIcon}
+-            </edgeless-tool-icon-button>
++              @click=${() => this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-media',{bubbles:true}))}
++            >${ImageIcon}</edgeless-tool-icon-button>
++            <edgeless-tool-icon-button .tooltip=${'Link'}
++              @click=${() => this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-link',{bubbles:true}))}
++            >${LinkIcon}</edgeless-tool-icon-button>
+           </div>
+-
+-          <div class="divider"></div>
++        <div class="divider"></div>
+ 
+           <!-- add to note -->
+diff --git a/dist/root-block/widgets/element-toolbar/change-frame-button.js b/dist/root-block/widgets/element-toolbar/change-frame-button.js
+--- a/dist/root-block/widgets/element-toolbar/change-frame-button.js
++++ b/dist/root-block/widgets/element-toolbar/change-frame-button.js
+@@ -81,26 +81,5 @@
+         }
+         _insertIntoPage() {
+-            if (!this.edgeless.doc.root)
+-                return;
+-            const rootModel = this.edgeless.doc.root;
+-            const notes = rootModel.children.filter(model => matchFlavours(model, ['affine:note']) &&
+-                model.displayMode !== NoteDisplayMode.EdgelessOnly);
+-            const lastNote = notes[notes.length - 1];
+-            const referenceFrame = this.frames[0];
+-            let targetParent = lastNote?.id;
+-            if (!lastNote) {
+-                const targetXYWH = deserializeXYWH(referenceFrame.xywh);
+-                targetXYWH[1] = targetXYWH[1] + targetXYWH[3];
+-                targetXYWH[3] = DEFAULT_NOTE_HEIGHT;
+-                const newAddedNote = this.edgeless.doc.addBlock('affine:note', {
+-                    xywh: serializeXYWH(...targetXYWH),
+-                }, rootModel.id);
+-                targetParent = newAddedNote;
+-            }
+-            this.edgeless.doc.addBlock('affine:surface-ref', {
+-                reference: this.frames[0].id,
+-                refFlavour: 'affine:frame',
+-            }, targetParent);
+-            toast(this.edgeless.host, 'Frame has been inserted into doc');
++            this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-insert',{bubbles:true, detail:this.frames[0].id}));
+         }
+         _setFrameBackground(color) {
+@@ -142,22 +121,4 @@
+             `
+                     : nothing,
+-                html `
+-          <editor-icon-button
+-            aria-label="Ungroup"
+-            .tooltip=${'Ungroup'}
+-            .iconSize=${'20px'}
+-            @click=${() => {
+-                    this.edgeless.doc.captureSync();
+-                    const frameMgr = this.edgeless.std.get(GfxExtensionIdentifier('frame-manager'));
+-                    frames.forEach(frame => frameMgr.removeAllChildrenFromFrame(frame));
+-                    frames.forEach(frame => {
+-                        this.edgeless.service.removeElement(frame);
+-                    });
+-                    this.edgeless.service.selection.clear();
+-                }}
+-          >
+-            ${UngroupButtonIcon}
+-          </editor-icon-button>
+-        `,
+                 when(this.edgeless.doc.awarenessStore.getFlag('enable_color_picker'), () => {
+                     const { type, colors } = packColorsWithColorScheme(colorScheme, background, this.frames[0].background);
+diff --git a/dist/root-block/edgeless/frame-manager.js b/dist/root-block/edgeless/frame-manager.js
+--- a/dist/root-block/edgeless/frame-manager.js
++++ b/dist/root-block/edgeless/frame-manager.js
+@@ -189,5 +189,5 @@
+      */
+     addElementsToFrame(frame, elements) {
+-        if (frame.isLocked())
++        if (this.gfx.doc.leafdownCrops || frame.isLocked())
+             return;
+         if (frame.childElementIds === undefined) {
+diff --git a/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js b/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js
+@@ -77,4 +77,13 @@
+       <edgeless-slide-menu>
+         <div class="menu-content">
++          <button title="Pen" style="background:none;border:none;cursor:pointer"
++            @click=${()=>{this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-marker',{bubbles:true,detail:false}));this.onChange({lineWidth:4});}}>
++            <svg width="22" height="36" viewBox="0 0 22 36"><path fill="#ddd" d="M4 36V21L11 0L18 21V36Z"/><path fill="#888" d="M9 36V21H13V36Z"/></svg>
++          </button>
++          <button title="Highlighter" style="background:none;border:none;cursor:pointer"
++            @click=${()=>{this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-marker',{bubbles:true,detail:true}));this.onChange({lineWidth:12});}}>
++            <svg width="22" height="36" viewBox="0 0 22 36"><path fill="#8cf" d="M7 13V6L15 2V13Z"/><path fill="#777" d="M3 36V22L6 12H16L19 22V36Z"/><path stroke="#8cf" stroke-width="3" d="M2 34H20"/></svg>
++          </button>
++          <menu-divider .vertical=${true}></menu-divider>
+           <edgeless-line-width-panel
+             .selectedSize=${this._props$.value.lineWidth}
+diff --git a/dist/code-block/code-block-service.js b/dist/code-block/code-block-service.js
+--- a/dist/code-block/code-block-service.js
++++ b/dist/code-block/code-block-service.js
+@@ -6,5 +6,5 @@
+ import { createHighlighterCore, } from 'shiki';
+ import { bundledLanguagesInfo } from 'shiki';
+-import getWasm from 'shiki/wasm';
++import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
+ import { CODE_BLOCK_DEFAULT_DARK_THEME, CODE_BLOCK_DEFAULT_LIGHT_THEME, } from './highlight/const.js';
+ export class CodeBlockService extends BlockService {
+@@ -27,5 +27,5 @@
+         this.bindHotKey(textKeymap(this.std));
+         createHighlighterCore({
+-            loadWasm: getWasm,
++            engine: createJavaScriptRegexEngine(),
+         })
+             .then(async (highlighter) => {
+diff --git a/dist/root-block/edgeless/components/rects/edgeless-selected-rect.js b/dist/root-block/edgeless/components/rects/edgeless-selected-rect.js
+--- a/dist/root-block/edgeless/components/rects/edgeless-selected-rect.js
++++ b/dist/root-block/edgeless/components/rects/edgeless-selected-rect.js
+@@ -341,5 +341,6 @@
+       width: 20px;
+       height: 20px;
+-      background-image: url("data:image/svg+xml,%3Csvg width='26' height='26' viewBox='0 0 26 26' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M23 3H19C10.1634 3 3 10.1634 3 19V23' stroke='black' stroke-opacity='0.3' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E");
++      border: 2px solid currentColor;
++      border-radius: 50%;
+       background-size: contain;
+       background-repeat: no-repeat;
+@@ -672,5 +673,5 @@
+                         }
+                         this._cursorRotate += angle || 0;
+-                        cursor = generateCursorUrl(this._cursorRotate);
++                        cursor = 'grab';
+                     }
+                     else {
+diff --git a/dist/root-block/edgeless/gfx-tool/default-tool.js b/dist/root-block/edgeless/gfx-tool/default-tool.js
+--- a/dist/root-block/edgeless/gfx-tool/default-tool.js
++++ b/dist/root-block/edgeless/gfx-tool/default-tool.js
+@@ -516,4 +516,5 @@
+         }
+         if (!selected) {
++            if (this.doc.leafdownCrops) return;
+             const textFlag = this.doc.awarenessStore.getFlag('enable_edgeless_text');
+             if (textFlag) {
+diff --git a/dist/root-block/widgets/element-toolbar/index.js b/dist/root-block/widgets/element-toolbar/index.js
+--- a/dist/root-block/widgets/element-toolbar/index.js
++++ b/dist/root-block/widgets/element-toolbar/index.js
+@@ -225,5 +225,5 @@
+                 ? [
+                     renderAddFrameButton(edgeless, selectedElements),
+-                    renderAddGroupButton(edgeless, selectedElements),
++                    edgeless.doc.leafdownCrops ? nothing : renderAddGroupButton(edgeless, selectedElements),
+                     renderAlignButton(edgeless, selectedElements),
+                 ]
+@@ -255,5 +255,5 @@
+                 }
+             }
+-            buttons.push(html `<edgeless-lock-button
++            if (!edgeless.doc.leafdownCrops || selectedElements.length === 1) buttons.push(html `<edgeless-lock-button
+         .edgeless=${this.edgeless}
+       ></edgeless-lock-button>`);
+diff --git a/dist/root-block/widgets/element-toolbar/more-menu/config.js b/dist/root-block/widgets/element-toolbar/more-menu/config.js
+--- a/dist/root-block/widgets/element-toolbar/more-menu/config.js
++++ b/dist/root-block/widgets/element-toolbar/more-menu/config.js
+@@ -144,5 +144,5 @@
+             label: 'Copy',
+             type: 'copy',
+-            action: ({ edgeless }) => edgeless.clipboardController.copy(),
++            action: ({ edgeless }) => edgeless.host.dispatchEvent(new CustomEvent('leafdown-copy',{bubbles:true})),
+         },
+         {
+@@ -150,5 +150,5 @@
+             label: 'Duplicate',
+             type: 'duplicate',
+-            action: ({ edgeless, selectedElements }) => duplicate(edgeless, selectedElements),
++            action: ({ edgeless }) => edgeless.host.dispatchEvent(new CustomEvent('leafdown-duplicate',{bubbles:true})),
+         },
+         {
+@@ -304,9 +304,7 @@
+ };
+ export const BUILT_IN_GROUPS = [
+-    sectionGroup,
++    { ...sectionGroup, items: sectionGroup.items.filter(item => item.type !== 'create-group') },
+     reorderGroup,
+-    openGroup,
+-    clipboardGroup,
+-    conversionsGroup,
++    { ...clipboardGroup, items: clipboardGroup.items.filter(item => item.type !== 'reload') },
+     deleteGroup,
+ ];
+diff --git a/dist/note-block/note-edgeless-block.js b/dist/note-block/note-edgeless-block.js
+--- a/dist/note-block/note-edgeless-block.js
++++ b/dist/note-block/note-edgeless-block.js
+@@ -84,5 +84,6 @@
+                         const bound = Bound.deserialize(this.model.xywh);
+                         const scale = this.model.edgeless.scale ?? 1;
+-                        const height = entry.contentRect.height * scale;
++                        const padding = this.model.doc.leafdownCrops && this.editing ? ACTIVE_NOTE_EXTRA_PADDING * 2 : 0;
++                        const height = (entry.contentRect.height - padding) * scale;
+                         if (!height || almostEqual(bound.h, height)) {
+                             return;
+diff --git a/dist/root-block/edgeless/components/text/edgeless-connector-label-editor.js b/dist/root-block/edgeless/components/text/edgeless-connector-label-editor.js
+--- a/dist/root-block/edgeless/components/text/edgeless-connector-label-editor.js
++++ b/dist/root-block/edgeless/components/text/edgeless-connector-label-editor.js
+@@ -283,4 +283,13 @@
+                 const center = connector.getPointByOffsetDistance(connector.labelOffset.distance);
+                 const bounds = Bound.fromCenter(center, newWidth, newHeight);
++                if (edgeless.doc.leafdownCrops && connector.text?.length) {
++                    const measured = TextUtils.normalizeTextBound({
++                        yText: connector.text,
++                        ...connector.labelStyle,
++                        ...connector.labelConstraints,
++                    }, bounds.clone());
++                    bounds.w = Math.ceil(Math.max(bounds.w, measured.w));
++                    bounds.center = center;
++                }
+                 const labelXYWH = bounds.toXYWH();
+                 if (!connector.labelXYWH ||

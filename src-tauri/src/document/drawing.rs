@@ -45,6 +45,10 @@ struct Scene {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Frame {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    background: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    locked: Option<bool>,
     id: String,
     title: String,
     bounds: [f64; 4],
@@ -54,7 +58,94 @@ struct Frame {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+struct Binding {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    position: Option<[f64; 2]>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Label {
+    color: String,
+    family: String,
+    size: f64,
+    weight: String,
+    italic: bool,
+    align: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vertical: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    horizontal: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    distance: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bounds: Option<[f64; 4]>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Run {
+    text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bold: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    italic: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    underline: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    strike: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct NoteBlock {
+    kind: String,
+    depth: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checked: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    collapsed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
+    runs: Vec<Run>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct NoteAppearance {
+    radius: f64,
+    border: f64,
+    style: String,
+    shadow: String,
+    scale: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    collapsed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    height: Option<f64>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 struct Object {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<NoteAppearance>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rotation: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    locked: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rough: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<Binding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to: Option<Binding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<Label>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blocks: Option<Vec<NoteBlock>>,
     id: String,
     bounds: [f64; 4],
     kind: String,
@@ -73,6 +164,8 @@ struct Object {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Asset {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pixels: Option<u64>,
     digest: String,
     mime: String,
     length: usize,
@@ -118,7 +211,104 @@ fn asset_pixels(asset: &Asset) -> io::Result<u64> {
     limits.max_alloc = Some(64 * MIB);
     bounded.limits(limits);
     bounded.decode().map_err(io::Error::other)?;
+    check(asset.pixels.is_none_or(|declared| declared == pixels))?;
     Ok(pixels)
+}
+
+fn validate_details(o: &Object, targets: &HashSet<&str>) -> io::Result<()> {
+    check(
+        o.rotation
+            .is_none_or(|r| r.is_finite() && r.abs() <= MAX_DIMENSION)
+            && (o.rough.is_none() || matches!(o.kind.as_str(), "connector" | "shape")),
+    )?;
+    for binding in [&o.from, &o.to].into_iter().flatten() {
+        check(
+            o.kind == "connector"
+                && targets.contains(binding.id.as_str())
+                && binding
+                    .position
+                    .is_none_or(|p| p.iter().all(|n| n.abs() <= MAX_DIMENSION)),
+        )?;
+    }
+    if let Some(l) = &o.label {
+        let alignment = |s: &str| matches!(s, "center" | "left" | "right");
+        check(
+            matches!(o.kind.as_str(), "shape" | "connector")
+                && color(&l.color)
+                && matches!(
+                    l.family.as_str(),
+                    "Inter" | "BebasNeue" | "Kalam" | "Lora" | "OrelegaOne" | "Poppins" | "Satoshi"
+                )
+                && l.size > 0.
+                && l.size <= 1000.
+                && matches!(l.weight.as_str(), "300" | "400" | "500" | "600" | "700")
+                && alignment(&l.align)
+                && l.horizontal.as_deref().is_none_or(alignment)
+                && l.vertical
+                    .as_deref()
+                    .is_none_or(|v| matches!(v, "top" | "center" | "bottom"))
+                && l.distance.is_none_or(|v| v.abs() <= MAX_DIMENSION)
+                && l.bounds.is_none_or(bounds),
+        )?;
+    }
+    if let Some(note) = &o.note {
+        check(
+            o.kind == "note"
+                && (0.0..=64.0).contains(&note.radius)
+                && (0.0..=64.0).contains(&note.border)
+                && matches!(note.style.as_str(), "solid" | "dashed" | "none")
+                && matches!(
+                    note.shadow.as_str(),
+                    "" | "box" | "sticker" | "paper" | "float" | "film"
+                )
+                && note.scale > 0.0
+                && note.scale <= 100.0
+                && note
+                    .height
+                    .is_none_or(|n| (0.0..=MAX_DIMENSION).contains(&n)),
+        )?;
+    }
+    if let Some(blocks) = &o.blocks {
+        check(o.kind == "note" && blocks.len() <= 2000)?;
+        let mut depth = 0;
+        let mut bytes = 0;
+        for block in blocks {
+            check(
+                block.depth <= depth
+                    && block.depth <= 32
+                    && matches!(
+                        block.kind.as_str(),
+                        "text"
+                            | "quote"
+                            | "h1"
+                            | "h2"
+                            | "h3"
+                            | "h4"
+                            | "h5"
+                            | "h6"
+                            | "bulleted"
+                            | "numbered"
+                            | "toggle"
+                            | "todo"
+                            | "code"
+                    )
+                    && block.language.as_ref().is_none_or(|s| {
+                        s.len() <= 64
+                            && s.bytes().all(|b| {
+                                b.is_ascii_alphanumeric()
+                                    || matches!(b, b'_' | b'-' | b'+' | b'#' | b'.')
+                            })
+                    }),
+            )?;
+            depth = block.depth + 1;
+            for run in &block.runs {
+                check(!run.text.is_empty())?;
+                bytes += run.text.len();
+            }
+        }
+        check(bytes <= 65536)?;
+    }
+    Ok(())
 }
 
 fn parse(data: &[u8], owner: &str) -> io::Result<Scene> {
@@ -144,7 +334,8 @@ fn parse(data: &[u8], owner: &str) -> io::Result<Scene> {
     }
     for f in &scene.frames {
         check(
-            valid_id(&f.id)
+            f.background.as_deref().is_none_or(color)
+                && valid_id(&f.id)
                 && ids.insert(&f.id)
                 && bounds(f.bounds)
                 && f.scale > 0.
@@ -152,11 +343,22 @@ fn parse(data: &[u8], owner: &str) -> io::Result<Scene> {
                 && f.title.len() <= 1024,
         )?;
     }
+    let targets: HashSet<_> = scene
+        .objects
+        .iter()
+        .filter(|o| o.kind != "connector")
+        .map(|o| o.id.as_str())
+        .collect();
     let (mut points, mut count) = (0, scene.objects.len());
     for o in &scene.objects {
+        validate_details(o, &targets)?;
         points += o.points.len();
         if o.kind == "note" {
-            count += o.text.lines().count();
+            count += o
+                .text
+                .lines()
+                .count()
+                .max(o.blocks.as_ref().map_or(0, Vec::len));
         }
         check(
             valid_id(&o.id)
@@ -419,7 +621,7 @@ pub(crate) fn rename_document(
     path: &Path,
     destination: &Path,
     root: Option<&Path>,
-) -> io::Result<()> {
+) -> io::Result<Option<[String; 2]>> {
     let from = target(path)?;
     let to = from.with_file_name(destination.file_name().ok_or(io::ErrorKind::InvalidInput)?);
     let case_only = to.try_exists()? && dunce::canonicalize(&to)? == from;
@@ -428,7 +630,7 @@ pub(crate) fn rename_document(
         if case_only {
             check(read(&sibling(&to), LIMIT)?.is_none())?;
         }
-        return fs::rename(path, destination);
+        return fs::rename(path, destination).map(|()| None);
     };
     let root = root.ok_or(io::ErrorKind::NotFound)?;
     let file = rename_file(root, &from)?;
@@ -447,13 +649,14 @@ pub(crate) fn rename_document(
         to,
         case_only,
         original: fingerprint_bytes(&before),
-        drawing: STANDARD.encode(data),
+        drawing: STANDARD.encode(&data),
         checksum: String::new(),
     };
     journal.checksum = journal.hash()?;
     fs::create_dir_all(root)?;
     write_file_atomically(&file, &serde_json::to_vec(&journal)?)?;
-    journal.finish(&file)
+    journal.finish(&file)?;
+    Ok(Some([journal.original, fingerprint_bytes(&data)]))
 }
 
 pub(crate) fn version(path: &Path) -> String {
@@ -526,13 +729,25 @@ impl Journal {
         &self,
         file: &Path,
         staged: Option<&mut crate::file_utils::StagingFile>,
+        before_replay: impl FnOnce(&Path, &Path, &str),
     ) -> io::Result<()> {
         let path = &self.path;
         check(target(path)? == *path && self.hash()? == self.checksum)?;
         let companion = sibling(path);
         let drawing = STANDARD.decode(&self.drawing).map_err(io::Error::other)?;
         let text = STANDARD.decode(&self.text).map_err(io::Error::other)?;
-        check(text.len() as u64 <= MAX_MARKDOWN_FILE_SIZE_BYTES)?;
+        if text.len() as u64 > MAX_MARKDOWN_FILE_SIZE_BYTES {
+            // Older writers could journal an oversized edit before validating it.
+            check(
+                staged.is_none()
+                    && digest(&read(path, MAX_MARKDOWN_FILE_SIZE_BYTES)?) == self.before_text
+                    && digest(&read(&companion, LIMIT)?) == self.before_drawing,
+            )?;
+            return fs::rename(
+                file,
+                file.with_extension(format!("{}.rejected", uuid::Uuid::new_v4())),
+            );
+        }
         parse(&drawing, owner(path)?)?;
         let current = read(path, MAX_MARKDOWN_FILE_SIZE_BYTES)?;
         let existing = read(&companion, LIMIT)?;
@@ -560,7 +775,13 @@ impl Journal {
                 if let Some(staged) = staged {
                     staged.persist(path)?;
                 } else {
-                    write_file_atomically(path, &text)?;
+                    let mut next = stage_file(path, |f| f.write_all(&text))?;
+                    before_replay(path, next.path(), &fingerprint_bytes(&text));
+                    check(
+                        read(path, MAX_MARKDOWN_FILE_SIZE_BYTES)? == current
+                            && read(&companion, LIMIT)?.as_deref() == Some(&drawing),
+                    )?;
+                    next.persist(path)?;
                 }
             }
         }
@@ -572,7 +793,16 @@ impl Journal {
     }
 }
 
-pub(crate) fn recover(root: &Path, path: &Path) -> io::Result<()> {
+#[cfg(test)]
+fn recover(root: &Path, path: &Path) -> io::Result<()> {
+    recover_with_history(root, path, |_, _, _| {})
+}
+
+pub(crate) fn recover_with_history(
+    root: &Path,
+    path: &Path,
+    before_replay: impl FnOnce(&Path, &Path, &str),
+) -> io::Result<()> {
     if dunce::canonicalize(path).is_ok_and(|p| !is_supported_markdown_path(&p)) {
         return Ok(());
     }
@@ -585,7 +815,7 @@ pub(crate) fn recover(root: &Path, path: &Path) -> io::Result<()> {
         if journal.before_text.is_none() && journal.before_drawing.is_none() {
             check(path.try_exists()? || sibling(&path).try_exists()?)?;
         }
-        journal.finish(&file, None)?;
+        journal.finish(&file, None, before_replay)?;
     }
     Ok(())
 }
@@ -597,6 +827,7 @@ pub(crate) fn publish(
     text: &[u8],
     staged: &mut crate::file_utils::StagingFile,
 ) -> io::Result<()> {
+    check(text.len() as u64 <= MAX_MARKDOWN_FILE_SIZE_BYTES)?;
     let path = target(path)?;
     let current = read(&path, MAX_MARKDOWN_FILE_SIZE_BYTES)?;
     check(change.markdown.is_empty() || digest(&current).as_ref() == Some(&change.markdown))?;
@@ -630,7 +861,7 @@ pub(crate) fn publish(
     };
     journal.checksum = journal.hash()?;
     write_file_atomically(&file, &serde_json::to_vec(&journal)?)?;
-    journal.finish(&file, Some(staged))
+    journal.finish(&file, Some(staged), |_, _, _| {})
 }
 
 #[derive(Debug, Serialize)]
@@ -771,6 +1002,19 @@ pub(crate) async fn trash_document_drawing(
 }
 
 #[tauri::command]
+pub(crate) async fn validate_drawing_scene(scene: serde_json::Value) -> Result<(), DrawingError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let owner = scene["owner"].as_str().ok_or(DrawingError::InvalidImage)?;
+        let data = serde_json::to_vec(&scene).map_err(|_| DrawingError::InvalidImage)?;
+        parse(&data, owner)
+            .map(|_| ())
+            .map_err(|_| DrawingError::InvalidImage)
+    })
+    .await
+    .map_err(|_| DrawingError::InvalidImage)?
+}
+
+#[tauri::command]
 pub(crate) async fn validate_drawing_image(data: String) -> Result<Asset, DrawingError> {
     tauri::async_runtime::spawn_blocking(move || {
         let invalid = || DrawingError::InvalidImage;
@@ -782,17 +1026,40 @@ pub(crate) async fn validate_drawing_image(data: String) -> Result<Asset, Drawin
             return Err(invalid());
         }
         let format = image::guess_format(&bytes).map_err(|_| invalid())?;
-        let asset = Asset {
+        let mut asset = Asset {
+            pixels: None,
             length: bytes.len(),
             digest: fingerprint_bytes(&bytes),
             mime: format.to_mime_type().to_owned(),
             data,
         };
-        asset_pixels(&asset).map_err(|_| invalid())?;
+        asset.pixels = Some(asset_pixels(&asset).map_err(|_| invalid())?);
         Ok(asset)
     })
     .await
     .map_err(|_| DrawingError::InvalidImage)?
+}
+
+#[cfg(test)]
+pub(crate) fn interrupt_after_companion(root: &Path, path: &Path) {
+    let path = target(path).unwrap();
+    let drawing=br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"a.md","frames":[],"objects":[],"assets":[]}"#;
+    let mut journal = Journal {
+        path: path.clone(),
+        before_text: Some(fingerprint_bytes(&fs::read(&path).unwrap())),
+        before_drawing: None,
+        text: STANDARD.encode("new"),
+        drawing: STANDARD.encode(drawing),
+        checksum: String::new(),
+    };
+    journal.checksum = journal.hash().unwrap();
+    fs::create_dir_all(root).unwrap();
+    fs::write(
+        journal_path(root, &path),
+        serde_json::to_vec(&journal).unwrap(),
+    )
+    .unwrap();
+    fs::write(sibling(&path), drawing).unwrap();
 }
 
 #[cfg(test)]
@@ -927,6 +1194,87 @@ mod tests {
             assert!(!file.exists());
         }
     }
+    #[test]
+    fn oversized_text_never_blocks_a_subsequent_open() {
+        let dir = TestDirectory::new("oversized-pair");
+        let path = target(&dir.write_file_with_content("a.md", b"old")).unwrap();
+        let change = Change {
+            scene: parse(DATA, "a.md").unwrap(),
+            expected: None,
+            markdown: fingerprint_bytes(b"old"),
+            ink_only: false,
+            changed: true,
+        };
+        let text = vec![0; MAX_MARKDOWN_FILE_SIZE_BYTES as usize + 1];
+        let mut staged = stage_file(&path, |file| file.write_all(&text)).unwrap();
+        assert!(publish(&dir.path, &path, change, &text, &mut staged).is_err());
+        let file = journal_path(&dir.path, &path);
+        assert!(!file.exists());
+        let mut journal = Journal {
+            path: path.clone(),
+            before_text: Some(fingerprint_bytes(b"old")),
+            before_drawing: None,
+            text: STANDARD.encode(text),
+            drawing: STANDARD.encode(DATA),
+            checksum: String::new(),
+        };
+        journal.checksum = journal.hash().unwrap();
+        fs::write(&file, serde_json::to_vec(&journal).unwrap()).unwrap();
+        recover(&dir.path, &path).unwrap();
+        assert!(!file.exists());
+        assert_eq!(fs::read(path).unwrap(), b"old");
+    }
+
+    #[test]
+    fn preserves_edgeless_details_and_rejects_unsafe_or_unresolvable_fields() {
+        use serde_json::json;
+        let mut scene: serde_json::Value = serde_json::from_slice(DATA).unwrap();
+        scene["frames"] = json!([{"id":"f","title":"Frame","background":"#6f3232","bounds":[0.0,0.0,800.0,350.0],"order":0,"scale":1.0}]);
+        let mut note = json!({"id":"n","kind":"note","bounds":[10.0,20.0,80.0,100.0],
+            "color":"#ffffff","fill":"#000000","width":3.0,"style":"solid","text":"Title\n  child",
+            "variant":"","points":[],"start":"none","end":"none","target":""});
+        let mut connector = note.clone();
+        note["note"] = json!({"radius":8.0,"border":4.0,"style":"none","shadow":"box","scale":1.0});
+        note["blocks"] = json!([{"depth":0,"kind":"h2","runs":[{"text":"Title","bold":true}]},
+            {"depth":1,"kind":"todo","checked":true,"runs":[{"text":"child","italic":true}]}]);
+        let mut shape = connector.clone();
+        shape["id"] = json!("shape");
+        shape["kind"] = json!("shape");
+        shape["variant"] = json!("ellipse");
+        shape["rotation"] = json!(58.125);
+        shape["locked"] = json!(true);
+        shape["label"] = json!({"color":"#232323","family":"Inter","size":20.0,"weight":"400",
+            "italic":false,"align":"center","horizontal":"center","vertical":"center"});
+        connector["kind"] = json!("connector");
+        connector["id"] = json!("edge");
+        connector["variant"] = json!("curve");
+        connector["points"] = json!([[10.0, 20.0], [90.0, 120.0]]);
+        connector["from"] = json!({"id":"shape","position":[1.0,0.5]});
+        connector["to"] = json!({"id":"n","position":[0.0,0.5]});
+        scene["objects"] = json!([connector, note, shape]);
+        let decode = |v: &serde_json::Value| parse(&serde_json::to_vec(v).unwrap(), "a.md");
+        assert_eq!(
+            serde_json::to_value(decode(&scene).unwrap()).unwrap(),
+            scene
+        );
+        for (field, value) in [
+            ("/objects/1/note/shadow", json!("unknown")),
+            ("/objects/0/from/id", json!("missing")),
+            ("/objects/0/to/id", json!("edge")),
+            ("/objects/1/blocks/1/depth", json!(3)),
+            (
+                "/objects/1/blocks/0/runs/0",
+                json!({"text":"abc","html":"unsupported"}),
+            ),
+            ("/objects/2/label/family", json!("unknown")),
+            ("/frames/0/background", json!("not a color")),
+        ] {
+            let mut invalid = scene.clone();
+            *invalid.pointer_mut(field).unwrap() = value;
+            assert!(decode(&invalid).is_err(), "{field}");
+        }
+    }
+
     #[test]
     fn rejects_mismatched_unsupported_invalid_or_oversized_data() {
         assert!(parse(DATA, "b.md").is_err());

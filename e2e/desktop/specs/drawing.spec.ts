@@ -4,6 +4,45 @@ import { readFile, stat } from "node:fs/promises";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import { findMenuItem, openMenu, openRecentPath, selectFileMenuItem } from "../support/ui.js";
 
+interface SavedDrawing {
+  objects: { id: string; label?: unknown; color: string; width: number }[];
+}
+
+const draw = async (tool: "shape" | "brush" | "highlighter") => {
+  const button = tool === "shape" ? "shape" : "brush";
+  await $(".drawing-surface edgeless-" + button + "-tool-button").click();
+  if (tool === "highlighter") await $(".drawing-surface button[title=Highlighter]").click();
+  const surface = $(".drawing-surface .affine-edgeless-viewport");
+  const { width, height } = await surface.getSize();
+  const { x, y } = await surface.getLocation();
+  const left = Math.round(x + width * (tool === "shape" ? 0.32 : 0.55));
+  const top = Math.round(y + height * 0.44);
+  await browser
+    .action("pointer")
+    .move({ x: left, y: top })
+    .down()
+    .move({ x: left + 25, y: top + 15, duration: 100 })
+    .move({ x: left + 108, y: top + 64, duration: 200 })
+    .up()
+    .perform();
+  await $(".drawing-surface button[title=Undo]").waitForEnabled();
+  if (tool === "shape") {
+    await browser
+      .action("pointer")
+      .move({ x: left + 52, y: top + 43 })
+      .down()
+      .up()
+      .down()
+      .up()
+      .perform();
+    await $("edgeless-shape-text-editor").waitForExist();
+    await browser.keys("Alpha");
+    await browser.keys("Escape");
+    await $("edgeless-shape-text-editor").waitForExist({ reverse: true });
+    await expect($("edgeless-editor")).toBeDisplayed();
+  } else await $(".drawing-surface button[aria-label=Done]").click();
+};
+
 describe("linked drawing frames", () => {
   it("inserts a preview, edits the shared surface and saves its companion", async () => {
     const { drawing } = await getDesktopE2ERunContext();
@@ -15,15 +54,21 @@ describe("linked drawing frames", () => {
     const frame = $("[data-testid=active-document-host] .drawing-frame");
     await expect(frame).toBeDisplayed();
     await frame.doubleClick();
-    await $(".drawing-surface button[title=Shape]").click();
-    await $(".drawing-surface canvas").click();
-    await $("button=Done").click();
+    await draw("shape");
+    await draw("highlighter");
     await selectFileMenuItem("Save");
     await browser.waitUntil(async () =>
       (await readFile(drawing.path, "utf8")).includes("leafdown-frame:"),
     );
     const bytes = await readFile(drawing.path + ".drawing.json", "utf8");
-    expect(JSON.parse(bytes)).toMatchObject({ version: 1, objects: [{ kind: "shape" }] });
+    const saved: SavedDrawing = JSON.parse(bytes);
+    expect(saved).toMatchObject({
+      version: 1,
+      objects: [
+        { kind: "shape", text: "Alpha", label: { align: "center" } },
+        { kind: "highlighter" },
+      ],
+    });
     await expect(frame.$("img")).toHaveAttribute("src", expect.stringContaining("blob:"));
     const markdown = await readFile(drawing.path, "utf8");
     expect(markdown).not.toContain("leafdown-drawing");
@@ -35,12 +80,28 @@ describe("linked drawing frames", () => {
     await expect(reopened.$("img")).toHaveAttribute("src", expect.stringContaining("blob:"));
     await reopened.click();
     await browser.keys("Enter");
-    await $(".drawing-surface button[title=Pen]").click();
-    await $(".drawing-surface canvas").click();
-    await $("button=Done").click();
+    await draw("brush");
     await selectFileMenuItem("Save");
     await browser.waitUntil(async () =>
       (await readFile(drawing.path + ".drawing.json", "utf8")).includes('"kind":"pen"'),
+    );
+    const next: SavedDrawing = JSON.parse(await readFile(drawing.path + ".drawing.json", "utf8"));
+    expect(next.objects).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "shape",
+          text: "Alpha",
+          id: saved.objects[0].id,
+          label: saved.objects[0].label,
+        }),
+        expect.objectContaining({
+          kind: "highlighter",
+          id: saved.objects[1].id,
+          color: saved.objects[1].color,
+          width: saved.objects[1].width,
+        }),
+        expect.objectContaining({ kind: "pen" }),
+      ]),
     );
     expect(await readFile(drawing.path, "utf8")).toBe(markdown);
     expect((await stat(drawing.path)).mtimeMs).toBe(modified);

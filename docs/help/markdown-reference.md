@@ -221,9 +221,11 @@ As shown before [@doe2026, pp. 4-6].
 
 ## Drawing frames
 
-Choose **Insert > Drawing frame...** to place a new frame or reuse one from the same document. Double-click the preview or press Enter on the selected frame to edit. **View > Drawing surface** opens the whole drawing. Select a frame to change its bounds or insert another reference. Overlapping frames show the same marks. **Remove from page** removes one reference and keeps the drawing.
+Choose **Insert > Drawing frame...** to place a new frame or reuse one from the same document. Double-click the preview or press Enter on the selected frame to edit. **View > Drawing surface** opens the whole drawing. Drag a frame handle to resize a crop. Choose **Insert into Page** in the frame toolbar to place another reference. Overlapping frames show the same marks. **Remove from page** removes one reference and keeps the drawing.
 
-Choose a drawing tool with the keyboard and press Enter on the canvas to place an object. Use the object list to select a frame or mark. Arrow keys move the selection or pan when nothing is selected. Hold Shift for larger steps. Use **Done** to return to the document.
+Choose a tool in the floating dock to see its options. Choose the pen for ink or highlighting, the link for a document card, or the image for local media. Select an object to edit its style or label. **Entire drawing** in the side controls opens the object list. Use the keyboard there to add an object or change its position, size, label or colors. Choose **Apply** to keep the changes. Double-click a formatted note to edit its contents on the surface. Press **Escape** to leave an active tool or editor. Choose **Done** to return to the document.
+
+Copy, cut and paste drawing objects within the same drawing while its tab stays open. Copy connected shapes and their connector together to keep the new copies connected. A frame is a crop, so copying its outline leaves the objects in place.
 
 Save a document named `notes.md` and its drawing lives in `notes.md.drawing.json`. Copy both files together. If the preview becomes unavailable, restore the matching drawing file, open the unavailable preview and choose **Retry**. If both files were renamed outside Leafdown, confirm the old and new document names before choosing **Use this drawing**. Export as HTML to share a read-only page with just the visible crops.
 

@@ -681,3 +681,18 @@ fn drawing_only_revisions_retain_both_generations_and_text_readers_stay_compatib
         }));
     }
 }
+
+#[test]
+fn replayed_pair_preserves_prior_revisions() {
+    let root = TestDirectory::new("history-replay");
+    let path = root.write_file_with_content("a.md", b"initial");
+    let history = History::new(Some(root.path("history")));
+    assert!(!save(&history, &path, "before"));
+    let prior = archived(&history, &path);
+    assert_eq!(prior.len(), 2);
+    crate::document::drawing::interrupt_after_companion(&root.path("history.drawings"), &path);
+    let restarted = History::new(Some(root.path("history")));
+    crate::document::read_with_history(&restarted, &path, None).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"new");
+    assert_eq!(archived(&restarted, &path), prior);
+}

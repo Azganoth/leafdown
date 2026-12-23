@@ -169,6 +169,7 @@ pub fn run() {
             document::drawing::recover_document_drawing,
             document::drawing::trash_document_drawing,
             document::drawing::validate_drawing_image,
+            document::drawing::validate_drawing_scene,
             image::resolve_markdown_image_target,
             kept_session::clear_kept_session,
             kept_session::enable_kept_session,

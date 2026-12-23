@@ -19,9 +19,13 @@ export const showDocumentOpenedElsewhere = (path: string) => {
  * Follows a rename made in another window, moving the tabs under the old path with their unsaved
  * changes, as the window that renamed moves its own.
  */
-export const followDocumentsMovedElsewhere = (fromPath: string, toPath: string) =>
+export const followDocumentsMovedElsewhere = (
+  fromPath: string,
+  toPath: string,
+  drawingVersions?: [string, string],
+) =>
   runAfterPendingSaves(async () => {
-    await moveOpenDocuments(fromPath, toPath);
+    moveOpenDocuments(fromPath, toPath, drawingVersions);
     useArticleNavigatorStore.getState().moveDirectoryPaths(fromPath, toPath);
   });
 

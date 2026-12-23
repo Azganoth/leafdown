@@ -21,6 +21,8 @@ const WINDOWS_RESERVED_NAMES: [&str; 22] = [
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FolderEntryResult {
     pub(crate) path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    drawing_versions: Option<[String; 2]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -95,6 +97,7 @@ pub(super) fn create_markdown_article(
         .map_err(|error| entry_io_error(error, path.as_path()))?;
 
     Ok(FolderEntryResult {
+        drawing_versions: None,
         path: path_to_string(path.as_path()),
     })
 }
@@ -112,6 +115,7 @@ pub(super) fn create_article_directory(
     fs::create_dir(path.as_path()).map_err(|error| entry_io_error(error, path.as_path()))?;
 
     Ok(FolderEntryResult {
+        drawing_versions: None,
         path: path_to_string(path.as_path()),
     })
 }
@@ -151,6 +155,7 @@ pub(super) fn rename_with_recovery(
 
     if next_name == current_name {
         return Ok(FolderEntryResult {
+            drawing_versions: None,
             path: path_to_string(path),
         });
     }
@@ -163,14 +168,15 @@ pub(super) fn rename_with_recovery(
         });
     }
 
-    if metadata.is_file() && !crate::revision_history::is_link(&metadata) {
+    let drawing_versions = if metadata.is_file() && !crate::revision_history::is_link(&metadata) {
         drawing::rename_document(path, &next_path, root)
     } else {
-        fs::rename(path, &next_path)
+        fs::rename(path, &next_path).map(|()| None)
     }
     .map_err(|error| entry_io_error(error, path))?;
 
     Ok(FolderEntryResult {
+        drawing_versions,
         path: path_to_string(next_path.as_path()),
     })
 }

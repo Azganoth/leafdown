@@ -154,6 +154,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             document::open_markdown_file,
             document::save_markdown_file,
+            document::copy::save_markdown_copy,
             document::inspect_markdown_file,
             document::watch_markdown_document,
             document::unwatch_markdown_document,

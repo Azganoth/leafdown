@@ -1280,6 +1280,20 @@ describe("folder context after opening a file", () => {
 });
 
 describe("opening a file another window holds", () => {
+  it("reports a pending copy without recording an open or recent file", async () => {
+    setDefaultSession({ activeDocument: createUntitledDocument() });
+    mockTauriApi({ claimWindowDocument: () => ({ kind: "copyPending" }) });
+    await expect(openMarkdownFileAtPath(OTHER_MARKDOWN_PATH)).resolves.toBe(false);
+    expect(countTauriApiCalls("openMarkdownFile")).toBe(0);
+    expect(useRecentItemsStore.getState().recentFiles).toEqual([]);
+    expect(toastManager.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        description: OTHER_MARKDOWN_PATH,
+      }),
+    );
+  });
+
   it("shows the file in the window holding it instead of reading it again", async () => {
     const activeDocument = createUntitledDocument();
     setDefaultSession({ activeDocument });

@@ -10,7 +10,7 @@ use super::{
 use crate::{
     path_utils::path_identity_key,
     window::{self, WindowNumbering},
-    window_documents::WindowDocuments,
+    window_documents::{CopyReservation, WindowDocuments},
 };
 
 const NAMED_FOLDERS_CHANGED_EVENT: &str = "leafdown://named-folders-changed";
@@ -76,6 +76,25 @@ pub(crate) struct NamedFolderChanges {
 }
 
 impl Inner {
+    fn parked_documents(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.entries
+            .iter()
+            .filter_map(|entry| {
+                if matches!(entry.owner, Owner::Window(_)) {
+                    return None;
+                }
+                Some((
+                    entry.named.as_ref()?.id.as_str(),
+                    entry.window.state["tabs"].as_array()?,
+                ))
+            })
+            .flat_map(|(id, tabs)| {
+                tabs.iter()
+                    .filter(|tab| tab["kind"] == "saved")
+                    .filter_map(move |tab| Some((id, tab["path"].as_str()?)))
+            })
+    }
+
     fn named_snapshot(&self) -> NamedFoldersSnapshot {
         let sessions: Vec<_> = self
             .entries
@@ -217,22 +236,9 @@ impl KeptSession {
         let inner = self.inner();
         let key = path_identity_key(path);
         let owner = inner
-            .entries
-            .iter()
-            .find(|entry| {
-                entry.named.is_some()
-                    && !matches!(entry.owner, Owner::Window(_))
-                    && entry.window.state["tabs"].as_array().is_some_and(|tabs| {
-                        tabs.iter().any(|tab| {
-                            tab["kind"] == "saved"
-                                && tab["path"]
-                                    .as_str()
-                                    .is_some_and(|path| path_identity_key(path) == key)
-                        })
-                    })
-            })
-            .and_then(|entry| entry.named.as_ref())
-            .map(|named| named.id.clone());
+            .parked_documents()
+            .find(|(_, path)| path_identity_key(path) == key)
+            .map(|(id, _)| id.to_owned());
         operation(owner)
     }
 
@@ -318,6 +324,20 @@ impl KeptSession {
             }
         }
         Ok(result)
+    }
+
+    pub(crate) fn reserve_copy<'a>(
+        &self,
+        windows: &'a WindowDocuments,
+        path: &str,
+    ) -> Option<CopyReservation<'a>> {
+        // Keep a context switch from moving a path between these two snapshots.
+        let inner = self.inner();
+        let mut reservation = windows.reserve_copy(path)?;
+        reservation
+            .held_paths
+            .extend(inner.parked_documents().map(|(_, path)| path.to_owned()));
+        Some(reservation)
     }
 
     fn create_named(

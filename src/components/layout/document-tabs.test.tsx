@@ -257,6 +257,7 @@ describe("document tab context menus", () => {
       "Keep tab",
       "Save",
       "Save as...",
+      "Save a copy…",
       "Reveal in sidebar",
       "Open file location",
       "Copy path",
@@ -291,6 +292,7 @@ describe("document tab context menus", () => {
     expect(menuItemNames()).toEqual([
       "Save",
       "Save as...",
+      "Save a copy…",
       "Close",
       "Close others",
       "Close tabs to the right",
@@ -305,6 +307,7 @@ describe("document tab context menus", () => {
     expect(menuItemNames()).toEqual([
       "Save",
       "Save as...",
+      "Save a copy…",
       "Open file location",
       "Copy path",
       "Close",
@@ -340,6 +343,34 @@ describe("document tab context menus", () => {
       expect(activeTab()).toHaveAccessibleName("readme.md");
     },
   );
+
+  it("saves a copy of the inactive unsaved tab without switching or renaming it", async () => {
+    setDefaultSession({
+      documents: [
+        createSavedDocument(),
+        createSavedDocument({ path: specPath, content: "Unsaved spec", isDirty: true }),
+      ],
+    });
+    const { user } = renderTabs();
+    const destination = "C:/Notes/other.md";
+    vi.mocked(save).mockResolvedValueOnce(destination);
+    mockTauriApiCommand("saveMarkdownCopy", () =>
+      createSavedMarkdownDocumentResult({ path: destination }),
+    );
+    const tab = screen.getByRole("tab", { name: "spec.md, unsaved" });
+    await rightClick(user, tab);
+    await user.click(menuItem("Save a copy…"));
+    await waitFor(() =>
+      expect(getLastTauriApiArgs("saveMarkdownCopy").request).toMatchObject({
+        path: destination,
+        sourcePath: specPath,
+        content: expect.stringContaining("Unsaved spec"),
+      }),
+    );
+    expect(activeTab()).toHaveAccessibleName("readme.md");
+    expect(tab).toHaveAccessibleName("spec.md, unsaved");
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+  });
 
   it("saves and saves as on the inactive tab through the native write workflow", async () => {
     setDefaultSession({

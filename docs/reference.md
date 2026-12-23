@@ -97,6 +97,7 @@ Shortcuts use `Mod` as the primary platform modifier (`Ctrl` on Windows/Linux, `
   - **Clear recent items**
 - **Save** (`Mod+S`)
 - **Save as...** (`Mod+Shift+S`)
+- **Save a copy…** (no default shortcut)
 - **Open file location**
 - **Reveal in sidebar**
 - **Export**
@@ -369,7 +370,7 @@ Right-click a tab or press `Shift+F10` or `Menu` on the focused tab. Actions app
 | Group | Items in order | Availability |
 | --- | --- | --- |
 | Preview | Keep tab | Preview tabs. |
-| Save | Save, Save as... | Save is enabled for unsaved or untitled documents. Save as... is always available. |
+| Save | Save, Save as..., Save a copy… | Save is enabled for unsaved or untitled documents. Save as... and Save a copy… are always available. |
 | Location | Reveal in sidebar, Open file location | Saved files. Reveal in sidebar requires a file in the current navigator. |
 | Copy | Copy path, Copy relative path | Saved files. Copy relative path requires a file within the current folder. |
 | Close | Close, Close others, Close tabs to the right, Close all | Each action requires at least one applicable tab. |
@@ -404,7 +405,7 @@ A submenu trigger carries the same state as the commands behind it: it is disabl
 
 #### Document State
 
-- `Save as`, `Close document`, and all `Edit`, `Insert`, and `Format` commands are disabled when no document is open.
+- `Save as`, `Save a copy…`, `Close document`, and all `Edit`, `Insert`, and `Format` commands are disabled when no document is open.
   - Exception: `Insert final newline on save` remains enabled because it controls a global save setting rather than active editor content.
 - `Export`, `Print`, and `Outline` are disabled when no document is open.
 - `Save` is disabled when no document is open, or when the document is clean, already saved, and not in the preview tab.

@@ -1,4 +1,5 @@
 import { $, browser, expect } from "@wdio/globals";
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Key } from "webdriverio";
@@ -316,7 +317,7 @@ describe("desktop document lifecycle", () => {
   });
 
   it("opens, edits, saves, and reopens a fixture through real IPC", async () => {
-    const { document } = await getDesktopE2ERunContext();
+    const { document, dialogResponsePath } = await getDesktopE2ERunContext();
 
     await openRecentPath(document.path);
 
@@ -332,6 +333,23 @@ describe("desktop document lifecycle", () => {
     await browser.keys([Key.Ctrl, "a"]);
     await browser.keys(Key.NULL);
     await editor.addValue(document.savedMarker);
+
+    const original = await readFile(document.path, "utf8");
+    const copy = path.join(path.dirname(document.path), "snapshot.md");
+    await writeFile(dialogResponsePath, JSON.stringify(null));
+    await selectFileMenuItem("Save a copy");
+    await browser.waitUntil(() => !existsSync(dialogResponsePath));
+    await writeFile(dialogResponsePath, JSON.stringify(copy));
+    await selectFileMenuItem("Save a copy");
+    await browser.waitUntil(() => existsSync(copy));
+    expect(await readFile(copy, "utf8")).toBe(document.savedMarkdown);
+    expect(await readFile(document.path, "utf8")).toBe(original);
+    expect(await countDocumentTabs()).toBe(1);
+    await expect(await findDocumentTab(path.basename(document.path))).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(editor).toHaveText(expect.stringContaining(document.savedMarker));
 
     const dirtySaveItem = await getSaveMenuItem();
     await expect(dirtySaveItem).not.toHaveAttribute("data-disabled");

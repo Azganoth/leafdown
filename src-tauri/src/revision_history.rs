@@ -174,7 +174,7 @@ impl History {
         path: &Path,
         saved: SavedBytes<'_>,
         options: CaptureOptions,
-        verify: impl Fn() -> Result<(), E>,
+        verify: impl Fn(Option<&Path>) -> Result<(), E>,
         write_error: impl Fn(io::Error) -> E,
     ) -> Result<Publication<io::Result<fs::Metadata>>, E> {
         self.replace_markdown(path, saved, Some(options), verify, write_error, |staged| {
@@ -196,7 +196,7 @@ impl History {
             encoding,
         };
         let Publication { warning, .. } =
-            self.replace_markdown(path, saved, None, verify, write_error, |_| ())?;
+            self.replace_markdown(path, saved, None, |_| verify(), write_error, |_| ())?;
         if warning {
             log::warn!(
                 "Local revision history association update failed during folder replacement"
@@ -210,7 +210,7 @@ impl History {
         path: &Path,
         saved: SavedBytes<'_>,
         options: Option<CaptureOptions>,
-        verify: impl Fn() -> Result<(), E>,
+        verify: impl Fn(Option<&Path>) -> Result<(), E>,
         write_error: impl Fn(io::Error) -> E,
         inspect_staged: impl FnOnce(&Path) -> T,
     ) -> Result<Publication<T>, E> {
@@ -224,7 +224,7 @@ impl History {
             } else {
                 None
             };
-            verify()?;
+            verify(recovery_path.as_deref())?;
             let mut staged =
                 stage_file(&target, |file| file.write_all(saved.content)).map_err(&write_error)?;
             let staged_result = inspect_staged(staged.path());
@@ -269,7 +269,7 @@ impl History {
                     report_maintenance_failure(capture.cancel_intent());
                 }
             };
-            if let Err(error) = verify() {
+            if let Err(error) = verify(recovery_path.as_deref()) {
                 cancel_intent();
                 return Err(error);
             }
@@ -292,7 +292,7 @@ impl History {
                 if error.kind() != io::ErrorKind::StorageFull || prepared.is_none() {
                     return Err(write_error(error));
                 }
-                verify()?;
+                verify(recovery_path.as_deref())?;
                 staged.persist(&target).map_err(write_error)?;
                 warning = true;
             }

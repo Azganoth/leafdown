@@ -111,6 +111,13 @@ describe("window document claims", () => {
     ).resolves.toBeNull();
   });
 
+  it("leaves a reserved file out of a background restore without aborting the other tabs", async () => {
+    mockTauriApi({ claimWindowDocument: () => ({ kind: "copyPending" }) });
+    await expect(
+      claimDocumentForWindow(OTHER_MARKDOWN_PATH, { activate: false }),
+    ).resolves.toBeNull();
+  });
+
   it("stops reporting once disposed", async () => {
     startSync();
     await vi.waitFor(() => expect(countTauriApiCalls("setWindowDocuments")).toBe(1));

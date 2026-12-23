@@ -25,6 +25,7 @@ import {
   openMarkdownFileAtPath,
   pickAndOpenFolderContext,
   pickAndOpenMarkdownFile,
+  reopenClosedMarkdownTab,
   saveActiveMarkdownDocument,
   saveActiveMarkdownDocumentAs,
   saveDocumentTab,
@@ -226,6 +227,13 @@ export const closeDocument = async () => {
     notifyOperationFailure(t("commands.file.closeDocumentFailed"), error, "closeDocument"),
   );
 };
+
+export const reopenClosedTab = async () => {
+  await runBooleanCommand(reopenClosedMarkdownTab, (error) => notifyOpenMarkdownFileError(error));
+};
+
+export const getReopenClosedTabState = (context: AppCommandContext) =>
+  context.hasClosedTabs ? enabled() : disabled(t("commands.file.noClosedTab"));
 
 export const closeFolderContext = async () => {
   await runBooleanCommand(closeFolderContextWorkflow, (error) =>

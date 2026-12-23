@@ -44,6 +44,11 @@ export interface FolderContextLoad {
   path: string;
 }
 
+interface ClosedTab {
+  path: string;
+  index: number;
+}
+
 export type SessionMode = "document" | "folder-only" | "welcome";
 
 export interface DocumentReplaceOptions {
@@ -55,6 +60,7 @@ export interface DocumentReplaceOptions {
 
 export interface TabOpenOptions {
   folderContext?: FolderContextState;
+  index?: number;
   /** Opens the document in the window's preview tab, replacing the document there. */
   preview?: boolean;
 }
@@ -71,22 +77,24 @@ export interface DocumentFileState {
 }
 
 export interface SessionStore extends SessionState {
+  closedTabs: readonly ClosedTab[];
   setFolderContext: (folderContext: FolderContextState | null) => void;
   /**
-   * Adds a tab after the active one and activates it, optionally replacing the folder context. A
-   * preview takes the place of the window's preview tab instead, when it has one.
+   * Adds and activates a tab at the requested index or after the active tab. An existing preview
+   * takes precedence for preview opens. The caller can also replace the folder context.
    */
   openTab: (document: ActiveDocumentState, options?: TabOpenOptions) => DocumentTab;
   openTabWithFolderContextLoad: (
     folderPath: string,
     document: ActiveDocumentState,
-    options?: Pick<TabOpenOptions, "preview">,
+    options?: Pick<TabOpenOptions, "index" | "preview">,
   ) => { tab: DocumentTab; folderContextLoad: FolderContextLoad };
   activateTab: (tabId: string) => void;
   /** Turns a preview tab into an ordinary one. */
   keepTab: (tabId: string) => void;
   /** Closes the tabs, activating the nearest remaining tab when the active one closes. */
-  closeTabs: (tabIds: readonly string[]) => void;
+  closeTabs: (tabIds: readonly string[], options?: { remember?: boolean }) => void;
+  forgetClosedTab: (tab: ClosedTab) => void;
   replaceTabDocument: (
     tabId: string,
     document: ActiveDocumentState,
@@ -112,10 +120,11 @@ export interface SessionStore extends SessionState {
     activeIndex: number | null,
     folderPath: string | null,
   ) => { tabs: (DocumentTab | null)[]; folderContextLoad: FolderContextLoad | null };
+  clearWorkspace: () => void;
   reset: () => void;
 }
 
-const INITIAL_SESSION_STATE: SessionState = {
+const EMPTY_WORKSPACE: SessionState = {
   folderContext: null,
   folderContextLoad: null,
   tabs: [],
@@ -189,40 +198,34 @@ const withTabs = (
   activeDocument: tabs.find((tab) => tab.id === activeTabId)?.document ?? null,
 });
 
-const insertAfterActive = (state: SessionState, tab: DocumentTab) => {
-  const activeIndex = state.tabs.findIndex((candidate) => candidate.id === state.activeTabId);
-  const tabs = [...state.tabs];
-
-  tabs.splice(activeIndex === -1 ? tabs.length : activeIndex + 1, 0, tab);
-
-  return withTabs(tabs, tab.id);
-};
-
 /**
- * Puts a new tab where the window's preview tab is, or after the active tab. The replaced preview
- * is clean, so it goes as closing it would, with its editor state.
+ * Replaces a clean preview in place. Otherwise inserts at the requested position or after the
+ * active tab.
  */
-const placeTab = (state: SessionState, tab: DocumentTab) => {
+const placeTab = (state: SessionState, tab: DocumentTab, index?: number) => {
   const previewIndex = tab.preview
     ? state.tabs.findIndex((candidate) => candidate.preview && !candidate.document.isDirty)
     : -1;
 
-  if (previewIndex === -1) {
-    return insertAfterActive(state, tab);
+  if (previewIndex !== -1) {
+    return withTabs(state.tabs.with(previewIndex, tab), tab.id);
   }
 
-  return withTabs(state.tabs.with(previewIndex, tab), tab.id);
+  const activeIndex = state.tabs.findIndex((candidate) => candidate.id === state.activeTabId);
+  const insertionIndex = index ?? (activeIndex === -1 ? state.tabs.length : activeIndex + 1);
+  return withTabs(state.tabs.toSpliced(insertionIndex, 0, tab), tab.id);
 };
 
 export const useSessionStore = create<SessionStore>()((set, get) => ({
-  ...INITIAL_SESSION_STATE,
+  ...EMPTY_WORKSPACE,
+  closedTabs: [],
 
   setFolderContext: (folderContext) => set({ folderContext, folderContextLoad: null }),
   openTab: (document, options) => {
     const tab = createTab(document, options?.preview);
 
     set((state) => ({
-      ...placeTab(state, tab),
+      ...placeTab(state, tab, options?.index),
       ...(options?.folderContext && {
         folderContext: options.folderContext,
         folderContextLoad: null,
@@ -238,7 +241,7 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
     const folderContextLoad = { id: nextFolderContextLoadId, path: folderPath };
 
     set((state) => ({
-      ...placeTab(state, tab),
+      ...placeTab(state, tab, options?.index),
       folderContext: null,
       folderContextLoad,
     }));
@@ -258,7 +261,7 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
           )
         : state,
     ),
-  closeTabs: (tabIds) =>
+  closeTabs: (tabIds, { remember = false } = {}) =>
     set((state) => {
       const closing = new Set(tabIds);
       const tabs = state.tabs.filter((tab) => !closing.has(tab.id));
@@ -267,8 +270,22 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
         return state;
       }
 
+      const recorded = remember
+        ? state.tabs.flatMap(({ id, document }, index) =>
+            closing.has(id) && document.status === "saved" ? [{ path: document.path, index }] : [],
+          )
+        : [];
+      const closedTabs = recorded.length
+        ? [
+            ...recorded,
+            ...state.closedTabs.filter(
+              (entry) => !recorded.some((tab) => isSamePath(entry.path, tab.path)),
+            ),
+          ]
+        : state.closedTabs;
+
       if (!state.activeTabId || !closing.has(state.activeTabId)) {
-        return withTabs(tabs, state.activeTabId);
+        return { ...withTabs(tabs, state.activeTabId), closedTabs };
       }
 
       const activeIndex = state.tabs.findIndex((tab) => tab.id === state.activeTabId);
@@ -276,8 +293,14 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
         state.tabs.slice(activeIndex + 1).find((tab) => !closing.has(tab.id)) ??
         state.tabs.slice(0, activeIndex).findLast((tab) => !closing.has(tab.id));
 
-      return withTabs(tabs, nextActive?.id ?? null);
+      return { ...withTabs(tabs, nextActive?.id ?? null), closedTabs };
     }),
+  forgetClosedTab: (tab) =>
+    set((state) =>
+      state.closedTabs.includes(tab)
+        ? { closedTabs: state.closedTabs.filter((entry) => entry !== tab) }
+        : state,
+    ),
   replaceTabDocument: (
     tabId,
     document,
@@ -429,7 +452,8 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
 
     return { tabs, folderContextLoad };
   },
-  reset: () => set(INITIAL_SESSION_STATE),
+  clearWorkspace: () => set(EMPTY_WORKSPACE),
+  reset: () => set({ ...EMPTY_WORKSPACE, closedTabs: [] }),
 }));
 
 const updateDocumentByKey = (

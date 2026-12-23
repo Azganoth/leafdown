@@ -29,6 +29,7 @@ const SUPPRESSED_DISABLED_SHORTCUT_COMMAND_IDS: readonly AppCommandId[] = [
   "file.save",
   "file.saveAs",
   "file.closeDocument",
+  "file.reopenClosedTab",
   // Left unclaimed, `Mod+F` and `F3` open the webview's own find bar over the application.
   ...DOCUMENT_SEARCH_COMMAND_IDS,
 ];
@@ -72,6 +73,7 @@ export const useAppCommands = () => {
 
   const activeDocument = useSessionStore((state) => state.activeDocument);
   const tabCount = useSessionStore((state) => state.tabs.length);
+  const hasClosedTabs = useSessionStore((state) => state.closedTabs.length > 0);
   const activeTabIndex = useSessionStore((state) =>
     state.tabs.findIndex((tab) => tab.id === state.activeTabId),
   );
@@ -100,6 +102,7 @@ export const useAppCommands = () => {
   const context: AppCommandContext = {
     activeDocument,
     tabs: { count: tabCount, activeIndex: activeTabIndex, activePreview },
+    hasClosedTabs,
     editor,
     folderContext,
     folderContextLoading,

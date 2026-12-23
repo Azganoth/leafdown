@@ -24,13 +24,14 @@ import {
   useSessionStore,
   type DocumentTab,
   type FolderContextLoad,
+  type TabOpenOptions,
 } from "../stores/session";
 import { getSessionFolderScanOptions } from "./folderContextOptions";
 import { openTransitionRunner } from "./sessionTasks";
 import { confirmDiscardTabChanges } from "./unsavedChanges";
 import { claimDocumentForWindow } from "./windowDocumentClaims";
 
-interface OpenMarkdownFileOptions {
+interface OpenMarkdownFileOptions extends Pick<TabOpenOptions, "index" | "preview"> {
   /** Reads the file again into the tab already holding it, instead of only activating that tab. */
   reload?: boolean;
   /** Leaves the active tab as it is when reloading a document open in another tab. */
@@ -38,12 +39,10 @@ interface OpenMarkdownFileOptions {
   /** Skips asking about the open tab's unsaved changes, which the caller has already settled. */
   discardConfirmed?: boolean;
   encoding?: TextEncodingName;
-  /** Opens the file to look at, in the window's preview tab. */
-  preview?: boolean;
 }
 
 /**
- * Opens a file in a new tab after the active one, or activates the tab already holding it. Only a
+ * Opens a file at the requested index or after the active tab, or activates its existing tab. Only a
  * preview replaces another document, and only the clean one in the window's preview tab. Any
  * other open of the file in the preview tab keeps that tab.
  */
@@ -53,6 +52,7 @@ export const openMarkdownFileAtPath = (
     activate = true,
     discardConfirmed = false,
     encoding,
+    index,
     preview = false,
     reload = false,
   }: OpenMarkdownFileOptions = {},
@@ -80,7 +80,7 @@ export const openMarkdownFileAtPath = (
     }
 
     try {
-      return await openClaimedMarkdownFile(path, { encoding, preview }, cancellationToken);
+      return await openClaimedMarkdownFile(path, { encoding, index, preview }, cancellationToken);
     } finally {
       claim.dispose();
     }
@@ -98,7 +98,12 @@ const activateOpenTab = (tab: DocumentTab, preview: boolean) => {
 
 const openClaimedMarkdownFile = async (
   path: string,
-  { encoding, preview }: { encoding?: TextEncodingName; preview: boolean },
+  {
+    encoding,
+    ...tabOptions
+  }: Pick<OpenMarkdownFileOptions, "encoding" | "index"> & {
+    preview: boolean;
+  },
   cancellationToken: CancellationToken,
 ) => {
   const openedDocument = await openMarkdownDocument(path, cancellationToken, encoding);
@@ -107,7 +112,7 @@ const openClaimedMarkdownFile = async (
   const tabOpenedMeanwhile = findTabByPath(session, documentFields.path);
 
   if (tabOpenedMeanwhile) {
-    activateOpenTab(tabOpenedMeanwhile, preview);
+    activateOpenTab(tabOpenedMeanwhile, tabOptions.preview);
     recordRecentFile(documentFields.path);
 
     return true;
@@ -116,7 +121,7 @@ const openClaimedMarkdownFile = async (
   const savedDocument = toSavedDocument(documentFields);
 
   if (session.folderContext || session.folderContextLoad) {
-    session.openTab(savedDocument, { preview });
+    session.openTab(savedDocument, tabOptions);
     recordRecentFile(documentFields.path);
 
     return true;
@@ -125,7 +130,7 @@ const openClaimedMarkdownFile = async (
   const { folderContextLoad } = session.openTabWithFolderContextLoad(
     parentFolderPath,
     savedDocument,
-    { preview },
+    tabOptions,
   );
   recordRecentFile(documentFields.path);
   void loadFolderContext(folderContextLoad);

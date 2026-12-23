@@ -92,7 +92,7 @@ export const createNewMarkdownDocument = async () => {
   return true;
 };
 
-export const closeDocumentTabs = async (tabIds: readonly string[]) => {
+export const closeDocumentTabs = async (tabIds: readonly string[], { remember = false } = {}) => {
   const requested = new Set(tabIds);
   const closing = useSessionStore.getState().tabs.filter((tab) => requested.has(tab.id));
   const closingIds = closing.map((tab) => tab.id);
@@ -116,7 +116,7 @@ export const closeDocumentTabs = async (tabIds: readonly string[]) => {
   }
 
   const activeTabCloses = session.activeTabId !== null && requested.has(session.activeTabId);
-  session.closeTabs(closingIds);
+  session.closeTabs(closingIds, { remember });
 
   const nextActiveTab = getActiveTab(useSessionStore.getState());
 
@@ -127,7 +127,7 @@ export const closeDocumentTabs = async (tabIds: readonly string[]) => {
   return true;
 };
 
-export const closeDocumentTab = (tabId: string) => closeDocumentTabs([tabId]);
+export const closeDocumentTab = (tabId: string) => closeDocumentTabs([tabId], { remember: true });
 
 export const closeActiveMarkdownDocument = async () => {
   const { activeTabId } = useSessionStore.getState();

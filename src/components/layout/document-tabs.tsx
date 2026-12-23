@@ -26,7 +26,7 @@ import { useLocalization, type Translate } from "@/lib/i18n";
 import { getPathIdentityKey, getPathParts } from "@/lib/path";
 import { cn } from "@/lib/utils";
 
-import { closeTabs, DocumentTabMenu, TabMenuShortcut } from "./document-tab-menu";
+import { closeTab, closeTabs, DocumentTabMenu, TabMenuShortcut } from "./document-tab-menu";
 
 interface DocumentTabsProps {
   children?: ReactNode;
@@ -186,7 +186,7 @@ export function DocumentTabs({
                 <DocumentTabItem
                   key={tab.id}
                   label={labels[index]}
-                  onClose={() => closeTabs([tab.id])}
+                  onClose={() => closeTab(tab.id)}
                   tab={tab}
                 />
               ))}

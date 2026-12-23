@@ -116,7 +116,7 @@ export const activateNamedFolder = (
         }
         documentEditorBridge.clear();
         useNamedFoldersStore.setState({ activeId: id });
-        useSessionStore.getState().reset();
+        useSessionStore.getState().clearWorkspace();
         if (selected.session) {
           await restoreContextSession(selected.session, preparedFolder, documentPath);
         }

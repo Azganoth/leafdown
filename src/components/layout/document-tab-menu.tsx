@@ -18,7 +18,12 @@ import {
   getArticleAncestorDirectoryPaths,
   type FolderContextState,
 } from "@/features/folder-context";
-import { closeDocumentTabs, keepDocumentTab, type DocumentTab } from "@/features/session";
+import {
+  closeDocumentTab,
+  closeDocumentTabs,
+  keepDocumentTab,
+  type DocumentTab,
+} from "@/features/session";
 import { handleUnexpectedError } from "@/lib/errors";
 import { useLocalization } from "@/lib/i18n";
 import { getRelativePath, isSameOrParentPath } from "@/lib/path";
@@ -33,6 +38,10 @@ interface DocumentTabMenuProps {
 
 export const closeTabs = (ids: readonly string[]) => {
   void closeDocumentTabs(ids).catch((error) => handleUnexpectedError(error, "closeDocumentTabs"));
+};
+
+export const closeTab = (id: string) => {
+  void closeDocumentTab(id).catch((error) => handleUnexpectedError(error, "closeDocumentTab"));
 };
 
 export function TabMenuShortcut({ command }: { command: AppCommandId }) {
@@ -130,7 +139,7 @@ export function DocumentTabMenu({
       )}
       <ContextMenuSeparator />
       <ContextMenuGroup>
-        <ContextMenuItem onClick={() => closeTabs([id])}>
+        <ContextMenuItem onClick={() => closeTab(id)}>
           {t("shell.documentTabs.menu.close")}
           {isActive && <TabMenuShortcut command="file.closeDocument" />}
         </ContextMenuItem>

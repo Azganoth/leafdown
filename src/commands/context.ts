@@ -43,6 +43,7 @@ export interface AppCommandTabsContext {
 export interface AppCommandContext {
   activeDocument: ActiveDocumentState | null;
   tabs: AppCommandTabsContext;
+  hasClosedTabs: boolean;
   editor: EditorCommandState;
   folderContext: FolderContextState | null;
   folderContextLoading: boolean;

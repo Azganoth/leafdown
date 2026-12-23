@@ -166,7 +166,12 @@ export function CommandMenubar({
             <CommandItems commandIds={["file.preferences"]} />
             <MenubarSeparator />
             <CommandItems
-              commandIds={["file.closeDocument", "file.closeFolder", "file.closeWindow"]}
+              commandIds={[
+                "file.closeDocument",
+                "file.reopenClosedTab",
+                "file.closeFolder",
+                "file.closeWindow",
+              ]}
             />
             <MenubarSeparator />
             <CommandItems commandIds={["file.quit"]} />

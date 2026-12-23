@@ -201,6 +201,7 @@ describe("DocumentTabs", () => {
     );
 
     expect(getTabNames()).toEqual(["readme.md", "todo.md"]);
+    expect(useSessionStore.getState().closedTabs).toEqual([{ path: "C:/Notes/plan.md", index: 1 }]);
     expect(useSessionStore.getState().activeDocument).toMatchObject({
       path: "C:/Notes/readme.md",
     });
@@ -212,6 +213,10 @@ describe("DocumentTabs", () => {
     });
 
     await waitFor(() => expect(getTabNames()).toEqual(["readme.md"]));
+    expect(useSessionStore.getState().closedTabs).toEqual([
+      { path: "C:/Notes/todo.md", index: 1 },
+      { path: "C:/Notes/plan.md", index: 1 },
+    ]);
   });
 
   it("opens a new document from the button after the tabs", async () => {
@@ -428,6 +433,20 @@ describe("document tab context menus", () => {
     expect(screen.getByRole("menu", { name: "Actions for spec.md" })).toBeVisible();
   });
 
+  it("remembers a saved tab closed from its context menu", async () => {
+    setDefaultSession({
+      documents: [createSavedDocument(), createSavedDocument({ path: specPath })],
+      folderContext: notes,
+    });
+    const { user } = renderTabs();
+
+    await rightClick(user, screen.getByRole("tab", { name: "spec.md" }));
+    await user.click(menuItem("Close"));
+
+    expect(getTabNames()).toEqual(["readme.md"]);
+    expect(useSessionStore.getState().closedTabs).toEqual([{ path: specPath, index: 1 }]);
+  });
+
   it.each([
     { action: "Close others", remaining: ["spec.md"], active: "spec.md" },
     { action: "Close tabs to the right", remaining: ["readme.md", "spec.md"], active: "readme.md" },
@@ -481,6 +500,7 @@ describe("document tab context menus", () => {
         screen.queryByRole("tab", { selected: true })?.getAttribute("aria-label") ?? null,
       ).toBe(active);
       expect(useSessionStore.getState().folderContext).toBe(notes);
+      expect(useSessionStore.getState().closedTabs).toEqual([]);
     },
   );
 

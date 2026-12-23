@@ -34,6 +34,7 @@ export const APPLICATION_COMMANDS = {
   "file.revealInSidebar": appCommand(file.revealInSidebar, file.getRevealInSidebarState),
   "file.preferences": appCommand(file.openPreferences),
   "file.closeDocument": appCommand(file.closeDocument, file.getCloseDocumentState),
+  "file.reopenClosedTab": appCommand(file.reopenClosedTab, file.getReopenClosedTabState),
   "file.closeFolder": appCommand(file.closeFolderContext, file.getCloseFolderState),
   "file.closeWindow": appCommand(file.closeWindow),
   "file.quit": appCommand(file.quit),

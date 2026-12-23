@@ -12,6 +12,7 @@ import {
   findMenuItem,
   findTreeItem,
   getSaveMenuItem,
+  openMenu,
   openRecentPath,
   selectFileMenuItem,
 } from "../support/ui.js";
@@ -180,6 +181,50 @@ const pressBelowLastBlock = () =>
   });
 
 describe("desktop document lifecycle", () => {
+  it("reopens closed tabs by menu and shortcut with or without an open folder", async () => {
+    const { document: fixture } = await getDesktopE2ERunContext();
+    const name = path.basename(fixture.path);
+    const folderOnly = $('[data-session-mode="folder-only"]');
+    const welcome = $('[data-session-mode="welcome"]');
+
+    await openMenu("File");
+    const reopen = await findMenuItem((text) => text.startsWith("Reopen closed tab"));
+    await expect(reopen).toHaveAttribute("data-disabled");
+    await browser.keys(Key.Escape);
+    await openRecentPath(fixture.path);
+    await (await findTreeItem(name)).waitForDisplayed();
+    await selectFileMenuItem("Close document");
+    await expect(folderOnly).toExist();
+
+    await selectFileMenuItem("Reopen closed tab");
+    await expect(await findDocumentTab(name)).toHaveAttribute("aria-selected", "true");
+    await browser.keys([Key.Ctrl, "w", Key.NULL]);
+    await expect(folderOnly).toExist();
+    await browser.keys([Key.Ctrl, Key.Shift, "t", Key.NULL]);
+    await expect(await findDocumentTab(name)).toHaveAttribute("aria-selected", "true");
+
+    await selectFileMenuItem("Close document");
+    await expect(folderOnly).toExist();
+    await selectFileMenuItem("Close folder");
+    await expect(welcome).toExist();
+    await selectFileMenuItem("Reopen closed tab");
+    await expect(await findDocumentTab(name)).toHaveAttribute("aria-selected", "true");
+    await (await findTreeItem(name)).waitForDisplayed();
+
+    await browser.keys([Key.Ctrl, "w", Key.NULL]);
+    await expect(folderOnly).toExist();
+    await selectFileMenuItem("Close folder");
+    await expect(welcome).toExist();
+
+    await browser.keys([Key.Ctrl, Key.Shift, "t", Key.NULL]);
+    await expect(await findDocumentTab(name)).toHaveAttribute("aria-selected", "true");
+    await expect($("[data-testid=active-document-host] .ProseMirror")).toHaveText(
+      expect.stringContaining(fixture.initialMarker),
+    );
+    await (await findTreeItem(name)).waitForDisplayed();
+    await selectFileMenuItem("Close folder");
+  });
+
   it("starts newly opened documents at the top and keeps each tab where it was left", async () => {
     const { document: fixture } = await getDesktopE2ERunContext();
     const replacementPath = path.join(path.dirname(fixture.path), "viewport-replacement.md");

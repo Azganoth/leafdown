@@ -64,6 +64,7 @@ export {
   openBookmark,
   openLaunchDocuments,
   openMarkdownFileAtPath,
+  reopenClosedMarkdownTab,
   pickAndOpenFolderContext,
   pickAndOpenMarkdownFile,
   reopenMarkdownFileWithChosenEncoding,

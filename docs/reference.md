@@ -92,7 +92,6 @@ Shortcuts use `Mod` as the primary platform modifier (`Ctrl` on Windows/Linux, `
 - **Bookmarks…**: manage file and folder shortcuts, open documents or folder sessions, and recover retained drafts. Open in new window is the last row context-menu action, below a separator. Also available in the navigator header and on welcome; individual bookmarks appear in the command palette. No default shortcut.
 - **Bookmark file** or **Remove bookmark** for the active saved document. Also available by right-clicking a Markdown file in the navigator. No default shortcut.
 - **Open recent**
-  - **Open last closed** (Deferred)
   - **Recent files**
   - **Recent folders**
   - **Clear recent items**
@@ -106,6 +105,7 @@ Shortcuts use `Mod` as the primary platform modifier (`Ctrl` on Windows/Linux, `
 - **Print...** (`Mod+P`, Deferred)
 - **Preferences...** (`Mod+,`)
 - **Close document** (`Mod+W`)
+- **Reopen closed tab** (`Mod+Shift+T`)
 - **Close folder**
 - **Close window** (`Alt+F4`)
 - **Quit** (`Mod+Q`)
@@ -439,7 +439,7 @@ A submenu trigger carries the same state as the commands behind it: it is disabl
 - `Open file location` requires an active saved document path. If the native file reveal fails because the path is missing or inaccessible, Leafdown shows an error.
 - `Reveal in sidebar` requires a folder context and an active saved article in the article navigator.
 - `Close folder` requires a folder context. In a retained folder session it parks that context, retaining its tabs and drafts.
-- `Open last closed` requires a last-closed item.
+- `Reopen closed tab` requires a closed tab in the current window's history. It is available even without an open document or folder.
 - `Clear recent items` requires at least one recent file or folder.
 - `Toggle sidebar`, `Sort articles by`, `Show all files`, `Collapse all folders`, and `Expand all folders` require a folder context and an available article navigator.
 - `Find in folder` and `Replace in folder` require a folder context, with or without an open document.

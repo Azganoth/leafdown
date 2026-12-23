@@ -41,6 +41,7 @@ import type {
   Endpoint,
   DrawingAsset,
 } from "@/features/document";
+import type { Translate } from "@/lib/i18n";
 
 import { brushPoints } from "./drawingGeometry";
 import { readNote, restoreNote } from "./drawingNotes";
@@ -138,11 +139,31 @@ export class EdgelessScene {
   readonly surface;
   readonly page;
   readonly pixel = document.createElement("canvas").getContext("2d");
-  constructor() {
+  constructor(t: Translate) {
     this.collection.meta.initialize();
     this.doc = this.collection.createDoc();
     this.doc.load();
-    Object.assign(this.doc, { leafdownCrops: true });
+    Object.assign(this.doc, {
+      leafdownCrops: true,
+      leafdownToolNames: {
+        select: t("drawing.select"),
+        hand: t("drawing.hand"),
+        frame: t("drawing.frame"),
+        card: t("drawing.card"),
+        connector: t("drawing.connector"),
+        custom: t("drawing.custom"),
+        eraser: t("drawing.eraser"),
+        curve: t("drawing.curve"),
+        elbow: t("drawing.elbow"),
+        straight: t("drawing.straight"),
+        note: t("drawing.note"),
+        pen: t("drawing.pen"),
+        shape: t("drawing.shape"),
+        image: t("drawing.image"),
+        previous: t("drawing.previousTools"),
+        next: t("drawing.nextTools"),
+      },
+    });
     this.page = this.doc.addBlock("affine:page", { title: new Text("") });
     const parent = this.doc.addBlock("affine:surface", {}, this.page);
     const model = this.doc.getBlock(parent)?.model;

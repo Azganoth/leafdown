@@ -2,6 +2,7 @@
 
 import { expect, it, vi } from "vitest";
 
+import { localizer, PSEUDO_LOCALE } from "@/lib/i18n";
 import { act, renderWithUser, screen } from "@/test/utils/react";
 import { hoverTooltip, queryTooltip } from "@/test/utils/tooltip";
 
@@ -111,4 +112,83 @@ it("validates and applies a custom color after the native swatch is dismissed", 
   await user.click(apply);
   expect(select).toHaveBeenCalledWith("#f83380");
   expect(close).toHaveBeenCalledOnce();
+});
+
+it.each(["image", "more", "card", "pen", "highlighter", "color", "thickness"] as const)(
+  "localizes the native %s name and focus tooltip together",
+  async (key) => {
+    const host = document.createElement("div");
+    const control = document.createElement(key === "thickness" ? "div" : "button");
+    if (key === "thickness") {
+      control.setAttribute("role", "slider");
+      control.tabIndex = 0;
+    }
+    control.dataset.leafdownLabel = key;
+    const tip = document.createElement("affine-tooltip");
+    control.append(tip);
+    host.append(control);
+    document.body.append(host);
+    const controller = new AbortController();
+    try {
+      renderWithUser(<DrawingTooltips host={host} />);
+      tip.dispatchEvent(
+        new CustomEvent("leafdown-tooltip", {
+          bubbles: true,
+          cancelable: true,
+          detail: { tip, signal: controller.signal },
+        }),
+      );
+      const message = key === "more" ? "drawing.moreTools" : (`drawing.${key}` as const);
+      const english = localizer.current.t(message);
+      expect(control).toHaveAccessibleName(english);
+      act(() => control.focus());
+      expect(queryTooltip()).toHaveTextContent(english);
+      act(() => localizer.setLanguage(PSEUDO_LOCALE, []));
+      const translated = localizer.current.t(message);
+      expect(translated).not.toBe(english);
+      expect(control).toHaveAccessibleName(translated);
+      expect(queryTooltip()).toHaveTextContent(translated);
+    } finally {
+      act(() => controller.abort());
+      act(() => localizer.setLanguage("en", []));
+      host.remove();
+    }
+  },
+);
+
+it("activates a focused dock tool through its shadow tooltip without reading its translated name", async () => {
+  const host = document.createElement("div");
+  const tool = document.createElement("edgeless-toolbar-button");
+  tool.tabIndex = 0;
+  tool.setAttribute("data-leafdown-tool", "");
+  const click = vi.fn();
+  tool.addEventListener("click", click);
+  const tip = document.createElement("affine-tooltip");
+  tip.textContent = "⟦Þéñ··⟧";
+  tool.attachShadow({ mode: "open" }).append(tip);
+  host.append(tool);
+  document.body.append(host);
+  const controller = new AbortController();
+  try {
+    const { user } = renderWithUser(<DrawingTooltips host={host} />);
+    tip.dispatchEvent(
+      new CustomEvent("leafdown-tooltip", {
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        detail: { tip, signal: controller.signal },
+      }),
+    );
+    act(() => tool.focus());
+    expect(queryTooltip()).toHaveTextContent("⟦Þéñ··⟧");
+    await user.keyboard("{Enter}");
+    expect(click).toHaveBeenCalledTimes(1);
+    await user.keyboard(" ");
+    expect(click).toHaveBeenCalledTimes(2);
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(click).toHaveBeenCalledTimes(2);
+  } finally {
+    act(() => controller.abort());
+    host.remove();
+  }
 });

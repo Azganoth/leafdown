@@ -1,6 +1,18 @@
 diff --git a/dist/root-block/edgeless/components/toolbar/tools.js b/dist/root-block/edgeless/components/toolbar/tools.js
 --- a/dist/root-block/edgeless/components/toolbar/tools.js
 +++ b/dist/root-block/edgeless/components/toolbar/tools.js
+@@ -79,2 +79,2 @@
+-            name: 'Note',
++            name: doc.leafdownToolNames.note,
+             content: html `<edgeless-note-senior-button .edgeless=${edgeless}>
+@@ -86,2 +86,2 @@
+-        name: 'Pen',
++        name: doc.leafdownToolNames.pen,
+         content: html `<div class="brush-and-eraser">
+@@ -99,2 +99,2 @@
+-        name: 'Shape',
++        name: doc.leafdownToolNames.shape,
+         content: html `<edgeless-shape-tool-button
 @@ -104,15 +104,14 @@
      });
      tools.push({
@@ -15,8 +27,8 @@ diff --git a/dist/root-block/edgeless/components/toolbar/tools.js b/dist/root-bl
 -        name: 'Template',
 -        content: html `<edgeless-template-button .edgeless=${edgeless}>
 -    </edgeless-template-button>`,
-+        name: 'Media',
-+        content: html `<button type="button" aria-label="Add image"
++        name: doc.leafdownToolNames.image,
++        content: html `<button type="button" data-leafdown-label="image"
 +          style="cursor:pointer;background:none;border:none;padding:4px;transform:rotate(-6deg) translateY(6px)"
 +          @click=${() => edgeless.host.dispatchEvent(new CustomEvent('leafdown-media',{bubbles:true}))}>
 +          <svg width="66" height="52" viewBox="0 0 66 52">
@@ -24,7 +36,7 @@ diff --git a/dist/root-block/edgeless/components/toolbar/tools.js b/dist/root-bl
 +            <rect x="3" y="8" width="54" height="40" rx="5" fill="#83caff" stroke="white" stroke-width="3"/>
 +            <circle cx="42" cy="19" r="5" fill="#fff5b2"/>
 +            <path d="M5 41L19 23L32 36L40 29L55 43V46H5Z" fill="#28745f"/>
-+          </svg><affine-tooltip>Add image</affine-tooltip></button>`,
++          </svg><affine-tooltip></affine-tooltip></button>`,
      });
      return tools;
 diff --git a/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js b/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js
@@ -63,10 +75,18 @@ diff --git a/dist/root-block/edgeless/components/toolbar/link/link-tool-button.j
 +        this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-link',{bubbles:true}));
      }
      render() {
+@@ -49,3 +23,4 @@
+       .iconContainerPadding="${6}"
+-      .tooltip="${getTooltipWithShortcut('Link', '@')}"
++      data-leafdown-tool tabindex="0" aria-label=${this.edgeless.doc.leafdownToolNames.card}
++      .tooltip="${getTooltipWithShortcut(this.edgeless.doc.leafdownToolNames.card, '@')}"
+       .tooltipOffset=${17}
 diff --git a/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js b/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js
 --- a/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js
 +++ b/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js
-@@ -6,20 +6,5 @@
+@@ -5,21 +5,6 @@
+-    name: 'Link',
++    name: edgeless.doc.leafdownToolNames.card,
      prefix: LinkIcon,
      select: () => {
 -        const { insertedLinkType } = edgeless.std.command.exec('insertLinkByQuickSearch');
@@ -91,9 +111,11 @@ diff --git a/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js
 diff --git a/dist/root-block/edgeless/components/toolbar/note/note-menu.js b/dist/root-block/edgeless/components/toolbar/note/note-menu.js
 --- a/dist/root-block/edgeless/components/toolbar/note/note-menu.js
 +++ b/dist/root-block/edgeless/components/toolbar/note/note-menu.js
-@@ -156,49 +156,15 @@
-               .activeMode=${'background'}
-               .tooltip=${'Image'}
+@@ -155,50 +155,14 @@
+-            <edgeless-tool-icon-button
+-              .activeMode=${'background'}
+-              .tooltip=${'Image'}
++            <button type="button" data-leafdown-label="image" style="border:none;background:none;cursor:pointer"
 -              @click=${this._addImages}
 -              .disabled=${this._imageLoading}
 -            >
@@ -133,10 +155,10 @@ diff --git a/dist/root-block/edgeless/components/toolbar/note/note-menu.js b/dis
 -              ${AttachmentIcon}
 -            </edgeless-tool-icon-button>
 +              @click=${() => this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-media',{bubbles:true}))}
-+            >${ImageIcon}</edgeless-tool-icon-button>
-+            <edgeless-tool-icon-button .tooltip=${'Link'}
++            >${ImageIcon}<affine-tooltip></affine-tooltip></button>
++            <button type="button" data-leafdown-label="card" style="border:none;background:none;cursor:pointer"
 +              @click=${() => this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-link',{bubbles:true}))}
-+            >${LinkIcon}</edgeless-tool-icon-button>
++            >${LinkIcon}<affine-tooltip></affine-tooltip></button>
            </div>
 -
 -          <div class="divider"></div>
@@ -276,24 +298,24 @@ diff --git a/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js b/d
 @@ -77,4 +127,25 @@
        <edgeless-slide-menu>
          <div class="menu-content">
-+          <button type="button" aria-label="Pen" aria-pressed=${this.edgeless.doc.leafdownMarker === false}
++          <button type="button" data-leafdown-label="pen" aria-pressed=${this.edgeless.doc.leafdownMarker === false}
 +            @click=${() => {
 +              if (this.edgeless.doc.leafdownMarker === false) return;
 +              this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-marker', { bubbles: true, detail: false }));
 +              this.onChange({ lineWidth: 4 });
 +              this.requestUpdate();
 +            }}>
-+            <affine-tooltip>Pen</affine-tooltip>
++            <affine-tooltip></affine-tooltip>
 +            <svg width="22" height="48" viewBox="0 0 22 48"><path fill="#ddd" d="M4 48V21L11 0L18 21V48Z"/><path fill="#888" d="M9 48V21H13V48Z"/></svg>
 +          </button>
-+          <button type="button" aria-label="Highlighter" aria-pressed=${this.edgeless.doc.leafdownMarker === true}
++          <button type="button" data-leafdown-label="highlighter" aria-pressed=${this.edgeless.doc.leafdownMarker === true}
 +            @click=${() => {
 +              if (this.edgeless.doc.leafdownMarker === true) return;
 +              this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-marker', { bubbles: true, detail: true }));
 +              this.onChange({ lineWidth: 12 });
 +              this.requestUpdate();
 +            }}>
-+            <affine-tooltip>Highlighter</affine-tooltip>
++            <affine-tooltip></affine-tooltip>
 +            <svg width="22" height="48" viewBox="0 0 22 48"><path fill="#8cf" d="M7 13V6L15 2V13Z"/><path fill="#777" d="M3 48V22L6 12H16L19 22V48Z"/><path stroke="#8cf" stroke-width="3" d="M2 46H20"/></svg>
 +          </button>
 +          <menu-divider .vertical=${true}></menu-divider>
@@ -618,7 +640,7 @@ diff --git a/dist/root-block/edgeless/components/panel/line-width-panel.js b/dis
 @@ -256,3 +213,13 @@
        <div
 -        class="line-width-panel"
-+        class="line-width-panel" role="slider" aria-label="Thickness"
++        class="line-width-panel" role="slider" data-leafdown-label="thickness"
 +        aria-valuemin="2" aria-valuemax="12" aria-valuenow=${this.selectedSize}
 +        tabindex=${this.disable ? -1 : 0} aria-disabled=${this.disable}
 +        @keydown=${e => {
@@ -630,7 +652,14 @@ diff --git a/dist/root-block/edgeless/components/panel/line-width-panel.js b/dis
 +          this._onSelect(Math.min(12, Math.max(2, this.selectedSize + next)));
 +        }}
          @mousedown="${(e) => e.preventDefault()}"
-@@ -317,62 +284,21 @@
+@@ -280,5 +247,3 @@
+         <div class="line-width-overlay"></div>
+-        ${this.hasTooltip
+-                ? html `<affine-tooltip .offset=${8}>Thickness</affine-tooltip>`
+-                : nothing}
++        <affine-tooltip></affine-tooltip>
+       </div>`;
+@@ -317,62 +282,21 @@
              this._dragConfig = null;
 -            this._getDragHandlePosition = (e, config) => {
 -                const x = e.clientX;
@@ -738,12 +767,12 @@ diff --git a/dist/root-block/edgeless/components/panel/color-panel.js b/dist/roo
            `;
              })}
 -      </div>
-+      <button type="button" class="color-container" aria-label="Custom color"
++      <button type="button" class="color-container" data-leafdown-label="color"
 +        style="border:0;background:conic-gradient(#ff6171,#ffdb44,#43ce83,#57acff,#a473ff,#ff6171)"
 +        @click=${event => this.dispatchEvent(new CustomEvent('leafdown-color', {
 +            bubbles: true, composed: true,
 +            detail: { anchor: event.currentTarget, color: this.value, select: value => this.onSelect(value) },
-+        }))}><affine-tooltip>Custom color</affine-tooltip></button>
++        }))}><affine-tooltip></affine-tooltip></button>
        <slot name="custom"></slot>
      `;
 diff --git a/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js b/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js
@@ -901,3 +930,140 @@ diff --git a/dist/root-block/edgeless/components/toolbar/common/slide-menu.js b/
 +          class="menu-container" part="scroller"
            style=${styleMap({ '--menu-height': this.height })}
          >
+diff --git a/dist/root-block/edgeless/components/toolbar/edgeless-toolbar.js b/dist/root-block/edgeless/components/toolbar/edgeless-toolbar.js
+--- a/dist/root-block/edgeless/components/toolbar/edgeless-toolbar.js
++++ b/dist/root-block/edgeless/components/toolbar/edgeless-toolbar.js
+@@ -465,2 +465,3 @@
+           class="quick-tool-more-button"
++          data-leafdown-label="more"
+           @click=${this._openMoreQuickToolsMenu}
+@@ -472,3 +473,2 @@
+           <affine-tooltip tip-position="top" .offset=${25}>
+-            More Tools
+           </affine-tooltip>
+@@ -481,2 +481,3 @@
+           class="senior-nav-button"
++          aria-label=${this._seniorPrevTooltip || this.block.doc.leafdownToolNames.previous}
+           ?disabled=${this._seniorScrollPrevDisabled}
+@@ -501,2 +502,3 @@
+           class="senior-nav-button"
++          aria-label=${this._seniorNextTooltip || this.block.doc.leafdownToolNames.next}
+           ?disabled=${this._seniorScrollNextDisabled}
+diff --git a/dist/root-block/edgeless/components/toolbar/note/note-senior-button.js b/dist/root-block/edgeless/components/toolbar/note/note-senior-button.js
+--- a/dist/root-block/edgeless/components/toolbar/note/note-senior-button.js
++++ b/dist/root-block/edgeless/components/toolbar/note/note-senior-button.js
+@@ -204,3 +204,5 @@
+       class="edgeless-note-button"
+-      .tooltip=${this.popper ? '' : getTooltipWithShortcut('Note', 'N')}
++      @click=${this._toggleNoteMenu}
++      data-leafdown-tool tabindex="0" aria-label=${this.edgeless.doc.leafdownToolNames.note}
++      .tooltip=${this.popper ? '' : getTooltipWithShortcut(this.edgeless.doc.leafdownToolNames.note, 'N')}
+       .tooltipOffset=${5}
+@@ -210,3 +212,2 @@
+         data-app-theme=${appTheme}
+-        @click=${this._toggleNoteMenu}
+         style="--paper-bg: ${this._noteBg$.value}"
+diff --git a/dist/root-block/edgeless/components/toolbar/brush/brush-tool-button.js b/dist/root-block/edgeless/components/toolbar/brush/brush-tool-button.js
+--- a/dist/root-block/edgeless/components/toolbar/brush/brush-tool-button.js
++++ b/dist/root-block/edgeless/components/toolbar/brush/brush-tool-button.js
+@@ -66,3 +66,4 @@
+         class="edgeless-brush-button"
+-        .tooltip=${this.popper ? '' : getTooltipWithShortcut('Pen', 'P')}
++        data-leafdown-tool tabindex="0" aria-label=${this.edgeless.doc.leafdownToolNames.pen}
++        .tooltip=${this.popper ? '' : getTooltipWithShortcut(this.edgeless.doc.leafdownToolNames.pen, 'P')}
+         .tooltipOffset=${4}
+diff --git a/dist/root-block/edgeless/components/toolbar/shape/shape-tool-button.js b/dist/root-block/edgeless/components/toolbar/shape/shape-tool-button.js
+--- a/dist/root-block/edgeless/components/toolbar/shape/shape-tool-button.js
++++ b/dist/root-block/edgeless/components/toolbar/shape/shape-tool-button.js
+@@ -63,3 +63,5 @@
+         class="edgeless-shape-button"
+-        .tooltip=${this.popper ? '' : getTooltipWithShortcut('Shape', 'S')}
++        @click=${this._handleWrapperClick}
++        data-leafdown-tool tabindex="0" aria-label=${this.edgeless.doc.leafdownToolNames.shape}
++        .tooltip=${this.popper ? '' : getTooltipWithShortcut(this.edgeless.doc.leafdownToolNames.shape, 'S')}
+         .tooltipOffset=${5}
+@@ -71,3 +73,2 @@
+           class="shapes"
+-          @click=${this._handleWrapperClick}
+           .onShapeClick=${this._handleShapeClick}
+diff --git a/dist/root-block/edgeless/components/toolbar/eraser/eraser-tool-button.js b/dist/root-block/edgeless/components/toolbar/eraser/eraser-tool-button.js
+--- a/dist/root-block/edgeless/components/toolbar/eraser/eraser-tool-button.js
++++ b/dist/root-block/edgeless/components/toolbar/eraser/eraser-tool-button.js
+@@ -49,3 +49,4 @@
+         class="edgeless-eraser-button"
+-        .tooltip=${getTooltipWithShortcut('Eraser', 'E')}
++        data-leafdown-tool tabindex="0" aria-label=${this.edgeless.doc.leafdownToolNames.eraser}
++        .tooltip=${getTooltipWithShortcut(this.edgeless.doc.leafdownToolNames.eraser, 'E')}
+         .tooltipOffset=${4}
+diff --git a/dist/root-block/edgeless/components/toolbar/default/default-tool-button.js b/dist/root-block/edgeless/components/toolbar/default/default-tool-button.js
+--- a/dist/root-block/edgeless/components/toolbar/default/default-tool-button.js
++++ b/dist/root-block/edgeless/components/toolbar/default/default-tool-button.js
+@@ -125,5 +125,6 @@
+         class="edgeless-default-button ${type} ${active ? 'active' : ''}"
++        data-leafdown-tool tabindex="0" aria-label=${type === 'pan' ? this.edgeless.doc.leafdownToolNames.hand : this.edgeless.doc.leafdownToolNames.select}
+         .tooltip=${type === 'pan'
+-                ? getTooltipWithShortcut('Hand', 'H')
+-                : getTooltipWithShortcut('Select', 'V')}
++                ? getTooltipWithShortcut(this.edgeless.doc.leafdownToolNames.hand, 'H')
++                : getTooltipWithShortcut(this.edgeless.doc.leafdownToolNames.select, 'V')}
+         .tooltipOffset=${17}
+diff --git a/dist/root-block/edgeless/components/toolbar/connector/connector-tool-button.js b/dist/root-block/edgeless/components/toolbar/connector/connector-tool-button.js
+--- a/dist/root-block/edgeless/components/toolbar/connector/connector-tool-button.js
++++ b/dist/root-block/edgeless/components/toolbar/connector/connector-tool-button.js
+@@ -53,1 +53,3 @@
+         const mode = this._mode$.value;
++        const names = this.edgeless.doc.leafdownToolNames;
++        const label = mode === ConnectorMode.Curve ? names.curve : mode === ConnectorMode.Orthogonal ? names.elbow : names.straight;
+@@ -56,5 +58,6 @@
+       <edgeless-tool-icon-button
++        data-leafdown-tool tabindex="0" aria-label=${label}
+         .tooltip=${this.popper
+             ? ''
+-            : getTooltipWithShortcut(getConnectorModeName(mode), 'C')}
++            : getTooltipWithShortcut(label, 'C')}
+         .tooltipOffset=${17}
+diff --git a/dist/root-block/edgeless/components/toolbar/frame/frame-tool-button.js b/dist/root-block/edgeless/components/toolbar/frame/frame-tool-button.js
+--- a/dist/root-block/edgeless/components/toolbar/frame/frame-tool-button.js
++++ b/dist/root-block/edgeless/components/toolbar/frame/frame-tool-button.js
+@@ -34,3 +34,4 @@
+         class="edgeless-frame-button"
+-        .tooltip=${this.popper ? '' : getTooltipWithShortcut('Frame', 'F')}
++        data-leafdown-tool tabindex="0" aria-label=${this.edgeless.doc.leafdownToolNames.frame}
++        .tooltip=${this.popper ? '' : getTooltipWithShortcut(this.edgeless.doc.leafdownToolNames.frame, 'F')}
+         .tooltipOffset=${17}
+diff --git a/dist/root-block/edgeless/components/toolbar/connector/connector-dense-menu.js b/dist/root-block/edgeless/components/toolbar/connector/connector-dense-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/connector/connector-dense-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/connector/connector-dense-menu.js
+@@ -15,3 +15,3 @@
+     return menu.subMenu({
+-        name: 'Connector',
++        name: edgeless.doc.leafdownToolNames.connector,
+         prefix: ConnectorIcon,
+@@ -22,3 +22,3 @@
+                 menu.action({
+-                    name: 'Curve',
++                    name: edgeless.doc.leafdownToolNames.curve,
+                     prefix: ConnectorCWithArrowIcon,
+@@ -28,3 +28,3 @@
+                 menu.action({
+-                    name: 'Elbowed',
++                    name: edgeless.doc.leafdownToolNames.elbow,
+                     prefix: ConnectorXWithArrowIcon,
+@@ -34,3 +34,3 @@
+                 menu.action({
+-                    name: 'Straight',
++                    name: edgeless.doc.leafdownToolNames.straight,
+                     prefix: ConnectorLWithArrowIcon,
+diff --git a/dist/root-block/edgeless/components/toolbar/frame/frame-dense-menu.js b/dist/root-block/edgeless/components/toolbar/frame/frame-dense-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/frame/frame-dense-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/frame/frame-dense-menu.js
+@@ -4,3 +4,3 @@
+ export const buildFrameDenseMenu = edgeless => menu.subMenu({
+-    name: 'Frame',
++    name: edgeless.doc.leafdownToolNames.frame,
+     prefix: FrameIcon,
+@@ -11,3 +11,3 @@
+             menu.action({
+-                name: 'Custom',
++                name: edgeless.doc.leafdownToolNames.custom,
+                 select: () => edgeless.gfx.tool.setTool({ type: 'frame' }),

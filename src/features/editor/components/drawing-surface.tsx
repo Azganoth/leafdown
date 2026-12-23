@@ -273,7 +273,7 @@ export default function DrawingSurface(props: Props) {
     if (!host) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const session = new EdgelessScene();
+    const session = new EdgelessScene(t);
     let current = latest.current.scene;
     let queued = false;
     let gesture = false;
@@ -687,6 +687,15 @@ export default function DrawingSurface(props: Props) {
             .some((el) => el instanceof Element && el.closest('[data-slot="select-content"]'))
         )
           return;
+        if (
+          key === "tab" &&
+          !form &&
+          !session?.gfx.selection.editing &&
+          host?.contains(event.target as Node)
+        ) {
+          event.stopPropagation();
+          return;
+        }
         if (key === "escape") {
           if (color) {
             event.stopPropagation();

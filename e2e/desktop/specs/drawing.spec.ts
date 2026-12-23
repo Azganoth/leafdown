@@ -1,5 +1,6 @@
 import { $, browser, expect } from "@wdio/globals";
 import { readFile, stat } from "node:fs/promises";
+import { Key } from "webdriverio";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import { findMenuItem, openMenu, openRecentPath, selectFileMenuItem } from "../support/ui.js";
@@ -155,6 +156,12 @@ describe("linked drawing frames", () => {
     await $('button[aria-label="Drawing surface"]').click();
     const surface = $(".drawing-surface .affine-edgeless-viewport");
     await surface.waitForDisplayed();
+    const done = $(".drawing-surface button[aria-label=Done]");
+    await browser.waitUntil(() =>
+      browser.execute(() => document.activeElement?.matches("editor-host") === true),
+    );
+    for (let step = 0; step < 16 && !(await done.isFocused()); step++) await browser.keys(Key.Tab);
+    await expect(done).toBeFocused();
     const { width, height } = await surface.getSize();
     const { x, y } = await surface.getLocation();
     const start = { x: Math.round(x + width * 0.32), y: Math.round(y + height * 0.45) };
@@ -169,7 +176,22 @@ describe("linked drawing frames", () => {
     await expect(undo).not.toBeEnabled();
     await pointOnSurface(["pointerdown", end.x, end.y, 1], ["pointerup", end.x, end.y, 0]);
     await undo.waitForEnabled();
-    await $(".drawing-surface button[aria-label=Done]").click();
+    const redo = $(".drawing-surface button[aria-label=Redo]");
+    for (const shortcut of [
+      [Key.Ctrl, "y"],
+      [Key.Ctrl, Key.Shift, "z"],
+    ]) {
+      await done.execute((button) => button.focus());
+      await browser.keys([Key.Ctrl, "z", Key.NULL]);
+      await redo.waitForEnabled();
+      await $(".drawing-surface edgeless-editor[inert]").waitForExist({ reverse: true });
+      await expect(undo).not.toBeEnabled();
+      await browser.keys([...shortcut, Key.NULL]);
+      await undo.waitForEnabled();
+      await $(".drawing-surface edgeless-editor[inert]").waitForExist({ reverse: true });
+      await expect(redo).not.toBeEnabled();
+    }
+    await done.click();
     await expect($(".drawing-frame")).not.toExist();
     await $("[data-testid=active-document-host] .ProseMirror p").click();
     await openMenu("Insert");
@@ -212,6 +234,8 @@ describe("linked drawing frames", () => {
     await reopened.click();
     await browser.keys("Enter");
     await draw("brush");
+    await expect($("[data-testid=active-document-host] .ProseMirror")).toBeFocused();
+    await expect(reopened).toHaveElementClass("ProseMirror-selectednode");
     await selectFileMenuItem("Save");
     await browser.waitUntil(async () =>
       (await readFile(drawing.path + ".drawing.json", "utf8")).includes('"kind":"pen"'),

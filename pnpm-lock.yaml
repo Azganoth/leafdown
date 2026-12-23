@@ -9,7 +9,7 @@ overrides:
 
 patchedDependencies:
   '@blocksuite/affine-components@0.19.5': 1ec53115b79b2ebf42231878a8cc81833b07a8176575938b8f5cb9425775923f
-  '@blocksuite/blocks@0.19.5': e2f750c9051f5f5de61102d1ff6a62fc0ccc1f86c507b6d7f18a4a169834497a
+  '@blocksuite/blocks@0.19.5': b915d4ece3efa1b0801b247562fac0d680d37cadaedc01739540896d341b9400
 
 importers:
 
@@ -29,7 +29,7 @@ importers:
         version: 0.19.5(yjs@13.6.33)
       '@blocksuite/blocks':
         specifier: 0.19.5
-        version: 0.19.5(patch_hash=e2f750c9051f5f5de61102d1ff6a62fc0ccc1f86c507b6d7f18a4a169834497a)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)
+        version: 0.19.5(patch_hash=b915d4ece3efa1b0801b247562fac0d680d37cadaedc01739540896d341b9400)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)
       '@blocksuite/global':
         specifier: 0.19.5
         version: 0.19.5
@@ -7067,7 +7067,7 @@ snapshots:
     transitivePeerDependencies:
       - yjs
 
-  '@blocksuite/blocks@0.19.5(patch_hash=e2f750c9051f5f5de61102d1ff6a62fc0ccc1f86c507b6d7f18a4a169834497a)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)':
+  '@blocksuite/blocks@0.19.5(patch_hash=b915d4ece3efa1b0801b247562fac0d680d37cadaedc01739540896d341b9400)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)':
     dependencies:
       '@blocksuite/affine-block-embed': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-block-list': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
@@ -7175,7 +7175,7 @@ snapshots:
       '@blocksuite/affine-model': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/affine-shared': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
-      '@blocksuite/blocks': 0.19.5(patch_hash=e2f750c9051f5f5de61102d1ff6a62fc0ccc1f86c507b6d7f18a4a169834497a)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)
+      '@blocksuite/blocks': 0.19.5(patch_hash=b915d4ece3efa1b0801b247562fac0d680d37cadaedc01739540896d341b9400)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@blocksuite/inline': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/store': 0.19.5(lit@3.3.3)(yjs@13.6.33)

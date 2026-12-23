@@ -97,6 +97,7 @@ export const openMarkdownDocument = async (
       sizeBytes: document.metadata.sizeBytes,
     });
 
+    if (document.recoveryPath) notifyWarning(t("drawing.interrupted"), document.recoveryPath);
     return document;
   } catch (error) {
     if (isOpenMarkdownFileError(error)) {
@@ -157,6 +158,8 @@ export const saveMarkdownDocument = async (
     if (savedDocument.historyWarning) {
       notifyWarning(t("document.history.saveWarning"));
     }
+    if (savedDocument.recoveryPath)
+      notifyWarning(t("drawing.interrupted"), savedDocument.recoveryPath);
     return savedDocument;
   } catch (error) {
     if (isSaveMarkdownFileError(error)) {

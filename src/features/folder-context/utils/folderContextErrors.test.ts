@@ -10,6 +10,16 @@ import {
 } from "./folderContextErrors";
 
 describe("folder context errors", () => {
+  it("identifies the remaining sibling after a partial trash operation", () => {
+    const path = "C:/Notes/a.md.drawing.json";
+    expect(
+      getFolderEntryErrorMessage({ kind: "partialTrash", path }, { title: "Failure" }),
+    ).toEqual({
+      title:
+        "Markdown moved to the trash, but the drawing could not be moved. Restore the Markdown file before retrying.",
+      description: path,
+    });
+  });
   it.each([
     {
       name: "invalid path",

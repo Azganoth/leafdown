@@ -5,7 +5,7 @@ import { getDesktopE2ERunContext } from "../support/runContext.js";
 import { findMenuItem, openMenu, openRecentPath, selectFileMenuItem } from "../support/ui.js";
 
 interface SavedDrawing {
-  objects: { id: string; label?: unknown; color: string; width: number }[];
+  objects: { pressures?: number[]; id: string; label?: unknown; color: string; width: number }[];
 }
 
 type PointerStep = [
@@ -13,13 +13,14 @@ type PointerStep = [
   x: number,
   y: number,
   buttons: 0 | 1,
+  pressure?: number,
 ];
 
 // The embedded driver sends mouse events for pointer actions. Edgeless tracks
 // primary pointer events, including the held button during a drag.
 const pointOnSurface = (...steps: PointerStep[]) =>
   browser.execute((events) => {
-    for (const [type, x, y, buttons] of events) {
+    for (const [type, x, y, buttons, pressure] of events) {
       const target = document.elementFromPoint(x, y);
       if (!target?.closest(".affine-edgeless-viewport"))
         throw new Error("Drawing surface is obscured");
@@ -35,7 +36,7 @@ const pointOnSurface = (...steps: PointerStep[]) =>
           clientY: y,
           button: type === "pointermove" ? -1 : 0,
           buttons,
-          pressure: buttons ? 0.5 : 0,
+          pressure: pressure ?? (buttons ? 0.5 : 0),
         }),
       );
     }
@@ -110,7 +111,8 @@ const draw = async (tool: "shape" | "brush" | "highlighter") => {
   const top = Math.round(y + height * 0.44);
   await pointOnSurface(
     ["pointerdown", left, top, 1],
-    ["pointermove", left + 25, top + 15, 1],
+    ["pointermove", left + 25, top + 15, 1, tool === "highlighter" ? 0.25 : 0.5],
+    ["pointermove", left + 50, top + 31, 1, tool === "highlighter" ? 0.75 : 0.5],
     ["pointermove", left + 108, top + 64, 1],
     ["pointerup", left + 108, top + 64, 0],
   );
@@ -197,6 +199,7 @@ describe("linked drawing frames", () => {
         { kind: "highlighter" },
       ],
     });
+    expect(new Set(saved.objects[2].pressures).size).toBeGreaterThan(1);
     await expect(frame.$("img")).toHaveAttribute("src", expect.stringContaining("blob:"));
     const markdown = await readFile(drawing.path, "utf8");
     expect(markdown).not.toContain("leafdown-drawing");
@@ -227,6 +230,7 @@ describe("linked drawing frames", () => {
           id: saved.objects[2].id,
           color: saved.objects[2].color,
           width: saved.objects[2].width,
+          pressures: saved.objects[2].pressures,
         }),
         expect.objectContaining({ kind: "pen" }),
       ]),

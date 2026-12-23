@@ -25,6 +25,7 @@ export interface OpenMarkdownFileArgs {
 }
 
 export interface OpenMarkdownFileResult {
+  recoveryPath?: string;
   path: string;
   parentFolderPath: string;
   drawing?: DrawingState;
@@ -66,6 +67,7 @@ export interface SaveMarkdownFileArgs {
 }
 
 export interface SaveMarkdownFileResult {
+  recoveryPath?: string;
   path: string;
   parentFolderPath: string;
   drawing?: DrawingState;
@@ -84,6 +86,7 @@ export type SaveMarkdownFileError =
       kind: "externalModification";
       path: string;
       currentMetadata: FileMetadataSnapshot;
+      currentFingerprint?: string;
     }
   | {
       kind: "unrepresentableCharacters";

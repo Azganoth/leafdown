@@ -1,3 +1,5 @@
+import { getSolidStrokePoints } from "@blocksuite/global/utils";
+
 import type {
   Bounds,
   DrawingFrame,
@@ -6,6 +8,8 @@ import type {
   Endpoint,
   Point,
 } from "@/features/document";
+
+import { brushPoints } from "./drawingGeometry";
 
 const CACHE_LIMIT = 32 * 1024 * 1024;
 const MAX_PIXELS = 4_000_000;
@@ -125,10 +129,18 @@ export const drawObject = (
     if (asset) ctx.drawImage(asset, x, y, w, h);
   } else if (o.kind === "pen" || o.kind === "highlighter") {
     if (o.kind === "highlighter") ctx.globalAlpha = 0.35;
-    ctx.moveTo(...o.points[0]);
-    if (o.points.length === 1) ctx.lineTo(o.points[0][0] + 0.01, o.points[0][1]);
-    for (const point of o.points) ctx.lineTo(...point);
-    ctx.stroke();
+    const outline = getSolidStrokePoints(brushPoints(o), o.width);
+    ctx.fillStyle = o.color;
+    if (outline.length) {
+      ctx.moveTo(...outline[0]);
+      for (let i = 1; i < outline.length - 1; i++) {
+        const [cx, cy] = outline[i];
+        const [nx, ny] = outline[i + 1];
+        ctx.quadraticCurveTo(cx, cy, (cx + nx) / 2, (cy + ny) / 2);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
   } else if (o.kind === "connector") {
     const [[a, b], [c, d]] = o.points;
     ctx.moveTo(a, b);

@@ -23,7 +23,7 @@ import {
   SurfaceBlockModel,
   generateKeyBetweenV2,
 } from "@blocksuite/block-std/gfx";
-import { AffineSchemas, ThemeProvider } from "@blocksuite/blocks";
+import { AffineSchemas, ConnectorPathGenerator, ThemeProvider } from "@blocksuite/blocks";
 import { effects as blockEffects } from "@blocksuite/blocks/effects";
 import { Bound } from "@blocksuite/global/utils";
 import { EdgelessEditor } from "@blocksuite/presets";
@@ -42,6 +42,7 @@ import type {
   DrawingAsset,
 } from "@/features/document";
 
+import { brushPoints } from "./drawingGeometry";
 import { readNote, restoreNote } from "./drawingNotes";
 import { newObject } from "./drawingTools";
 
@@ -56,6 +57,16 @@ const positive = ([x, y, w, h]: Bounds): Bounds => [x, y, Math.max(1, w), Math.m
 const bound = (model: { xywh: string }): Bounds => {
   const { x, y, w, h } = Bound.deserialize(model.xywh);
   return positive([x, y, w, h]);
+};
+const connectorGeometry = (
+  model: ConnectorElementModel,
+): Pick<DrawingObject, "points" | "bounds"> => {
+  const a = model.absolutePath[0],
+    b = model.absolutePath.at(-1);
+  const start = a ? a.toVec() : model.source.position;
+  const end = b ? b.toVec() : model.target.position;
+  if (!start || !end) throw new Error("Incomplete connector");
+  return { bounds: bound(model), points: [start, end] };
 };
 const shared = <T extends object>(before: T | undefined, item: T): T =>
   before &&
@@ -86,6 +97,7 @@ const textStyle = (l: DrawingLabel): TextStyleProps => ({
 });
 
 export class EdgelessScene {
+  restoring = false;
   readonly markers = new Set<string>();
   get marker() {
     return Reflect.get(this.doc, "leafdownMarker") === true;
@@ -356,7 +368,7 @@ export class EdgelessScene {
             ...common,
             color: o.kind === "highlighter" && o.color !== "transparent" ? o.color + "59" : o.color,
             lineWidth: o.width,
-            points: o.points.map((p) => [...p]),
+            points: brushPoints(o),
           });
       }
       this.associate(id, o.id);
@@ -381,6 +393,31 @@ export class EdgelessScene {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     });
     signal.throwIfAborted();
+  }
+  reflowConnections(scene: DrawingScene, item: DrawingObject): DrawingScene {
+    const attached = (o: DrawingObject) => o.from?.id === item.id || o.to?.id === item.id;
+    if (!scene.objects.some(attached)) return scene;
+    // The native watcher normally runs after this controls transaction has already been saved.
+    this.restoring = true;
+    this.gfx.updateElement(this.native(item.id), { xywh: new Bound(...item.bounds).serialize() });
+    const objects = scene.objects.map((o) => {
+      if (!attached(o)) return o;
+      const model = this.surface.getElementById(this.native(o.id));
+      if (!(model instanceof ConnectorElementModel)) throw new Error("Missing connector");
+      ConnectorPathGenerator.updatePath(model, null, (id) => this.gfx.getElementById(id) ?? null);
+      return {
+        ...o,
+        ...connectorGeometry(model),
+        ...(o.text &&
+          model.labelXYWH && {
+            label: {
+              ...(o.label ?? this.label(model.labelStyle)),
+              bounds: positive(model.labelXYWH),
+            },
+          }),
+      };
+    });
+    return { ...scene, objects };
   }
   read(scene: DrawingScene): DrawingScene {
     const prior = new Map(scene.objects.map((o) => [o.id, o]));
@@ -482,6 +519,8 @@ export class EdgelessScene {
           bounds,
           width: model.lineWidth,
           color: this.color(model.color),
+          pressures:
+            model.points[0]?.[2] === undefined ? undefined : model.points.map((p) => p[2] ?? 0.5),
           points: model.points.map(([x, y]): Point => [x + bounds[0], y + bounds[1]]),
         });
       } else if (model instanceof ShapeElementModel) {
@@ -516,11 +555,6 @@ export class EdgelessScene {
               : model.shapeType,
         });
       } else if (model instanceof ConnectorElementModel) {
-        const a = model.absolutePath[0],
-          b = model.absolutePath.at(-1);
-        const start = a ? a.toVec() : model.source.position;
-        const end = b ? b.toVec() : model.target.position;
-        if (!start || !end) throw new Error("Incomplete connector");
         objects.push({
           ...base(id, "connector", model),
           ...(model.rough && { rough: true }),
@@ -537,8 +571,7 @@ export class EdgelessScene {
                 }),
               },
             }),
-          bounds,
-          points: [start, end],
+          ...connectorGeometry(model),
           variant: modes[model.mode],
           text: model.text?.toJSON() ?? "",
           color: this.color(model.stroke),

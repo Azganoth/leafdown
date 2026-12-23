@@ -78,6 +78,7 @@ export interface DrawingObject {
   text: string;
   variant: string;
   points: Point[];
+  pressures?: number[];
   start: Endpoint;
   end: Endpoint;
   target: string;
@@ -126,6 +127,7 @@ export interface DrawingChange {
 export const drawingChange = (
   drawing: DrawingState | undefined,
   markdown?: string,
+  overwriteText = false,
 ): DrawingChange | undefined =>
   drawing?.scene
     ? {
@@ -133,7 +135,7 @@ export const drawingChange = (
         expected: markdown ? drawing.fingerprint : null,
         markdown: markdown ?? "",
         changed: !markdown || !!drawing.dirty,
-        inkOnly: !!markdown && !!drawing.inkOnly,
+        inkOnly: !overwriteText && !!markdown && !!drawing.inkOnly,
       }
     : undefined;
 
@@ -177,6 +179,10 @@ export const fitsDrawing = (scene: DrawingScene) => {
         (!o.label || (o.label.size > 0 && o.label.size <= 1000)) &&
         o.width > 0 &&
         o.width <= 64 &&
+        (!o.pressures ||
+          ((o.kind === "pen" || o.kind === "highlighter") &&
+            o.pressures.length === o.points.length &&
+            o.pressures.every((p) => p >= 0 && p <= 1))) &&
         o.points.every(([x, y]) => Math.max(Math.abs(x), Math.abs(y)) <= 1_000_000),
     ) &&
     scene.assets.reduce((n, a) => n + (a.pixels ?? 0), 0) <= 16_000_000 &&

@@ -80,7 +80,7 @@ fn drawing_root(store: &Store) -> PathBuf {
     PathBuf::from(root)
 }
 
-fn recover_publication(store: &Store, path: &Path) -> io::Result<()> {
+fn recover_publication(store: &Store, path: &Path) -> io::Result<Option<PathBuf>> {
     drawing::recover_with_history(&drawing_root(store), path, |target, staged, digest| {
         // A replay has a new staging identity, even when the journaled bytes match.
         report_maintenance_failure(store.prepare(target, staged, None).and_then(|capture| {
@@ -90,6 +90,12 @@ fn recover_publication(store: &Store, path: &Path) -> io::Result<()> {
             Ok(())
         }));
     })
+}
+
+pub(crate) struct Publication<T> {
+    pub(crate) staged: T,
+    pub(crate) warning: bool,
+    pub(crate) recovery_path: Option<PathBuf>,
 }
 
 impl History {
@@ -132,17 +138,17 @@ impl History {
         operation(guard.as_deref())
     }
 
-    pub(crate) fn recover_pair(&self, path: &Path) -> io::Result<()> {
+    pub(crate) fn recover_pair(&self, path: &Path) -> io::Result<Option<PathBuf>> {
         if !is_supported_markdown_path(path) {
-            return Ok(());
+            return Ok(None);
         }
         self.with_store(|store| {
             if let Some(store) = store
                 && path.parent().is_some_and(Path::exists)
             {
-                recover_publication(store, path)?;
+                return recover_publication(store, path);
             }
-            Ok(())
+            Ok(None)
         })
     }
 
@@ -170,7 +176,7 @@ impl History {
         options: CaptureOptions,
         verify: impl Fn() -> Result<(), E>,
         write_error: impl Fn(io::Error) -> E,
-    ) -> Result<(io::Result<fs::Metadata>, bool), E> {
+    ) -> Result<Publication<io::Result<fs::Metadata>>, E> {
         self.replace_markdown(path, saved, Some(options), verify, write_error, |staged| {
             fs::metadata(staged)
         })
@@ -189,7 +195,7 @@ impl History {
             sha256: &fingerprint_bytes(bytes),
             encoding,
         };
-        let ((), warning) =
+        let Publication { warning, .. } =
             self.replace_markdown(path, saved, None, verify, write_error, |_| ())?;
         if warning {
             log::warn!(
@@ -207,15 +213,17 @@ impl History {
         verify: impl Fn() -> Result<(), E>,
         write_error: impl Fn(io::Error) -> E,
         inspect_staged: impl FnOnce(&Path) -> T,
-    ) -> Result<(T, bool), E> {
+    ) -> Result<Publication<T>, E> {
         self.with_store(|store| {
             let target = resolve_symlinked_target(path);
-            if let Some(store) = store
+            let recovery_path = if let Some(store) = store
                 && options.is_some()
                 && is_supported_markdown_path(&target)
             {
-                recover_publication(store, &target).map_err(&write_error)?;
-            }
+                recover_publication(store, &target).map_err(&write_error)?
+            } else {
+                None
+            };
             verify()?;
             let mut staged =
                 stage_file(&target, |file| file.write_all(saved.content)).map_err(&write_error)?;
@@ -299,7 +307,11 @@ impl History {
             } else if is_save && let Some(store) = store {
                 report_maintenance_failure(store.prune(now_ns()));
             }
-            Ok((staged_result, warning))
+            Ok(Publication {
+                staged: staged_result,
+                warning,
+                recovery_path,
+            })
         })
     }
 

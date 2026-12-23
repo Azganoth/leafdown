@@ -71,6 +71,9 @@ pub(crate) enum FolderEntryError {
         path: String,
         message: String,
     },
+    PartialTrash {
+        path: String,
+    },
     TrashFailed {
         path: String,
         message: String,
@@ -201,14 +204,26 @@ pub(super) fn trash_folder_entry(folder_path: &Path, path: &Path) -> Result<(), 
         && !crate::revision_history::is_link(&metadata)
         && let Ok(Some(data)) = drawing::verified(path)
     {
-        let sibling = drawing::sibling(path);
-        trash::delete(path).map_err(|error| trash_error(error, path))?;
-        if drawing::verified(path).ok().flatten() != Some(data) {
-            return Err(entry_io_error(io::ErrorKind::InvalidData.into(), &sibling));
-        }
-        return trash::delete(&sibling).map_err(|error| trash_error(error, &sibling));
+        return trash_pair(path, data, |entry| {
+            trash::delete(entry).map_err(|error| trash_error(error, entry))
+        });
     }
     trash::delete(path).map_err(|error| trash_error(error, path))
+}
+
+fn trash_pair(
+    path: &Path,
+    data: Vec<u8>,
+    mut delete: impl FnMut(&Path) -> Result<(), FolderEntryError>,
+) -> Result<(), FolderEntryError> {
+    delete(path)?;
+    let sibling = drawing::sibling(path);
+    if drawing::verified(path).ok().flatten() != Some(data) || delete(&sibling).is_err() {
+        return Err(FolderEntryError::PartialTrash {
+            path: path_to_string(&sibling),
+        });
+    }
+    Ok(())
 }
 
 fn markdown_file_name(name: &str, default_extension: &str) -> Result<String, FolderEntryError> {
@@ -390,6 +405,32 @@ mod tests {
         create_markdown_article, rename_folder_entry, trash_folder_entry,
     };
     use crate::test_utils::TestDirectory;
+
+    #[test]
+    fn partial_trash_reports_the_surviving_drawing() {
+        for changed in [true, false] {
+            let root = TestDirectory::new("partial-trash");
+            let doc = root.write_file_with_content("a.md", b"prose");
+            let sibling = super::drawing::sibling(&doc);
+            let data=br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"a.md","frames":[],"objects":[],"assets":[]}"#;
+            fs::write(&sibling, data).unwrap();
+            let result = super::trash_pair(&doc, data.to_vec(), |path| {
+                if path == doc {
+                    fs::remove_file(&doc).unwrap();
+                    if changed {
+                        fs::write(&sibling, b"new").unwrap();
+                    }
+                    return Ok(());
+                }
+                assert!(!changed);
+                Err(FolderEntryError::MissingEntry {
+                    path: String::new(),
+                })
+            });
+            assert_matches!(result,Err(FolderEntryError::PartialTrash{path}) if path == sibling.to_string_lossy());
+            assert!(sibling.exists());
+        }
+    }
 
     #[test]
     fn creates_markdown_articles_with_the_default_extension() {

@@ -37,6 +37,8 @@ const FINGERPRINT_CHUNK_SIZE: u64 = 64 * 1024;
 pub(crate) struct OpenMarkdownFileResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) drawing: Option<drawing::Drawing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) recovery_path: Option<String>,
     pub(crate) path: String,
     pub(crate) parent_folder_path: String,
     pub(crate) content: String,
@@ -66,6 +68,8 @@ pub(crate) struct FileMetadataSnapshot {
 pub(crate) struct SaveMarkdownFileResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) drawing: Option<drawing::Drawing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) recovery_path: Option<String>,
     pub(crate) path: String,
     pub(crate) parent_folder_path: String,
     pub(crate) metadata: FileMetadataSnapshot,
@@ -161,6 +165,8 @@ pub(crate) enum SaveMarkdownFileError {
     ExternalModification {
         path: String,
         current_metadata: FileMetadataSnapshot,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        current_fingerprint: Option<String>,
     },
     UnrepresentableCharacters {
         path: String,
@@ -196,12 +202,16 @@ pub(crate) fn read_with_history(
     path: &Path,
     encoding: Option<TextEncoding>,
 ) -> Result<OpenMarkdownFileResult, OpenMarkdownFileError> {
-    history
+    let recovery_path = history
         .recover_pair(path)
         .map_err(|e| open_read_error(e, &path_to_string(path)))?;
     history.observe_read(
         path,
-        || read_markdown_file(path, encoding),
+        || {
+            let mut opened = read_markdown_file(path, encoding)?;
+            opened.recovery_path = recovery_path.as_deref().map(path_to_string);
+            Ok(opened)
+        },
         |result| matches!(result, Err(OpenMarkdownFileError::MissingFile { .. })),
     )
 }
@@ -414,6 +424,7 @@ pub(crate) fn read_markdown_file(
         read_markdown_file_content(path, serialized_path.as_str(), chosen_encoding)?;
 
     Ok(OpenMarkdownFileResult {
+        recovery_path: None,
         drawing: drawing::load(path),
         path: serialized_path,
         parent_folder_path,
@@ -480,22 +491,32 @@ fn write_markdown_file_with_history(
         .as_ref()
         .is_some_and(|change| change.ink_only);
     let paired = capture.drawing.is_some();
-    let bytes = if ink_only {
+    let mut disk_bytes = None;
+    if let Some(change) = capture
+        .drawing
+        .as_ref()
+        .filter(|change| !change.markdown.is_empty())
+    {
+        let current_metadata = read_file_metadata(path)
+            .map_err(|error| save_metadata_error(error, &serialized_path))?;
         let bytes =
             read_file_with_size_limit(path, MAX_MARKDOWN_FILE_SIZE_BYTES).map_err(|_| {
                 save_write_error(io::ErrorKind::InvalidData.into(), path, &serialized_path)
             })?;
-        if capture
-            .drawing
-            .as_ref()
-            .is_none_or(|change| change.markdown != fingerprint_bytes(&bytes))
-        {
-            return Err(save_write_error(
-                io::ErrorKind::InvalidData.into(),
-                path,
-                &serialized_path,
-            ));
+        let current_fingerprint = fingerprint_bytes(&bytes);
+        if change.markdown != current_fingerprint {
+            return Err(SaveMarkdownFileError::ExternalModification {
+                path: serialized_path,
+                current_metadata,
+                current_fingerprint: Some(current_fingerprint),
+            });
         }
+        disk_bytes = Some(bytes);
+    }
+    let bytes = if ink_only {
+        let bytes = disk_bytes.ok_or_else(|| {
+            save_write_error(io::ErrorKind::InvalidData.into(), path, &serialized_path)
+        })?;
         std::borrow::Cow::Owned(bytes)
     } else {
         encode_text(content, encoding).map_err(|UnrepresentableCharacters { characters }| {
@@ -515,7 +536,7 @@ fn write_markdown_file_with_history(
             .original_encoding
             .or(expected_metadata.map(|_| encoding))
     };
-    let (staged_metadata, history_warning) = history.save(
+    let publication = history.save(
         path,
         SavedBytes {
             content: &bytes,
@@ -530,7 +551,7 @@ fn write_markdown_file_with_history(
     let metadata = file_metadata_snapshot(if paired {
         fs::metadata(path)
     } else {
-        staged_metadata
+        publication.staged
     })
     .map_err(|error| save_metadata_error(error, serialized_path.as_str()))?;
 
@@ -540,7 +561,8 @@ fn write_markdown_file_with_history(
         parent_folder_path,
         metadata,
         fingerprint,
-        history_warning,
+        history_warning: publication.warning,
+        recovery_path: publication.recovery_path.as_deref().map(path_to_string),
     })
 }
 
@@ -560,6 +582,7 @@ fn verify_file_freshness(
         return Err(SaveMarkdownFileError::ExternalModification {
             path: serialized_path.to_owned(),
             current_metadata,
+            current_fingerprint: None,
         });
     }
 
@@ -918,6 +941,41 @@ mod tests {
         test_utils::TestDirectory,
         text_encoding::{DocumentEncoding, TextEncoding},
     };
+
+    #[test]
+    fn paired_overwrite_requires_the_confirmed_markdown_version() {
+        let file = create_test_file("a.md", "external");
+        let history = super::History::new(Some(file.root.path.join("history")));
+        let save = |markdown: &str, ink_only: bool| {
+            let drawing=serde_json::from_value(serde_json::json!({
+                "scene":{"format":"leafdown-drawing","version":1,"id":"s","owner":"a.md","frames":[],"objects":[],"assets":[]},
+                "markdown": markdown, "expected":null, "changed":true, "inkOnly":ink_only
+            })).unwrap();
+            super::write_markdown_file_with_history(
+                &history,
+                &file.path,
+                "local",
+                DocumentEncoding::UTF8,
+                None,
+                !ink_only,
+                super::CaptureOptions {
+                    drawing: Some(drawing),
+                    ..Default::default()
+                },
+            )
+        };
+        let external = fingerprint_bytes(b"external");
+        assert_matches!(save("old",true),Err(SaveMarkdownFileError::ExternalModification{current_fingerprint:Some(value),..}) if value==external);
+        fs::write(&file.path, "newer").unwrap();
+        assert_matches!(
+            save(&external, false),
+            Err(SaveMarkdownFileError::ExternalModification { .. })
+        );
+        assert_eq!(fs::read(&file.path).unwrap(), b"newer");
+        save(&fingerprint_bytes(b"newer"), false).unwrap();
+        assert_eq!(fs::read(&file.path).unwrap(), b"local");
+        assert!(super::drawing::verified(&file.path).unwrap().is_some());
+    }
 
     const FIXTURE_ENCODINGS: [DocumentEncoding; 4] = [
         DocumentEncoding::UTF8,

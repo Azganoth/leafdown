@@ -44,7 +44,7 @@ fn keep(session: &KeptSession, label: &str, id: &str, root: &str) {
         )
         .unwrap();
     session
-        .create_named(label, id.into(), id.into(), root.into())
+        .create_named(label, id.into(), id.into(), root.into(), false)
         .unwrap();
 }
 
@@ -326,7 +326,7 @@ fn editing_a_bookmark_destination_never_relocates_or_closes_its_original_session
     let snapshot = session.inner().named_snapshot();
     assert_eq!(snapshot.folders[0].folder.path, "C:/Writing");
     assert_eq!(snapshot.folders[0].folder.name, "Writing");
-    assert_ne!(snapshot.folders[0].context_id, "personal");
+    assert_ne!(snapshot.folders[0].context_id.as_deref(), Some("personal"));
     assert_eq!(snapshot.sessions.len(), 2);
 }
 
@@ -340,6 +340,7 @@ fn adding_another_bookmark_does_not_replace_current_work_and_deduplicates_paths(
             "writing".into(),
             "Writing".into(),
             "C:/Writing".into(),
+            false,
         )
         .unwrap();
     assert_eq!(session.inner().context_id("main"), Some("personal"));
@@ -349,7 +350,8 @@ fn adding_another_bookmark_does_not_replace_current_work_and_deduplicates_paths(
             "other",
             "duplicate".into(),
             "Other".into(),
-            r"c:\WRITING".into()
+            r"c:\WRITING".into(),
+            false
         ),
         Err(KeptSessionError::DuplicateBookmark)
     ));
@@ -531,4 +533,212 @@ fn parked_file_ownership_matches_unc_paths_and_preserves_unix_case() {
         session.with_document_owner("main", "/users/ada/note.md", |owner| owner),
         None
     );
+}
+
+#[test]
+fn file_only_bookmarks_survive_clear_and_restart_without_a_folder_session() {
+    let (directory, session, documents) = setup();
+    let path = directory.path("note.md");
+    fs::write(&path, "text").unwrap();
+    let path = path.to_string_lossy().into_owned();
+    validate_destination(&path, true).unwrap();
+    session
+        .create_named("main", "note".into(), "Read".into(), path.clone(), true)
+        .unwrap();
+    assert_eq!(
+        session.create_named(
+            "second",
+            "duplicate".into(),
+            "Test".into(),
+            path.replace('\\', "/").to_lowercase(),
+            true
+        ),
+        Err(KeptSessionError::DuplicateBookmark)
+    );
+    session.clear().unwrap();
+    let restarted = KeptSession::default();
+    restarted.load(directory.path.clone());
+    let snapshot = serde_json::to_value(restarted.inner().named_snapshot()).unwrap();
+    assert_eq!(snapshot["sessions"], json!([]));
+    assert_eq!(snapshot["folders"][0]["isFile"], true);
+    assert_eq!(snapshot["folders"][0]["contextId"], serde_json::Value::Null);
+    assert_eq!(snapshot["folders"][0]["path"], path);
+    fs::remove_file(&path).unwrap();
+    assert_eq!(
+        validate_destination(&path, true),
+        Err(KeptSessionError::FileUnavailable)
+    );
+    restarted
+        .edit_named(
+            "note",
+            NamedFolderChanges {
+                name: Some("Missing".into()),
+                ..Default::default()
+            },
+            &documents,
+        )
+        .unwrap();
+    assert_eq!(
+        restarted.inner().named_snapshot().folders[0].folder.name,
+        "Missing"
+    );
+    restarted
+        .edit_named(
+            "note",
+            NamedFolderChanges {
+                remove: true,
+                ..Default::default()
+            },
+            &documents,
+        )
+        .unwrap();
+    assert!(restarted.inner().named_snapshot().folders.is_empty());
+}
+
+#[test]
+fn file_and_parent_renames_preserve_labels_and_parked_draft_ownership() {
+    let (directory, session, documents) = setup();
+    keep(&session, "main", "personal", "C:/Notes");
+    session.select_named("main", None, &documents).unwrap();
+    session
+        .create_named(
+            "main",
+            "file".into(),
+            "Custom".into(),
+            "C:/Notes/note.md".into(),
+            true,
+        )
+        .unwrap();
+    session
+        .rename_documents("C:/Note", "C:/Wrong", &documents, || Ok(()))
+        .unwrap();
+    session
+        .rename_documents(
+            r"c:\NOTES\note.md",
+            "C:/Notes/New.md",
+            &documents,
+            || Ok(()),
+        )
+        .unwrap();
+    session
+        .rename_documents("C:/Notes", "C:/Moved", &documents, || Ok(()))
+        .unwrap();
+    let restarted = KeptSession::default();
+    restarted.load(directory.path.clone());
+    let snapshot = restarted.inner().named_snapshot();
+    let file = &snapshot
+        .folders
+        .iter()
+        .find(|item| item.folder.is_file)
+        .unwrap()
+        .folder;
+    assert_eq!(file.name, "Custom");
+    assert_eq!(path_identity_key(&file.path), "c:/moved/new.md");
+    assert_eq!(
+        restarted
+            .with_document_owner("other", &file.path, |id| id)
+            .as_deref(),
+        Some("personal")
+    );
+}
+
+#[test]
+fn reads_version_three_bookmarks_without_a_file_flag() {
+    let (directory, session, _) = setup();
+    keep(&session, "main", "personal", "C:/Notes");
+    let path = directory.path("session.json");
+    let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    record["bookmarks"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("isFile");
+    fs::write(path, serde_json::to_vec(&record).unwrap()).unwrap();
+    let restarted = KeptSession::default();
+    restarted.load(directory.path.clone());
+    let snapshot = restarted.inner().named_snapshot();
+    assert!(!snapshot.folders[0].folder.is_file);
+    assert_eq!(snapshot.folders[0].context_id.as_deref(), Some("personal"));
+}
+
+#[test]
+fn refuses_a_move_onto_an_absent_file_with_a_parked_draft() {
+    let (directory, session, documents) = setup();
+    let root = directory.path.to_string_lossy().into_owned();
+    keep(&session, "main", "personal", &root);
+    let mut window = draft_window(&root);
+    let from = format!("{root}/note.md");
+    let to = format!("{root}/other.md");
+    fs::write(&from, "original").unwrap();
+    window.state["tabs"][1] =
+        json!({"kind":"saved","path":to,"isDirty":true,"snapshotId":"draft","preview":false});
+    session
+        .report_context("main", Some("personal"), true, window, vec![])
+        .unwrap();
+    session.select_named("main", None, &documents).unwrap();
+    let result = session.rename_documents(&from, &to, &documents, || {
+        fs::rename(&from, &to).unwrap();
+        Ok(())
+    });
+    assert!(matches!(
+        result,
+        Err(crate::folder::FolderEntryError::AlreadyExists { .. })
+    ));
+    assert!(Path::new(&from).exists());
+    assert!(!Path::new(&to).exists());
+    let restored = session
+        .select_named("main", Some("personal"), &documents)
+        .unwrap()
+        .0
+        .unwrap();
+    assert_eq!(restored.state["tabs"][0]["path"], from);
+    assert_eq!(restored.state["tabs"][1]["path"], to);
+    assert_eq!(restored.snapshots["saved"], "Saved edits");
+    assert_eq!(restored.snapshots["draft"], "Untitled edits");
+}
+
+#[test]
+fn normalizes_equivalent_file_spelling_before_creation_and_edits() {
+    let (_directory, session, documents) = setup();
+    session
+        .create_named(
+            "main",
+            "one".into(),
+            "One".into(),
+            "C:/Notes//./one.md".into(),
+            true,
+        )
+        .unwrap();
+    let snapshot = session.inner().named_snapshot();
+    assert_eq!(
+        path_identity_key(&snapshot.folders[0].folder.path),
+        "c:/notes/one.md"
+    );
+    assert_eq!(
+        session.create_named(
+            "main",
+            "two".into(),
+            "Two".into(),
+            "C:/Notes/one.md".into(),
+            true
+        ),
+        Err(KeptSessionError::DuplicateBookmark)
+    );
+    session
+        .create_named(
+            "main",
+            "two".into(),
+            "Two".into(),
+            "C:/Notes/two.md".into(),
+            true,
+        )
+        .unwrap();
+    let change = NamedFolderChanges {
+        path: Some("C:/Notes/./one.md".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        session.edit_named("two", change, &documents),
+        Err(KeptSessionError::DuplicateBookmark)
+    );
+    assert!(normalize_file_path("C:/Notes/../Notes/one.md".into()).is_err());
 }

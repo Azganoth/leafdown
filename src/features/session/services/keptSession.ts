@@ -14,7 +14,7 @@ import { SequentialTaskQueue } from "@/lib/async";
 import { handleUnexpectedError } from "@/lib/errors";
 import { t } from "@/lib/i18n";
 import { DisposableStore, toDisposable, type Disposable } from "@/lib/lifecycle";
-import { getPathParts } from "@/lib/path";
+import { getPathParts, isSamePath } from "@/lib/path";
 import { notifyError, notifyPersistentError, notifyPersistentWarning } from "@/lib/toast";
 
 import { useNamedFoldersStore } from "../stores/namedFolders";
@@ -33,6 +33,7 @@ import {
   type KeptTab,
 } from "../utils/keptWindowState";
 import { documentEditorBridge } from "./documentEditorBridge";
+import { notifyOpenMarkdownFileError } from "./documentOpenWorkflows";
 import { checkDocumentFile } from "./externalChanges";
 import { getSessionFolderScanOptions } from "./folderContextOptions";
 import {
@@ -329,6 +330,7 @@ export const restoreKeptWindowSession = async () => {
 export const restoreContextSession = async (
   restored: import("./keptSessionApi").RestoredWindowSession,
   preparedFolder?: Awaited<ReturnType<typeof scanFolderContext>>,
+  documentPath?: string,
 ) => {
   const state = restored && parseKeptWindowState(restored.state);
 
@@ -343,7 +345,12 @@ export const restoreContextSession = async (
 
   try {
     for (const [index, tab] of state.tabs.entries()) {
-      const restoredTab = await restoreTab(tab, restored.snapshots, Boolean(restored.contextId));
+      const restoredTab = await restoreTab(
+        tab,
+        restored.snapshots,
+        Boolean(restored.contextId),
+        Boolean(documentPath && tab.kind === "saved" && isSamePath(documentPath, tab.path)),
+      );
 
       if (!restoredTab) {
         continue;
@@ -392,6 +399,7 @@ const restoreTab = async (
   tab: KeptTab,
   snapshots: Readonly<Record<string, string>>,
   reservedContext = false,
+  requested = false,
 ) => {
   let text = tab.snapshotId === null ? undefined : snapshots[tab.snapshotId];
   let drawing: DrawingState | undefined;
@@ -448,7 +456,7 @@ const restoreTab = async (
   const document =
     tab.isDirty && text !== undefined
       ? { ...toUnsavedDocument(tab, text), ...(drawing && { drawing }) }
-      : await reopenSavedDocument(tab, tab.isDirty);
+      : await reopenSavedDocument(tab, tab.isDirty, requested);
 
   if (!document) {
     claim?.dispose();
@@ -483,7 +491,11 @@ const toUnsavedDocument = (tab: KeptSavedTab, text: string): ActiveDocumentState
  * Reads a clean document's file again in the encoding it was read in. A file that is gone is not
  * restored; neither is a document whose unsaved text was lost, which is reported.
  */
-const reopenSavedDocument = async (tab: KeptSavedTab, unsavedTextLost: boolean) => {
+const reopenSavedDocument = async (
+  tab: KeptSavedTab,
+  unsavedTextLost: boolean,
+  requested: boolean,
+) => {
   if (unsavedTextLost) {
     notifyPersistentError({
       title: t("session.keepSession.textLost.title"),
@@ -502,7 +514,8 @@ const reopenSavedDocument = async (tab: KeptSavedTab, unsavedTextLost: boolean) 
 
     return toSavedDocument(documentFields);
   } catch (error) {
-    if (!isOpenMarkdownFileError(error)) {
+    if (requested) notifyOpenMarkdownFileError(error);
+    else if (!isOpenMarkdownFileError(error)) {
       handleUnexpectedError(error, "restoreKeptTab");
     }
 

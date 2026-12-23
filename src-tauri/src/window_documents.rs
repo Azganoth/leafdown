@@ -26,6 +26,8 @@ pub(crate) struct WindowDocument {
 struct WindowDocumentsEntry {
     window_label: String,
     documents: Vec<WindowDocument>,
+    #[serde(skip)]
+    pending_moves: Vec<(String, String)>,
 }
 
 /// Every window's documents. The revision orders snapshots that reach a window out of order.
@@ -92,6 +94,33 @@ enum Claim {
 }
 
 impl WindowDocuments {
+    // A window can be waiting for Save As before it applies a rename. Keep both
+    // paths claimed until its tab report catches up or the tab closes.
+    pub(crate) fn reserve_moves(&self, moved: impl Fn(&str) -> Option<String>) {
+        for entry in &mut self.registry().windows {
+            let next: Vec<_> = entry
+                .documents
+                .iter()
+                .filter_map(|document| {
+                    let current = entry.destination(&document.path);
+                    let next = moved(current)?;
+                    (path_identity_key(current) != path_identity_key(&next))
+                        .then(|| (path_identity_key(current), next))
+                })
+                .collect();
+            entry.pending_moves.extend(next);
+        }
+    }
+
+    pub(crate) fn holds_matching(&self, matches: impl Fn(&str) -> bool) -> bool {
+        self.registry().windows.iter().any(|window| {
+            window
+                .documents
+                .iter()
+                .any(|doc| matches(&doc.path) || matches(window.destination(&doc.path)))
+        })
+    }
+
     pub(crate) fn can_assign(&self, label: &str, paths: &[(String, bool)]) -> bool {
         let registry = self.registry();
         paths.iter().all(|(path, _)| {
@@ -123,6 +152,19 @@ impl WindowDocuments {
             return None;
         }
 
+        if !entry.pending_moves.is_empty() {
+            let mut paths = documents
+                .iter()
+                .map(|doc| path_identity_key(&doc.path))
+                .collect::<std::collections::HashSet<_>>();
+            entry.pending_moves.retain(|(source, destination)| {
+                if !paths.contains(source) {
+                    return false;
+                }
+                paths.insert(path_identity_key(destination));
+                true
+            });
+        }
         entry.documents = documents;
 
         Some(registry.publish())
@@ -134,7 +176,9 @@ impl WindowDocuments {
         let mut registry = self.registry();
 
         if let Some((holder, document)) = registry.holder(path) {
-            if holder != window_label {
+            if holder != window_label
+                || path_identity_key(path) != path_identity_key(&document.path)
+            {
                 return (
                     Claim::HeldBy {
                         window_label: holder.to_owned(),
@@ -189,6 +233,20 @@ impl WindowDocuments {
     }
 }
 
+impl WindowDocumentsEntry {
+    fn destination<'a>(&'a self, path: &'a str) -> &'a str {
+        self.pending_moves
+            .iter()
+            .fold(path, |current, (source, destination)| {
+                if path_identity_key(current) == *source {
+                    destination
+                } else {
+                    current
+                }
+            })
+    }
+}
+
 impl Registry {
     fn holder(&self, path: &str) -> Option<(&str, &WindowDocument)> {
         let key = path_identity_key(path);
@@ -197,7 +255,10 @@ impl Registry {
             entry
                 .documents
                 .iter()
-                .find(|document| path_identity_key(document.path.as_str()) == key)
+                .find(|document| {
+                    path_identity_key(&document.path) == key
+                        || path_identity_key(entry.destination(&document.path)) == key
+                })
                 .map(|document| (entry.window_label.as_str(), document))
         })
     }
@@ -213,6 +274,7 @@ impl Registry {
                 self.windows.push(WindowDocumentsEntry {
                     window_label: window_label.to_owned(),
                     documents: Vec::new(),
+                    pending_moves: Vec::new(),
                 });
                 self.windows.len() - 1
             }
@@ -409,6 +471,30 @@ mod tests {
             path: path.to_owned(),
             unsaved,
         }
+    }
+
+    #[test]
+    fn a_rename_reserves_the_destination_until_the_owner_reports_its_move() {
+        let registry = WindowDocuments::default();
+        registry.set_documents("owner", vec![document("C:/Notes/a.md", true)]);
+        let sessions = crate::kept_session::KeptSession::default();
+        sessions
+            .rename_documents("C:/Notes/a.md", "C:/Notes/b.md", &registry, || Ok(()))
+            .unwrap();
+        registry.set_documents("owner", vec![document("C:/Notes/a.md", false)]);
+        for label in ["other", "owner"] {
+            assert_eq!(
+                registry.claim(label, "C:/Notes/b.md").0,
+                Claim::HeldBy {
+                    window_label: "owner".into(),
+                    path: "C:/Notes/a.md".into()
+                }
+            );
+        }
+        registry.set_documents("owner", vec![document("C:/Notes/b.md", true)]);
+        assert_eq!(registry.claim("owner", "C:/Notes/b.md").0, Claim::Claimed);
+        assert!(registry.window_holding("C:/Notes/a.md").is_none());
+        assert!(registry.registry().windows[0].pending_moves.is_empty());
     }
 
     #[test]

@@ -20,6 +20,8 @@ export const getBookmarkError = (error: unknown): BookmarkFormError => {
   }
   if (error && typeof error === "object" && "kind" in error) {
     switch (error.kind) {
+      case "fileUnavailable":
+        return { message: t("session.bookmarks.fileUnavailable"), field: "folder" };
       case "duplicateBookmark":
         return { message: t("session.bookmarks.duplicate"), field: "folder" };
       case "folderUnavailable":

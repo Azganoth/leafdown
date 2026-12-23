@@ -129,7 +129,14 @@ fn rename_folder_entry(
     path: &Path,
     name: &str,
 ) -> Result<FolderEntryResult, FolderEntryError> {
-    rename_with_recovery(folder_path, path, name, None)
+    rename_with_recovery(
+        folder_path,
+        path,
+        name,
+        None,
+        &Default::default(),
+        &Default::default(),
+    )
 }
 
 pub(super) fn rename_with_recovery(
@@ -137,6 +144,8 @@ pub(super) fn rename_with_recovery(
     path: &Path,
     name: &str,
     root: Option<&Path>,
+    sessions: &crate::kept_session::KeptSession,
+    documents: &crate::window_documents::WindowDocuments,
 ) -> Result<FolderEntryResult, FolderEntryError> {
     let (parent_path, current_name) = split_folder_entry_path(folder_path, path)?;
     let metadata = fs::symlink_metadata(path).map_err(|error| entry_io_error(error, path))?;
@@ -171,17 +180,26 @@ pub(super) fn rename_with_recovery(
         });
     }
 
-    let drawing_versions = if metadata.is_file() && !crate::revision_history::is_link(&metadata) {
-        drawing::rename_document(path, &next_path, root)
-    } else {
-        fs::rename(path, &next_path).map(|()| None)
-    }
-    .map_err(|error| entry_io_error(error, path))?;
+    let rename = || {
+        let drawing_versions =
+            if metadata.is_file() && !crate::revision_history::is_link(&metadata) {
+                drawing::rename_document(path, &next_path, root)
+            } else {
+                fs::rename(path, &next_path).map(|()| None)
+            }
+            .map_err(|error| entry_io_error(error, path))?;
 
-    Ok(FolderEntryResult {
-        drawing_versions,
-        path: path_to_string(next_path.as_path()),
-    })
+        Ok(FolderEntryResult {
+            drawing_versions,
+            path: path_to_string(next_path.as_path()),
+        })
+    };
+    sessions.rename_documents(
+        &path_to_string(path),
+        &path_to_string(&next_path),
+        documents,
+        rename,
+    )
 }
 
 pub(super) fn trash_folder_entry(folder_path: &Path, path: &Path) -> Result<(), FolderEntryError> {

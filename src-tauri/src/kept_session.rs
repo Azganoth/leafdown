@@ -73,6 +73,7 @@ pub(crate) enum KeptSessionError {
     InvalidContext,
     ContextBusy,
     FolderUnavailable { path: String, message: String },
+    FileUnavailable,
     DuplicateBookmark,
 }
 
@@ -334,7 +335,7 @@ impl KeptSession {
                 entry.owner = Owner::Parked;
             }
         }
-        if inner.entries.is_empty() {
+        if inner.entries.is_empty() && inner.bookmarks.is_empty() {
             if let Err(error) = fs::remove_dir_all(inner.directory()?)
                 && error.kind() != io::ErrorKind::NotFound
             {

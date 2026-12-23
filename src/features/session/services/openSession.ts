@@ -13,7 +13,8 @@ import {
   openMarkdownFileAtPath as openDocument,
 } from "./documentOpenWorkflows";
 import { getSessionFolderOpenOptions } from "./folderContextOptions";
-import { takeLaunchDocumentPaths } from "./launchDocumentApi";
+import { openFileInNewWindow, takeLaunchDocumentPaths } from "./launchDocumentApi";
+import type { Bookmark } from "./namedFoldersApi";
 import { activateNamedFolder } from "./namedFolderWorkflows";
 import { claimDocumentForWindow, DocumentOwnedByContext } from "./windowDocumentClaims";
 export {
@@ -29,7 +30,7 @@ export const openMarkdownFileAtPath = async (...args: Parameters<typeof openDocu
     return await openDocument(...args);
   } catch (error) {
     if (error instanceof DocumentOwnedByContext) {
-      return activateNamedFolder(error.contextId, false, error.path);
+      return activateNamedFolder(error.contextId, false, error.path, true);
     }
     throw error;
   }
@@ -62,6 +63,18 @@ const openLaunchDocument = async (path: string) => {
     notifyOpenMarkdownFileError(error);
     return false;
   }
+};
+
+export const openBookmark = async (bookmark: Bookmark, newWindow = false) => {
+  if (!bookmark.isFile)
+    return newWindow
+      ? activateNamedFolder(bookmark.contextId, true)
+      : activateNamedFolder(bookmark.contextId);
+  if (newWindow && !findTabByPath(useSessionStore.getState(), bookmark.path)) {
+    await openFileInNewWindow(bookmark.path);
+    return true;
+  }
+  return openLaunchDocument(bookmark.path);
 };
 
 export const pickAndOpenMarkdownFile = async () => {

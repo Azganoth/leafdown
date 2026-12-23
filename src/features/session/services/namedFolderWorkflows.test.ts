@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { requestConfirmation } from "@/lib/confirmation";
 import type { Disposable } from "@/lib/lifecycle";
-import { createSavedDocument, createUntitledDocument } from "@/test/factories/document";
+import { toastManager } from "@/lib/toast";
+import {
+  createOpenedMarkdownDocument,
+  createSavedDocument,
+  createUntitledDocument,
+} from "@/test/factories/document";
 import { createMilkdownEditorBridge } from "@/test/factories/editor";
 import { createFolderContext } from "@/test/factories/folderContext";
 import { TEST_MARKDOWN_FILE_PATH, TEST_NOTES_FOLDER_PATH } from "@/test/fixtures/paths";
@@ -20,12 +25,18 @@ import type { NamedFolder } from "./namedFoldersApi";
 import {
   activateNamedFolder,
   createBookmark,
+  createFileBookmark,
   keepNamedFolder,
   locateNamedFolder,
   removeNamedFolder,
   renameNamedFolder,
 } from "./namedFolderWorkflows";
-import { openFolderContextAtPath, openMarkdownFileAtPath } from "./openSession";
+import {
+  openBookmark,
+  openLaunchDocuments,
+  openFolderContextAtPath,
+  openMarkdownFileAtPath,
+} from "./openSession";
 import { confirmWindowClose } from "./windowClose";
 
 vi.mock("@/lib/confirmation", () => ({ requestConfirmation: vi.fn(async () => false) }));
@@ -63,7 +74,96 @@ afterEach(() => {
   documentEditorBridge.clear();
 });
 
+const file = {
+  ...folder,
+  id: "file",
+  isFile: true as const,
+  contextId: null,
+  path: TEST_MARKDOWN_FILE_PATH,
+};
 describe("named folder workflows", () => {
+  it("adds a file without claiming or replacing the current session", async () => {
+    useNamedFoldersStore.setState({ activeId: "other" });
+    await createFileBookmark(" Draft ", file.path);
+    expect(getLastInvokeArgs("create_named_folder")).toMatchObject({
+      name: "Draft",
+      path: file.path,
+      isFile: true,
+    });
+    expect(useNamedFoldersStore.getState().activeId).toBe("other");
+    expect(countInvokeCalls("select_named_folder")).toBe(0);
+  });
+  it.each([null, "C:/Pinned"])("opens in a regular tab with initial root %s", async (root) => {
+    if (root) setDefaultSession({ folderContext: createFolderContext({ path: root }) });
+    mocks({
+      open_markdown_file: () =>
+        createOpenedMarkdownDocument({ path: file.path, parentFolderPath: TEST_NOTES_FOLDER_PATH }),
+    });
+    expect(await openBookmark(file)).toBe(true);
+    await vi.waitFor(() =>
+      expect(useSessionStore.getState().folderContext?.path).toBe(root ?? TEST_NOTES_FOLDER_PATH),
+    );
+    expect(getActiveTab(useSessionStore.getState())).toMatchObject({
+      preview: false,
+      document: { path: file.path },
+    });
+    await openBookmark(file, true);
+    expect(countInvokeCalls("open_new_window")).toBe(0);
+    expect(countInvokeCalls("open_markdown_file")).toBe(1);
+  });
+  it("reports a missing file and keeps the shortcut", async () => {
+    useNamedFoldersStore.setState({ folders: [file] });
+    mocks({
+      open_markdown_file: () => {
+        throw { kind: "missingFile", path: file.path };
+      },
+    });
+    expect(await openBookmark(file)).toBe(false);
+    expect(toastManager.add).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Markdown file not found." }),
+    );
+    expect(useNamedFoldersStore.getState().folders).toEqual([file]);
+  });
+  it("asks another window to activate its file without reading it again", async () => {
+    mocks({ claim_window_document: () => ({ kind: "openElsewhere" }) });
+    expect(await openBookmark(file)).toBe(true);
+    expect(getLastInvokeArgs("claim_window_document")).toEqual({ path: file.path, activate: true });
+    expect(countInvokeCalls("open_markdown_file")).toBe(0);
+  });
+  it("restores a parked draft and activates its saved tab on a new window launch", async () => {
+    setDefaultSession({
+      folderContext: createFolderContext(),
+      documents: [
+        createSavedDocument({ isDirty: true }),
+        createUntitledDocument({ isDirty: true }),
+      ],
+    });
+    const state = toKeptWindowState(useSessionStore.getState(), (tab) => ({
+      snapshotId: tab.document.status,
+      viewState: null,
+    }));
+    state.activeTabIndex = 1;
+    useSessionStore.getState().reset();
+    mocks({
+      open_new_window: () => undefined,
+      take_launch_document_paths: () => [file.path],
+      claim_window_document: () => ({ kind: "ownedByContext", contextId: folder.id }),
+      select_named_folder: () => ({
+        kind: "selected",
+        session: {
+          contextId: folder.id,
+          state,
+          snapshots: { saved: "My draft", untitled: "Other draft" },
+        },
+      }),
+    });
+    await openBookmark(file, true);
+    expect(getLastInvokeArgs("open_new_window")).toEqual({ documentPath: file.path });
+    await openLaunchDocuments();
+    expect(useSessionStore.getState().activeDocument?.content).toBe("My draft");
+    expect(useSessionStore.getState().tabs).toHaveLength(2);
+    expect(countInvokeCalls("open_markdown_file")).toBe(0);
+  });
   it("registers the current root and flushes latest editor text before naming it", async () => {
     setDefaultSession({
       folderContext: createFolderContext(),

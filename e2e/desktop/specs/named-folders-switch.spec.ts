@@ -54,7 +54,7 @@ describe("desktop named folder switching", () => {
     await $(NAMED_FOLDERS_DIALOG).$("button=Add bookmark…").click();
     const addForm = $('[data-slot="dialog-content"][data-open] form');
     await addForm.$("aria/Name").setValue("Invalid folder");
-    await addForm.$("aria/Folder").setValue(callouts.path);
+    await addForm.$("input[aria-invalid]").setValue(callouts.path);
     await addForm.$("button=Add bookmark").click();
     await expect(addForm.$('[role="alert"]')).toBeDisplayed();
     expect(await countDocumentTabs()).toBe(2);
@@ -84,15 +84,16 @@ describe("desktop named folder switching", () => {
     await expect($(ACTIVE_EDITOR)).toHaveText(
       expect.stringContaining("Personal saved draft marker"),
     );
+    await selectFileMenuItem("Bookmark file");
     await chooseNamedFolder("Studies");
     await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Studies draft marker"));
     expect(await countDocumentTabs()).toBe(1);
 
     const before = await browser.getWindowHandles();
     await openNamedFolders();
-    await dispatchContextMenu(
-      await $(NAMED_FOLDERS_DIALOG).$("button=Personal notes").getElement(),
-    );
+    const fileShortcut = $(NAMED_FOLDERS_DIALOG).$("aria/" + path.basename(callouts.path));
+    await expect(fileShortcut).toHaveText(expect.stringContaining(callouts.path));
+    await dispatchContextMenu(await fileShortcut.getElement());
     const menu = $('[data-slot="context-menu-content"][data-open]');
     await expect(menu).toBeDisplayed();
     await menu.$('[role="menuitem"]=Open in new window').click();
@@ -102,9 +103,13 @@ describe("desktop named folder switching", () => {
     const secondWindow = (await browser.getWindowHandles()).find(
       (handle) => !before.includes(handle),
     )!;
+    await browser.switchToWindow(secondWindow);
+    await expect($(ACTIVE_EDITOR)).toHaveText(
+      expect.stringContaining("Personal saved draft marker"),
+    );
     await browser.switchToWindow(firstWindow);
     await closeNamedFolders();
-    await openRecentPath(callouts.path);
+    await chooseNamedFolder(path.basename(callouts.path));
     await browser.switchToWindow(secondWindow);
     await expect($(ACTIVE_EDITOR)).toHaveText(
       expect.stringContaining("Personal saved draft marker"),

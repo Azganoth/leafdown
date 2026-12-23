@@ -10,6 +10,7 @@ import { renderWithUser, screen, waitFor, within } from "@/test/utils/react";
 import { addNamedFolder, updateNamedFolder } from "../services/namedFolderForms";
 import {
   activateNamedFolder,
+  createFileBookmark,
   keepNamedFolder,
   removeNamedFolder,
 } from "../services/namedFolderWorkflows";
@@ -19,6 +20,7 @@ import { NamedFolderSelector, NamedFoldersDialog, NamedFoldersList } from "./nam
 vi.mock("../services/namedFolderWorkflows", () => ({
   showNamedFolders: () => useNamedFoldersStore.setState({ dialogOpen: true }),
   runNamedFolderAction: async (action: () => Promise<unknown>) => action(),
+  createFileBookmark: vi.fn(async () => true),
   activateNamedFolder: vi.fn(async () => true),
   keepNamedFolder: vi.fn(async () => true),
   renameNamedFolder: vi.fn(async () => undefined),
@@ -45,6 +47,36 @@ const folder = {
 };
 
 describe("named folder controls", () => {
+  it("defaults a pasted file path to its filename and accepts a custom name", async () => {
+    useNamedFoldersStore.setState({ dialogOpen: true });
+    const { user } = renderWithUser(<NamedFoldersDialog />);
+    await user.click(screen.getByRole("button", { name: "Add bookmark…" }));
+    await user.click(screen.getByRole("radio", { name: "File" }));
+    await user.click(screen.getByRole("textbox", { name: "File" }));
+    await user.paste("C:/Outside/Review.md");
+    const name = screen.getByRole("textbox", { name: "Name" });
+    expect(name).toHaveValue("Review.md");
+    await user.clear(name);
+    await user.type(name, "Queue");
+    await user.click(screen.getByRole("button", { name: "Add bookmark" }));
+    expect(createFileBookmark).toHaveBeenCalledWith("Queue", "C:/Outside/Review.md");
+  });
+  it("disambiguates a file and folder with the same label by path", async () => {
+    const file = {
+      ...folder,
+      id: "file",
+      isFile: true as const,
+      contextId: null,
+      path: "C:/Outside/Review.md",
+    };
+    useNamedFoldersStore.setState({ dialogOpen: true, folders: [folder, file] });
+    const { user } = renderWithUser(<NamedFoldersDialog />);
+    expect(screen.getByText(folder.path)).toBeVisible();
+    expect(screen.getByText(file.path)).toBeVisible();
+    await user.type(screen.getByRole("textbox", { name: "Search bookmarks…" }), "review.md");
+    await user.click(screen.getByRole("button", { name: "Remove bookmark" }));
+    expect(removeNamedFolder).toHaveBeenCalledWith(file);
+  });
   it("opens accessible selection from the navigator and selects a parked folder", async () => {
     useNamedFoldersStore.setState({ folders: [folder] });
     const { user } = renderWithUser(

@@ -8,6 +8,7 @@ import { useNamedFoldersStore } from "@/features/session/stores/namedFolders";
 import { setDefaultUI } from "@/test/utils/appStores";
 import { withMacUserAgent } from "@/test/utils/platform";
 import { renderWithUser, screen, waitFor, within } from "@/test/utils/react";
+import { getLastInvokeArgs, mockInvokeCommands } from "@/test/utils/tauri";
 import { hoverTooltip } from "@/test/utils/tooltip";
 
 import { CommandPalette } from "./command-palette";
@@ -38,6 +39,32 @@ function Harness({ commandState = () => ({ enabled: true }), onExecute = vi.fn()
 
 describe("CommandPalette", () => {
   beforeEach(() => setDefaultUI());
+
+  it("opens a bookmarked file found by its destination path", async () => {
+    const path = "C:/Outside/Read.md";
+    mockInvokeCommands({ claim_window_document: () => ({ kind: "openElsewhere" }) });
+    useNamedFoldersStore.setState({
+      folders: [
+        {
+          id: "file",
+          contextId: null,
+          isFile: true,
+          name: "Reading",
+          path,
+          windowLabel: null,
+          hasUnsavedDrafts: false,
+        },
+      ],
+    });
+    const { user } = renderWithUser(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Open palette" }));
+    await user.type(screen.getByRole("combobox", { name: "Search commands" }), "outside/read.md");
+    expect(screen.getByRole("option", { name: /Reading/u })).toHaveTextContent(path);
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(getLastInvokeArgs("claim_window_document")).toEqual({ path, activate: true }),
+    );
+  });
 
   it("finds and selects a named folder directly from the keyboard", async () => {
     const activate = vi.spyOn(namedFolderWorkflows, "activateNamedFolder").mockResolvedValue(true);

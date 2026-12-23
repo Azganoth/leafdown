@@ -141,6 +141,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
   const documentPath = path.join(fixtureRoot, "document-lifecycle.md");
   const documentScrollPath = path.join(fixtureRoot, "document-scroll.md");
   const historyDocumentPath = path.join(temporaryRoot, "history-document.md");
+  const menuGutterPath = path.join(temporaryRoot, "menu-gutter.md");
   const blocksPath = path.join(fixtureRoot, "block-selection.md");
   const modifierClickPath = path.join(fixtureRoot, "modifier-click.md");
   const calloutsPath = path.join(fixtureRoot, "callouts.md");
@@ -189,7 +190,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
   const savedMarker = "Saved fixture marker.";
   const context: DesktopE2ERunContext = {
     appIdentifier,
-    blocks: { path: blocksPath },
+    blocks: { path: blocksPath, menuGutterPath },
     modifierClick: { path: modifierClickPath },
     callouts: { path: calloutsPath },
     citations: { path: citationsPath },
@@ -259,7 +260,10 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
   };
 
   const scenarios: Scenario[] = [
-    { name: "block-selection", recentFiles: [blocksPath, definitionListPath, modifierClickPath] },
+    {
+      name: "block-selection",
+      recentFiles: [blocksPath, definitionListPath, modifierClickPath, menuGutterPath],
+    },
     { name: "callouts", recentFiles: [calloutsPath] },
     { name: "citations", recentFiles: [citationsPath] },
     { name: "command-palette", recentFiles: [searchPath] },
@@ -362,6 +366,10 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
       copyFile(
         path.join(repositoryRoot, "e2e", "desktop", "fixtures", "modifier-click.md"),
         modifierClickPath,
+      ),
+      writeFile(
+        menuGutterPath,
+        Array.from({ length: 24 }, (_, index) => "Paragraph " + (index + 1)).join("\n\n"),
       ),
       writeFile(definitionListPath, "Definition term\n~ Definition body\n"),
       copyFile(

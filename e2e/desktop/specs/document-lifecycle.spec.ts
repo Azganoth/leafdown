@@ -20,6 +20,7 @@ const VIEWPORT =
   '[data-testid=active-document-host] [data-testid="document-surface-scroll-area"] [data-slot="scroll-area-viewport"]';
 
 const expectActiveDocumentMarker = async (name: string) => {
+  await findTreeItem(name);
   await browser.waitUntil(
     () =>
       browser.execute(() => {

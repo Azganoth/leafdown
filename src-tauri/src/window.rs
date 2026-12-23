@@ -355,14 +355,18 @@ fn close_next_window<R: Runtime>(app: &AppHandle<R>, mut next: Option<String>) {
     }
 }
 
-/// Opens another window on the welcome screen, offset from the window that asked for it. Only the
+/// Opens another window on the welcome screen or routes a bookmarked file, offset from the window that asked for it. Only the
 /// first window's size and position are kept between launches.
 #[tauri::command]
 pub(crate) async fn open_new_window(
     app: AppHandle,
     window: Window,
     numbering: State<'_, WindowNumbering>,
+    document_path: Option<String>,
 ) -> Result<(), OpenWindowError> {
+    if let Some(path) = document_path {
+        return crate::launch::open_bookmarked_file(&app, &window, path.into());
+    }
     create_window(&app, numbering.next_label(), Some(&window)).map(|_| ())
 }
 

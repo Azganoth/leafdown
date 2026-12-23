@@ -21,6 +21,8 @@ mod tests;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct NamedFolder {
+    #[serde(default)]
+    pub(super) is_file: bool,
     pub(super) id: String,
     pub(super) name: String,
     pub(super) path: String,
@@ -39,7 +41,7 @@ pub(super) struct StoredNamedFolder {
 struct NamedFolderEntry {
     #[serde(flatten)]
     folder: NamedFolder,
-    context_id: String,
+    context_id: Option<String>,
     window_label: Option<String>,
     has_unsaved_drafts: bool,
 }
@@ -81,7 +83,7 @@ impl Inner {
             .filter_map(|entry| {
                 entry.named.as_ref().map(|folder| NamedFolderEntry {
                     folder: folder.clone(),
-                    context_id: folder.id.clone(),
+                    context_id: Some(folder.id.clone()),
                     window_label: match &entry.owner {
                         Owner::Window(label) => Some(label.clone()),
                         _ => None,
@@ -96,10 +98,18 @@ impl Inner {
             .bookmarks
             .iter()
             .filter_map(|bookmark| {
+                if bookmark.is_file {
+                    return Some(NamedFolderEntry {
+                        folder: bookmark.clone(),
+                        context_id: None,
+                        window_label: None,
+                        has_unsaved_drafts: false,
+                    });
+                }
                 sessions
                     .iter()
                     .find(|session| {
-                        session.context_id == bookmark.id
+                        session.context_id.as_ref() == Some(&bookmark.id)
                             && path_identity_key(&session.folder.path)
                                 == path_identity_key(&bookmark.path)
                     })
@@ -146,6 +156,7 @@ impl Inner {
             suffix += 1;
         }
         let folder = NamedFolder {
+            is_file: false,
             id: context_id,
             name: Path::new(path)
                 .file_name()
@@ -225,15 +236,105 @@ impl KeptSession {
         operation(owner)
     }
 
+    pub(crate) fn rename_documents<T>(
+        &self,
+        from: &str,
+        to: &str,
+        documents: &WindowDocuments,
+        rename: impl FnOnce() -> Result<T, crate::folder::FolderEntryError>,
+    ) -> Result<T, crate::folder::FolderEntryError> {
+        let key = path_identity_key(from);
+        let moved = |path: &str| {
+            let path = Path::new(path);
+            let base = path
+                .ancestors()
+                .find(|base| path_identity_key(&base.to_string_lossy()) == key)?;
+            let rest = path.strip_prefix(base).ok()?;
+            Some(if rest.as_os_str().is_empty() {
+                to.to_owned()
+            } else {
+                Path::new(to).join(rest).to_string_lossy().into_owned()
+            })
+        };
+        let mut inner = self.inner();
+        let destination = path_identity_key(to);
+        let under_destination = |path: &str| {
+            path_identity_key(path)
+                .strip_prefix(&destination)
+                .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('/'))
+        };
+        if key != destination
+            && (documents.holds_matching(under_destination)
+                || inner
+                    .entries
+                    .iter()
+                    .filter(|entry| !matches!(entry.owner, Owner::Window(_)))
+                    .any(|entry| {
+                        saved_paths(&entry.window)
+                            .iter()
+                            .any(|(path, _)| under_destination(path))
+                    }))
+        {
+            return Err(crate::folder::FolderEntryError::AlreadyExists {
+                path: to.to_owned(),
+            });
+        }
+        let result = rename()?;
+        documents.reserve_moves(moved);
+        let previous = inner.clone();
+        let mut changed = false;
+        for bookmark in &mut inner.bookmarks {
+            if bookmark.is_file
+                && let Some(next) = moved(&bookmark.path)
+            {
+                bookmark.path = next;
+                changed = true;
+            }
+        }
+        for entry in &mut inner.entries {
+            if entry.named.is_none() || matches!(entry.owner, Owner::Window(_)) {
+                continue;
+            }
+            for tab in entry.window.state["tabs"]
+                .as_array_mut()
+                .into_iter()
+                .flatten()
+            {
+                if tab["kind"] == "saved"
+                    && let Some(next) = tab["path"].as_str().and_then(moved)
+                {
+                    tab["path"] = next.into();
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            let mut seen = std::collections::HashSet::new();
+            inner
+                .bookmarks
+                .retain(|bookmark| seen.insert(path_identity_key(&bookmark.path)));
+            if let Err(error) = inner.commit(previous) {
+                log::error!("failed to update bookmarks after rename: {error:?}");
+            }
+        }
+        Ok(result)
+    }
+
     fn create_named(
         &self,
         label: &str,
         id: String,
         name: String,
         path: String,
+        is_file: bool,
     ) -> Result<(), KeptSessionError> {
         validate_snapshot_id(&id)?;
         validate_name(&name)?;
+        let path = if is_file {
+            normalize_file_path(path)?
+        } else {
+            path
+        };
         validate_root(&path)?;
         let mut inner = self.inner();
         if inner.bookmarks.iter().any(|bookmark| {
@@ -242,8 +343,11 @@ impl KeptSession {
             return Err(KeptSessionError::DuplicateBookmark);
         }
         let previous = inner.clone();
-        inner.ensure_folder_session(label, &id, &path);
+        if !is_file {
+            inner.ensure_folder_session(label, &id, &path);
+        }
         inner.bookmarks.push(NamedFolder {
+            is_file,
             id,
             name: name.trim().to_owned(),
             path,
@@ -278,6 +382,11 @@ impl KeptSession {
             .iter()
             .position(|bookmark| bookmark.id == id)
             .ok_or(KeptSessionError::InvalidContext)?;
+        let path = if inner.bookmarks[index].is_file {
+            path.map(normalize_file_path).transpose()?
+        } else {
+            path
+        };
         if let Some(path) = &path
             && inner.bookmarks.iter().enumerate().any(|(other, bookmark)| {
                 other != index && path_identity_key(&bookmark.path) == path_identity_key(path)
@@ -290,7 +399,9 @@ impl KeptSession {
             inner.bookmarks.remove(index);
         } else {
             if let Some(path) = path {
-                inner.ensure_folder_session("", id, &path);
+                if !inner.bookmarks[index].is_file {
+                    inner.ensure_folder_session("", id, &path);
+                }
                 inner.bookmarks[index].path = path;
             }
             if let Some(name) = name {
@@ -390,6 +501,33 @@ fn validate_root(path: &str) -> Result<(), KeptSessionError> {
     }
 }
 
+fn normalize_file_path(path: String) -> Result<String, KeptSessionError> {
+    let file = Path::new(&path);
+    if file
+        .components()
+        .any(|part| matches!(part, std::path::Component::ParentDir))
+    {
+        return Err(KeptSessionError::FileUnavailable);
+    }
+    Ok(file
+        .components()
+        .collect::<std::path::PathBuf>()
+        .to_string_lossy()
+        .into_owned())
+}
+
+fn validate_destination(path: &str, is_file: bool) -> Result<(), KeptSessionError> {
+    if !is_file {
+        return validate_bookmark_directory(path);
+    }
+    let file = Path::new(path);
+    if file.is_absolute() && crate::document::is_supported_markdown_path(file) && file.is_file() {
+        Ok(())
+    } else {
+        Err(KeptSessionError::FileUnavailable)
+    }
+}
+
 fn validate_bookmark_directory(path: &str) -> Result<(), KeptSessionError> {
     if !Path::new(path).is_absolute() {
         return Err(KeptSessionError::FolderUnavailable {
@@ -405,7 +543,7 @@ fn validate_bookmark_directory(path: &str) -> Result<(), KeptSessionError> {
         })
 }
 
-pub(super) fn publish<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn publish<R: Runtime>(app: &AppHandle<R>) {
     let snapshot = KeptSession::inner(&app.state::<KeptSession>()).named_snapshot();
     if let Err(error) = app.emit(NAMED_FOLDERS_CHANGED_EVENT, snapshot) {
         log::error!("failed to publish named folders: {error}");
@@ -424,12 +562,14 @@ pub(crate) async fn create_named_folder(
     id: String,
     name: String,
     path: String,
+    is_file: Option<bool>,
 ) -> Result<Option<String>, KeptSessionError> {
     let blocking = app.clone();
     let context_id = tauri::async_runtime::spawn_blocking(move || {
-        validate_bookmark_directory(&path)?;
+        let is_file = is_file.unwrap_or_default();
+        validate_destination(&path, is_file)?;
         let state = blocking.state::<KeptSession>();
-        state.create_named(window.label(), id, name, path)?;
+        state.create_named(window.label(), id, name, path, is_file)?;
         Ok::<_, KeptSessionError>(
             KeptSession::inner(&state)
                 .context_id(window.label())
@@ -451,7 +591,13 @@ pub(crate) async fn edit_named_folder(
     let blocking = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         if let Some(path) = &changes.path {
-            validate_bookmark_directory(path)?;
+            let is_file = KeptSession::inner(&blocking.state::<KeptSession>())
+                .bookmarks
+                .iter()
+                .find(|bookmark| bookmark.id == id)
+                .ok_or(KeptSessionError::InvalidContext)?
+                .is_file;
+            validate_destination(path, is_file)?;
         }
         blocking.state::<KeptSession>().edit_named(
             &id,

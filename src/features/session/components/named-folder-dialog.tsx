@@ -11,39 +11,45 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { selectMarkdownFilePath } from "@/features/document";
 import { selectFolderContextPath } from "@/features/folder-context";
 import { useLocalization } from "@/lib/i18n";
 import { getPathParts } from "@/lib/path";
 
 import { getBookmarkError, type BookmarkFormError } from "../services/bookmarkErrors";
 import { addNamedFolder, updateNamedFolder } from "../services/namedFolderForms";
-import type { NamedFolder } from "../services/namedFoldersApi";
+import type { Bookmark } from "../services/namedFoldersApi";
+import { createFileBookmark } from "../services/namedFolderWorkflows";
 
 interface NamedFolderDialogProps {
-  folder: NamedFolder | null;
+  folder: Bookmark | null;
   onClose: () => void;
   returnFocus: RefObject<HTMLElement | null>;
 }
 
 export function NamedFolderDialog({ folder, onClose, returnFocus }: NamedFolderDialogProps) {
   const { t } = useLocalization();
-  const [name, setName] = useState(folder?.name ?? "");
+  const [isFile, setIsFile] = useState(folder?.isFile ?? false);
+  const [customName, setName] = useState(folder?.name);
+  const pickerLabel = t(isFile ? "session.bookmarks.selectFile" : "session.bookmarks.selectFolder");
   const [path, setPath] = useState(folder?.path ?? "");
+  const name = customName ?? (path ? getPathParts(path.trim()).name : "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<BookmarkFormError | null>(null);
   const nameId = useId();
   const pathId = useId();
   const descriptionId = useId();
 
-  const chooseFolder = async () => {
+  const chooseDestination = async () => {
     setPending(true);
     setError(null);
     try {
-      const selected = await selectFolderContextPath();
+      const selected = await (isFile ? selectMarkdownFilePath() : selectFolderContextPath());
       if (!selected) return;
       setPath(selected);
-      if (!name.trim()) setName(getPathParts(selected).name);
+      if (!name.trim()) setName(undefined);
     } catch (failure) {
       setError(getBookmarkError(failure));
     } finally {
@@ -54,7 +60,13 @@ export function NamedFolderDialog({ folder, onClose, returnFocus }: NamedFolderD
     setPending(true);
     setError(null);
     try {
-      if (await (folder ? updateNamedFolder(folder, name, path) : addNamedFolder(name, path)))
+      if (
+        await (folder
+          ? updateNamedFolder(folder, name, path)
+          : isFile
+            ? createFileBookmark(name, path)
+            : addNamedFolder(name, path))
+      )
         onClose();
       else setError({ message: t("session.bookmarks.failed") });
     } catch (failure) {
@@ -91,6 +103,28 @@ export function NamedFolderDialog({ folder, onClose, returnFocus }: NamedFolderD
           }}
         >
           <FieldGroup>
+            {!folder && (
+              <RadioGroup
+                aria-label={t("session.bookmarks.type")}
+                className="flex gap-6"
+                disabled={pending}
+                value={isFile ? "file" : "folder"}
+                onValueChange={(type) => {
+                  setIsFile(type === "file");
+                  setPath("");
+                  setError(null);
+                }}
+              >
+                <label className="flex items-center gap-2 text-sm">
+                  <RadioGroupItem value="folder" />
+                  {t("session.bookmarks.folder")}
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <RadioGroupItem value="file" />
+                  {t("session.bookmarks.file")}
+                </label>
+              </RadioGroup>
+            )}
             <Field data-disabled={pending}>
               <FieldLabel htmlFor={nameId}>{t("session.bookmarks.name")}</FieldLabel>
               <Input
@@ -102,7 +136,9 @@ export function NamedFolderDialog({ folder, onClose, returnFocus }: NamedFolderD
               />
             </Field>
             <Field data-disabled={pending} data-invalid={error?.field === "folder"}>
-              <FieldLabel htmlFor={pathId}>{t("session.bookmarks.folder")}</FieldLabel>
+              <FieldLabel htmlFor={pathId}>
+                {t(isFile ? "session.bookmarks.file" : "session.bookmarks.folder")}
+              </FieldLabel>
               <div className="flex items-center gap-2">
                 <Input
                   id={pathId}
@@ -123,14 +159,14 @@ export function NamedFolderDialog({ folder, onClose, returnFocus }: NamedFolderD
                         variant="outline"
                         size="icon"
                         disabled={pending}
-                        onClick={() => void chooseFolder()}
-                        aria-label={t("session.bookmarks.selectFolder")}
+                        onClick={() => void chooseDestination()}
+                        aria-label={pickerLabel}
                       />
                     }
                   >
                     <FolderOpenIcon />
                   </TooltipTrigger>
-                  <TooltipContent>{t("session.bookmarks.selectFolder")}</TooltipContent>
+                  <TooltipContent>{pickerLabel}</TooltipContent>
                 </Tooltip>
               </div>
               {error?.field === "folder" && (

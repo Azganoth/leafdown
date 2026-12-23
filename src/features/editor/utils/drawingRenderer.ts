@@ -96,6 +96,40 @@ const endpoint = (ctx: CanvasRenderingContext2D, kind: Endpoint, [x, y]: Point, 
   else ctx.fill();
   ctx.restore();
 };
+const ROMAN_NUMERALS = [
+  [1000, "M"],
+  [900, "CM"],
+  [500, "D"],
+  [400, "CD"],
+  [100, "C"],
+  [90, "XC"],
+  [50, "L"],
+  [40, "XL"],
+  [10, "X"],
+  [9, "IX"],
+  [5, "V"],
+  [4, "IV"],
+  [1, "I"],
+] as const;
+
+const numberedMarker = (order: number, depth: number) => {
+  if (depth % 3 === 0) return String(order);
+  let marker = "";
+  if (depth % 3 === 1) {
+    while (order > 0) {
+      order--;
+      marker = String.fromCharCode(97 + (order % 26)) + marker;
+      order = Math.floor(order / 26);
+    }
+    return marker;
+  }
+  for (const [value, numeral] of ROMAN_NUMERALS) {
+    marker += numeral.repeat(Math.floor(order / value));
+    order %= value;
+  }
+  return marker;
+};
+
 export const drawObject = (
   ctx: CanvasRenderingContext2D,
   o: DrawingObject,
@@ -203,12 +237,21 @@ export const drawObject = (
           : upper + height / 2;
     if (note && o.blocks?.length) {
       let collapsedDepth = Infinity;
+      const orders: number[] = [];
+      const listDepths = [0];
       for (const block of o.blocks) {
         if (block.depth > collapsedDepth) continue;
         collapsedDepth = block.collapsed ? block.depth : Infinity;
+        const { depth, kind } = block;
+        orders.length = depth + 1;
+        orders[depth] = kind === "numbered" ? (orders[depth] ?? 0) + 1 : 0;
+        const listDepth = listDepths[depth];
+        listDepths[depth + 1] = ["numbered", "bulleted", "todo", "toggle"].includes(kind)
+          ? listDepth + 1
+          : 0;
         const heading = block.kind.startsWith("h");
         const fontSize = (heading ? 26 - Number(block.kind[1]) * 2 : 16) * (o.note?.scale ?? 1);
-        const indent = x + 12 + block.depth * 18;
+        let indent = x + (12 + depth * 18) * (o.note?.scale ?? 1);
         let pos = indent;
         const prefix =
           block.kind === "todo"
@@ -218,11 +261,17 @@ export const drawObject = (
             : block.kind === "quote"
               ? "│ "
               : block.kind === "numbered"
-                ? "1. "
+                ? `${numberedMarker(orders[depth], listDepth)}. `
                 : block.kind === "bulleted"
                   ? "– "
                   : "";
-        for (const run of [{ text: prefix }, ...block.runs]) {
+        if (prefix) {
+          ctx.font = fontSize + "px sans-serif";
+          ctx.fillText(prefix.trimEnd(), pos, top);
+          indent += ctx.measureText(prefix).width;
+          pos = indent;
+        }
+        for (const run of block.runs) {
           ctx.font =
             (run.italic ? "italic " : "") +
             (heading || run.bold ? "bold " : "") +

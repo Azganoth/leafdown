@@ -8,8 +8,10 @@ overrides:
   '@blocksuite/icons': 2.1.75
 
 patchedDependencies:
+  '@blocksuite/affine-block-embed@0.19.5': 293c5d1b28a39a025bd1a056b5940fc88320bb19b00fa01f6eeac7ae3f18c5ea
   '@blocksuite/affine-components@0.19.5': 1ec53115b79b2ebf42231878a8cc81833b07a8176575938b8f5cb9425775923f
-  '@blocksuite/blocks@0.19.5': e2f750c9051f5f5de61102d1ff6a62fc0ccc1f86c507b6d7f18a4a169834497a
+  '@blocksuite/block-std@0.19.5': ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860
+  '@blocksuite/blocks@0.19.5': 502cf8ec738d809a79d3e1d3cca2f3049974ce7143df7be1821b2c3396467388
 
 importers:
 
@@ -26,10 +28,10 @@ importers:
         version: 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/block-std':
         specifier: 0.19.5
-        version: 0.19.5(yjs@13.6.33)
+        version: 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
       '@blocksuite/blocks':
         specifier: 0.19.5
-        version: 0.19.5(patch_hash=e2f750c9051f5f5de61102d1ff6a62fc0ccc1f86c507b6d7f18a4a169834497a)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)
+        version: 0.19.5(patch_hash=502cf8ec738d809a79d3e1d3cca2f3049974ce7143df7be1821b2c3396467388)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)
       '@blocksuite/global':
         specifier: 0.19.5
         version: 0.19.5
@@ -6883,13 +6885,13 @@ snapshots:
 
   '@bcoe/v8-coverage@1.0.2': {}
 
-  '@blocksuite/affine-block-embed@0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)':
+  '@blocksuite/affine-block-embed@0.19.5(patch_hash=293c5d1b28a39a025bd1a056b5940fc88320bb19b00fa01f6eeac7ae3f18c5ea)(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)':
     dependencies:
       '@blocksuite/affine-block-surface': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-components': 0.19.5(patch_hash=1ec53115b79b2ebf42231878a8cc81833b07a8176575938b8f5cb9425775923f)(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-model': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/affine-shared': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
-      '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
+      '@blocksuite/block-std': 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@blocksuite/icons': 2.1.75(@types/react@19.3.0)(lit@3.3.3)(react@19.3.0)
       '@blocksuite/inline': 0.19.5(lit@3.3.3)(yjs@13.6.33)
@@ -6911,7 +6913,7 @@ snapshots:
       '@blocksuite/affine-components': 0.19.5(patch_hash=1ec53115b79b2ebf42231878a8cc81833b07a8176575938b8f5cb9425775923f)(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-model': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/affine-shared': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
-      '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
+      '@blocksuite/block-std': 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@blocksuite/inline': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/store': 0.19.5(lit@3.3.3)(yjs@13.6.33)
@@ -6933,7 +6935,7 @@ snapshots:
       '@blocksuite/affine-components': 0.19.5(patch_hash=1ec53115b79b2ebf42231878a8cc81833b07a8176575938b8f5cb9425775923f)(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-model': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/affine-shared': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
-      '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
+      '@blocksuite/block-std': 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@blocksuite/inline': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/store': 0.19.5(lit@3.3.3)(yjs@13.6.33)
@@ -6955,7 +6957,7 @@ snapshots:
       '@blocksuite/affine-components': 0.19.5(patch_hash=1ec53115b79b2ebf42231878a8cc81833b07a8176575938b8f5cb9425775923f)(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-model': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/affine-shared': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
-      '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
+      '@blocksuite/block-std': 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@blocksuite/inline': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/store': 0.19.5(lit@3.3.3)(yjs@13.6.33)
@@ -6976,7 +6978,7 @@ snapshots:
     dependencies:
       '@blocksuite/affine-model': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/affine-shared': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
-      '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
+      '@blocksuite/block-std': 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@blocksuite/icons': 2.1.75(@types/react@19.3.0)(lit@3.3.3)(react@19.3.0)
       '@blocksuite/inline': 0.19.5(lit@3.3.3)(yjs@13.6.33)
@@ -7000,7 +7002,7 @@ snapshots:
 
   '@blocksuite/affine-model@0.19.5(lit@3.3.3)(yjs@13.6.33)':
     dependencies:
-      '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
+      '@blocksuite/block-std': 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@blocksuite/inline': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/store': 0.19.5(lit@3.3.3)(yjs@13.6.33)
@@ -7013,7 +7015,7 @@ snapshots:
   '@blocksuite/affine-shared@0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)':
     dependencies:
       '@blocksuite/affine-model': 0.19.5(lit@3.3.3)(yjs@13.6.33)
-      '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
+      '@blocksuite/block-std': 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@blocksuite/icons': 2.1.75(@types/react@19.3.0)(lit@3.3.3)(react@19.3.0)
       '@blocksuite/inline': 0.19.5(lit@3.3.3)(yjs@13.6.33)
@@ -7038,7 +7040,7 @@ snapshots:
     dependencies:
       '@blocksuite/affine-model': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/affine-shared': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
-      '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
+      '@blocksuite/block-std': 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@preact/signals-core': 1.15.0
       '@toeverything/theme': 1.1.23
@@ -7048,7 +7050,7 @@ snapshots:
       - react
       - yjs
 
-  '@blocksuite/block-std@0.19.5(yjs@13.6.33)':
+  '@blocksuite/block-std@0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)':
     dependencies:
       '@blocksuite/global': 0.19.5
       '@blocksuite/inline': 0.19.5(lit@3.3.3)(yjs@13.6.33)
@@ -7067,9 +7069,9 @@ snapshots:
     transitivePeerDependencies:
       - yjs
 
-  '@blocksuite/blocks@0.19.5(patch_hash=e2f750c9051f5f5de61102d1ff6a62fc0ccc1f86c507b6d7f18a4a169834497a)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)':
+  '@blocksuite/blocks@0.19.5(patch_hash=502cf8ec738d809a79d3e1d3cca2f3049974ce7143df7be1821b2c3396467388)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)':
     dependencies:
-      '@blocksuite/affine-block-embed': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
+      '@blocksuite/affine-block-embed': 0.19.5(patch_hash=293c5d1b28a39a025bd1a056b5940fc88320bb19b00fa01f6eeac7ae3f18c5ea)(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-block-list': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-block-paragraph': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-block-surface': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
@@ -7077,7 +7079,7 @@ snapshots:
       '@blocksuite/affine-model': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/affine-shared': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-widget-scroll-anchoring': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
-      '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
+      '@blocksuite/block-std': 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
       '@blocksuite/data-view': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@blocksuite/icons': 2.1.75(@types/react@19.3.0)(lit@3.3.3)(react@19.3.0)
@@ -7130,7 +7132,7 @@ snapshots:
     dependencies:
       '@blocksuite/affine-components': 0.19.5(patch_hash=1ec53115b79b2ebf42231878a8cc81833b07a8176575938b8f5cb9425775923f)(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-shared': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
-      '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
+      '@blocksuite/block-std': 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@blocksuite/icons': 2.1.75(@types/react@19.3.0)(lit@3.3.3)(react@19.3.0)
       '@blocksuite/store': 0.19.5(lit@3.3.3)(yjs@13.6.33)
@@ -7174,8 +7176,8 @@ snapshots:
       '@blocksuite/affine-block-surface': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
       '@blocksuite/affine-model': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/affine-shared': 0.19.5(@types/react@19.3.0)(react@19.3.0)(yjs@13.6.33)
-      '@blocksuite/block-std': 0.19.5(yjs@13.6.33)
-      '@blocksuite/blocks': 0.19.5(patch_hash=e2f750c9051f5f5de61102d1ff6a62fc0ccc1f86c507b6d7f18a4a169834497a)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)
+      '@blocksuite/block-std': 0.19.5(patch_hash=ee653ddcc5df757411fd38d992cdd4390bc4c2c7ed145c546382252d2b8bb860)(yjs@13.6.33)
+      '@blocksuite/blocks': 0.19.5(patch_hash=502cf8ec738d809a79d3e1d3cca2f3049974ce7143df7be1821b2c3396467388)(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)(yjs@13.6.33)
       '@blocksuite/global': 0.19.5
       '@blocksuite/inline': 0.19.5(lit@3.3.3)(yjs@13.6.33)
       '@blocksuite/store': 0.19.5(lit@3.3.3)(yjs@13.6.33)

@@ -31,6 +31,34 @@ export const withBounds = (item: DrawingObject, bounds: Bounds): DrawingObject =
     ]),
   };
 };
+export const changedCropBounds = (before: DrawingScene, after: DrawingScene) => {
+  if (
+    before.id !== after.id ||
+    before.frames.length !== after.frames.length ||
+    before.objects.length !== after.objects.length ||
+    before.assets.length !== after.assets.length ||
+    before.objects.some((object, i) => object !== after.objects[i]) ||
+    before.assets.some((asset, i) => asset !== after.assets[i])
+  )
+    return;
+  const changes: DrawingFrame[] = [];
+  for (const [i, frame] of after.frames.entries()) {
+    const prior = before.frames[i];
+    if (frame === prior) continue;
+    if (
+      frame.id !== prior.id ||
+      frame.title !== prior.title ||
+      frame.scale !== prior.scale ||
+      frame.order !== prior.order ||
+      frame.locked !== prior.locked ||
+      frame.background !== prior.background
+    )
+      return;
+    changes.push(frame);
+  }
+  return changes.length ? changes : undefined;
+};
+
 export const removedLinkedFrame = (
   before: DrawingScene,
   after: DrawingScene,

@@ -31,6 +31,7 @@ export {
   retryDocumentDrawing,
   saveDocumentTab,
   saveDocumentTabAs,
+  saveMarkdownCopy,
   removeDocumentDrawing,
   saveActiveMarkdownDocument,
   saveActiveMarkdownDocumentAs,

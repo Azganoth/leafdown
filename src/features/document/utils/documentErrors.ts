@@ -98,6 +98,10 @@ export const isOpenMarkdownFileError = (error: unknown): error is OpenMarkdownFi
   isTaggedPayload(error, OPEN_MARKDOWN_FILE_ERROR_KINDS);
 
 const SAVE_MARKDOWN_FILE_ERROR_KINDS = [
+  "copyRecoveryRequired",
+  "copyTargetInUse",
+  "copyDrawingConflict",
+  "copyTargetChanged",
   "unsupportedFileType",
   "invalidPath",
   "missingFile",
@@ -143,6 +147,15 @@ export const getSaveMarkdownFileErrorMessage = (
         title: t("document.saveError.permissionDenied"),
         description: error.message ?? error.path,
       };
+    case "copyRecoveryRequired":
+      return {
+        title: t("document.saveError.copyRecoveryRequired", { path: error.path }),
+        description: error.recoveryPath,
+      };
+    case "copyTargetInUse":
+    case "copyDrawingConflict":
+    case "copyTargetChanged":
+      return { title: t(`document.saveError.${error.kind}`), description: error.path };
     case "externalModification":
       return {
         title: t("document.saveError.externalModification"),

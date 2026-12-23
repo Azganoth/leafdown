@@ -157,7 +157,7 @@ export function CommandMenubar({
               recentFolders={recentFolders}
             />
             <MenubarSeparator />
-            <CommandItems commandIds={["file.save", "file.saveAs"]} />
+            <CommandItems commandIds={["file.save", "file.saveAs", "file.saveCopy"]} />
             <MenubarSeparator />
             <CommandSubmenu commandIds={["file.exportHtml"]} labelId="menu.file.export" />
             <MenubarSeparator />

@@ -13,6 +13,7 @@ describe("command state", () => {
 
     expect(getCommandState("file.save", context)).toMatchObject({ enabled: false });
     expect(getCommandState("file.saveAs", context)).toMatchObject({ enabled: false });
+    expect(getCommandState("file.saveCopy", context)).toMatchObject({ enabled: false });
     expect(getCommandState("file.closeFolder", context)).toMatchObject({ enabled: false });
     expect(getCommandState("edit.undo", context)).toMatchObject({ enabled: false });
     expect(getCommandState("insert.table", context)).toMatchObject({ enabled: false });

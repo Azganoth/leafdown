@@ -43,7 +43,7 @@ Select text and choose **Format > Strong** (`Mod+B`) or **Format > Emphasis** (`
 
 ### 4. Save your work
 
-Choose **File > Save** (`Mod+S`). For an untitled note, choose a name and location in Save as. To write an existing note to another path, choose **File > Save as...** (`Mod+Shift+S`). Saving outside the open folder leaves the navigator's folder in place.
+Choose **File > Save** (`Mod+S`). For an untitled note, choose a name and location in Save as. To write an existing note to another path, choose **File > Save as...** (`Mod+Shift+S`). Saving outside the open folder leaves the navigator's folder in place. To keep editing the original, choose **File > Save a copy…** instead.
 
 The tab's dot disappears when its changes have been saved. Session restoration keeps unsaved work between launches, but your Markdown file changes only when you save it.
 

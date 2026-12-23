@@ -29,6 +29,7 @@ import {
   inspectMarkdownFile,
   MARKDOWN_FILE_EXTENSIONS,
   openMarkdownFile,
+  saveMarkdownCopy,
   saveMarkdownFile,
   writeHtmlExport,
   type NewDocumentExtension,
@@ -47,6 +48,7 @@ export type SavedMarkdownDocument = SaveMarkdownFileResult;
 
 export interface WriteMarkdownDocumentOptions {
   drawing?: DrawingChange;
+  copy?: { sourcePath: string | null; confirmation?: { path: string; fingerprint: string } };
   expectedMetadata?: FileMetadataSnapshot | null;
   overwrite?: boolean;
   newLineage?: boolean;
@@ -72,9 +74,9 @@ export const selectMarkdownFilePath = async () => {
   return selectedPath;
 };
 
-export const selectMarkdownSavePath = (defaultPath: string) =>
+export const selectMarkdownSavePath = (defaultPath: string, copy = false) =>
   save({
-    title: t("document.saveDialog.title"),
+    title: copy ? t("document.copyDialog.title") : t("document.saveDialog.title"),
     filters: MARKDOWN_FILTERS,
     defaultPath,
   });
@@ -138,14 +140,18 @@ export const saveMarkdownDocument = async (
   const startedAtMs = startDiagnosticOperationTimer();
 
   try {
-    const savedDocument = await saveMarkdownFile({
-      path,
-      content,
-      encoding,
-      expectedMetadata,
-      overwrite,
-      capture,
-    });
+    const savedDocument = options.copy
+      ? await saveMarkdownCopy({
+          request: { ...options.copy, path, content, encoding, drawing: options.drawing?.scene },
+        })
+      : await saveMarkdownFile({
+          path,
+          content,
+          encoding,
+          expectedMetadata,
+          overwrite,
+          capture,
+        });
 
     writeDocumentOperationTimingDiagnostic("saveMarkdownDocument", startedAtMs, {
       hasExpectedMetadata: expectedMetadata !== null,

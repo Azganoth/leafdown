@@ -40,6 +40,7 @@ import {
   retainEditorMarkdown,
   saveActiveMarkdownDocument,
   saveActiveMarkdownDocumentAs,
+  saveMarkdownCopy,
 } from "./documentWorkflows";
 
 vi.mock("@/lib/confirmation", () => ({ requestConfirmation: vi.fn(async () => false) }));
@@ -125,6 +126,189 @@ describe("document workflows", () => {
         { id: "untitled:3" },
       ]);
     });
+  });
+
+  describe("save a copy", () => {
+    beforeEach(() => {
+      setDefaultSettings({ insertFinalNewline: true, defaultNewDocumentExtension: ".markdown" });
+      vi.mocked(save).mockResolvedValue(DRAFT_MD_PATH);
+    });
+
+    it("copies a clean preview without keeping it or opening a folder", async () => {
+      setDefaultSession({ documents: [createSavedDocument()], previewIndex: 0 });
+      const before = useSessionStore.getState();
+      mockTauriApiCommand("saveMarkdownCopy", () =>
+        createSavedMarkdownDocumentResult({ path: DRAFT_MD_PATH }),
+      );
+      await expect(saveMarkdownCopy()).resolves.toBe(true);
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Save a copy",
+          defaultPath: "C:/Notes/readme - Copy.md",
+        }),
+      );
+      expect(getLastTauriApiArgs("saveMarkdownCopy").request).toMatchObject({
+        path: DRAFT_MD_PATH,
+        sourcePath: TEST_MARKDOWN_FILE_PATH,
+        content: "# Notes\n",
+      });
+      expect(useSessionStore.getState()).toBe(before);
+      expect(countTauriApiCalls("saveMarkdownFile")).toBe(0);
+    });
+
+    it("takes a settled untitled snapshot and leaves later prose and strokes dirty", async () => {
+      const pending = Promise.withResolvers<SavedMarkdownDocument>();
+      const draft = createUntitledDocument({ isDirty: true, lineEnding: "crlf" });
+      setDefaultSession({ activeDocument: draft });
+      const scene = emptyDrawing();
+      useSessionStore.getState().setDrawing(draft.id, scene);
+      let prose = "Captured";
+      const getMarkdown = vi.fn(() => "mutating read");
+      documentEditorBridge.set(
+        draft.id,
+        createMilkdownEditorBridge({
+          getSettledMarkdown: () => prose,
+          getMarkdown,
+        }),
+      );
+      vi.mocked(save).mockResolvedValue("C:/Notes/draft");
+      mockTauriApiCommand("saveMarkdownCopy", () => pending.promise);
+      const saving = saveMarkdownCopy();
+      await vi.waitFor(() => expect(countTauriApiCalls("saveMarkdownCopy")).toBe(1));
+      prose = "Later";
+      documentEditorBridge.fireContentChanged(draft.id);
+      const later = emptyDrawing();
+      useSessionStore.getState().setDrawing(draft.id, later);
+      const edited = useSessionStore.getState();
+      pending.resolve(createSavedMarkdownDocumentResult({ path: DRAFT_MARKDOWN_PATH }));
+      await expect(saving).resolves.toBe(true);
+      expect(getLastTauriApiArgs("saveMarkdownCopy").request).toMatchObject({
+        path: DRAFT_MARKDOWN_PATH,
+        sourcePath: null,
+        content: "Captured\r\n",
+        drawing: scene,
+      });
+      expect(getMarkdown).not.toHaveBeenCalled();
+      expect(useSessionStore.getState()).toBe(edited);
+      expect(edited.activeDocument).toMatchObject({
+        status: "untitled",
+        isDirty: true,
+        drawing: { scene: later, dirty: true },
+      });
+      expect(documentEditorBridge.getSettledMarkdown(draft.id)).toBe("Later");
+    });
+
+    it("includes a drawing-only edit and reports destination recovery on a failed paired write", async () => {
+      const doc = createSavedDocument({ content: "Prose" });
+      setDefaultSession({ activeDocument: doc });
+      const scene = emptyDrawing();
+      useSessionStore.getState().setDrawing(doc.path, scene);
+      const before = useSessionStore.getState();
+      mockTauriApiCommand("saveMarkdownCopy", () =>
+        Promise.reject({ kind: "writeFailed", path: DRAFT_MD_PATH }),
+      );
+      await expect(saveMarkdownCopy()).resolves.toBe(false);
+      expect(getLastTauriApiArgs("saveMarkdownCopy").request).toMatchObject({
+        content: "Prose\n",
+        drawing: scene,
+      });
+      expect(useSessionStore.getState()).toBe(before);
+      expect(toastManager.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: expect.stringContaining("interrupted save"),
+          description: DRAFT_MD_PATH,
+        }),
+      );
+    });
+
+    it.each([null, "c:\\NOTES\\readme.md", "c:\\notes\\other.md"])(
+      "does not write on cancellation or an open path (%s)",
+      async (path) => {
+        setDefaultSession({
+          documents: [
+            createSavedDocument({ isDirty: true }),
+            createSavedDocument({ path: "C:/Notes/other.md" }),
+          ],
+        });
+        const before = useSessionStore.getState();
+        vi.mocked(save).mockResolvedValue(path);
+        await expect(saveMarkdownCopy()).resolves.toBe(false);
+        expect(invoke).not.toHaveBeenCalled();
+        expect(useSessionStore.getState()).toBe(before);
+      },
+    );
+
+    it("rechecks the source generation after the picker", async () => {
+      setDefaultSession({ activeDocument: createSavedDocument() });
+      vi.mocked(save).mockImplementationOnce(async () => {
+        replaceActiveDocument(createUntitledDocument());
+        return DRAFT_MD_PATH;
+      });
+      await expect(saveMarkdownCopy()).resolves.toBe(false);
+      expect(countTauriApiCalls("saveMarkdownCopy")).toBe(0);
+    });
+
+    it("requires consent to leave frame references without a drawing", async () => {
+      setDefaultSession({
+        activeDocument: createSavedDocument({ content: "![A](leafdown-frame:a)" }),
+      });
+      const before = useSessionStore.getState();
+      mockTauriApiCommand("saveMarkdownCopy", () =>
+        createSavedMarkdownDocumentResult({ path: DRAFT_MD_PATH }),
+      );
+      await expect(saveMarkdownCopy()).resolves.toBe(false);
+      expect(countTauriApiCalls("saveMarkdownCopy")).toBe(0);
+      vi.mocked(requestConfirmation).mockResolvedValueOnce(true);
+      await expect(saveMarkdownCopy()).resolves.toBe(true);
+      expect(getLastTauriApiArgs("saveMarkdownCopy").request.content).toBe(
+        "![A](leafdown-frame:a)\n",
+      );
+      expect(useSessionStore.getState()).toBe(before);
+    });
+
+    it.each([true, false])(
+      "only converts the captured copy to UTF-8 with consent (%s)",
+      async (confirm) => {
+        const doc = createSavedDocument({
+          isDirty: true,
+          encoding: { name: "windows-1252", bom: false },
+        });
+        setDefaultSession({ activeDocument: doc });
+        const before = useSessionStore.getState();
+        const read = vi.fn().mockReturnValueOnce("💡").mockReturnValue("later");
+        documentEditorBridge.set(
+          doc.path,
+          createMilkdownEditorBridge({ getSettledMarkdown: read }),
+        );
+        vi.mocked(requestConfirmation).mockResolvedValue(confirm);
+        mockTauriApiCommand(
+          "saveMarkdownCopy",
+          vi
+            .fn()
+            .mockRejectedValueOnce({
+              kind: "unrepresentableCharacters",
+              encoding: "windows-1252",
+              characters: ["💡"],
+              path: DRAFT_MD_PATH,
+            })
+            .mockRejectedValueOnce({
+              kind: "externalModification",
+              path: DRAFT_MD_PATH,
+              currentFingerprint: "destination",
+            })
+            .mockResolvedValueOnce(createSavedMarkdownDocumentResult({ path: DRAFT_MD_PATH })),
+        );
+        await expect(saveMarkdownCopy()).resolves.toBe(confirm);
+        expect(countTauriApiCalls("saveMarkdownCopy")).toBe(confirm ? 3 : 1);
+        expect(getLastTauriApiArgs("saveMarkdownCopy").request).toMatchObject({
+          content: "💡\n",
+          encoding: confirm ? { name: "UTF-8", bom: false } : doc.encoding,
+          confirmation: confirm ? { path: DRAFT_MD_PATH, fingerprint: "destination" } : undefined,
+        });
+        expect(read).toHaveBeenCalledOnce();
+        expect(useSessionStore.getState()).toBe(before);
+      },
+    );
   });
 
   describe("save", () => {
@@ -884,9 +1068,9 @@ describe("document workflows", () => {
       });
       expect(countTauriApiCalls("saveMarkdownFile")).toBe(0);
       expect(toastManager.add).toHaveBeenCalledWith({
-        title: "Document is already open",
+        title: "Document is in use",
         description:
-          "draft.md is open in another window. Close it there before saving over it, or choose another name.",
+          "draft.md is open or reserved. Close the document or wait for the copy to finish, then try again.",
         type: "error",
       });
       expect(useSessionStore.getState().activeDocument).toMatchObject({

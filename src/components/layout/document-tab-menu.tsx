@@ -101,9 +101,12 @@ export function DocumentTabMenu({
           {t("command.file.save")}
           {isActive && canSave && <TabMenuShortcut command="file.save" />}
         </ContextMenuItem>
-        <ContextMenuItem onClick={() => void saveTabDocument(id, true)}>
+        <ContextMenuItem onClick={() => void saveTabDocument(id, "as")}>
           {t("command.file.saveAs")}
           {isActive && <TabMenuShortcut command="file.saveAs" />}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => void saveTabDocument(id, "copy")}>
+          {t("command.file.saveCopy")}
         </ContextMenuItem>
       </ContextMenuGroup>
       {savedPath && (

@@ -38,6 +38,7 @@ export const COMMAND_DEFINITIONS: Record<AppCommandId, CommandDefinition> = {
   "file.clearRecentItems": commandDef(),
   "file.save": commandDef({ key: "s", mod: true }),
   "file.saveAs": commandDef({ key: "s", mod: true, shift: true }),
+  "file.saveCopy": commandDef(),
   "file.exportHtml": commandDef(),
   "file.openLocation": commandDef(),
   "file.revealInSidebar": commandDef(),

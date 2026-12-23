@@ -1001,6 +1001,163 @@ fn tree_contains_path(tree: &Value, expected_path: &str) -> bool {
 }
 
 #[test]
+fn copy_reopens_with_independent_history_and_the_whole_drawing() {
+    use crate::revision_history::list_revisions;
+    use ::image::{GrayImage, ImageFormat};
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    let root = TestDirectory::new("copy-pair");
+    let source = root.path("source.md");
+    let destination = root.path("copy.markdown");
+    let history = History::new(Some(root.path("history")));
+    tauri::async_runtime::block_on(document::save_with_history(
+        history.clone(),
+        path_string(&source),
+        "original".into(),
+        DocumentEncoding::UTF8,
+        None,
+        None,
+        None,
+    ))
+    .unwrap();
+    let revisions = |path: &Path| {
+        serialized(
+            tauri::async_runtime::block_on(list_revisions(history.clone(), path_string(path)))
+                .unwrap(),
+        )
+    };
+    let original = revisions(&source);
+    let mut encoded = std::io::Cursor::new(Vec::new());
+    GrayImage::new(2, 2)
+        .write_to(&mut encoded, ImageFormat::Png)
+        .unwrap();
+    let asset = tauri::async_runtime::block_on(document::drawing::validate_drawing_image(
+        STANDARD.encode(encoded.into_inner()),
+    ))
+    .unwrap();
+    let text = "edited\r\n\r\n![Visible](leafdown-frame:a)\r\n";
+    let request = serde_json::json!({
+        "path": destination, "sourcePath": source, "content": text,
+        "encoding": {"name":"UTF-16LE","bom":true},
+        "drawing": {"format":"leafdown-drawing","owner":"source.md","id":"source","version":1,
+          "objects":[], "assets":[asset], "frames":[
+            {"id":"a","bounds":[0.0,0.0,40.0,50.0],"title":"Visible","scale":1.0,"order":0},
+            {"id":"b","bounds":[0.0,0.0,40.0,50.0],"title":"Unused","scale":1.0,"order":1}
+          ]}
+    });
+    let result = document::copy::write_copy(
+        &history,
+        &Default::default(),
+        &Default::default(),
+        serde_json::from_value(request.clone()).unwrap(),
+    )
+    .unwrap();
+    assert!(!result.history_warning);
+    let opened = serialized(
+        tauri::async_runtime::block_on(document::open_with_history(
+            history.clone(),
+            path_string(&destination),
+            None,
+        ))
+        .unwrap(),
+    );
+    assert_eq!(opened["content"], text);
+    assert_eq!(opened["encoding"], request["encoding"]);
+    let scene = &opened["drawing"]["scene"];
+    assert_eq!(scene["owner"], "copy.markdown");
+    assert_ne!(scene["id"], "source");
+    assert_eq!(scene["frames"], request["drawing"]["frames"]);
+    assert_eq!(scene["assets"], request["drawing"]["assets"]);
+    assert_eq!(revisions(&destination).as_array().unwrap().len(), 1);
+    assert_ne!(revisions(&destination)[0]["id"], original[0]["id"]);
+    tauri::async_runtime::block_on(crate::revision_history::clear_revisions(
+        history.clone(),
+        path_string(&destination),
+    ))
+    .unwrap();
+    assert_eq!(revisions(&source), original);
+    assert_eq!(fs::read(source).unwrap(), b"original");
+}
+
+#[test]
+fn copy_refuses_aliases_conflicts_stale_confirmation_and_lossy_encoding() {
+    use serde_json::json;
+
+    let root = TestDirectory::new("copy-protections");
+    let source = root.write_file_with_content("source.md", b"original");
+    let alias = root.path("alias.md");
+    fs::hard_link(&source, &alias).unwrap();
+    let destination = root.write_file_with_content("a.md", b"before");
+    let history = History::new(Some(root.path("history")));
+    let windows = crate::window_documents::WindowDocuments::default();
+    let copy = |path: &Path, encoding: &str, confirmed: Option<&str>| {
+        let request = serde_json::from_value(json!({
+            "path":path,"sourcePath":source,"content":"edited 💡",
+            "encoding":{"name":encoding,"bom":false},"confirmation":confirmed.map(|fingerprint| json!({"path": destination, "fingerprint":fingerprint}))
+        }))
+        .unwrap();
+        document::copy::write_copy(&history, &windows, &Default::default(), request)
+    };
+    for path in [&source, &alias, &root.path("./source.md")] {
+        assert_eq!(
+            serialized(copy(path, "UTF-8", None).unwrap_err())["kind"],
+            "copyTargetInUse"
+        );
+    }
+    let other = root.write_file_with_content("open.md", b"another");
+    windows.assign_context("other", vec![(path_string(&other), false)]);
+    let open_alias = root.path("other.md");
+    fs::hard_link(&other, &open_alias).unwrap();
+    assert_eq!(
+        serialized(copy(&open_alias, "UTF-8", None).unwrap_err())["kind"],
+        "copyTargetInUse"
+    );
+    assert_eq!(
+        serialized(copy(&destination, "windows-1252", None).unwrap_err())["kind"],
+        "unrepresentableCharacters"
+    );
+    let conflict = serialized(copy(&destination, "UTF-8", None).unwrap_err());
+    assert_eq!(conflict["kind"], "externalModification");
+    let confirmed = conflict["currentFingerprint"].as_str();
+    let redirected = root.write_file_with_content("different.md", b"before");
+    assert_eq!(
+        serialized(copy(&redirected, "UTF-8", confirmed).unwrap_err())["kind"],
+        "copyTargetChanged"
+    );
+    assert_eq!(fs::read(redirected).unwrap(), b"before");
+    fs::write(&destination, b"newest").unwrap();
+    assert_eq!(
+        serialized(copy(&destination, "UTF-8", confirmed).unwrap_err())["kind"],
+        "copyTargetChanged"
+    );
+    assert_eq!(fs::read(&destination).unwrap(), b"newest");
+    let latest = document::fingerprint_bytes(b"newest");
+    copy(&destination, "UTF-8", Some(&latest)).unwrap();
+    assert_eq!(fs::read_to_string(&destination).unwrap(), "edited 💡");
+
+    document::drawing::interrupt_after_companion(&root.path("history.drawings"), &destination);
+    assert_eq!(
+        serialized(copy(&destination, "UTF-8", None).unwrap_err())["kind"],
+        "copyDrawingConflict"
+    );
+    assert_eq!(fs::read(&destination).unwrap(), b"new");
+    let sibling = document::drawing::sibling(&destination);
+    fs::write(&sibling, b"unrelated").unwrap();
+    assert_eq!(
+        serialized(copy(&destination, "UTF-8", None).unwrap_err())["kind"],
+        "copyDrawingConflict"
+    );
+    assert_eq!(fs::read(sibling).unwrap(), b"unrelated");
+    document::drawing::interrupt_after_companion(&root.path("history.drawings"), &destination);
+    fs::write(&destination, b"third version").unwrap();
+    let recovery = serialized(copy(&destination, "UTF-8", None).unwrap_err());
+    assert_eq!(recovery["kind"], "copyRecoveryRequired");
+    assert!(Path::new(recovery["recoveryPath"].as_str().unwrap()).is_file());
+    assert_eq!(fs::read(&destination).unwrap(), b"third version");
+    assert_eq!(fs::read(source).unwrap(), b"original");
+}
+
+#[test]
 fn drawing_only_save_preserves_markdown_and_rejects_stale_companions() {
     let root = TestDirectory::new("drawing-command");
     let path = root.write_file_with_content("notes.md", b"prose");

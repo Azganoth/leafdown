@@ -9,6 +9,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Added
 
 - Bookmark individual Markdown files and open them from Bookmarks or the command palette, even outside the current folder.
+- Choose Save a copy… from File or a document tab to write the current text and full drawing under a different name while you keep editing the original.
 - Right-click a document tab or press Shift+F10 on it to save, reveal, copy its path, or close tabs. Closing several tabs asks once about unsaved changes. The menu on unused tab-strip space can create an untitled document, open a file, or close all tabs while keeping the folder open.
 - Reopen recently closed saved tabs in the current window with **File > Reopen closed tab** or `Mod+Shift+T`. Tabs return to their former position when possible.
 

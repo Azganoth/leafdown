@@ -160,6 +160,30 @@ fn only_one_concurrent_selection_claims_a_parked_folder() {
 }
 
 #[test]
+fn parked_document_rejects_a_copy_even_when_its_file_is_missing() {
+    let (directory, session, windows) = setup();
+    let root = directory.path.to_str().unwrap();
+    keep(&session, "main", "personal", root);
+    session.select_named("main", None, &windows).unwrap();
+    let path = directory.path("note.md");
+    let request = serde_json::from_value(json!({
+        "path": path, "content": "copy", "encoding": {"name":"UTF-8","bom":false}
+    }))
+    .unwrap();
+    let result = crate::document::copy::write_copy(
+        &crate::revision_history::History::new(None),
+        &windows,
+        &session,
+        request,
+    );
+    assert!(matches!(
+        result,
+        Err(crate::document::SaveMarkdownFileError::CopyTargetInUse { .. })
+    ));
+    assert!(!path.exists());
+}
+
+#[test]
 fn parked_and_active_files_route_to_their_context_under_platform_path_identity() {
     let (_directory, session, documents) = setup();
     keep(&session, "main", "personal", "C:/Notes");

@@ -133,7 +133,7 @@ export const confirmExternalReload = async () => {
 
 export const getSaveMenuItem = async () => {
   await openMenu("File");
-  return findMenuItem((text) => text.startsWith("Save") && !text.startsWith("Save as"));
+  return findMenuItem((text) => text.startsWith("Save") && !text.startsWith("Save a"));
 };
 
 export const selectFileMenuItem = async (label: string) => {

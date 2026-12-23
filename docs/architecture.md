@@ -362,6 +362,10 @@ Serialize editor state to Markdown -> Encode in the document's encoding and veri
 
 Refuse a path open in another tab -> Claim the path for the window, refusing one another window holds -> Write document to new path -> Update the tab's document path -> Bootstrap folder context when none exists, refresh the current folder context when the saved file is inside it, or leave the pinned folder context unchanged when the saved file is outside it.
 
+### Save A Copy Workflow
+
+The session queues the invoked tab by ID and generation, picks a destination and reads a settled editor snapshot without dispatching transactions. The Markdown and drawing stay together across encoding and overwrite confirmations. Rust reserves the resolved destination independently of the window’s tabs, checks open and parked paths and file identities, and uses the save and recovery pipeline with a fresh drawing ID and revision lineage. A replacement requires the confirmed resolved path and fingerprint. A conflicting recovery journal stops the copy and reports the location of the preserved data. Completion releases the reservation and reports the result without replacing the source tab.
+
 ### HTML Export Workflow
 
 Pick the output path -> Read a settled snapshot of the editor state, applying the save-time finalization transactions to a copy rather than dispatching them, with the outside-folder approvals and loaded remote image bytes the image views hold -> Resolve links and wiki links, read image bytes, render diagrams, and load highlighting and KaTeX assets -> Serialize the snapshot through a `DOMSerializer` with export-only node and mark specs into a detached document, building every element with DOM primitives -> Number footnotes, assign heading anchors, and resolve fragment links -> Write the page through the backend.

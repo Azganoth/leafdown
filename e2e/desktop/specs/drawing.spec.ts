@@ -157,10 +157,31 @@ describe("linked drawing frames", () => {
     const surface = $(".drawing-surface .affine-edgeless-viewport");
     await surface.waitForDisplayed();
     const done = $(".drawing-surface button[aria-label=Done]");
-    await browser.waitUntil(() =>
-      browser.execute(() => document.activeElement?.matches("editor-host") === true),
+    await browser.tauri.execute(({ core }) =>
+      core.invoke("plugin:window|set_focus", { label: "main" }),
     );
-    for (let step = 0; step < 16 && !(await done.isFocused()); step++) await browser.keys(Key.Tab);
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () => document.hasFocus() && document.activeElement?.matches("editor-host") === true,
+        ),
+      { timeoutMsg: "The drawing canvas did not receive native keyboard focus." },
+    );
+    const focusPath: string[] = [];
+    while (focusPath.length < 16 && !(await done.isFocused())) {
+      await browser.keys(Key.Tab);
+      focusPath.push(
+        await browser.execute(() => {
+          let active = document.activeElement;
+          while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+          return [document.hasFocus(), active?.tagName, active?.getAttribute("aria-label")].join(
+            " ",
+          );
+        }),
+      );
+    }
+    if (!(await done.isFocused()))
+      throw new Error(`Tab did not reach Done via ${focusPath.join(" -> ")}`);
     await expect(done).toBeFocused();
     const { width, height } = await surface.getSize();
     const { x, y } = await surface.getLocation();

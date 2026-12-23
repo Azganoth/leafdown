@@ -39,6 +39,10 @@ Each tab keeps its unsaved edits, undo history, position, and search. A dot mark
 - **Close the active tab:** **File > Close document**, `Mod+W`. Its close button and a middle click work too. Unsaved changes prompt before the tab closes.
 - **Reopen a closed tab:** **File > Reopen closed tab**, `Mod+Shift+T`. The most recently closed saved file in this window returns to its former place in the tab strip when possible. Repeat to reopen earlier tabs. Leafdown opens the saved file, so any edits you discarded stay discarded.
 
+Right-click a tab, or focus it and press `Shift+F10` or `Menu`, to save its document, find a saved file in the sidebar or file manager, copy its path, or close tabs. The current document stays selected while you manage another tab, unless you close it. **Close others** keeps the tab you opened the menu on, and **Close tabs to the right** follows the order you see. If any affected tabs have unsaved text or drawings, Leafdown names them in one prompt. Cancel keeps every tab open.
+
+Right-click the unused space in the tab strip for **New document**, **Open...**, or **Close all tabs**. Closing all tabs keeps the folder open in the navigator.
+
 Newly opened documents begin at the top. Heading links and search results bring their target into view instead.
 
 To compare documents side by side, see [Work in more than one window](#work-in-more-than-one-window).

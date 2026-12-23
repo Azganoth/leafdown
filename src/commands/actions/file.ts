@@ -13,6 +13,7 @@ import {
   getOpenFolderContextErrorMessage,
   useArticleNavigatorStore,
 } from "@/features/folder-context";
+import { useFolderSearchStore } from "@/features/folder-search";
 import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
 import {
   closeActiveMarkdownDocument,
@@ -27,6 +28,8 @@ import {
   reopenClosedMarkdownTab,
   saveActiveMarkdownDocument,
   saveActiveMarkdownDocumentAs,
+  saveDocumentTab,
+  saveDocumentTabAs,
   showNamedFolders,
 } from "@/features/session";
 
@@ -127,6 +130,9 @@ export const saveDocumentAs = async () => {
   await saveWithFeedback(saveActiveMarkdownDocumentAs);
 };
 
+export const saveTabDocument = (tabId: string, as = false) =>
+  saveWithFeedback(() => (as ? saveDocumentTabAs(tabId) : saveDocumentTab(tabId)));
+
 const LISTED_EXPORT_WARNING_COUNT = 3;
 
 const describeHtmlExportWarning = (warning: HtmlExportWarning) => {
@@ -190,12 +196,17 @@ export const revealPathInFileManager = async (
 export const openLocation = async (context: AppCommandContext) => {
   const activeFilePath = getActiveSavedFilePath(context);
   if (activeFilePath) {
-    await revealPathInFileManager(
-      activeFilePath,
-      t("commands.file.openLocationFailed"),
-      "openLocation",
-    );
+    await openFileLocation(activeFilePath);
   }
+};
+
+export const openFileLocation = (path: string) =>
+  revealPathInFileManager(path, t("commands.file.openLocationFailed"), "openLocation");
+
+export const revealFileInSidebar = (path: string, ancestorPaths: string[]) => {
+  useFolderSearchStore.getState().closeFolderSearch();
+  useSettingsStore.getState().updateSetting("sidebarVisible", true);
+  useArticleNavigatorStore.getState().requestReveal(path, ancestorPaths);
 };
 
 export const revealInSidebar = (context: AppCommandContext) => {
@@ -203,8 +214,7 @@ export const revealInSidebar = (context: AppCommandContext) => {
   const activeArticleAncestorPaths = getActiveArticleAncestorPaths(context);
 
   if (activeFilePath && activeArticleAncestorPaths) {
-    useSettingsStore.getState().updateSetting("sidebarVisible", true);
-    useArticleNavigatorStore.getState().requestReveal(activeFilePath, activeArticleAncestorPaths);
+    revealFileInSidebar(activeFilePath, activeArticleAncestorPaths);
   }
 };
 

@@ -1,27 +1,38 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { PenToolIcon, PlusIcon, XIcon } from "lucide-react";
-import { useLayoutEffect, useRef, type MouseEvent } from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { DocumentScreen } from "@/components/screens/document-screen";
 import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getArticlePaths } from "@/features/folder-context";
 import {
   activateDocumentTab,
-  closeDocumentTab,
   getDocumentName,
   keepDocumentTab,
   useSessionStore,
   type DocumentTab,
 } from "@/features/session";
-import { handleUnexpectedError } from "@/lib/errors";
+import { isContextMenuKey, openContextMenuAtElement } from "@/lib/contextMenu";
 import { useLocalization, type Translate } from "@/lib/i18n";
 import { getPathIdentityKey, getPathParts } from "@/lib/path";
 import { cn } from "@/lib/utils";
 
+import { closeTab, closeTabs, DocumentTabMenu, TabMenuShortcut } from "./document-tab-menu";
+
 interface DocumentTabsProps {
+  children?: ReactNode;
   drawingEnabled: boolean;
   onOpenDrawing: () => void;
+  onOpenDocument: () => void;
   newDocumentLabel: string;
   onNewDocument: () => void;
 }
@@ -30,6 +41,11 @@ interface TabLabel {
   name: string;
   /** The parent folder's name, shown only while another tab has the same name. */
   folder: string | null;
+}
+
+interface TabMenuTrigger {
+  tabId: string | null;
+  focusElement: HTMLElement | null;
 }
 
 const MIDDLE_MOUSE_BUTTON = 1;
@@ -57,21 +73,19 @@ const getTabLabels = (tabs: readonly DocumentTab[], t: Translate): TabLabel[] =>
   });
 };
 
-// The close mark is for the pointer; keyboard users close the active tab with `Close document`.
+// Pressing the close mark must not select its tab before closing it.
 const handleClosePress = (event: MouseEvent) => {
   event.preventDefault();
   event.stopPropagation();
 };
 
-const closeTab = (tabId: string) => {
-  void closeDocumentTab(tabId).catch((error) => handleUnexpectedError(error, "closeDocumentTab"));
-};
-
 /** The open documents of the window: a strip of tabs above the active document's editor. */
 export function DocumentTabs({
+  children,
   newDocumentLabel,
   onNewDocument,
   drawingEnabled,
+  onOpenDocument,
   onOpenDrawing,
 }: DocumentTabsProps) {
   const { t } = useLocalization();
@@ -88,7 +102,26 @@ export function DocumentTabs({
     ).values(),
   );
   const listRef = useRef<HTMLDivElement>(null);
+  const stripSpaceRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<TabMenuTrigger | null>(null);
+  const menuFocusRef = useRef<HTMLElement | null>(null);
+  const [menuTabId, setMenuTabId] = useState<string | null>();
+  const menuTab = tabs.find((tab) => tab.id === menuTabId);
   const labels = getTabLabels(tabs, t);
+
+  const prepareMenu = (target: EventTarget) => {
+    const element = target instanceof Element ? target : null;
+    if (element?.closest("[data-tab-strip-control]")) {
+      return false;
+    }
+
+    const tab = element?.closest<HTMLElement>("[data-document-tab-id]");
+    menuTriggerRef.current = {
+      tabId: tab?.dataset.documentTabId ?? null,
+      focusElement: tab ?? stripSpaceRef.current,
+    };
+    return true;
+  };
 
   useLayoutEffect(() => {
     const activeTab = listRef.current?.querySelector<HTMLElement>("[data-active]");
@@ -102,55 +135,161 @@ export function DocumentTabs({
       onValueChange={(tabId: string) => activateDocumentTab(tabId)}
       value={activeTabId}
     >
-      <div className="flex h-9 shrink-0 items-center gap-1.5 pb-1">
-        <Tabs.List
-          aria-label={t("shell.documentTabs")}
-          className="flex h-full min-w-0 [scrollbar-width:none] items-stretch gap-1.5 overflow-x-auto"
-          data-testid="document-tab-list"
-          onWheel={(event) => {
-            if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
-              event.currentTarget.scrollLeft += event.deltaY;
+      <ContextMenu
+        open={menuTabId === null || menuTab !== undefined}
+        onOpenChange={(open) => {
+          const trigger = open ? menuTriggerRef.current : null;
+          if (trigger) {
+            menuFocusRef.current = trigger.focusElement;
+          }
+          setMenuTabId(trigger?.tabId);
+        }}
+      >
+        <ContextMenuTrigger
+          className="flex h-9 shrink-0 items-center gap-1.5 pb-1"
+          onContextMenu={(event) => {
+            if (!prepareMenu(event.target)) {
+              event.preventBaseUIHandler();
             }
           }}
-          ref={listRef}
-        >
-          {tabs.map((tab, index) => (
-            <DocumentTabItem
-              key={tab.id}
-              label={labels[index]}
-              onClose={() => closeTab(tab.id)}
-              tab={tab}
-            />
-          ))}
-        </Tabs.List>
-        <Button
-          aria-label={newDocumentLabel}
-          className="size-7 shrink-0 text-muted-foreground"
-          onClick={onNewDocument}
-          size="icon-xs"
-          type="button"
-          variant="ghost"
-        >
-          <PlusIcon className="size-4" data-icon="inline-start" />
-        </Button>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                aria-label={t("command.view.drawing")}
-                disabled={!drawingEnabled}
-                onClick={onOpenDrawing}
-                size="icon-xs"
-                variant="ghost"
-                className="ml-auto size-7 shrink-0 text-muted-foreground"
-              >
-                <PenToolIcon />
-              </Button>
+          onKeyDown={(event) => {
+            const target = event.target;
+            if (
+              isContextMenuKey(event) &&
+              target instanceof HTMLElement &&
+              (target.dataset.documentTabId || target === stripSpaceRef.current)
+            ) {
+              event.preventDefault();
+              event.stopPropagation();
+              openContextMenuAtElement(target);
             }
+          }}
+          onTouchStart={(event) => {
+            if (!prepareMenu(event.target)) {
+              event.preventBaseUIHandler();
+            }
+          }}
+        >
+          {tabs.length > 0 && (
+            <Tabs.List
+              aria-label={t("shell.documentTabs")}
+              className="flex h-full min-w-0 [scrollbar-width:none] items-stretch gap-1.5 overflow-x-auto"
+              data-testid="document-tab-list"
+              onWheel={(event) => {
+                if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+                  event.currentTarget.scrollLeft += event.deltaY;
+                }
+              }}
+              ref={listRef}
+            >
+              {tabs.map((tab, index) => (
+                <DocumentTabItem
+                  key={tab.id}
+                  label={labels[index]}
+                  onClose={() => closeTab(tab.id)}
+                  tab={tab}
+                />
+              ))}
+            </Tabs.List>
+          )}
+          <Button
+            aria-label={newDocumentLabel}
+            className="size-7 shrink-0 text-muted-foreground"
+            data-tab-strip-control=""
+            onClick={onNewDocument}
+            size="icon-xs"
+            type="button"
+            variant="ghost"
+          >
+            <PlusIcon className="size-4" data-icon="inline-start" />
+          </Button>
+          <div
+            aria-label={t("shell.documentTabs.strip")}
+            className="h-full min-w-4 flex-1 rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            data-testid="document-tab-strip-space"
+            ref={stripSpaceRef}
+            role="group"
+            tabIndex={0}
           />
-          <TooltipContent side="bottom">{t("command.view.drawing")}</TooltipContent>
-        </Tooltip>
-      </div>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={t("command.view.drawing")}
+                  disabled={!drawingEnabled}
+                  onClick={onOpenDrawing}
+                  size="icon-xs"
+                  variant="ghost"
+                  className="size-7 shrink-0 text-muted-foreground"
+                  data-tab-strip-control=""
+                >
+                  <PenToolIcon />
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">{t("command.view.drawing")}</TooltipContent>
+          </Tooltip>
+        </ContextMenuTrigger>
+        <ContextMenuContent
+          aria-label={
+            menuTab
+              ? t("shell.documentTabs.menu.document", {
+                  name: getDocumentName(menuTab.document, t),
+                })
+              : t("shell.documentTabs.strip")
+          }
+          className="min-w-52"
+          finalFocus={() => {
+            const target = menuFocusRef.current;
+            menuFocusRef.current = null;
+            if (!target) {
+              return false;
+            }
+            return target.isConnected
+              ? target
+              : (listRef.current?.querySelector<HTMLElement>("[data-active]") ??
+                  stripSpaceRef.current ??
+                  false);
+          }}
+        >
+          {menuTab ? (
+            <DocumentTabMenu
+              activeTabId={activeTabId}
+              folderContext={folderContext}
+              onReveal={() => {
+                menuFocusRef.current = null;
+              }}
+              tab={menuTab}
+              tabs={tabs}
+            />
+          ) : (
+            menuTabId === null && (
+              <>
+                <ContextMenuGroup>
+                  <ContextMenuItem onClick={onNewDocument}>
+                    {t("shell.documentTabs.menu.new")}
+                    <TabMenuShortcut command="file.new" />
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={onOpenDocument}>
+                    {t("command.file.open")}
+                    <TabMenuShortcut command="file.open" />
+                  </ContextMenuItem>
+                </ContextMenuGroup>
+                <ContextMenuSeparator />
+                <ContextMenuGroup>
+                  <ContextMenuItem
+                    disabled={!tabs.length}
+                    onClick={() => closeTabs(tabs.map((tab) => tab.id))}
+                  >
+                    {t("shell.documentTabs.menu.closeAllTabs")}
+                  </ContextMenuItem>
+                </ContextMenuGroup>
+              </>
+            )
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+      {tabs.length === 0 && <div className="min-h-0 flex-1 overflow-auto">{children}</div>}
       {tabs.map((tab) => (
         <Tabs.Panel
           className="min-h-0 flex-1 outline-none"
@@ -199,6 +338,7 @@ function DocumentTabItem({ label, onClose, tab }: DocumentTabItemProps) {
               tab.preview && "italic",
             )}
             data-preview={tab.preview || undefined}
+            data-document-tab-id={tab.id}
             data-testid="document-tab"
             onAuxClick={(event) => {
               if (event.button === MIDDLE_MOUSE_BUTTON) {

@@ -10,7 +10,7 @@ import { mockTauriApi } from "@/test/utils/tauriApi";
 
 import {
   ARTICLE_NAVIGATOR_ENTRY_ACTIONS,
-  copyNavigatorPath,
+  copyFilePath,
   createNavigatorEntry,
   renameNavigatorEntry,
 } from "./navigator";
@@ -49,7 +49,7 @@ describe("navigator actions", () => {
   });
 
   it("copies the given path to the clipboard", async () => {
-    await copyNavigatorPath(TEST_MARKDOWN_FILE_PATH);
+    await copyFilePath(TEST_MARKDOWN_FILE_PATH);
 
     expect(clipboard.writeText).toHaveBeenCalledWith(TEST_MARKDOWN_FILE_PATH);
     expect(toastManager.add).toHaveBeenCalledWith(
@@ -60,7 +60,7 @@ describe("navigator actions", () => {
   it("reports clipboard failures", async () => {
     clipboard.writeText.mockRejectedValueOnce(new Error("Clipboard write denied."));
 
-    await copyNavigatorPath(TEST_MARKDOWN_FILE_PATH);
+    await copyFilePath(TEST_MARKDOWN_FILE_PATH);
 
     expect(toastManager.add).toHaveBeenCalledWith(
       expect.objectContaining({

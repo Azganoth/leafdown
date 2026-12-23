@@ -30,6 +30,7 @@ import {
   saveActiveMarkdownDocumentAs,
   saveDocumentTab,
   saveDocumentTabAs,
+  saveMarkdownCopy,
   showNamedFolders,
 } from "@/features/session";
 
@@ -130,8 +131,12 @@ export const saveDocumentAs = async () => {
   await saveWithFeedback(saveActiveMarkdownDocumentAs);
 };
 
-export const saveTabDocument = (tabId: string, as = false) =>
-  saveWithFeedback(() => (as ? saveDocumentTabAs(tabId) : saveDocumentTab(tabId)));
+export const saveDocumentCopy = () => saveWithFeedback(() => saveMarkdownCopy());
+
+const tabSaveActions = { save: saveDocumentTab, as: saveDocumentTabAs, copy: saveMarkdownCopy };
+
+export const saveTabDocument = (tabId: string, action: keyof typeof tabSaveActions = "save") =>
+  saveWithFeedback(() => tabSaveActions[action](tabId));
 
 const LISTED_EXPORT_WARNING_COUNT = 3;
 

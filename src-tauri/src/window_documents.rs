@@ -1,4 +1,5 @@
 use std::{
+    collections::{HashMap, HashSet},
     path::Path,
     sync::{Mutex, MutexGuard, PoisonError},
 };
@@ -61,6 +62,7 @@ struct DocumentsMovedPayload {
 pub(crate) enum ClaimWindowDocumentResult {
     Claimed,
     OpenElsewhere,
+    CopyPending,
     OwnedByContext { context_id: String },
 }
 
@@ -72,6 +74,7 @@ pub(crate) enum ClaimWindowDocumentResult {
 )]
 pub(crate) enum WindowDocumentsError {
     InvalidPath { path: String },
+    ClaimFailed,
 }
 
 /// Which saved document each window holds, so a file is open in at most one tab across windows.
@@ -83,6 +86,8 @@ pub(crate) struct WindowDocuments {
 
 #[derive(Debug, Default)]
 struct Registry {
+    copy_targets: HashMap<String, String>,
+    closed_windows: HashSet<String>,
     revision: u64,
     windows: Vec<WindowDocumentsEntry>,
 }
@@ -90,7 +95,21 @@ struct Registry {
 #[derive(Debug, PartialEq, Eq)]
 enum Claim {
     Claimed,
+    Reserved,
+    Closed,
     HeldBy { window_label: String, path: String },
+}
+
+pub(crate) struct CopyReservation<'a> {
+    documents: &'a WindowDocuments,
+    key: String,
+    pub(crate) held_paths: Vec<String>,
+}
+
+impl Drop for CopyReservation<'_> {
+    fn drop(&mut self) {
+        self.documents.registry().copy_targets.remove(&self.key);
+    }
 }
 
 impl WindowDocuments {
@@ -113,21 +132,50 @@ impl WindowDocuments {
     }
 
     pub(crate) fn holds_matching(&self, matches: impl Fn(&str) -> bool) -> bool {
-        self.registry().windows.iter().any(|window| {
-            window
-                .documents
-                .iter()
-                .any(|doc| matches(&doc.path) || matches(window.destination(&doc.path)))
+        let registry = self.registry();
+        registry.copy_targets.values().any(|path| matches(path))
+            || registry.windows.iter().any(|window| {
+                window
+                    .documents
+                    .iter()
+                    .any(|doc| matches(&doc.path) || matches(window.destination(&doc.path)))
+            })
+    }
+
+    pub(crate) fn reserve_copy(&self, path: &str) -> Option<CopyReservation<'_>> {
+        let mut registry = self.registry();
+        let key = path_identity_key(path);
+        if registry.holder(path).is_some() || registry.reserved(path) {
+            return None;
+        }
+        registry.copy_targets.insert(key.clone(), path.to_owned());
+        let held_paths = registry
+            .windows
+            .iter()
+            .flat_map(|entry| {
+                entry
+                    .documents
+                    .iter()
+                    .map(|document| document.path.clone())
+                    .chain(entry.pending_moves.iter().map(|(_, target)| target.clone()))
+            })
+            .collect();
+        Some(CopyReservation {
+            documents: self,
+            key,
+            held_paths,
         })
     }
 
     pub(crate) fn can_assign(&self, label: &str, paths: &[(String, bool)]) -> bool {
         let registry = self.registry();
-        paths.iter().all(|(path, _)| {
-            registry
-                .holder(path)
-                .is_none_or(|(holder, _)| holder == label)
-        })
+        !registry.closed_windows.contains(label)
+            && paths.iter().all(|(path, _)| {
+                !registry.reserved(path)
+                    && registry
+                        .holder(path)
+                        .is_none_or(|(holder, _)| holder == label)
+            })
     }
 
     pub(crate) fn assign_context(&self, label: &str, paths: Vec<(String, bool)>) {
@@ -146,6 +194,9 @@ impl WindowDocuments {
         documents: Vec<WindowDocument>,
     ) -> Option<WindowDocumentsSnapshot> {
         let mut registry = self.registry();
+        if registry.closed_windows.contains(window_label) {
+            return None;
+        }
         let entry = registry.entry(window_label);
 
         if entry.documents == documents {
@@ -175,6 +226,12 @@ impl WindowDocuments {
     fn claim(&self, window_label: &str, path: &str) -> (Claim, Option<WindowDocumentsSnapshot>) {
         let mut registry = self.registry();
 
+        if registry.closed_windows.contains(window_label) {
+            return (Claim::Closed, None);
+        }
+        if registry.reserved(path) {
+            return (Claim::Reserved, None);
+        }
         if let Some((holder, document)) = registry.holder(path) {
             if holder != window_label
                 || path_identity_key(path) != path_identity_key(&document.path)
@@ -208,6 +265,7 @@ impl WindowDocuments {
 
     fn forget_window(&self, window_label: &str) -> Option<WindowDocumentsSnapshot> {
         let mut registry = self.registry();
+        registry.closed_windows.insert(window_label.to_owned());
         let count = registry.windows.len();
 
         registry
@@ -248,6 +306,12 @@ impl WindowDocumentsEntry {
 }
 
 impl Registry {
+    fn reserved(&self, path: &str) -> bool {
+        self.copy_targets
+            .values()
+            .any(|target| crate::document::copy::same_target(Path::new(target), path))
+    }
+
     fn holder(&self, path: &str) -> Option<(&str, &WindowDocument)> {
         let key = path_identity_key(path);
 
@@ -352,20 +416,26 @@ pub(crate) fn set_window_documents(
 /// Claims a document for the calling window before it opens or saves to it. When another window
 /// holds it, that window is asked to show it if `activate` is set, and the caller opens nothing.
 #[tauri::command]
-pub(crate) fn claim_window_document(
+pub(crate) async fn claim_window_document(
     app: AppHandle,
     window: Window,
-    state: State<'_, WindowDocuments>,
     path: String,
     activate: bool,
 ) -> Result<ClaimWindowDocumentResult, WindowDocumentsError> {
     validate_path(path.as_str())?;
 
-    let result = app
-        .state::<KeptSession>()
-        .with_document_owner(window.label(), &path, |owner| {
-            owner.map_or_else(|| Ok(state.claim(window.label(), path.as_str())), Err)
-        });
+    let handle = app.clone();
+    let label = window.label().to_owned();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let state = handle.state::<WindowDocuments>();
+        handle
+            .state::<KeptSession>()
+            .with_document_owner(&label, &path, |owner| {
+                owner.map_or_else(|| Ok(state.claim(&label, &path)), Err)
+            })
+    })
+    .await
+    .map_err(|_| WindowDocumentsError::ClaimFailed)?;
     let (claim, snapshot) = match result {
         Ok(result) => result,
         Err(context_id) => {
@@ -380,6 +450,8 @@ pub(crate) fn claim_window_document(
     publish(&app, snapshot);
 
     match claim {
+        Claim::Closed => Err(WindowDocumentsError::ClaimFailed),
+        Claim::Reserved => Ok(ClaimWindowDocumentResult::CopyPending),
         Claim::Claimed => Ok(ClaimWindowDocumentResult::Claimed),
         Claim::HeldBy { window_label, path } => {
             if activate {
@@ -466,6 +538,37 @@ mod tests {
         validate_path,
     };
 
+    #[test]
+    fn copy_reservation_excludes_aliases_from_other_claims_and_contexts() {
+        let directory = crate::test_utils::TestDirectory::new("copy-alias");
+        let file = directory.write_file_with_content("target.md", b"existing");
+        let alias = directory.path("alias.md");
+        std::fs::hard_link(&file, &alias).unwrap();
+        let windows = WindowDocuments::default();
+        let reservation = windows.reserve_copy(file.to_str().unwrap()).unwrap();
+        let path = alias.to_str().unwrap();
+        assert!(windows.reserve_copy(path).is_none());
+        assert_eq!(windows.claim("other", path).0, Claim::Reserved);
+        assert!(!windows.can_assign("other", &[(path.into(), true)]));
+        drop(reservation);
+        assert!(windows.can_assign("other", &[(path.into(), true)]));
+    }
+
+    #[test]
+    fn copy_reservation_survives_window_sync_and_releases_on_drop() {
+        let windows = WindowDocuments::default();
+        let path = "C:/Notes/Copy.md";
+        let reservation = windows.reserve_copy(path).unwrap();
+        windows.set_documents("main", vec![document("C:/Notes/source.md", true)]);
+        assert!(windows.holds_matching(|target| target == path));
+        assert!(windows.reserve_copy("c:/notes/COPY.md").is_none());
+        assert!(windows.reserve_copy("C:/Notes/source.md").is_none());
+        assert_eq!(windows.claim("main", path).0, Claim::Reserved);
+        assert!(!windows.can_assign("other", &[(path.into(), true)]));
+        drop(reservation);
+        assert_eq!(windows.claim("other", path).0, Claim::Claimed);
+    }
+
     fn document(path: &str, unsaved: bool) -> WindowDocument {
         WindowDocument {
             path: path.to_owned(),
@@ -482,6 +585,7 @@ mod tests {
             .rename_documents("C:/Notes/a.md", "C:/Notes/b.md", &registry, || Ok(()))
             .unwrap();
         registry.set_documents("owner", vec![document("C:/Notes/a.md", false)]);
+        assert!(registry.reserve_copy("C:/Notes/b.md").is_none());
         for label in ["other", "owner"] {
             assert_eq!(
                 registry.claim(label, "C:/Notes/b.md").0,
@@ -616,6 +720,13 @@ mod tests {
             .expect("forgetting a window should be published");
 
         assert_eq!(snapshot.windows.len(), 1);
+        assert_eq!(registry.claim("main", "/notes/a.md").0, Claim::Closed);
+        assert!(
+            registry
+                .set_documents("main", vec![document("/notes/a.md", true)])
+                .is_none()
+        );
+        assert!(registry.reserve_copy("/notes/a.md").is_some());
         assert_eq!(registry.claim("window-2", "/notes/a.md").0, Claim::Claimed);
         assert!(registry.forget_window("main").is_none());
     }

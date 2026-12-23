@@ -25,6 +25,7 @@ export interface WindowDocumentsSnapshot {
 export type ClaimWindowDocumentResult =
   | { kind: "claimed" }
   | { kind: "openElsewhere" }
+  | { kind: "copyPending" }
   | { kind: "ownedByContext"; contextId: string };
 
 export interface SetWindowDocumentsArgs {

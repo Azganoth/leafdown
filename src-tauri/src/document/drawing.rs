@@ -32,7 +32,7 @@ fn check(ok: bool) -> io::Result<()> {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Scene {
+pub(crate) struct Scene {
     format: String,
     version: u32,
     owner: String,
@@ -416,7 +416,7 @@ fn parse(data: &[u8], owner: &str) -> io::Result<Scene> {
     Ok(scene)
 }
 
-fn target(path: &Path) -> io::Result<PathBuf> {
+pub(super) fn target(path: &Path) -> io::Result<PathBuf> {
     let path = match dunce::canonicalize(path) {
         Ok(p) => p,
         Err(e) if e.kind() == io::ErrorKind::NotFound && fs::symlink_metadata(path).is_err() => {
@@ -697,6 +697,19 @@ pub(crate) struct Change {
     pub(crate) markdown: String,
     pub(crate) ink_only: bool,
     pub(crate) changed: bool,
+}
+
+impl Change {
+    pub(super) fn independent(mut scene: Scene) -> Self {
+        scene.id = uuid::Uuid::new_v4().to_string();
+        Self {
+            scene,
+            expected: None,
+            markdown: String::new(),
+            ink_only: false,
+            changed: true,
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize)]

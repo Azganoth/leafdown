@@ -25,7 +25,7 @@ fn save(history: &History, path: &Path, content: &str) -> bool {
                 encoding: UTF8,
             },
             CaptureOptions::default(),
-            || Ok(()),
+            |_| Ok(()),
             |error| error,
         )
         .unwrap()
@@ -530,7 +530,7 @@ fn a_failed_write_after_history_preparation_keeps_the_saved_lineage() {
             encoding: UTF8,
         },
         CaptureOptions::default(),
-        || {
+        |_| {
             verify_count.set(verify_count.get() + 1);
             if cfg!(not(windows)) && verify_count.get() == 2 {
                 return Err(io::Error::from(io::ErrorKind::PermissionDenied));
@@ -667,7 +667,7 @@ fn drawing_only_revisions_retain_both_generations_and_text_readers_stay_compatib
                     encoding: UTF8,
                 },
                 capture,
-                || Ok(()),
+                |_| Ok(()),
                 |e| e,
             )
             .unwrap();

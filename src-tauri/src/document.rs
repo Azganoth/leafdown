@@ -20,6 +20,7 @@ use crate::{
     },
 };
 
+pub(crate) mod copy;
 pub(crate) mod drawing;
 mod watch;
 
@@ -145,6 +146,19 @@ pub(crate) enum OpenMarkdownFileError {
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum SaveMarkdownFileError {
+    CopyTargetInUse {
+        path: String,
+    },
+    CopyDrawingConflict {
+        path: String,
+    },
+    CopyRecoveryRequired {
+        path: String,
+        recovery_path: String,
+    },
+    CopyTargetChanged {
+        path: String,
+    },
     UnsupportedFileType {
         path: String,
     },
@@ -283,8 +297,10 @@ pub(crate) async fn save_with_history(
             path.as_path(),
             content.as_str(),
             encoding,
-            expected_metadata,
-            overwrite.unwrap_or(false),
+            SaveCondition::Document {
+                expected_metadata,
+                overwrite: overwrite.unwrap_or(false),
+            },
             capture.unwrap_or_default(),
         )
     })
@@ -456,10 +472,22 @@ fn write_markdown_file(
         path,
         content,
         encoding,
-        expected_metadata,
-        overwrite,
+        SaveCondition::Document {
+            expected_metadata,
+            overwrite,
+        },
         CaptureOptions::default(),
     )
+}
+
+enum SaveCondition<'a> {
+    Document {
+        expected_metadata: Option<FileMetadataSnapshot>,
+        overwrite: bool,
+    },
+    Copy {
+        confirmed: Option<&'a str>,
+    },
 }
 
 fn write_markdown_file_with_history(
@@ -467,8 +495,7 @@ fn write_markdown_file_with_history(
     path: &Path,
     content: &str,
     encoding: DocumentEncoding,
-    expected_metadata: Option<FileMetadataSnapshot>,
-    overwrite: bool,
+    condition: SaveCondition<'_>,
     mut capture: CaptureOptions,
 ) -> Result<SaveMarkdownFileResult, SaveMarkdownFileError> {
     let serialized_path = path_to_string(path);
@@ -529,13 +556,19 @@ fn write_markdown_file_with_history(
     };
 
     let fingerprint = fingerprint_bytes(&bytes);
-    capture.original_encoding = if overwrite && capture.original_fingerprint.is_none() {
-        None
-    } else {
-        capture
-            .original_encoding
-            .or(expected_metadata.map(|_| encoding))
-    };
+    if let SaveCondition::Document {
+        expected_metadata,
+        overwrite,
+    } = condition
+    {
+        capture.original_encoding = if overwrite && capture.original_fingerprint.is_none() {
+            None
+        } else {
+            capture
+                .original_encoding
+                .or(expected_metadata.map(|_| encoding))
+        };
+    }
     let publication = history.save(
         path,
         SavedBytes {
@@ -544,7 +577,21 @@ fn write_markdown_file_with_history(
             encoding,
         },
         capture,
-        || verify_file_freshness(path, &serialized_path, expected_metadata, overwrite),
+        |recovery| match condition {
+            SaveCondition::Document {
+                expected_metadata,
+                overwrite,
+            } => verify_file_freshness(path, &serialized_path, expected_metadata, overwrite),
+            SaveCondition::Copy { confirmed } => {
+                if let Some(recovery) = recovery {
+                    return Err(SaveMarkdownFileError::CopyRecoveryRequired {
+                        path: serialized_path.clone(),
+                        recovery_path: path_to_string(recovery),
+                    });
+                }
+                copy::verify_destination(path, confirmed)
+            }
+        },
         |error| save_write_error(error, path, &serialized_path),
     )?;
 
@@ -956,8 +1003,10 @@ mod tests {
                 &file.path,
                 "local",
                 DocumentEncoding::UTF8,
-                None,
-                !ink_only,
+                super::SaveCondition::Document {
+                    expected_metadata: None,
+                    overwrite: !ink_only,
+                },
                 super::CaptureOptions {
                     drawing: Some(drawing),
                     ..Default::default()

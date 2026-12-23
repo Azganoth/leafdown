@@ -1,7 +1,10 @@
+import { CancellationError } from "@/lib/cancellation";
 import { handleUnexpectedError } from "@/lib/errors";
+import { t } from "@/lib/i18n";
 import { DisposableStore, toDisposable, type Disposable } from "@/lib/lifecycle";
 import { PathSet } from "@/lib/path";
 import { SignalSource } from "@/lib/signal";
+import { notifyError } from "@/lib/toast";
 
 import { useNamedFoldersStore } from "../stores/namedFolders";
 import { useSessionStore, type SessionState } from "../stores/session";
@@ -40,6 +43,12 @@ export const claimDocumentForWindow = async (
       throw new DocumentOwnedByContext(result.contextId, path);
     }
     return null;
+  }
+
+  if (result.kind === "copyPending") {
+    if (!activate) return null;
+    notifyError({ title: t("session.copy.pending"), description: path });
+    throw new CancellationError();
   }
 
   if (result.kind === "openElsewhere") {

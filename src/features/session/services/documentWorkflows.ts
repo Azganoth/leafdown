@@ -33,7 +33,7 @@ export { runAfterPendingSaves } from "./sessionTasks";
 import { requestConfirmation } from "@/lib/confirmation";
 import { t } from "@/lib/i18n";
 import { getPathParts, isSameOrParentPath, isSamePath } from "@/lib/path";
-import { notifyError } from "@/lib/toast";
+import { notifyError, notifySuccess } from "@/lib/toast";
 
 import {
   findCurrentTab,
@@ -168,6 +168,13 @@ export const saveActiveMarkdownDocumentAs = () => {
   return activeTabId ? saveDocumentTabAs(activeTabId) : Promise.resolve(false);
 };
 
+export const saveMarkdownCopy = (tabId = useSessionStore.getState().activeTabId) => {
+  const tab = tabId && findTab(useSessionStore.getState(), tabId);
+  if (!tab) return Promise.resolve(false);
+  const version = toTabVersion(tab);
+  return saveTaskQueue.run(() => saveDocumentAsNow(version, "copy"));
+};
+
 const saveDocumentNow = async (version: TabVersion) => {
   const document = getCurrentDocument(version);
 
@@ -182,15 +189,15 @@ const saveDocumentNow = async (version: TabVersion) => {
   return saveExistingMarkdownDocument(document, serializeDocumentForSave(document), version);
 };
 
-const saveDocumentAsNow = async (version: TabVersion) => {
+const saveDocumentAsNow = async (version: TabVersion, mode: "as" | "copy" = "as") => {
   const document = getCurrentDocument(version);
 
   if (!document) {
     return false;
   }
 
-  const defaultPath = await getSaveAsDefaultPath(document);
-  const selectedPath = await selectMarkdownSavePath(defaultPath);
+  const defaultPath = await getSaveAsDefaultPath(document, mode);
+  const selectedPath = await selectMarkdownSavePath(defaultPath, mode === "copy");
 
   if (!selectedPath) {
     return false;
@@ -199,6 +206,14 @@ const saveDocumentAsNow = async (version: TabVersion) => {
   const { defaultNewDocumentExtension } = useSettingsStore.getState();
   const path = await ensureMarkdownExtension(selectedPath, defaultNewDocumentExtension);
   const otherTab = findTabByPath(useSessionStore.getState(), path);
+
+  if (mode === "copy") {
+    if (otherTab) {
+      notifyError({ title: t("document.saveError.copyTargetInUse"), description: path });
+      return false;
+    }
+    return writeDocumentCopy(version, path);
+  }
 
   // Two tabs holding one file would each save over the other's changes.
   if (otherTab && otherTab.id !== version.tabId) {
@@ -216,7 +231,7 @@ const saveDocumentAsNow = async (version: TabVersion) => {
 
   if (!claim) {
     notifyError({
-      title: t("session.saveAsOpenInTab.title"),
+      title: t("session.saveAsOpenInWindow.title"),
       description: t("session.saveAsOpenInWindow.description", {
         name: getPathParts(path).name,
       }),
@@ -232,12 +247,13 @@ const saveDocumentAsNow = async (version: TabVersion) => {
   }
 };
 
-const hasFrameReferences = (document: ActiveDocumentState) => {
+const hasFrameReferences = (document: ActiveDocumentState, settled?: string) => {
   const key = getActiveDocumentKey(document);
   const snapshot = documentEditorBridge.getHtmlExportSnapshot(key);
   if (!snapshot)
     return hasDrawingFrame(
-      documentEditorBridge.getSettledMarkdown(key) ??
+      settled ??
+        documentEditorBridge.getSettledMarkdown(key) ??
         documentEditorBridge.getMarkdown(key) ??
         document.content,
     );
@@ -247,6 +263,79 @@ const hasFrameReferences = (document: ActiveDocumentState) => {
     return !linked;
   });
   return linked;
+};
+
+const confirmMarkdownOnly = () =>
+  requestConfirmation({
+    title: t("drawing.unavailable"),
+    message: t("drawing.onlyMarkdown"),
+    confirmLabel: t("drawing.copyProse"),
+    cancelLabel: t("drawing.cancel"),
+  });
+
+const writeDocumentCopy = async (version: TabVersion, path: string) => {
+  const document = getCurrentDocument(version);
+  if (!document) return false;
+
+  const snapshot = serializeDocumentForSave(document, "copy");
+  const drawing = drawingChange(document.drawing);
+  if (
+    !drawing &&
+    (document.drawing?.unavailable || hasFrameReferences(document, snapshot.content)) &&
+    !(await confirmMarkdownOnly())
+  )
+    return false;
+
+  const sourcePath = document.status === "saved" ? document.path : null;
+  let encoding = snapshot.encoding;
+  let confirmation: { path: string; fingerprint: string } | undefined;
+
+  while (getCurrentDocument(version)) {
+    try {
+      const result = await saveMarkdownDocument(path, snapshot.content, encoding, {
+        drawing,
+        copy: { sourcePath, confirmation },
+      });
+      notifySuccess(t("session.copy.saved"), result.path);
+      return true;
+    } catch (error) {
+      if (!isSaveMarkdownFileError(error)) throw error;
+      if (error.kind === "unrepresentableCharacters" && encoding !== UTF8_ENCODING) {
+        if (
+          !(await requestConfirmation({
+            title: t("session.unrepresentableCharacters.title"),
+            message: t("session.copy.convert", { encoding: formatEncodingName(error.encoding) }),
+            detail: formatUnrepresentableCharacters(error.characters),
+            confirmLabel: t("session.copy.convertConfirm"),
+            cancelLabel: t("session.unrepresentableCharacters.cancel"),
+          }))
+        )
+          return false;
+        encoding = UTF8_ENCODING;
+      } else if (
+        error.kind === "externalModification" &&
+        error.currentFingerprint &&
+        !confirmation
+      ) {
+        if (
+          !(await requestConfirmation({
+            title: t("session.copy.replace"),
+            message: error.path,
+            confirmLabel: t("session.copy.replaceConfirm"),
+            cancelLabel: t("session.externalModification.cancel"),
+          }))
+        )
+          return false;
+        confirmation = { path: error.path, fingerprint: error.currentFingerprint };
+      } else if (drawing && (error.kind === "writeFailed" || error.kind === "permissionDenied")) {
+        notifyError({ title: t("session.copy.failed"), description: error.path });
+        return false;
+      } else {
+        throw error;
+      }
+    }
+  }
+  return false;
 };
 
 const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise<boolean> => {
@@ -261,17 +350,12 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
       (!latestDocument.drawing?.scene && hasFrameReferences(latestDocument))) &&
     (latestDocument.status !== "saved" || !isSamePath(latestDocument.path, path))
   ) {
-    const accepted = await requestConfirmation({
-      title: t("drawing.unavailable"),
-      message: t("drawing.onlyMarkdown"),
-      confirmLabel: t("drawing.copyProse"),
-      cancelLabel: t("drawing.cancel"),
-    });
+    const accepted = await confirmMarkdownOnly();
     if (!accepted || getCurrentDocument(version) !== latestDocument) return false;
   }
   const serializedDocument = serializeDocumentForSave(
     latestDocument,
-    latestDocument.status !== "saved" || !isSamePath(latestDocument.path, path),
+    latestDocument.status !== "saved" || !isSamePath(latestDocument.path, path) ? "as" : "save",
   );
   const edits = watchEditsDuringSave(getActiveDocumentKey(latestDocument));
   const source =
@@ -347,14 +431,17 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
 
 const serializeDocumentForSave = (
   document: ActiveDocumentState,
-  copy = false,
+  mode: "save" | "as" | "copy" = "save",
 ): SerializedDocumentForSave => {
   const { defaultNewDocumentLineEnding, insertFinalNewline } = useSettingsStore.getState();
   const lineEnding = document.lineEnding ?? defaultNewDocumentLineEnding;
-  if (!copy && document.status === "saved" && document.drawing?.inkOnly)
+  if (mode === "save" && document.status === "saved" && document.drawing?.inkOnly)
     return { content: document.content, lineEnding, encoding: document.encoding };
   const documentKey = getActiveDocumentKey(document);
-  const markdown = documentEditorBridge.getMarkdown(documentKey) ?? document.content;
+  const markdown =
+    (mode === "copy"
+      ? documentEditorBridge.getSettledMarkdown(documentKey)
+      : documentEditorBridge.getMarkdown(documentKey)) ?? document.content;
 
   return {
     content: formatMarkdownForSave(markdown, lineEnding, insertFinalNewline),
@@ -652,8 +739,16 @@ const handleExternalModification = async (version: TabVersion, currentFingerprin
 const isMissingFileSaveError = (error: unknown) =>
   isSaveMarkdownFileError(error) && error.kind === "missingFile";
 
-const getSaveAsDefaultPath = async (document: ActiveDocumentState) => {
+const getSaveAsDefaultPath = async (document: ActiveDocumentState, mode: "as" | "copy") => {
   if (document.status === "saved") {
+    if (mode === "copy") {
+      const { name, parent } = getPathParts(document.path);
+      const dot = name.lastIndexOf(".");
+      return join(
+        parent,
+        t("session.copy.fileName", { name: name.slice(0, dot), extension: name.slice(dot) }),
+      );
+    }
     return document.path;
   }
 

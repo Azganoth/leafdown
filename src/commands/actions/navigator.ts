@@ -77,7 +77,7 @@ export const deleteNavigatorEntry = async (path: string, entryKind: ArticleNavig
   }
 };
 
-export const copyNavigatorPath = async (path: string) => {
+export const copyFilePath = async (path: string) => {
   try {
     const clipboard = navigator.clipboard;
 
@@ -88,12 +88,12 @@ export const copyNavigatorPath = async (path: string) => {
     await clipboard.writeText(path);
     notifySuccess(t("commands.navigator.pathCopied"));
   } catch (error) {
-    notifyOperationFailure(t("commands.navigator.copyPathFailed"), error, "copyNavigatorPath");
+    notifyOperationFailure(t("commands.navigator.copyPathFailed"), error, "copyFilePath");
   }
 };
 
 export const ARTICLE_NAVIGATOR_ENTRY_ACTIONS: ArticleNavigatorEntryActions = {
-  copyPath: (path) => void copyNavigatorPath(path),
+  copyPath: (path) => void copyFilePath(path),
   createEntry: createNavigatorEntry,
   deleteEntry: (path, entryKind) => void deleteNavigatorEntry(path, entryKind),
   renameEntry: renameNavigatorEntry,

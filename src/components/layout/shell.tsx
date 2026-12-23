@@ -273,17 +273,18 @@ export function Shell() {
                   className={cn("size-full min-w-0", !welcomeGlowShown && "bg-background")}
                 >
                   {sessionMode === "welcome" && <WelcomeScreen />}
-                  {sessionMode === "folder-only" && folderContext?.isEmpty && <EmptyFolderScreen />}
-                  {sessionMode === "folder-only" && folderContext && !folderContext.isEmpty && (
-                    <FolderOnlyScreen />
-                  )}
-                  {activeDocument && (
+                  {sessionMode !== "welcome" && (
                     <DocumentTabs
                       drawingEnabled={commands.commandState("view.drawing").enabled}
+                      onOpenDocument={() => commands.executeCommand("file.open")}
                       onOpenDrawing={() => commands.executeCommand("view.drawing")}
                       newDocumentLabel={t(getCommandLabelId("file.new"))}
                       onNewDocument={() => commands.executeCommand("file.new")}
-                    />
+                    >
+                      {sessionMode === "folder-only" &&
+                        folderContext &&
+                        (folderContext.isEmpty ? <EmptyFolderScreen /> : <FolderOnlyScreen />)}
+                    </DocumentTabs>
                   )}
                 </main>
               </ResizablePanel>

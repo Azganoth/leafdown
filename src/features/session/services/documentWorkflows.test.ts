@@ -34,6 +34,7 @@ import { documentEditorBridge } from "./documentEditorBridge";
 import {
   closeActiveMarkdownDocument,
   closeDocumentTab,
+  closeDocumentTabs,
   createNewMarkdownDocument,
   removeDocumentDrawing,
   retainEditorMarkdown,
@@ -977,6 +978,25 @@ describe("document workflows", () => {
       expect(useSessionStore.getState().activeDocument).toMatchObject({
         path: TEST_MARKDOWN_FILE_PATH,
       });
+    });
+
+    it("keeps every tab if another tab gains unsaved drawing edits during confirmation", async () => {
+      setDefaultSession({
+        documents: [createUntitledDocument({ isDirty: true }), createSavedDocument()],
+      });
+      const confirmation = Promise.withResolvers<boolean>();
+      vi.mocked(requestConfirmation).mockReturnValueOnce(confirmation.promise);
+      const session = useSessionStore.getState();
+
+      const closing = closeDocumentTabs(session.tabs.map((tab) => tab.id));
+      session.setDrawing(TEST_MARKDOWN_FILE_PATH, emptyDrawing());
+      confirmation.resolve(true);
+
+      await expect(closing).resolves.toBe(false);
+      expect(useSessionStore.getState().tabs.map((tab) => tab.document.isDirty)).toEqual([
+        true,
+        true,
+      ]);
     });
   });
 

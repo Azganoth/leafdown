@@ -1,4 +1,5 @@
-export { ARTICLE_NAVIGATOR_ENTRY_ACTIONS } from "./actions/navigator";
+export { openFileLocation, revealFileInSidebar, saveTabDocument } from "./actions/file";
+export { ARTICLE_NAVIGATOR_ENTRY_ACTIONS, copyFilePath } from "./actions/navigator";
 export { getCommandMenuPathIds, PALETTE_COMMAND_IDS } from "./catalog";
 export type { ApplicationCommandId } from "./application";
 export type { AppCommandContext, CalloutTypeControl, ReopenWithEncodingControl } from "./context";

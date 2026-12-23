@@ -8,7 +8,9 @@ import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
   countDocumentTabs,
   dismissToasts,
+  dispatchContextMenu,
   findDocumentTab,
+  findMenuItem,
   findTreeItem,
   openRecentPath,
 } from "../support/ui.js";
@@ -63,6 +65,73 @@ const getFilenameGeometry = (item: WebdriverIO.Element) =>
   });
 
 describe("desktop document tabs", () => {
+  it("targets inactive tabs by pointer and keyboard while the strip overflows", async () => {
+    const originalSize = await browser.getWindowSize();
+    try {
+      await browser.setWindowSize(640, 720);
+      const { callouts, citations, separator } = await getDesktopE2ERunContext();
+      for (const file of [callouts, citations, separator]) {
+        await openRecentPath(file.path);
+        await findDocumentTab(path.basename(file.path));
+      }
+      for (let index = 0; index < 4; index += 1) {
+        await $("aria/New").click();
+      }
+      const list = $('[data-testid="document-tab-list"]');
+      expect(await list.execute((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+      const selected = () => list.$('[aria-selected="true"]');
+      const activeName = "Untitled 4";
+      const calloutsName = path.basename(callouts.path);
+      const citationsName = path.basename(citations.path);
+      const tab = await findDocumentTab(calloutsName);
+      await tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+      await dispatchContextMenu(tab);
+
+      await expect($(`[role="menu"][aria-label="Actions for ${calloutsName}"]`)).toBeDisplayed();
+      await expect(selected()).toHaveAttribute("aria-label", activeName);
+      await browser.keys(Key.Escape);
+      await expect(tab).toBeFocused();
+
+      await browser.keys(Key.ArrowRight);
+      const citationsTab = await findDocumentTab(citationsName);
+      await expect(citationsTab).toBeFocused();
+      // The driver drops Shift when it sends F10, so raise the chord on the focused tab.
+      await citationsTab.execute((target) => {
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            bubbles: true,
+            cancelable: true,
+            key: "F10",
+            shiftKey: true,
+          }),
+        );
+      });
+      await expect($(`[role="menu"][aria-label="Actions for ${citationsName}"]`)).toBeDisplayed();
+      await browser.keys(Key.Escape);
+      await expect(citationsTab).toBeFocused();
+      await expect(selected()).toHaveAttribute("aria-label", activeName);
+
+      const space = await $('[data-testid="document-tab-strip-space"]').getElement();
+      await dispatchContextMenu(space);
+      await (await findMenuItem((text) => text === "Close all tabs")).click();
+      await expect($('[data-session-mode="folder-only"]')).toExist();
+      expect(await countDocumentTabs()).toBe(0);
+
+      await dispatchContextMenu(space);
+      await expect(await findMenuItem((text) => text === "Close all tabs")).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      await (await findMenuItem((text) => text.startsWith("New document"))).click();
+      await expect(await findDocumentTab("Untitled")).toHaveAttribute("aria-selected", "true");
+      await dispatchContextMenu(space);
+      await (await findMenuItem((text) => text === "Close all tabs")).click();
+      await expect($('[data-session-mode="folder-only"]')).toExist();
+    } finally {
+      await browser.setWindowSize(originalSize.width, originalSize.height);
+    }
+  });
+
   it("keeps each tab's unsaved edits and closes the window through one unsaved-documents dialog", async () => {
     const diagnostics = await getDiagnosticsSummary();
     const processId = Number(diagnostics.runId.slice(diagnostics.runId.lastIndexOf("-") + 1));

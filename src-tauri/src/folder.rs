@@ -4,7 +4,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State, Window};
+use tauri::{AppHandle, Manager, State, Window};
 
 use crate::{
     document::{OpenMarkdownFileError, OpenMarkdownFileResult, read_with_history},
@@ -336,31 +336,52 @@ pub(crate) async fn create_article_directory(
 
 #[tauri::command]
 pub(crate) async fn rename_folder_entry(
+    app: AppHandle,
     history: State<'_, History>,
     folder_path: String,
     path: String,
     name: String,
 ) -> Result<FolderEntryResult, FolderEntryError> {
-    rename_entry_with_history(history.inner().clone(), folder_path, path, name).await
-}
-
-pub(crate) async fn rename_entry_with_history(
-    history: History,
-    folder_path: String,
-    path: String,
-    name: String,
-) -> Result<FolderEntryResult, FolderEntryError> {
-    run_folder_entry_operation(path.clone(), move || {
-        let path = Path::new(&path);
-        history.rename(
-            path,
-            |root| {
-                entries::rename_with_recovery(Path::new(&folder_path), path, &name, root.as_deref())
-            },
-            |result| Path::new(&result.path),
+    let handle = app.clone();
+    let history = history.inner().clone();
+    let result = run_folder_entry_operation(path.clone(), move || {
+        rename_entry_with_history(
+            &history,
+            &folder_path,
+            &path,
+            &name,
+            &handle.state::<crate::kept_session::KeptSession>(),
+            &handle.state::<crate::window_documents::WindowDocuments>(),
         )
     })
-    .await
+    .await?;
+    crate::kept_session::named_folders::publish(&app);
+    Ok(result)
+}
+
+pub(crate) fn rename_entry_with_history(
+    history: &History,
+    folder_path: &str,
+    path: &str,
+    name: &str,
+    sessions: &crate::kept_session::KeptSession,
+    documents: &crate::window_documents::WindowDocuments,
+) -> Result<FolderEntryResult, FolderEntryError> {
+    let path = Path::new(path);
+    history.rename(
+        path,
+        |root| {
+            entries::rename_with_recovery(
+                Path::new(folder_path),
+                path,
+                name,
+                root.as_deref(),
+                sessions,
+                documents,
+            )
+        },
+        |result| Path::new(&result.path),
+    )
 }
 
 #[tauri::command]

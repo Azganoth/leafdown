@@ -173,12 +173,14 @@ fn leafdown_renames_files_and_folders_with_their_history_and_delete_clears_it() 
     let path = folder.join("article.md");
     assert!(!save(&history, &path, "first"));
     let rename = |path: &Path, name: &str| {
-        let result = tauri::async_runtime::block_on(crate::folder::rename_entry_with_history(
-            history.clone(),
-            root.path.to_str().unwrap().to_owned(),
-            path.to_str().unwrap().to_owned(),
-            name.to_owned(),
-        ))
+        let result = crate::folder::rename_entry_with_history(
+            &history,
+            root.path.to_str().unwrap(),
+            path.to_str().unwrap(),
+            name,
+            &Default::default(),
+            &Default::default(),
+        )
         .unwrap();
         PathBuf::from(result.path)
     };

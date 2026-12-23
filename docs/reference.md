@@ -89,7 +89,8 @@ Shortcuts use `Mod` as the primary platform modifier (`Ctrl` on Windows/Linux, `
 - **New window** (`Mod+Shift+N`)
 - **Open...** (`Mod+O`)
 - **Open folder...** (`Mod+Shift+O`)
-- **Bookmarks…**: add, edit, or remove folder shortcuts, open their sessions, or recover retained drafts. Open in new window is the last row context-menu action, below a separator. Also available in the navigator header and on welcome; individual bookmarks appear in the command palette. No default shortcut.
+- **Bookmarks…**: manage file and folder shortcuts, open documents or folder sessions, and recover retained drafts. Open in new window is the last row context-menu action, below a separator. Also available in the navigator header and on welcome; individual bookmarks appear in the command palette. No default shortcut.
+- **Bookmark file** or **Remove bookmark** for the active saved document. Also available by right-clicking a Markdown file in the navigator. No default shortcut.
 - **Open recent**
   - **Open last closed** (Deferred)
   - **Recent files**
@@ -352,7 +353,7 @@ A callout in context also adds a `Callout type` submenu before Block type. It li
 
 The article navigator's context menu opens on right-click, or with `Shift+F10` or the `Menu` key on the focused row. Its actions are not application commands and have no shortcuts; [Specification](./specification.md#article-navigator-actions) defines their behavior.
 
-- **Markdown file row:** Open; New file, New folder; Rename; Open file location, Copy path, Copy relative path; Delete.
+- **Markdown file row:** Open, Bookmark file or Remove bookmark; New file, New folder; Rename; Open file location, Copy path, Copy relative path; Delete.
 - **Directory row:** New file, New folder; Rename; Open folder location, Copy path, Copy relative path; Delete.
 - **Unsupported file row**, listed while `Show all files` is on: New file, New folder; Open file location, Copy path, Copy relative path.
 - **Empty navigator space (folder context root):** New file, New folder; Open folder location, Copy path, Copy relative path.

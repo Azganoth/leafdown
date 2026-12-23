@@ -32,6 +32,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { ShortcutKeys } from "@/components/ui/shortcut-keys";
 import { ENCODING_CHOICES, type TextEncodingName } from "@/features/document";
 import type { RecentItem } from "@/features/preferences";
+import { useSessionStore, useFileBookmark } from "@/features/session";
 import { invariant } from "@/lib/errors";
 import { useLocalization, type MessageId } from "@/lib/i18n";
 
@@ -95,6 +96,19 @@ const useCommandMenu = () => {
   return context;
 };
 
+function ActiveFileBookmark() {
+  const { t } = useLocalization();
+  const path = useSessionStore((state) =>
+    state.activeDocument?.status === "saved" ? state.activeDocument.path : null,
+  );
+  const { label, busy, toggle } = useFileBookmark(path ?? "");
+  return path ? (
+    <MenubarItem disabled={busy} onClick={toggle}>
+      {t(label)}
+    </MenubarItem>
+  ) : null;
+}
+
 export function CommandMenubar({
   calloutTypes = UNAVAILABLE_CALLOUT_TYPES,
   commandState,
@@ -135,6 +149,7 @@ export function CommandMenubar({
             <CommandItems commandIds={["file.new", "file.newWindow"]} />
             <MenubarSeparator />
             <CommandItems commandIds={["file.open", "file.openFolder", "file.namedFolders"]} />
+            <ActiveFileBookmark />
             <RecentItemsSubmenu
               onOpenRecentFile={onOpenRecentFile}
               onOpenRecentFolder={onOpenRecentFolder}

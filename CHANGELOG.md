@@ -6,6 +6,10 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added
+
+- Bookmark individual Markdown files and open them from Bookmarks or the command palette, even outside the current folder.
+
 ## [0.1.0-alpha.6] - 2026-12-23
 
 ### Highlights

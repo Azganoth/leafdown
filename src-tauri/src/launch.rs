@@ -113,6 +113,42 @@ pub(crate) fn route_launch<R: Runtime>(
         return;
     };
 
+    deliver_launch(&launches, target, path);
+}
+
+pub(crate) fn open_bookmarked_file(
+    app: &AppHandle,
+    reference: &Window,
+    path: PathBuf,
+) -> Result<(), window::OpenWindowError> {
+    if !path.is_absolute() || !crate::document::is_supported_markdown_path(&path) {
+        return Err(window::OpenWindowError::OpenFailed {
+            message: "Invalid Markdown file path.".into(),
+        });
+    }
+    let launches = app.state::<LaunchDocuments>();
+    if let Some(holder) = app
+        .state::<WindowDocuments>()
+        .window_holding(&path_to_string(&path))
+        .and_then(|label| app.get_webview_window(&label))
+    {
+        deliver_launch(&launches, holder, Some(path));
+        return Ok(());
+    }
+    let label = app.state::<WindowNumbering>().next_label();
+    launches.queue(&label, Some(path), true);
+    window::create_window(app, label.clone(), Some(reference))
+        .map(|_| ())
+        .inspect_err(|_| {
+            launches.take(&label);
+        })
+}
+
+fn deliver_launch<R: Runtime>(
+    launches: &LaunchDocuments,
+    target: WebviewWindow<R>,
+    path: Option<PathBuf>,
+) {
     // A window still starting up shows itself when ready, so showing it here would show it early.
     let visible = target.is_visible().unwrap_or(false);
 

@@ -12,7 +12,9 @@ import { activateDocumentTab } from "./tabWorkflows";
 export const showDocumentOpenedElsewhere = (path: string) => {
   const tab = findTabByPath(useSessionStore.getState(), path);
 
-  return tab ? activateDocumentTab(tab.id) : false;
+  if (!tab) return false;
+  useSessionStore.getState().keepTab(tab.id);
+  return activateDocumentTab(tab.id);
 };
 
 /**

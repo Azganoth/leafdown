@@ -118,6 +118,7 @@ export interface ArticleNavigatorEntryActions {
 
 interface ArticleNavigatorProps {
   folderSelector?: ReactNode;
+  fileBookmarkItem?: (path: string) => ReactNode;
   actions?: ArticleNavigatorEntryActions;
   activeArticlePath: string | null;
   fileIconStyle?: FileIconStyle;
@@ -141,6 +142,7 @@ type ArticleNavigatorEdit =
 
 export function ArticleNavigator({
   folderSelector,
+  fileBookmarkItem,
   actions,
   activeArticlePath,
   fileIconStyle = "neutral",
@@ -433,6 +435,7 @@ export function ArticleNavigator({
                       <FileTextIcon />
                       {t("articleNavigator.menu.open")}
                     </ContextMenuItem>
+                    {fileBookmarkItem?.(menuTarget.path)}
                   </ContextMenuGroup>
                   <ContextMenuSeparator />
                 </>

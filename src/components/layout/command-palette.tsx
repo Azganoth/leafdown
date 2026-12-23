@@ -1,3 +1,4 @@
+import { FileTextIcon, FolderIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -27,11 +28,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { ShortcutKeys } from "@/components/ui/shortcut-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  activateNamedFolder,
-  runNamedFolderAction,
-  useNamedFoldersStore,
-} from "@/features/session";
+import { openBookmark, runNamedFolderAction, useNamedFoldersStore } from "@/features/session";
 import { useLocalization } from "@/lib/i18n";
 
 interface CommandPaletteProps {
@@ -84,17 +81,18 @@ function PaletteContent({ commandState, onExecute, onOpenChange }: CommandPalett
     ...namedFolders.map((folder) => ({
       id: `namedFolder:${folder.id}`,
       label: folder.name,
-      menuPath: `${t("session.bookmarks.title")} › ${folder.name}`,
-      kind: "folder" as const,
-      folderId: folder.contextId,
+      menuPath: `${t("session.bookmarks.title")} › ${folder.name} › ${folder.path}`,
+      kind: "bookmark" as const,
+      bookmark: folder,
     })),
   ];
   const results = searchPaletteCommands(items, query);
   const activeCommand =
     results.find(
       (item) =>
-        item.id === selectedId && (item.kind === "folder" || commandState(item.commandId).enabled),
-    ) ?? results.find((item) => item.kind === "folder" || commandState(item.commandId).enabled);
+        item.id === selectedId &&
+        (item.kind === "bookmark" || commandState(item.commandId).enabled),
+    ) ?? results.find((item) => item.kind === "bookmark" || commandState(item.commandId).enabled);
 
   const execute = (item: (typeof items)[number]) => {
     if (item.kind === "command" && !commandState(item.commandId).enabled) {
@@ -108,7 +106,7 @@ function PaletteContent({ commandState, onExecute, onOpenChange }: CommandPalett
       if (item.kind === "command") {
         onExecute(item.commandId);
       } else {
-        void runNamedFolderAction(() => activateNamedFolder(item.folderId));
+        void runNamedFolderAction(() => openBookmark(item.bookmark));
       }
     });
   };
@@ -172,6 +170,8 @@ function PaletteContent({ commandState, onExecute, onOpenChange }: CommandPalett
                         onSelect={() => execute(item)}
                         value={id}
                       >
+                        {item.kind === "bookmark" &&
+                          (item.bookmark.isFile ? <FileTextIcon /> : <FolderIcon />)}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{label}</span>
                           <span className="block truncate text-xs text-muted-foreground">

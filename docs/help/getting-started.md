@@ -53,7 +53,7 @@ Close one tab with **File > Close document** (`Mod+W`). Leafdown asks before dis
 
 **File > Quit** (`Mod+Q`) keeps your windows, tabs, and unsaved edits for the next launch when **Preferences > Files > Restore session** is on, as it is by default. Turn it off to have quitting ask about unsaved changes instead.
 
-To keep distinct sets of tabs and drafts, use **File > Bookmarks…**. Bookmarks remain available with restoration off, and closing their windows parks them. See [File and folder workflows](file-and-folder-workflows.md).
+To keep distinct sets of tabs and drafts, use **File > Bookmarks…**. File and folder bookmarks remain available with restoration off. Closing a bookmarked folder parks its session. See [File and folder workflows](file-and-folder-workflows.md).
 
 If another program changed a file, Leafdown warns before overwriting it. If the file went missing, Save offers Save as.
 

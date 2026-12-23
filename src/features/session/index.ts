@@ -4,6 +4,7 @@ export {
   NamedFoldersDialog,
   NamedFoldersList,
 } from "./components/named-folders";
+export { useFileBookmark } from "./hooks/useFileBookmark";
 export { useNamedFolders } from "./hooks/useNamedFolders";
 export { useNamedFoldersStore } from "./stores/namedFolders";
 export {
@@ -59,6 +60,7 @@ export {
 export {
   notifyOpenMarkdownFileError,
   openFolderContextAtPath,
+  openBookmark,
   openLaunchDocuments,
   openMarkdownFileAtPath,
   pickAndOpenFolderContext,

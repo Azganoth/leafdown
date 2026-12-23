@@ -2,7 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { scanFolderContext, selectFolderContextPath } from "@/features/folder-context";
 import { SequentialTaskQueue } from "@/lib/async";
-import { isSamePath } from "@/lib/path";
+import { getPathParts, isSamePath } from "@/lib/path";
 import { notifyError } from "@/lib/toast";
 
 import { useNamedFoldersStore } from "../stores/namedFolders";
@@ -16,7 +16,7 @@ import {
   editNamedFolder,
   listNamedFolders,
   selectNamedFolder,
-  type NamedFolder,
+  type Bookmark,
 } from "./namedFoldersApi";
 import { cancelOpenSessionTransitions, runAfterPendingSaves } from "./sessionTasks";
 import { confirmDiscardAllDocumentChanges } from "./unsavedChanges";
@@ -58,6 +58,18 @@ export const createBookmark = (name: string, path: string) =>
     }
   });
 
+export const createFileBookmark = async (name: string, path: string) => {
+  if (!name.trim() || !path.trim()) return false;
+  await createNamedFolder(crypto.randomUUID(), name.trim(), path.trim(), true);
+  await refreshNamedFolders();
+  return true;
+};
+
+export const toggleFileBookmark = (path: string, bookmark?: Bookmark) =>
+  runNamedFolderAction(() =>
+    bookmark ? removeNamedFolder(bookmark) : createFileBookmark(getPathParts(path).name, path),
+  );
+
 export const keepNamedFolder = (name: string) => {
   const path = getSessionFolderPath(useSessionStore.getState());
   return path ? createBookmark(name, path) : Promise.resolve(false);
@@ -73,7 +85,7 @@ export const activateNamedFolder = (
     const state = useNamedFoldersStore.getState();
     const target =
       state.sessions.find((folder) => folder.id === id) ??
-      state.folders.find((folder) => folder.contextId === id);
+      state.folders.find((folder) => !folder.isFile && folder.contextId === id);
     if (id === state.activeId && !newWindow) {
       activateOwnedTab(documentPath);
       return true;
@@ -106,7 +118,7 @@ export const activateNamedFolder = (
         useNamedFoldersStore.setState({ activeId: id });
         useSessionStore.getState().reset();
         if (selected.session) {
-          await restoreContextSession(selected.session, preparedFolder);
+          await restoreContextSession(selected.session, preparedFolder, documentPath);
         }
         forgetContextSnapshots();
         activateOwnedTab(documentPath);
@@ -125,6 +137,7 @@ const activateOwnedTab = (path?: string) => {
   const tab = findTabByPath(useSessionStore.getState(), path);
   if (tab) {
     useSessionStore.getState().activateTab(tab.id);
+    useSessionStore.getState().keepTab(tab.id);
   }
 };
 
@@ -142,7 +155,7 @@ export const locateNamedFolder = async (id: string) => {
   await refreshNamedFolders();
 };
 
-export const removeNamedFolder = async (folder: NamedFolder) => {
+export const removeNamedFolder = async (folder: Bookmark) => {
   await editNamedFolder(folder.id, {
     remove: true,
   });

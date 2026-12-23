@@ -10,9 +10,12 @@ import {
 } from "@/commands";
 import type { CalloutTypeChoice, CalloutTypeChoices } from "@/features/editor";
 import type { RecentItem } from "@/features/preferences";
+import { createSavedDocument } from "@/test/factories/document";
 import { TEST_MARKDOWN_FILE_PATH, TEST_NOTES_FOLDER_PATH } from "@/test/fixtures/paths";
+import { setDefaultSession } from "@/test/utils/appStores";
 import { withMacUserAgent, withWindowsUserAgent } from "@/test/utils/platform";
 import { renderWithUser, screen, waitFor, within } from "@/test/utils/react";
+import { getLastInvokeArgs, mockInvokeCommands } from "@/test/utils/tauri";
 
 import { CommandMenubar } from "./command-menubar";
 
@@ -119,6 +122,38 @@ describe("CommandMenubar", () => {
       expect(
         [...item.querySelectorAll('[data-slot="keycap"]')].map((key) => key.textContent),
       ).toEqual(labels);
+    });
+  });
+
+  it("toggles the active saved file by path identity", async () => {
+    setDefaultSession({ activeDocument: createSavedDocument({ path: "C:/Notes/Read.md" }) });
+    const file = {
+      id: "read",
+      contextId: null,
+      isFile: true,
+      name: "Read.md",
+      path: "c:/notes/read.md",
+      windowLabel: null,
+      hasUnsavedDrafts: false,
+    };
+    mockInvokeCommands({
+      create_named_folder: () => null,
+      edit_named_folder: () => undefined,
+      list_named_folders: () => ({ revision: 1, folders: [file], sessions: [] }),
+    });
+    const { user } = renderCommandMenuBar();
+    await user.click(screen.getByRole("menuitem", { name: "File" }));
+    await user.click(menuItem("Bookmark file"));
+    expect(getLastInvokeArgs("create_named_folder")).toMatchObject({
+      name: "Read.md",
+      path: "C:/Notes/Read.md",
+      isFile: true,
+    });
+    await user.click(screen.getByRole("menuitem", { name: "File" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove bookmark" }));
+    expect(getLastInvokeArgs("edit_named_folder")).toEqual({
+      id: "read",
+      changes: { remove: true },
     });
   });
 

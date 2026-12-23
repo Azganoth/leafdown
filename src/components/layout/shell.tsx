@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
+import { BookmarkIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { ARTICLE_NAVIGATOR_ENTRY_ACTIONS, getCommandLabelId, useAppCommands } from "@/commands";
@@ -14,6 +14,7 @@ import { EmptyFolderScreen } from "@/components/screens/empty-folder-screen";
 import { FolderOnlyScreen } from "@/components/screens/folder-only-screen";
 import { WelcomeScreen } from "@/components/screens/welcome-screen";
 import { Button } from "@/components/ui/button";
+import { ContextMenuItem } from "@/components/ui/context-menu";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DiagnosticsDialog } from "@/features/diagnostics";
@@ -41,6 +42,7 @@ import {
   useFolderSearchSession,
   useSessionStore,
   useWindowDocuments,
+  useFileBookmark,
   useNamedFolders,
   useNamedFoldersStore,
   NamedFolderSelector,
@@ -246,6 +248,7 @@ export function Shell() {
                         />
                       ) : (
                         <ArticleNavigator
+                          fileBookmarkItem={renderFileBookmarkItem}
                           folderSelector={<NamedFolderSelector />}
                           actions={ARTICLE_NAVIGATOR_ENTRY_ACTIONS}
                           activeArticlePath={activeArticlePath}
@@ -335,4 +338,20 @@ export function Shell() {
 
 function DeveloperRenderFailure(): never {
   throw new Error("Developer tools simulated document surface render failure.");
+}
+
+const renderFileBookmarkItem = (path: string) => <FileBookmarkItem path={path} />;
+
+interface FileBookmarkItemProps {
+  path: string;
+}
+function FileBookmarkItem({ path }: FileBookmarkItemProps) {
+  const { t } = useLocalization();
+  const { label, busy, toggle } = useFileBookmark(path);
+  return (
+    <ContextMenuItem disabled={busy} onClick={toggle}>
+      <BookmarkIcon />
+      {t(label)}
+    </ContextMenuItem>
+  );
 }

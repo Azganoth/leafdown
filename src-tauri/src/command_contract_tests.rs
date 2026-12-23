@@ -19,6 +19,10 @@ fn named_folder_boundary_uses_camel_case_payloads_and_stable_error_tags() {
     }));
     assert!(changes.is_ok());
     assert_eq!(
+        serde_json::to_value(KeptSessionError::FileUnavailable).unwrap(),
+        serde_json::json!({"kind":"fileUnavailable"})
+    );
+    assert_eq!(
         serde_json::to_value(KeptSessionError::ContextBusy).unwrap(),
         serde_json::json!({ "kind": "contextBusy" })
     );
@@ -711,12 +715,14 @@ fn folder_entry_commands_return_paths_the_folder_scan_reports() {
         .expect("command should create an article"),
     );
     let renamed = serialized(
-        tauri::async_runtime::block_on(folder::rename_entry_with_history(
-            History::new(Some(root.path("history"))),
-            root_path_string.clone(),
-            json_string(&article, "path").to_owned(),
-            "install".to_owned(),
-        ))
+        folder::rename_entry_with_history(
+            &History::new(Some(root.path("history"))),
+            &root_path_string,
+            json_string(&article, "path"),
+            "install",
+            &Default::default(),
+            &Default::default(),
+        )
         .expect("command should rename the article"),
     );
     let scan_value = serialized(
@@ -774,12 +780,14 @@ fn folder_entry_errors_serialize_with_frontend_error_kinds() {
         .expect_err("folder context root should be refused"),
     );
     let missing = serialized(
-        tauri::async_runtime::block_on(folder::rename_entry_with_history(
-            History::new(Some(root.path("history"))),
-            root_path_string.clone(),
-            path_string(root.path("missing.md").as_path()),
-            "other".to_owned(),
-        ))
+        folder::rename_entry_with_history(
+            &History::new(Some(root.path("history"))),
+            &root_path_string,
+            &path_string(root.path("missing.md").as_path()),
+            "other",
+            &Default::default(),
+            &Default::default(),
+        )
         .expect_err("missing entry should fail"),
     );
 

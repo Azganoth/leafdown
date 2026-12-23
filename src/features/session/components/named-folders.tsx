@@ -1,6 +1,7 @@
 import {
   BookmarkIcon,
   ChevronsUpDownIcon,
+  FileTextIcon,
   FolderIcon,
   FolderPlusIcon,
   SearchIcon,
@@ -25,7 +26,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useLocalization } from "@/lib/i18n";
 import { getPathParts, isSamePath } from "@/lib/path";
 
-import type { NamedFolder } from "../services/namedFoldersApi";
+import type { Bookmark } from "../services/namedFoldersApi";
 import {
   activateNamedFolder,
   keepNamedFolder,
@@ -33,6 +34,7 @@ import {
   runNamedFolderAction,
   showNamedFolders,
 } from "../services/namedFolderWorkflows";
+import { openBookmark } from "../services/openSession";
 import { useNamedFoldersStore } from "../stores/namedFolders";
 import { getSessionFolderPath, useSessionStore } from "../stores/session";
 import { NamedFolderDialog } from "./named-folder-dialog";
@@ -49,7 +51,7 @@ export function NamedFolderSelector() {
         render={<Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start" />}
       >
         <span className="min-w-0 flex-1 truncate text-left">
-          {folders.find((folder) => folder.contextId === activeId)?.name ??
+          {folders.find((folder) => !folder.isFile && folder.contextId === activeId)?.name ??
             (path ? getPathParts(path).name : t("session.bookmarks.title"))}
         </span>
         <ChevronsUpDownIcon />
@@ -68,11 +70,11 @@ export function NamedFolderSelector() {
 interface FolderChoice {
   name: string;
   path: string;
-  folder: NamedFolder | null;
+  folder: Bookmark | null;
   current: boolean;
 }
 interface FolderEditorState {
-  folder: NamedFolder | null;
+  folder: Bookmark | null;
 }
 interface FolderPickerProps {
   onSelected: () => void;
@@ -98,7 +100,9 @@ function FolderPicker({ onSelected }: FolderPickerProps) {
     path: folder.path,
     folder,
     current:
-      folder.contextId === activeId || Boolean(!activeId && path && isSamePath(folder.path, path)),
+      !folder.isFile &&
+      (folder.contextId === activeId ||
+        Boolean(!activeId && path && isSamePath(folder.path, path))),
   }));
   if (path && !choices.some((choice) => choice.current))
     choices.unshift({ name: getPathParts(path).name, path, folder: null, current: true });
@@ -315,14 +319,16 @@ function FolderRow({
             variant="ghost"
             size="default"
             aria-current={current ? "true" : undefined}
-            className="min-w-0 flex-1 justify-start font-normal hover:bg-transparent dark:hover:bg-transparent"
+            aria-label={name}
+            aria-description={path}
+            className="h-auto min-w-0 flex-1 justify-start py-2 font-normal hover:bg-transparent dark:hover:bg-transparent"
             onClick={() =>
               void runNamedFolderAction(async () => {
-                if (!folder || (await activateNamedFolder(folder.contextId))) onSelected();
+                if (!folder || (await openBookmark(folder))) onSelected();
               })
             }
           >
-            <span className="truncate">{name}</span>
+            <BookmarkLabel name={name} path={path} isFile={folder?.isFile} />
           </Button>
         </FolderTooltip>
         <FolderTooltip content={bookmarkLabel}>
@@ -352,9 +358,7 @@ function FolderRow({
             <ContextMenuSeparator />
             <ContextMenuGroup>
               <ContextMenuItem
-                onClick={() =>
-                  void runNamedFolderAction(() => activateNamedFolder(folder.contextId, true))
-                }
+                onClick={() => void runNamedFolderAction(() => openBookmark(folder, true))}
               >
                 {t("session.bookmarks.newWindow")}
               </ContextMenuItem>
@@ -363,6 +367,23 @@ function FolderRow({
         )}
       </ContextMenuContent>
     </ContextMenu>
+  );
+}
+
+interface BookmarkLabelProps {
+  name: string;
+  path: string;
+  isFile?: boolean;
+}
+function BookmarkLabel({ name, path, isFile }: BookmarkLabelProps) {
+  return (
+    <>
+      {isFile ? <FileTextIcon /> : <FolderIcon />}
+      <span className="flex min-w-0 flex-col text-left">
+        <span className="truncate">{name}</span>
+        <span className="truncate text-xs text-muted-foreground">{path}</span>
+      </span>
+    </>
   );
 }
 
@@ -377,10 +398,14 @@ export function NamedFoldersList() {
       {folders.map((folder) => (
         <Button
           key={folder.id}
+          className="h-auto min-w-0 justify-start py-2"
+          aria-label={folder.name}
+          aria-description={folder.path}
+          title={folder.path}
           variant="outline"
-          onClick={() => void runNamedFolderAction(() => activateNamedFolder(folder.contextId))}
+          onClick={() => void runNamedFolderAction(() => openBookmark(folder))}
         >
-          {folder.name}
+          <BookmarkLabel name={folder.name} path={folder.path} isFile={folder.isFile} />
         </Button>
       ))}
     </section>

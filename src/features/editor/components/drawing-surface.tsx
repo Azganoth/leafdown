@@ -1,7 +1,9 @@
 import { BrushElementModel } from "@blocksuite/affine-model";
-import { Bound } from "@blocksuite/global/utils";
+import { Bound, getCommonBoundWithRotation } from "@blocksuite/global/utils";
 import {
   FocusIcon,
+  ScanIcon,
+  EllipsisIcon,
   Redo2Icon,
   Trash2Icon,
   Undo2Icon,
@@ -13,12 +15,21 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ShortcutKeys } from "@/components/ui/shortcut-keys";
 import { Toolbar, ToolbarButton } from "@/components/ui/toolbar";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { drawingId, fitsDrawing, type DrawingScene, type Bounds } from "@/features/document";
 import { requestConfirmation } from "@/lib/confirmation";
 import { useLocalization } from "@/lib/i18n";
-import { getDocumentLinkTarget, getPathParts } from "@/lib/path";
+import { getShortcutKeys } from "@/lib/keyboardShortcut";
+import { getRelativePath, getPathParts, isSamePath } from "@/lib/path";
 import { notifyError } from "@/lib/toast";
 
 import {
@@ -45,6 +56,7 @@ import {
   DrawingColor,
   type ColorRequest,
 } from "./drawing-tools";
+import { DrawingTooltips } from "./drawing-tooltips";
 
 interface Props extends DrawingDialogProps {
   scene: DrawingScene;
@@ -71,10 +83,12 @@ const same = (a: DrawingScene, b: DrawingScene) =>
 function DrawingAction({
   label,
   children,
+  shortcut,
   ...rest
 }: {
   label: string;
   children: React.ReactNode;
+  shortcut?: string[];
   onClick: () => void;
   disabled?: boolean;
   "aria-expanded"?: boolean;
@@ -92,7 +106,10 @@ function DrawingAction({
           </ToolbarButton>
         }
       />
-      <TooltipContent side="left">{label}</TooltipContent>
+      <TooltipContent side="left">
+        {label}
+        {shortcut && <ShortcutKeys keys={shortcut} size="sm" />}
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -121,7 +138,7 @@ export default function DrawingSurface(props: Props) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const bounds = useDrawingBounds(request.container);
   const [color, setColor] = useState<ColorRequest>();
-  const restoreFocus = useRef(false);
+  const restoreFocus = useRef(true);
   const displayed = useRef<EdgelessScene | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const runtime = useRef<EdgelessScene | null>(null);
@@ -131,6 +148,7 @@ export default function DrawingSurface(props: Props) {
   });
   const [generation, setGeneration] = useState(0);
   const [tool, setTool] = useState("");
+  const marker = useRef(false);
   const pendingSelection = useRef<string[]>([]);
   const nativeStep = useRef<"undo" | "redo" | null>(null);
   const paste = async (clip: DrawingClip) => {
@@ -341,6 +359,7 @@ export default function DrawingSurface(props: Props) {
       displayed.current?.dispose();
       displayed.current = session;
       session.editor.style.visibility = "";
+      session.marker = marker.current;
       if (restoreFocus.current) {
         session.editor.std.host.focus({ preventScroll: true });
         restoreFocus.current = false;
@@ -359,17 +378,20 @@ export default function DrawingSurface(props: Props) {
         select(id);
       });
       const unwatch = gfx.tool.currentToolName$.subscribe((value) => {
+        session.editor.dataset.tool = value;
         setTool(value);
         schedule();
       });
       host.addEventListener(
         "leafdown-color",
         (event) => {
-          const detail = (event as CustomEvent<ColorRequest>).detail;
+          const detail = (event as CustomEvent<Omit<ColorRequest, "rect">>).detail;
           const currentColor = session.color(detail.color || "transparent");
           setPanel(null);
           setColor({
-            color: currentColor === "transparent" ? "#ffffff" : currentColor,
+            anchor: detail.anchor,
+            rect: detail.anchor.getBoundingClientRect(),
+            color: currentColor === "transparent" ? "#ffffff" : currentColor.slice(0, 7),
             select: detail.select,
           });
         },
@@ -393,7 +415,8 @@ export default function DrawingSurface(props: Props) {
       host.addEventListener(
         "leafdown-marker",
         (event) => {
-          session.marker = (event as CustomEvent<boolean>).detail;
+          marker.current = (event as CustomEvent<boolean>).detail;
+          session.marker = marker.current;
         },
         { signal },
       );
@@ -426,7 +449,14 @@ export default function DrawingSurface(props: Props) {
       window.addEventListener("pointerup", finish, { signal });
       window.addEventListener("pointercancel", finish, { signal });
       window.addEventListener("blur", finish, { signal });
-      host.addEventListener("leafdown-link", () => setPanel("links"), { signal });
+      host.addEventListener(
+        "leafdown-link",
+        () => {
+          gfx.tool.setTool("default");
+          setPanel("links");
+        },
+        { signal },
+      );
       host.addEventListener("leafdown-media", () => picker.current?.click(), { signal });
       host.addEventListener(
         "leafdown-insert",
@@ -474,9 +504,13 @@ export default function DrawingSurface(props: Props) {
     [],
   );
   const card = (path: string) => {
-    const target = getDocumentLinkTarget(documentPath, path);
+    if (documentPath && isSamePath(documentPath, path)) {
+      notifyError(t("drawing.sameFile"));
+      return;
+    }
+    const target = documentPath && getRelativePath(getPathParts(documentPath).parent, path);
     if (!target || target.startsWith("/") || target.includes(":") || target.includes("\\")) {
-      notifyError(t("drawing.relative"));
+      notifyError(t(documentPath ? "drawing.otherDrive" : "drawing.openPath"));
       return;
     }
     const session = runtime.current;
@@ -531,6 +565,25 @@ export default function DrawingSurface(props: Props) {
     session.gfx.selection.set({ elements: id ? [session.native(id)] : [] });
     focus(session, items.find((item) => item.id === id)?.bounds);
   };
+  const zoomSelection = () => {
+    const session = runtime.current;
+    if (!session) return;
+    const ids = new Set(session.gfx.selection.selectedIds.map((id) => session.id(id)));
+    const targets = items
+      .filter((item) => ids.has(item.id))
+      .map((item) => {
+        const [x, y, w, h] = item.bounds;
+        return { x, y, w, h, rotate: "rotation" in item ? item.rotation : 0 };
+      });
+    if (targets.length) {
+      session.gfx.viewport.setViewportByBound(
+        getCommonBoundWithRotation(targets),
+        [74, 20, 94, 20],
+        false,
+      );
+      session.editor.std.host.focus({ preventScroll: true });
+    }
+  };
   const apply = (item: Item) => {
     const next = putItem(scene, item);
     if (!fitsDrawing(next)) return notifyError(t("drawing.limit"));
@@ -549,6 +602,7 @@ export default function DrawingSurface(props: Props) {
         picker.current?.click();
         return;
       case "card":
+        tools.setTool("default");
         setPanel("links");
         return;
       case "select":
@@ -590,12 +644,14 @@ export default function DrawingSurface(props: Props) {
             }
           : undefined
       }
+      initialFocus={false}
       tabIndex={-1}
       onPointerDownCapture={(event) => {
         if (!host?.contains(event.target as Node))
           runtime.current?.editor.std.selection.clear(["text"]);
       }}
       onKeyDownCapture={(event) => {
+        if (!event.currentTarget.contains(event.target as Node)) return;
         const shortcut = event.ctrlKey || event.metaKey;
         const key = event.key.toLowerCase();
         const session = runtime.current;
@@ -670,7 +726,10 @@ export default function DrawingSurface(props: Props) {
         ) {
           event.preventDefault();
           event.stopPropagation();
-          if (key === "@") setPanel("links");
+          if (key === "@") {
+            session?.gfx.tool.setTool("default");
+            setPanel("links");
+          }
           return;
         }
         if (shortcut && ["s", "z", "y"].includes(key)) {
@@ -723,8 +782,11 @@ export default function DrawingSurface(props: Props) {
           {t(status === "failed" ? "drawing.unavailable" : "drawing.loading")}
         </p>
       )}
+      <DrawingTooltips host={host} />
       <input
         ref={picker}
+        tabIndex={-1}
+        hidden
         className="hidden"
         type="file"
         accept="image/png,image/jpeg,image/webp"
@@ -739,13 +801,22 @@ export default function DrawingSurface(props: Props) {
           <XIcon />
         </DrawingAction>
         <DrawingAction
-          label={t("drawing.focus")}
-          onClick={() => navigate(request.reference?.id ?? "")}
+          label={t("drawing.all")}
+          onClick={() => {
+            const session = runtime.current;
+            if (session) {
+              focus(session);
+              session.editor.std.host.focus({ preventScroll: true });
+            }
+          }}
         >
+          <ScanIcon />
+        </DrawingAction>
+        <DrawingAction label={t("drawing.focus")} disabled={!active} onClick={zoomSelection}>
           <FocusIcon />
         </DrawingAction>
         <DrawingAction
-          label={t("drawing.all")}
+          label={t("drawing.objects")}
           aria-expanded={panel === "objects"}
           onClick={() => setPanel(panel === "objects" ? null : "objects")}
         >
@@ -753,6 +824,7 @@ export default function DrawingSurface(props: Props) {
         </DrawingAction>
         <DrawingAction
           label={t("drawing.undo")}
+          shortcut={getShortcutKeys({ key: "z", mod: true })}
           disabled={!history.canStep(false)}
           onClick={() => step(false)}
         >
@@ -760,6 +832,7 @@ export default function DrawingSurface(props: Props) {
         </DrawingAction>
         <DrawingAction
           label={t("drawing.redo")}
+          shortcut={getShortcutKeys({ key: "z", mod: true, shift: true })}
           disabled={!history.canStep(true)}
           onClick={() => step(true)}
         >
@@ -779,33 +852,64 @@ export default function DrawingSurface(props: Props) {
         {active && "title" in active && (
           <DrawingAction
             label={t("drawing.deleteFrame")}
+            shortcut={["Delete"]}
             disabled={active.locked}
             onClick={() => deleteSelected(active)}
           >
             <Trash2Icon />
           </DrawingAction>
         )}
-        {removeDrawing && !active && !linked && (items.length > 0 || !!scene.owner) && (
-          <DrawingAction
-            label={t("drawing.remove")}
-            onClick={() => {
-              close();
-              removeDrawing();
-            }}
-          >
-            <Trash2Icon />
-          </DrawingAction>
+        {removeDrawing && !linked && (items.length > 0 || !!scene.owner) && (
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <DropdownMenuTrigger
+                    render={
+                      <ToolbarButton
+                        aria-label={t("drawing.more")}
+                        render={<Button variant="ghost" size="icon-sm" />}
+                      >
+                        <EllipsisIcon />
+                      </ToolbarButton>
+                    }
+                  />
+                }
+              />
+              <TooltipContent side="left">{t("drawing.more")}</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent side="left" className="w-max">
+              <DropdownMenuGroup>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => {
+                    close();
+                    removeDrawing();
+                  }}
+                >
+                  <Trash2Icon />
+                  {t("drawing.remove")}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </Toolbar>
       {color ? (
         <DrawingColor request={color} close={() => setColor(undefined)} />
       ) : panel === "links" ? (
-        <DrawingLinks paths={paths} link={card} close={() => setPanel(null)} />
+        <DrawingLinks
+          documentPath={documentPath}
+          paths={paths}
+          link={card}
+          close={() => setPanel(null)}
+        />
       ) : (
         panel === "objects" && (
           <div className="drawing-panel">
+            <h2 className="font-medium">{t("drawing.objects")}</h2>
             <DrawingSelect
-              label={t("drawing.focus")}
+              label={t("drawing.choose")}
               value={selected}
               onChange={navigate}
               options={[

@@ -103,7 +103,7 @@ export interface DrawingRequest {
 }
 export const requestDrawing = (
   view: EditorView,
-  mode: DrawingRequest["mode"],
+  mode: DrawingRequest["mode"] | "overview",
   position?: number,
 ) => {
   const { doc, selection } = view.state;
@@ -114,8 +114,8 @@ export const requestDrawing = (
     position ?? selected?.to ?? (selection.$to.depth ? selection.$to.after() : selection.to);
   let baseline = doc;
   const request: DrawingRequest = {
-    mode,
-    reference,
+    mode: mode === "overview" ? "surface" : mode,
+    reference: mode === "overview" ? undefined : reference,
     container: view.dom.closest<HTMLElement>('[data-slot="card-content"]'),
     unlink: (id) => {
       if (view.isDestroyed || view.state.doc !== baseline) return false;

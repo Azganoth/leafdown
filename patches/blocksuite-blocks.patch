@@ -16,7 +16,7 @@ diff --git a/dist/root-block/edgeless/components/toolbar/tools.js b/dist/root-bl
 -        content: html `<edgeless-template-button .edgeless=${edgeless}>
 -    </edgeless-template-button>`,
 +        name: 'Media',
-+        content: html `<button title="Add image" aria-label="Add image"
++        content: html `<button type="button" aria-label="Add image"
 +          style="cursor:pointer;background:none;border:none;padding:4px;transform:rotate(-6deg) translateY(6px)"
 +          @click=${() => edgeless.host.dispatchEvent(new CustomEvent('leafdown-media',{bubbles:true}))}>
 +          <svg width="66" height="52" viewBox="0 0 66 52">
@@ -24,7 +24,7 @@ diff --git a/dist/root-block/edgeless/components/toolbar/tools.js b/dist/root-bl
 +            <rect x="3" y="8" width="54" height="40" rx="5" fill="#83caff" stroke="white" stroke-width="3"/>
 +            <circle cx="42" cy="19" r="5" fill="#fff5b2"/>
 +            <path d="M5 41L19 23L32 36L40 29L55 43V46H5Z" fill="#28745f"/>
-+          </svg></button>`,
++          </svg><affine-tooltip>Add image</affine-tooltip></button>`,
      });
      return tools;
 diff --git a/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js b/dist/root-block/edgeless/components/toolbar/link/link-tool-button.js
@@ -221,21 +221,85 @@ diff --git a/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js b/d
 +import { drawingColor } from '../../panel/color-panel.js';
  import { css, html, LitElement } from 'lit';
  import { property } from 'lit/decorators.js';
-@@ -77,4 +78,13 @@
+@@ -61,2 +62,51 @@
++    edgeless-slide-menu {
++      position: relative;
++      height: 41px;
++    }
++    edgeless-slide-menu::before {
++      content: '';
++      position: absolute;
++      inset: 0;
++      background: var(--affine-background-overlay-panel-color);
++      border: 1px solid var(--affine-border-color);
++      border-radius: 8px 8px 0 0;
++      border-bottom: none;
++    }
++    edgeless-slide-menu::part(scroller) {
++      height: 53px;
++      margin-top: -12px;
++      padding-top: 12px;
++      overflow-y: hidden;
++      background: transparent;
++      border-color: transparent;
++    }
++    button {
++      position: relative;
++      overflow: clip;
++      overflow-clip-margin: 10px;
++      height: 40px;
++      width: 36px;
++      padding: 0;
++      cursor: pointer;
++      border: none;
++      border-radius: 6px;
++      background: transparent;
++    }
++    button:focus-visible {
++      outline: 2px solid var(--affine-primary-color);
++      outline-offset: -2px;
++    }
++    button svg {
++      position: absolute;
++      inset: auto 0 0;
++      margin-inline: auto;
++      pointer-events: none;
++      transform: translateY(24px);
++    }
++    button:is(:hover, :focus-visible) svg { transform: translateY(19px); }
++    button[aria-pressed=true] svg { transform: translateY(0); }
++    @media (prefers-reduced-motion: no-preference) {
++      button svg { transition: transform 150ms ease-out; }
++    }
+     .menu-content {
+       display: flex;
+@@ -77,4 +127,25 @@
        <edgeless-slide-menu>
          <div class="menu-content">
-+          <button title="Pen" style="background:none;border:none;cursor:pointer"
-+            @click=${()=>{this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-marker',{bubbles:true,detail:false}));this.onChange({lineWidth:4});}}>
-+            <svg width="22" height="36" viewBox="0 0 22 36"><path fill="#ddd" d="M4 36V21L11 0L18 21V36Z"/><path fill="#888" d="M9 36V21H13V36Z"/></svg>
++          <button type="button" aria-label="Pen" aria-pressed=${this.edgeless.doc.leafdownMarker === false}
++            @click=${() => {
++              if (this.edgeless.doc.leafdownMarker === false) return;
++              this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-marker', { bubbles: true, detail: false }));
++              this.onChange({ lineWidth: 4 });
++              this.requestUpdate();
++            }}>
++            <affine-tooltip>Pen</affine-tooltip>
++            <svg width="22" height="48" viewBox="0 0 22 48"><path fill="#ddd" d="M4 48V21L11 0L18 21V48Z"/><path fill="#888" d="M9 48V21H13V48Z"/></svg>
 +          </button>
-+          <button title="Highlighter" style="background:none;border:none;cursor:pointer"
-+            @click=${()=>{this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-marker',{bubbles:true,detail:true}));this.onChange({lineWidth:12});}}>
-+            <svg width="22" height="36" viewBox="0 0 22 36"><path fill="#8cf" d="M7 13V6L15 2V13Z"/><path fill="#777" d="M3 36V22L6 12H16L19 22V36Z"/><path stroke="#8cf" stroke-width="3" d="M2 34H20"/></svg>
++          <button type="button" aria-label="Highlighter" aria-pressed=${this.edgeless.doc.leafdownMarker === true}
++            @click=${() => {
++              if (this.edgeless.doc.leafdownMarker === true) return;
++              this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-marker', { bubbles: true, detail: true }));
++              this.onChange({ lineWidth: 12 });
++              this.requestUpdate();
++            }}>
++            <affine-tooltip>Highlighter</affine-tooltip>
++            <svg width="22" height="48" viewBox="0 0 22 48"><path fill="#8cf" d="M7 13V6L15 2V13Z"/><path fill="#777" d="M3 48V22L6 12H16L19 22V48Z"/><path stroke="#8cf" stroke-width="3" d="M2 46H20"/></svg>
 +          </button>
 +          <menu-divider .vertical=${true}></menu-divider>
            <edgeless-line-width-panel
              .selectedSize=${this._props$.value.lineWidth}
-@@ -85,6 +95,6 @@
+@@ -85,6 +156,6 @@
            <edgeless-one-row-color-panel
              .value=${color}
 -            .hasTransparent=${!this.edgeless.doc.awarenessStore.getFlag('enable_color_picker')}
@@ -676,10 +740,10 @@ diff --git a/dist/root-block/edgeless/components/panel/color-panel.js b/dist/roo
 -      </div>
 +      <button type="button" class="color-container" aria-label="Custom color"
 +        style="border:0;background:conic-gradient(#ff6171,#ffdb44,#43ce83,#57acff,#a473ff,#ff6171)"
-+        @click=${() => this.dispatchEvent(new CustomEvent('leafdown-color', {
++        @click=${event => this.dispatchEvent(new CustomEvent('leafdown-color', {
 +            bubbles: true, composed: true,
-+            detail: { color: this.value, select: value => this.onSelect(value) },
-+        }))}></button>
++            detail: { anchor: event.currentTarget, color: this.value, select: value => this.onSelect(value) },
++        }))}><affine-tooltip>Custom color</affine-tooltip></button>
        <slot name="custom"></slot>
      `;
 diff --git a/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js b/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js
@@ -809,3 +873,31 @@ diff --git a/dist/note-block/note-edgeless-block.js b/dist/note-block/note-edgel
 +const ACTIVE_NOTE_EXTRA_PADDING = 0;
  let EdgelessNoteBlockComponent = (() => {
      let _classSuper = toGfxBlockComponent(NoteBlockComponent);
+diff --git a/dist/frame-block/frame-block.js b/dist/frame-block/frame-block.js
+--- a/dist/frame-block/frame-block.js
++++ b/dist/frame-block/frame-block.js
+@@ -52,4 +52,8 @@
+             if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
+         }
++        createRenderRoot() {
++            if (!this.closest('edgeless-editor')?.doc?.leafdownCrops) return super.createRenderRoot();
++            return this.shadowRoot ?? this.attachShadow({ mode: 'open' });
++        }
+         get rootService() {
+             return this.std.getService('affine:page');
+@@ -102,4 +106,5 @@
+                 zIndex: `${frameIndex}`,
+                 backgroundColor,
++                boxSizing: 'border-box',
+                 height: '100%',
+                 width: '100%',
+diff --git a/dist/root-block/edgeless/components/toolbar/common/slide-menu.js b/dist/root-block/edgeless/components/toolbar/common/slide-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/common/slide-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/common/slide-menu.js
+@@ -193,5 +193,5 @@
+         </div>
+         <div
+-          class="menu-container"
++          class="menu-container" part="scroller"
+           style=${styleMap({ '--menu-height': this.height })}
+         >

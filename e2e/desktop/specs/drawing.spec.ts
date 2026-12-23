@@ -11,7 +11,22 @@ interface SavedDrawing {
 const draw = async (tool: "shape" | "brush" | "highlighter") => {
   const button = tool === "shape" ? "shape" : "brush";
   await $(".drawing-surface edgeless-" + button + "-tool-button").click();
-  if (tool === "highlighter") await $(".drawing-surface button[title=Highlighter]").click();
+  if (tool === "highlighter") {
+    const highlighter = $(".drawing-surface button[aria-label=Highlighter]");
+    const pen = $(".drawing-surface button[aria-label=Pen]");
+    const penTip = pen.$("svg");
+    const highlighterTip = highlighter.$("svg");
+    await expect(pen).toHaveAttribute("aria-pressed", "true");
+    await browser.waitUntil(
+      async () => (await penTip.getLocation()).y < (await highlighterTip.getLocation()).y,
+    );
+    await highlighter.click();
+    await expect(highlighter).toHaveAttribute("aria-pressed", "true");
+    await expect(pen).toHaveAttribute("aria-pressed", "false");
+    await browser.waitUntil(
+      async () => (await highlighterTip.getLocation()).y < (await penTip.getLocation()).y,
+    );
+  }
   const surface = $(".drawing-surface .affine-edgeless-viewport");
   const { width, height } = await surface.getSize();
   const { x, y } = await surface.getLocation();
@@ -48,8 +63,7 @@ describe("linked drawing frames", () => {
     const { drawing } = await getDesktopE2ERunContext();
     await openRecentPath(drawing.path);
     await $("[data-testid=active-document-host] .ProseMirror p").click();
-    await openMenu("View");
-    await (await findMenuItem((text) => text === "Drawing surface")).click();
+    await $('button[aria-label="Drawing surface"]').click();
     const surface = $(".drawing-surface .affine-edgeless-viewport");
     await surface.waitForDisplayed();
     const { width, height } = await surface.getSize();

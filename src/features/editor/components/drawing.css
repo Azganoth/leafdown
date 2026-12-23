@@ -56,6 +56,28 @@
   --affine-background-overlay-panel-color: #202020;
   --affine-primary-color: var(--primary);
 }
+.drawing-color .react-colorful {
+  @apply h-40 w-full;
+}
+.drawing-color .react-colorful__hue {
+  @apply mt-3 h-3 rounded-full;
+}
+.drawing-color .react-colorful__saturation {
+  @apply rounded-md border-none;
+}
+.drawing-color .react-colorful__pointer {
+  @apply size-4;
+}
+.drawing-host edgeless-editor[data-tool="brush"] affine-edgeless-root {
+  cursor:
+    url("./pen.svg?no-inline") 3 24,
+    crosshair !important;
+}
+.drawing-host edgeless-editor[data-tool="brush"][data-brush="highlighter"] affine-edgeless-root {
+  cursor:
+    url("./highlighter.svg?no-inline") 4 24,
+    crosshair !important;
+}
 .drawing-rail {
   @apply absolute inset-y-0 right-0 flex w-12 flex-col items-center gap-1 overflow-y-auto border-l bg-popover py-2 text-popover-foreground;
 }

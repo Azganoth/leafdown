@@ -24,8 +24,15 @@ vi.mock("@/components/screens/document-screen", () => ({
   ),
 }));
 
-const renderTabs = (onNewDocument = vi.fn()) =>
-  renderWithUser(<DocumentTabs newDocumentLabel="New" onNewDocument={onNewDocument} />);
+const renderTabs = (onNewDocument = vi.fn(), onOpenDrawing = vi.fn()) =>
+  renderWithUser(
+    <DocumentTabs
+      drawingEnabled
+      onOpenDrawing={onOpenDrawing}
+      newDocumentLabel="New"
+      onNewDocument={onNewDocument}
+    />,
+  );
 
 const getTabNames = () =>
   within(screen.getByRole("tablist", { name: "Open documents" }))
@@ -33,6 +40,14 @@ const getTabNames = () =>
     .map((tab) => tab.getAttribute("aria-label"));
 
 describe("DocumentTabs", () => {
+  it("opens the drawing for the active tab without inserting a frame", async () => {
+    setDefaultSession({ documents: [createUntitledDocument()] });
+    const open = vi.fn();
+    const { user } = renderTabs(vi.fn(), open);
+    await user.click(screen.getByRole("button", { name: "Drawing surface" }));
+    expect(open).toHaveBeenCalledOnce();
+  });
+
   it("shows a tab for each open document in order, with the active one selected", () => {
     setDefaultSession({
       documents: [

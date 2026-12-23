@@ -87,7 +87,13 @@ const textStyle = (l: DrawingLabel): TextStyleProps => ({
 
 export class EdgelessScene {
   readonly markers = new Set<string>();
-  marker = false;
+  get marker() {
+    return Reflect.get(this.doc, "leafdownMarker") === true;
+  }
+  set marker(value: boolean) {
+    Reflect.set(this.doc, "leafdownMarker", value);
+    this.editor.dataset.brush = value ? "highlighter" : "pen";
+  }
   initializeConnector(id: string) {
     const model = this.surface.getElementById(id);
     if (
@@ -131,6 +137,7 @@ export class EdgelessScene {
     if (!(model instanceof SurfaceBlockModel)) throw new Error("Missing drawing layer");
     this.surface = model;
     this.editor.doc = this.doc;
+    this.marker = false;
     this.doc.slots.blockUpdated.on((event) => {
       if (event.type === "add" && event.model instanceof FrameBlockModel)
         event.model.connectable = false;

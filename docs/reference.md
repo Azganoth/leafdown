@@ -364,12 +364,13 @@ No global shortcut or setting is added.
 | Surface | Command or key | Availability and state |
 | --- | --- | --- |
 | Insert menu, block insertion and command palette | **Drawing frame...** | At a boundary accepting a standalone frame. Offer **New frame** or a named existing frame. |
-| View menu and command palette | **Drawing surface** | Active document, including an untitled document or a drawing without linked frames. An unavailable drawing offers recovery. |
+| Tab bar, View menu and command palette | **Drawing surface** | Active document, including an untitled document or a drawing without linked frames. An unavailable drawing offers recovery. |
 | Selected preview | **Open drawing**, Enter or double-click | Open fitted to the linked frame. Offer **Retry** or **Relink frame...** for a broken reference when applicable. |
 | Selected preview | **Edit description...**, **Remove from page** | Affect only the selected occurrence, including unresolved references. |
-| Drawing dialog | **Focus frame**, **Crop...**, **Insert into document** | Require a frame. Insertion also requires a valid prose boundary. |
+| Drawing dialog | **Fit drawing**, **Zoom to selection**, **Objects** | Fit all content, fit the current selection or open the object list. |
+| Selected frame | **Insert into Page** | Requires a valid prose boundary. |
 | Drawing dialog | **Select / Hand**, **Frame**, **Connector**, **Link**, **Note**, **Pen / Highlighter**, **Eraser**, **Shape**, **Image** | Show the active tool and choices. Present object-specific styling and label actions on selection. |
-| Drawing dialog | **Delete frame**, **Remove drawing...** | An unlinked frame or an entirely unreferenced drawing, respectively. Removing the drawing requires confirmation. |
+| Drawing dialog | **Delete frame**, **More drawing actions > Delete drawing…** | Deleting a linked frame requires confirmation to remove its previews. Delete the whole drawing only after removing all references and confirming the move to Trash. |
 | Drawing dialog | **Undo** (`Mod+Z`), **Redo** (`Mod+Y`, `Mod+Shift+Z`) | Require corresponding history in the focused drawing or text editor. |
 | Drawing dialog | **Save** (`Mod+S`), **Save as** (`Mod+Shift+S`) | Use the owning document and its drawing. |
 | Drawing dialog | **Done**, Escape | Close after nested controls or unfinished gestures have yielded focus. |

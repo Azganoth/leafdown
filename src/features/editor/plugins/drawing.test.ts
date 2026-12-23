@@ -66,6 +66,29 @@ it("opens the document surface without a reference and uses the document bounds"
   expect(getMarkdown().trim()).toBe("No previews");
 });
 
+it("opens the overview independently of the selected preview and retains the insertion point", async () => {
+  const source = "![One](leafdown-frame:a)\n\nAfter";
+  const { root, view, getMarkdown } = await mount(source);
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, 0)));
+  const requests: DrawingRequest[] = [];
+  root.addEventListener("leafdown-drawing", (event) => {
+    event.preventDefault();
+    requests.push((event as CustomEvent<DrawingRequest>).detail);
+  });
+  requestDrawing(view, "surface");
+  requestDrawing(view, "overview");
+  expect(requests[0].reference?.id).toBe("a");
+  expect(requests[1].mode).toBe("surface");
+  expect(requests[1].reference).toBeUndefined();
+  expect(getMarkdown().trim()).toBe(source);
+  expect(
+    requests[1].insert({ id: "b", title: "Two", bounds: [0, 0, 100, 100], order: 1, scale: 1 }),
+  ).toBe(true);
+  expect(getMarkdown().trim()).toBe(
+    "![One](leafdown-frame:a)\n\n![Two](leafdown-frame:b)\n\nAfter",
+  );
+});
+
 it("removes only matching previews and restores them together in prose history", async () => {
   const source =
     "![One](leafdown-frame:a)\n\nProse\n\n![Keep](leafdown-frame:b)\n\n![Two](leafdown-frame:a)";

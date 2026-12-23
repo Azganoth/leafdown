@@ -213,7 +213,7 @@ export const EDITOR_COMMANDS = {
   "insert.heading4": insertHeadingCommand(4),
   "insert.heading5": insertHeadingCommand(5),
   "insert.heading6": insertHeadingCommand(6),
-  "view.drawing": viewCommand((view) => requestDrawing(view, "surface")),
+  "view.drawing": viewCommand((view) => requestDrawing(view, "overview")),
   "insert.drawing": viewCommand((view) => requestDrawing(view, "insert")),
   "insert.image": viewCommand(blockInsertion.insertImage),
   "insert.orderedList": viewCommand(blockInsertion.insertOrderedList),

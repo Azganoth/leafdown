@@ -1,20 +1,35 @@
-import { useState } from "react";
+import { FileTextIcon, FolderOpenIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { HexColorPicker } from "react-colorful";
 
 import { Button } from "@/components/ui/button";
+import {
+  Command,
+  CommandInput,
+  CommandList,
+  CommandEmpty,
+  CommandItem,
+  CommandGroup,
+} from "@/components/ui/command";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
   SelectTrigger,
   SelectValue,
   SelectItem,
+  SelectGroup,
 } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { ShortcutKeys } from "@/components/ui/shortcut-keys";
 import { Textarea } from "@/components/ui/textarea";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { type Bounds, selectMarkdownFilePath } from "@/features/document";
 import { useLocalization } from "@/lib/i18n";
-import { getPathIdentityKey, getPathParts } from "@/lib/path";
+import { getPathIdentityKey, getPathParts, getRelativePath, isSamePath } from "@/lib/path";
 
 import { withBounds, type Item } from "../utils/drawingGeometry";
 import type { Tool } from "../utils/drawingTools";
@@ -46,17 +61,21 @@ export function DrawingSelect({
         <SelectValue className="truncate" />
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false}>
-        {options.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            <span className="truncate">{item.label}</span>
-          </SelectItem>
-        ))}
+        <SelectGroup>
+          {options.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              <span className="truncate">{item.label}</span>
+            </SelectItem>
+          ))}
+        </SelectGroup>
       </SelectContent>
     </Select>
   );
 }
 
 export interface ColorRequest {
+  anchor: HTMLElement;
+  rect: DOMRect;
   color: string;
   select: (value: string) => void;
 }
@@ -64,97 +83,159 @@ export interface ColorRequest {
 export function DrawingColor({ request, close }: { request: ColorRequest; close: () => void }) {
   const { t } = useLocalization();
   const [value, setValue] = useState(request.color);
+  const valid = /^#[0-9a-f]{6}$/iu.test(value);
+  const preview = valid ? value : request.color;
   return (
-    <form
-      className="drawing-panel"
-      aria-label={t("drawing.color")}
-      onSubmit={(event) => {
-        event.preventDefault();
-        request.select(value);
-        close();
+    <Popover
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
       }}
     >
-      <Label>
-        {t("drawing.color")}
-        <Input
-          type="color"
-          className="h-12 flex-1 cursor-pointer p-1"
-          value={/^#[0-9a-f]{6}$/iu.test(value) ? value : "#ffffff"}
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </Label>
-      <Label>
-        {t("drawing.hex")}
-        <Input
-          className="flex-1"
-          value={value}
-          required
-          pattern="#[0-9a-fA-F]{6}"
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </Label>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={close}>
-          {t("drawing.cancel")}
-        </Button>
-        <Button type="submit">{t("drawing.accept")}</Button>
-      </div>
-    </form>
+      <PopoverContent
+        anchor={{
+          getBoundingClientRect: () =>
+            request.anchor.getClientRects().length
+              ? request.anchor.getBoundingClientRect()
+              : request.rect,
+        }}
+        side="top"
+        sideOffset={10}
+        className="drawing-color w-72 max-w-[calc(100vw-2rem)]"
+        finalFocus={() => (request.anchor.isConnected ? request.anchor : false)}
+      >
+        <PopoverTitle>{t("drawing.color")}</PopoverTitle>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!valid) return;
+            request.select(value);
+            close();
+          }}
+        >
+          <HexColorPicker color={preview} onChange={setValue} />
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor="drawing-hex">{t("drawing.hex")}</FieldLabel>
+            <span
+              className="size-6 shrink-0 rounded-md border"
+              style={{ backgroundColor: preview }}
+            />
+            <Input
+              className="min-w-0 flex-1 px-2 font-mono"
+              id="drawing-hex"
+              aria-invalid={!valid}
+              value={value}
+              spellCheck={false}
+              onChange={(event) => {
+                const next = event.target.value.trim();
+                setValue(/^[0-9a-f]{6}$/iu.test(next) ? "#" + next : next);
+              }}
+            />
+          </Field>
+          {!valid && <p className="text-sm text-destructive">{t("drawing.invalidColor")}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={close}>
+              {t("drawing.cancel")}
+            </Button>
+            <Button type="submit" disabled={!valid}>
+              {t("drawing.accept")}
+            </Button>
+          </div>
+        </form>
+      </PopoverContent>
+    </Popover>
   );
 }
 
 export function DrawingLinks({
   paths,
+  documentPath,
   link,
   close,
 }: {
   paths: string[];
+  documentPath: string | null;
   link: (path: string) => void;
   close: () => void;
 }) {
-  const [query, setQuery] = useState("");
   const { t } = useLocalization();
+  const input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const filter = query.trim().toLowerCase();
+  const directory = documentPath && getPathParts(documentPath).parent;
+  const matches =
+    documentPath && directory !== null
+      ? paths.filter(
+          (path) =>
+            !isSamePath(documentPath, path) &&
+            path.toLowerCase().includes(filter) &&
+            getRelativePath(directory, path) !== null,
+        )
+      : [];
   return (
-    <div role="dialog" className="drawing-panel" aria-label={t("drawing.card")}>
-      <Input
-        ref={(node) => {
-          node?.focus();
-        }}
-        placeholder={t("drawing.search")}
-        aria-label={t("drawing.search")}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <div className="flex max-h-56 flex-col overflow-auto">
-        {paths
-          .filter((p) => p.toLowerCase().includes(query.toLowerCase()))
-          .map((path) => (
-            <Tooltip key={getPathIdentityKey(path)}>
-              <TooltipTrigger
-                render={
-                  <Button variant="ghost" className="justify-start" onClick={() => link(path)}>
-                    <span className="truncate">{getPathParts(path).name}</span>
-                  </Button>
-                }
-              />
-              <TooltipContent side="left">{path}</TooltipContent>
-            </Tooltip>
-          ))}
-      </div>
-      <Button
-        variant="outline"
-        onClick={() =>
-          void selectMarkdownFilePath().then((path) => {
-            if (path) link(path);
-          })
-        }
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogContent
+        className="gap-0 overflow-hidden p-0"
+        initialFocus={input}
+        showCloseButton={false}
       >
-        {t("drawing.browse")}
-      </Button>
-      <Button variant="ghost" onClick={close}>
-        {t("drawing.cancel")}
-      </Button>
-    </div>
+        <DialogTitle className="sr-only">{t("drawing.card")}</DialogTitle>
+        <Command loop label={t("drawing.search")} shouldFilter={false} className="h-auto">
+          <CommandInput
+            ref={input}
+            aria-label={t("drawing.search")}
+            placeholder={t("drawing.search")}
+            value={query}
+            onValueChange={setQuery}
+          />
+          <Separator />
+          <CommandList className="p-2">
+            <CommandEmpty>{t(documentPath ? "drawing.empty" : "drawing.openPath")}</CommandEmpty>
+            <CommandGroup>
+              {matches.map((path) => {
+                const parts = getPathParts(path);
+                const key = getPathIdentityKey(path);
+                return (
+                  <CommandItem key={key} value={key} onSelect={() => link(path)}>
+                    <FileTextIcon />
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate">{parts.name}</span>
+                      <span className="truncate text-xs text-muted-foreground">{parts.parent}</span>
+                    </div>
+                  </CommandItem>
+                );
+              })}
+            </CommandGroup>
+          </CommandList>
+          <Separator />
+          <div className="flex flex-wrap items-center justify-between gap-2 p-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!documentPath}
+              onClick={() =>
+                void selectMarkdownFilePath().then((path) => {
+                  if (path && input.current) link(path);
+                })
+              }
+            >
+              <FolderOpenIcon data-icon="inline-start" />
+              {t("drawing.browse")}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={close}>
+              {t("drawing.cancel")}
+              <ShortcutKeys keys={["Escape"]} size="sm" />
+            </Button>
+          </div>
+        </Command>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -8,12 +8,37 @@ interface SavedDrawing {
   objects: { id: string; label?: unknown; color: string; width: number }[];
 }
 
-const draw = async (tool: "shape" | "brush" | "highlighter") => {
-  const button = tool === "shape" ? "shape" : "brush";
-  await $(".drawing-surface edgeless-" + button + "-tool-button").click();
+const selectTool = async (tool: "connector" | "shape" | "brush" | "highlighter") => {
+  const toolbar = $(".drawing-surface edgeless-toolbar-widget");
+  await toolbar.waitForDisplayed();
+  // Edgeless starts at desktop width and pages its tools after measuring the modal.
+  await browser.waitUntil(() =>
+    toolbar.execute(
+      (node) =>
+        "containerWidth" in node && Math.abs(Number(node.containerWidth) - node.clientWidth) < 1,
+    ),
+  );
+  const selector = `edgeless-${tool === "highlighter" ? "brush" : tool}-tool-button`;
+  await browser.waitUntil(
+    async () => {
+      if (await toolbar.shadow$$(selector).length) return true;
+      if (tool === "connector") return false;
+      const direction = tool === "highlighter" ? "prev" : "next";
+      const arrow = toolbar.shadow$(`.senior-nav-button-wrapper.${direction} .senior-nav-button`);
+      if (!(await arrow.isDisplayed()) || (await arrow.getAttribute("disabled")) !== null)
+        return false;
+      await arrow.click();
+      return false;
+    },
+    { timeoutMsg: `The drawing toolbar did not show ${tool}` },
+  );
+  const button = toolbar.shadow$(selector);
+  await button.click();
   if (tool === "highlighter") {
-    const highlighter = $(".drawing-surface button[aria-label=Highlighter]");
-    const pen = $(".drawing-surface button[aria-label=Pen]");
+    const menu = button.shadow$("edgeless-brush-menu");
+    const highlighter = menu.shadow$("button[aria-label=Highlighter]");
+    const pen = menu.shadow$("button[aria-label=Pen]");
+    await highlighter.waitForStable();
     const penTip = pen.$("svg");
     const highlighterTip = highlighter.$("svg");
     await expect(pen).toHaveAttribute("aria-pressed", "true");
@@ -27,6 +52,10 @@ const draw = async (tool: "shape" | "brush" | "highlighter") => {
       async () => (await highlighterTip.getLocation()).y < (await penTip.getLocation()).y,
     );
   }
+};
+
+const draw = async (tool: "shape" | "brush" | "highlighter") => {
+  await selectTool(tool);
   const surface = $(".drawing-surface .affine-edgeless-viewport");
   const { width, height } = await surface.getSize();
   const { x, y } = await surface.getLocation();
@@ -70,7 +99,7 @@ describe("linked drawing frames", () => {
     const { x, y } = await surface.getLocation();
     const start = { x: Math.round(x + width * 0.32), y: Math.round(y + height * 0.45) };
     const end = { x: Math.round(x + width * 0.68), y: start.y };
-    await $("edgeless-connector-tool-button").click();
+    await selectTool("connector");
     await browser.action("pointer").move(start).down().up().move(end).perform();
     const undo = $(".drawing-surface button[aria-label=Undo]");
     await expect(undo).not.toBeEnabled();

@@ -69,7 +69,7 @@ Renaming a file or folder moves its open tabs in every window and preserves edit
 
 Click a Markdown file once to preview it. Double-click it or choose **Open** from its menu to keep it open.
 
-To read a file later, middle-click it or choose **Open in background tab**. It opens beside your current tab without moving your caret. If the file already has a tab, Leafdown keeps that tab in place, even if it was a preview. If another window or folder session has the file, you’ll see a notice and stay where you are. The first tab in an empty window becomes active.
+To read a file later, middle-click it or choose **Open in background tab**. Open several files this way and their tabs appear to the right of your current tab, in the order you opened them. Your caret stays put. After you switch tabs, the next background tab opens beside the newly selected tab. If the file already has a tab, Leafdown keeps that tab in place, even if it was a preview. If another window or folder session has the file, you’ll see a notice and stay where you are. The first tab in an empty window becomes active.
 
 A dot at the right edge marks any article with unsaved changes in this window. Expand folders to reach nested notes. Keyboard focus moves with the arrow keys; `Enter` or `Space` opens the focused article. **View > Collapse all folders** and **Expand all folders** change the tree at once.
 

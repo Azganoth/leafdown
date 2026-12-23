@@ -754,8 +754,8 @@ describe("open session workflows", () => {
     expect(getActiveTab(useSessionStore.getState())).toBe(active);
     expect(useSessionStore.getState().tabs).toMatchObject([
       { document: { path: TEST_MARKDOWN_FILE_PATH }, preview: true },
-      { document: { path: LATEST_MARKDOWN_PATH }, preview: false },
       { document: { path: OTHER_MARKDOWN_PATH }, preview: false },
+      { document: { path: LATEST_MARKDOWN_PATH }, preview: false },
       { document: { status: "untitled" } },
     ]);
   });

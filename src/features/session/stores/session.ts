@@ -78,6 +78,7 @@ export interface DocumentFileState {
 }
 
 export interface SessionStore extends SessionState {
+  backgroundTabIds: readonly string[];
   closedTabs: readonly ClosedTab[];
   setFolderContext: (folderContext: FolderContextState | null) => void;
   /**
@@ -125,7 +126,8 @@ export interface SessionStore extends SessionState {
   reset: () => void;
 }
 
-const EMPTY_WORKSPACE: SessionState = {
+const EMPTY_WORKSPACE: SessionState & Pick<SessionStore, "backgroundTabIds"> = {
+  backgroundTabIds: [],
   folderContext: null,
   folderContextLoad: null,
   tabs: [],
@@ -201,10 +203,10 @@ const withTabs = (
 
 /**
  * Replaces a clean preview in place. Otherwise inserts at the requested position or after the
- * active tab.
+ * active tab, keeping consecutive background opens in request order.
  */
 const placeTab = (
-  state: SessionState,
+  state: SessionStore,
   tab: DocumentTab,
   { index, activate = true }: TabOpenOptions = {},
 ) => {
@@ -213,15 +215,22 @@ const placeTab = (
     : -1;
 
   if (previewIndex !== -1) {
-    return withTabs(state.tabs.with(previewIndex, tab), tab.id);
+    return { ...withTabs(state.tabs.with(previewIndex, tab), tab.id), backgroundTabIds: [] };
   }
 
-  const activeIndex = state.tabs.findIndex((candidate) => candidate.id === state.activeTabId);
-  const insertionIndex = index ?? (activeIndex === -1 ? state.tabs.length : activeIndex + 1);
-  return withTabs(
-    state.tabs.toSpliced(insertionIndex, 0, tab),
-    activate ? tab.id : (state.activeTabId ?? tab.id),
-  );
+  const background = !activate && state.activeTabId !== null;
+  const anchor = background
+    ? (state.backgroundTabIds.at(-1) ?? state.activeTabId)
+    : state.activeTabId;
+  const anchorIndex = state.tabs.findIndex((candidate) => candidate.id === anchor);
+  const insertionIndex = index ?? (anchorIndex === -1 ? state.tabs.length : anchorIndex + 1);
+  return {
+    ...withTabs(
+      state.tabs.toSpliced(insertionIndex, 0, tab),
+      background ? state.activeTabId : tab.id,
+    ),
+    backgroundTabIds: background ? [...state.backgroundTabIds, tab.id] : [],
+  };
 };
 
 export const useSessionStore = create<SessionStore>()((set, get) => ({
@@ -258,7 +267,9 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
   },
   activateTab: (tabId) =>
     set((state) =>
-      state.activeTabId === tabId || !findTab(state, tabId) ? state : withTabs(state.tabs, tabId),
+      state.activeTabId === tabId || !findTab(state, tabId)
+        ? state
+        : { ...withTabs(state.tabs, tabId), backgroundTabIds: [] },
     ),
   keepTab: (tabId) =>
     set((state) =>
@@ -293,7 +304,11 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
         : state.closedTabs;
 
       if (!state.activeTabId || !closing.has(state.activeTabId)) {
-        return { ...withTabs(tabs, state.activeTabId), closedTabs };
+        return {
+          ...withTabs(tabs, state.activeTabId),
+          closedTabs,
+          backgroundTabIds: state.backgroundTabIds.filter((id) => !closing.has(id)),
+        };
       }
 
       const activeIndex = state.tabs.findIndex((tab) => tab.id === state.activeTabId);
@@ -301,7 +316,7 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
         state.tabs.slice(activeIndex + 1).find((tab) => !closing.has(tab.id)) ??
         state.tabs.slice(0, activeIndex).findLast((tab) => !closing.has(tab.id));
 
-      return { ...withTabs(tabs, nextActive?.id ?? null), closedTabs };
+      return { ...withTabs(tabs, nextActive?.id ?? null), closedTabs, backgroundTabIds: [] };
     }),
   forgetClosedTab: (tab) =>
     set((state) =>
@@ -454,6 +469,7 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
 
       return {
         ...withTabs(nextTabs, activeTab?.id ?? state.activeTabId),
+        backgroundTabIds: [],
         ...(folderContextLoad && { folderContext: null, folderContextLoad }),
       };
     });

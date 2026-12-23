@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="144" viewBox="0 0 240 144" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="82" y="21" width="129" height="95" rx="7" stroke-width="2" style="fill:var(--art-paper-back,#f5f5f5);stroke:var(--art-line,#0a0a0a4d)"/>
+  <path d="M82 38h129m-104-8h28" stroke-width="2" style="stroke:var(--art-line,#0a0a0a4d)"/>
+  <rect x="119" y="49" width="69" height="49" rx="3" stroke-width="2" stroke-dasharray="4 4" style="stroke:var(--primary,#059669)"/>
+  <circle cx="139" cy="66" r="6" stroke-width="2" style="stroke:var(--art-ink,#0a0a0a6b)"/>
+  <path d="m128 85 18-11 12 9 11-10 10 12m-79-32h9m84 49h8" stroke-width="2" style="stroke:var(--art-ink,#0a0a0a6b)"/>
+  <rect x="29" y="34" width="80" height="90" rx="6" stroke-width="2" style="fill:var(--art-paper,#fff);stroke:var(--art-line,#0a0a0a4d)"/>
+  <path d="M41 48h46m-46 9h33m-33 53h43" stroke-width="3" style="stroke:var(--art-soft,#0a0a0a21)"/>
+  <rect x="41" y="66" width="56" height="32" rx="3" stroke-width="2" style="stroke:var(--primary,#059669)"/>
+  <circle cx="57" cy="76" r="3" style="fill:var(--art-ink,#0a0a0a6b)"/>
+  <path d="m47 91 14-8 9 7 9-7 12 8m17-9h11" stroke-width="2" style="stroke:var(--primary,#059669)"/>
+</svg>

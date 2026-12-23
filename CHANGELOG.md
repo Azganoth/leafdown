@@ -6,10 +6,31 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] - 2026-12-23
+
+### Highlights
+
+#### Draw alongside your notes
+
+![](src/features/release-notes/highlights/drawing-frames.svg)
+
+Draw on a shared canvas and show different parts of it as frames in your Markdown. Double-click a frame to edit the drawing, or open the whole canvas from the tab bar.
+
+#### Keep earlier versions of your notes
+
+![](src/features/release-notes/highlights/local-revisions.svg)
+
+Leafdown keeps local revisions as you save, starting with a copy of the existing file before the first overwrite. Clear those copies from **Preferences > Files > Clear all history** whenever you need to.
+
+#### Find your folders with Bookmarks
+
+![](src/features/release-notes/highlights/folder-bookmarks.svg)
+
+Search and open your bookmarked folders from the navigator. **Recover drafts…** lists unsaved drafts from all retained folder sessions, regardless of bookmark status.
+
 ### Added
 
-- Insert read-only drawing frames in Markdown. Double-click a frame to open the BlockSuite Edgeless editor. Draw with a pressure-sensitive pen or highlighter, connect shapes, add notes and local images, or link another crop. Undo and redo frame moves and resizes without reloading the drawing. The drawing lives beside the document in a `.drawing.json` file.
-
+- Insert drawing frames in Markdown and double-click one to open its shared canvas. Draw with a pressure-sensitive pen or highlighter, connect shapes, add notes and local images, or place another frame from the same drawing. Undo and redo frame moves and resizes without reloading the drawing. The drawing lives beside the Markdown in a `.drawing.json` file.
 - Keep local revisions of saved Markdown, including the original bytes on first overwrite. Clear saved revisions from **Preferences > Files > Clear all history**.
 - Narrow folder Find and Replace with inline Include and Exclude globs. Open either mode for a subtree from the folder's navigator menu.
 - Act on the link in context from the context popup, `Edit > Link`, or the command palette. `Copy destination` copies where it points, `Remove link` keeps its label as text, and `Choose file...` points an inline link at a file you pick.
@@ -20,7 +41,6 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Replace Named folders with Bookmarks: searchable shortcuts in the navigator header, a shared Add/Edit form, and context-menu actions. Adding a bookmark does not navigate; removing or retargeting one preserves open folders and retained drafts. Recover drafts also reaches sessions without bookmarks.
 - Ask how to handle changed or missing files when returning to their document, preserving the current text until a decision. Keep unresolved file changes in one notification with document-specific show, Save as, and reload actions. These notices, session recovery failures, incomplete exports, and partial folder replacements use the regular notification stack without a timeout. Remove routine document lifecycle confirmations.
 - Rename Restore defaults to Reset all settings and ask before restoring preferences across all categories and windows.
-
 - Unify menu and context-popup surfaces, align checkmarks and shortcuts, and separate navigator Delete from ordinary actions. Keep the menu bar text-based, group Insert with Footnote after Image, and use a faint neutral workspace background in the light appearance.
 - Give block context actions labeled movement rows and a Lists & quote submenu. Group the popup's Insert choices with a compact heading picker while retaining text-selection and table controls.
 - Open the same Insert menu from the gutter's insert button as from the context popup, with blocks that cannot go there disabled and every callout dialect offered at the slot. The popup's Insert menu gains Image.
@@ -28,6 +48,8 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Fixed
 
+- Preserve interrupted drawing saves for recovery when the Markdown or drawing on disk has changed. Show where to find the recovery files and ask again before overwriting a newer Markdown edit.
+- Respect drawing object locks, move connectors with their attached shapes, and preserve pen pressure after reopening a drawing.
 - Keep a table column without an alignment that way when it is copied and pasted, instead of left-aligning it.
 - Keep article names steady when selected and mark articles with unsaved changes in the navigator.
 - Use the shared code-block toggle to collapse long blocks and add a selection grip to table headers.

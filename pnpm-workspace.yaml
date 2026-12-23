@@ -5,7 +5,9 @@ allowBuilds:
   lefthook: true
 minimumReleaseAge: 0
 patchedDependencies:
+  "@blocksuite/affine-block-embed@0.19.5": patches/blocksuite-affine-block-embed.patch
   "@blocksuite/affine-components@0.19.5": patches/blocksuite-affine-components.patch
+  "@blocksuite/block-std@0.19.5": patches/blocksuite-block-std.patch
   "@blocksuite/blocks@0.19.5": patches/blocksuite-blocks.patch
 overrides:
   "@blocksuite/icons": 2.1.75

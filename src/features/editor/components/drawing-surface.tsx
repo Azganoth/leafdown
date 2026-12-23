@@ -39,6 +39,7 @@ import {
   type DrawingClip,
 } from "../utils/drawingClipboard";
 import {
+  changedCropBounds,
   onlyNoteHeightChanged,
   putItem,
   removedLinkedFrame,
@@ -150,6 +151,7 @@ export default function DrawingSurface(props: Props) {
   const [tool, setTool] = useState("");
   const marker = useRef(false);
   const pendingSelection = useRef<string[]>([]);
+  const replayCrop = useRef<((next: DrawingScene) => boolean) | null>(null);
   const nativeStep = useRef<"undo" | "redo" | null>(null);
   const paste = async (clip: DrawingClip) => {
     const session = runtime.current;
@@ -231,8 +233,10 @@ export default function DrawingSurface(props: Props) {
     }
     const next = history.step(scene, forward);
     if (!next) return;
-    props.change({ ...next, owner: scene.owner });
-    setGeneration((n) => n + 1);
+    const restored = { ...next, owner: scene.owner };
+    const updated = replayCrop.current?.(restored);
+    props.change(restored);
+    if (!updated) setGeneration((n) => n + 1);
   };
   const link = useCallback(
     (id: string) => {
@@ -348,6 +352,32 @@ export default function DrawingSurface(props: Props) {
       const { viewport, selection } = gfx;
       if (camera.current) viewport.setViewport(camera.current.zoom, camera.current.center, false);
       else focus(session, current.frames.find((f) => f.id === request.reference?.id)?.bounds);
+      replayCrop.current = (next) => {
+        if (gesture || changed || session.restoring || gfx.tool.dragging$.value) return false;
+        const frames = changedCropBounds(current, next);
+        if (!frames) return false;
+        session.restoring = true;
+        try {
+          gfx.tool.setTool("default");
+          selection.clear();
+          doc.transact(() => {
+            for (const frame of frames) {
+              gfx.updateElement(session.native(frame.id), {
+                xywh: new Bound(...frame.bounds).serialize(),
+              });
+            }
+          });
+          doc.resetHistory();
+          current = next;
+          changed = false;
+          lastText = 0;
+          return true;
+        } catch {
+          return false;
+        } finally {
+          session.restoring = false;
+        }
+      };
       const pending = pendingSelection.current;
       pendingSelection.current = [];
       if (pending.length) selection.set({ elements: pending.map((id) => session.native(id)) });
@@ -484,6 +514,7 @@ export default function DrawingSurface(props: Props) {
       if (runtime.current === session) {
         const vp = session.gfx.viewport;
         camera.current = { zoom: vp.zoom, center: [vp.centerX, vp.centerY] };
+        replayCrop.current = null;
         runtime.current = null;
       }
       controller.abort();

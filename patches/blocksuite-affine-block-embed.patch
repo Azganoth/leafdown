@@ -1,0 +1,35 @@
+diff --git a/dist/embed-linked-doc-block/embed-linked-doc-block.js b/dist/embed-linked-doc-block/embed-linked-doc-block.js
+--- a/dist/embed-linked-doc-block/embed-linked-doc-block.js
++++ b/dist/embed-linked-doc-block/embed-linked-doc-block.js
+@@ -114,3 +114,3 @@
+         get docTitle() {
+-            return this.model.title || this.linkedDoc?.meta?.title || 'Untitled';
++            return this.model.title || this.linkedDoc?.meta?.title || this.doc.leafdownToolNames.untitled;
+         }
+@@ -234,3 +234,3 @@
+                     : this.icon$.value;
+-            const title = isLoading ? 'Loading...' : this.title$;
++            const title = isLoading ? this.doc.leafdownToolNames.cardLoading : this.title$;
+             const description = this.model.description$;
+@@ -238,3 +238,3 @@
+             const defaultNoteContent = isError
+-                ? 'This linked doc failed to load.'
++                ? this.doc.leafdownToolNames.cardFailed
+                 : isLoading
+@@ -242,5 +242,5 @@
+                     : isDeleted
+-                        ? 'This linked doc is deleted.'
++                        ? this.doc.leafdownToolNames.cardDeleted
+                         : isEmpty
+-                            ? 'Preview of the doc will be displayed here.'
++                            ? this.doc.leafdownToolNames.cardEmpty
+                             : '';
+@@ -297,3 +297,3 @@
+                     >
+-                      ${ReloadIcon} <span>Reload</span>
++                      ${ReloadIcon} <span>${this.doc.leafdownToolNames.reload}</span>
+                     </div>
+@@ -303,2 +303,2 @@
+                   <div class="affine-embed-linked-doc-content-date">
+-                    <span>Updated</span>
++                    <span>${this.doc.leafdownToolNames.updated}</span>

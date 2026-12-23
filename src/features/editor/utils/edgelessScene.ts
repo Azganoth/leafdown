@@ -146,6 +146,17 @@ export class EdgelessScene {
     Object.assign(this.doc, {
       leafdownCrops: true,
       leafdownToolNames: {
+        reload: t("drawing.reload"),
+        updated: t("drawing.updated"),
+        untitled: t("drawing.untitled"),
+        cardLoading: t("drawing.cardLoading"),
+        cardFailed: t("drawing.cardFailed"),
+        cardDeleted: t("drawing.cardDeleted"),
+        cardEmpty: t("drawing.cardEmpty"),
+        insertHint: t("drawing.insertHint"),
+        commandHint: t("drawing.commandHint"),
+        frameName: (number: number) => t("drawing.name", { number }),
+        slide: (ratio: string) => t("drawing.slide", { ratio }),
         select: t("drawing.select"),
         hand: t("drawing.hand"),
         frame: t("drawing.frame"),

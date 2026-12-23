@@ -192,3 +192,32 @@ it("activates a focused dock tool through its shadow tooltip without reading its
     host.remove();
   }
 });
+
+it("translates inspector choices across shadow roots without changing command values", () => {
+  const host = document.createElement("div");
+  const button = document.createElement("button");
+  host.attachShadow({ mode: "open" }).append(button);
+  document.body.append(host);
+  try {
+    renderWithUser(<DrawingTooltips host={host} />);
+    act(() => localizer.setLanguage(PSEUDO_LOCALE, []));
+    for (const [key, id] of [
+      ["Insert into Page", "drawing.control.insertIntoPage"],
+      ["Numbered List", "drawing.control.numberedList"],
+      ["Elbowed", "drawing.elbow"],
+      ["Bring to Front", "drawing.control.bringToFront"],
+      ["Rounded rectangle", "drawing.rounded"],
+    ] as const) {
+      const detail = { key, label: key };
+      button.dispatchEvent(
+        new CustomEvent("leafdown-label", { bubbles: true, composed: true, detail }),
+      );
+      expect(detail.key).toBe(key);
+      expect(detail.label).toBe(localizer.current.t(id));
+      expect(detail.label).not.toBe(key);
+    }
+  } finally {
+    act(() => localizer.setLanguage("en", []));
+    host.remove();
+  }
+});

@@ -111,11 +111,14 @@ diff --git a/dist/root-block/edgeless/components/toolbar/link/link-dense-menu.js
 diff --git a/dist/root-block/edgeless/components/toolbar/note/note-menu.js b/dist/root-block/edgeless/components/toolbar/note/note-menu.js
 --- a/dist/root-block/edgeless/components/toolbar/note/note-menu.js
 +++ b/dist/root-block/edgeless/components/toolbar/note/note-menu.js
-@@ -155,50 +155,14 @@
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -154,46 +155,10 @@
+           <div class="button-group-container">
 -            <edgeless-tool-icon-button
 -              .activeMode=${'background'}
 -              .tooltip=${'Image'}
-+            <button type="button" data-leafdown-label="image" style="border:none;background:none;cursor:pointer"
 -              @click=${this._addImages}
 -              .disabled=${this._imageLoading}
 -            >
@@ -154,6 +157,7 @@ diff --git a/dist/root-block/edgeless/components/toolbar/note/note-menu.js b/dis
 -            >
 -              ${AttachmentIcon}
 -            </edgeless-tool-icon-button>
++            <button type="button" data-leafdown-label="image" style="border:none;background:none;cursor:pointer"
 +              @click=${() => this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-media',{bubbles:true}))}
 +            >${ImageIcon}<affine-tooltip></affine-tooltip></button>
 +            <button type="button" data-leafdown-label="card" style="border:none;background:none;cursor:pointer"
@@ -164,17 +168,24 @@ diff --git a/dist/root-block/edgeless/components/toolbar/note/note-menu.js b/dis
 -          <div class="divider"></div>
 +        <div class="divider"></div>
  
-           <!-- add to note -->
+@@ -201,3 +166,3 @@
            <div class="button-group-container">
 -            ${repeat(NOTE_MENU_ITEMS, item => item.childFlavour, item => html `
 +            ${repeat(NOTE_MENU_ITEMS, item => item.childType, item => html `
                  <edgeless-tool-icon-button
-                   .active=${childType === item.childType}
+@@ -205,3 +170,4 @@
+                   .activeMode=${'background'}
+-                  .tooltip=${item.tooltip}
++                  aria-label=${leafdownLabel(this, item.tooltip)}
++                  .tooltip=${leafdownLabel(this, item.tooltip)}
+                   @click=${() => this.onChange({
 diff --git a/dist/root-block/widgets/element-toolbar/change-frame-button.js b/dist/root-block/widgets/element-toolbar/change-frame-button.js
 --- a/dist/root-block/widgets/element-toolbar/change-frame-button.js
 +++ b/dist/root-block/widgets/element-toolbar/change-frame-button.js
-@@ -81,26 +81,5 @@
-         }
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -82,24 +83,3 @@
          _insertIntoPage() {
 -            if (!this.edgeless.doc.root)
 -                return;
@@ -200,9 +211,26 @@ diff --git a/dist/root-block/widgets/element-toolbar/change-frame-button.js b/di
 -            toast(this.edgeless.host, 'Frame has been inserted into doc');
 +            this.edgeless.host.dispatchEvent(new CustomEvent('leafdown-insert',{bubbles:true, detail:this.frames[0].id}));
          }
-         _setFrameBackground(color) {
-@@ -142,22 +121,4 @@
-             `
+@@ -120,4 +100,4 @@
+               <editor-icon-button
+-                aria-label=${'Insert into Page'}
+-                .tooltip=${'Insert into Page'}
++                aria-label=${leafdownLabel(this, 'Insert into Page')}
++                .tooltip=${leafdownLabel(this, 'Insert into Page')}
+                 .iconSize=${'20px'}
+@@ -127,3 +107,3 @@
+                 ${NoteIcon}
+-                <span class="label">Insert into Page</span>
++                <span class="label">${leafdownLabel(this, 'Insert into Page')}</span>
+               </editor-icon-button>
+@@ -134,4 +114,4 @@
+               <editor-icon-button
+-                aria-label="Rename"
+-                .tooltip=${'Rename'}
++                aria-label=${leafdownLabel(this, 'Rename')}
++                .tooltip=${leafdownLabel(this, 'Rename')}
+                 .iconSize=${'20px'}
+@@ -143,20 +123,2 @@
                      : nothing,
 -                html `
 -          <editor-icon-button
@@ -223,17 +251,31 @@ diff --git a/dist/root-block/widgets/element-toolbar/change-frame-button.js b/di
 -          </editor-icon-button>
 -        `,
                  when(this.edgeless.doc.awarenessStore.getFlag('enable_color_picker'), () => {
-                     const { type, colors } = packColorsWithColorScheme(colorScheme, background, this.frames[0].background);
+@@ -166,3 +128,3 @@
+                 class="background"
+-                .label=${'Background'}
++                .label=${leafdownLabel(this, 'Background')}
+                 .pick=${this.pickColor}
+@@ -180,4 +142,4 @@
+                 <editor-icon-button
+-                  aria-label="Background"
+-                  .tooltip=${'Background'}
++                  aria-label=${leafdownLabel(this, 'Background')}
++                  .tooltip=${leafdownLabel(this, 'Background')}
+                 >
 diff --git a/dist/root-block/edgeless/frame-manager.js b/dist/root-block/edgeless/frame-manager.js
 --- a/dist/root-block/edgeless/frame-manager.js
 +++ b/dist/root-block/edgeless/frame-manager.js
-@@ -189,5 +189,5 @@
-      */
+@@ -136,3 +136,3 @@
+         const id = this.gfx.doc.addBlock('affine:frame', {
+-            title: new Text(new DocCollection.Y.Text(`Frame ${this.frames.length + 1}`)),
++            title: new Text(new DocCollection.Y.Text(this.gfx.doc.leafdownToolNames.frameName(this.frames.length + 1))),
+             xywh: bound.serialize(),
+@@ -190,3 +190,3 @@
      addElementsToFrame(frame, elements) {
 -        if (frame.isLocked())
 +        if (this.gfx.doc.leafdownCrops || frame.isLocked())
              return;
-         if (frame.childElementIds === undefined) {
 diff --git a/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js b/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js
 --- a/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js
 +++ b/dist/root-block/edgeless/components/toolbar/brush/brush-menu.js
@@ -377,20 +419,26 @@ diff --git a/dist/root-block/edgeless/gfx-tool/default-tool.js b/dist/root-block
 diff --git a/dist/root-block/widgets/element-toolbar/index.js b/dist/root-block/widgets/element-toolbar/index.js
 --- a/dist/root-block/widgets/element-toolbar/index.js
 +++ b/dist/root-block/widgets/element-toolbar/index.js
-@@ -225,5 +225,5 @@
-                 ? [
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -226,3 +227,3 @@
                      renderAddFrameButton(edgeless, selectedElements),
 -                    renderAddGroupButton(edgeless, selectedElements),
 +                    edgeless.doc.leafdownCrops ? nothing : renderAddGroupButton(edgeless, selectedElements),
                      renderAlignButton(edgeless, selectedElements),
-                 ]
-@@ -255,5 +255,5 @@
-                 }
+@@ -256,3 +257,3 @@
              }
 -            buttons.push(html `<edgeless-lock-button
 +            if (!edgeless.doc.leafdownCrops || selectedElements.length === 1) buttons.push(html `<edgeless-lock-button
          .edgeless=${this.edgeless}
-       ></edgeless-lock-button>`);
+@@ -277,4 +278,4 @@
+         <editor-icon-button
+-          aria-label="Draw connector"
+-          .tooltip=${'Draw connector'}
++          aria-label=${leafdownLabel(this, 'Draw connector')}
++          .tooltip=${leafdownLabel(this, 'Draw connector')}
+           .activeMode=${'background'}
 diff --git a/dist/root-block/widgets/element-toolbar/more-menu/config.js b/dist/root-block/widgets/element-toolbar/more-menu/config.js
 --- a/dist/root-block/widgets/element-toolbar/more-menu/config.js
 +++ b/dist/root-block/widgets/element-toolbar/more-menu/config.js
@@ -778,39 +826,78 @@ diff --git a/dist/root-block/edgeless/components/panel/color-panel.js b/dist/roo
 diff --git a/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js b/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js
 --- a/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js
 +++ b/dist/root-block/edgeless/components/toolbar/connector/connector-menu.js
-@@ -38,4 +38,5 @@
- import { SignalWatcher } from '@blocksuite/global/utils';
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -39,2 +40,3 @@
  import { computed } from '@preact/signals-core';
 +import { drawingColor } from '../../panel/color-panel.js';
  import { css, html, LitElement } from 'lit';
- import { property } from 'lit/decorators.js';
-@@ -140,6 +141,6 @@
-           <edgeless-one-row-color-panel
+@@ -53,3 +55,4 @@
+         .activeMode=${'background'}
+-        .tooltip=${'Curve'}
++        aria-label=${leafdownLabel(this, 'Curve')}
++        .tooltip=${leafdownLabel(this, 'Curve')}
+         @click=${() => setConnectorMode({ mode: ConnectorMode.Curve })}
+@@ -61,3 +64,4 @@
+         .activeMode=${'background'}
+-        .tooltip=${'Elbowed'}
++        aria-label=${leafdownLabel(this, 'Elbowed')}
++        .tooltip=${leafdownLabel(this, 'Elbowed')}
+         @click=${() => setConnectorMode({ mode: ConnectorMode.Orthogonal })}
+@@ -69,3 +73,4 @@
+         .activeMode=${'background'}
+-        .tooltip=${'Straight'}
++        aria-label=${leafdownLabel(this, 'Straight')}
++        .tooltip=${leafdownLabel(this, 'Straight')}
+         @click=${() => setConnectorMode({ mode: ConnectorMode.Straight })}
+@@ -124,3 +129,3 @@
+             const { stroke, strokeWidth, mode } = this._props$.value;
+-            const connectorModeButtonGroup = ConnectorModeButtonGroup(mode, this.onChange);
++            const connectorModeButtonGroup = ConnectorModeButtonGroup.call(this, mode, this.onChange);
+             const color = this.edgeless.std
+@@ -141,4 +146,4 @@
              .value=${color}
 -            .hasTransparent=${!this.edgeless.doc.awarenessStore.getFlag('enable_color_picker')}
 -            @select=${(e) => this.onChange({ stroke: e.detail })}
 +            .hasTransparent=${false}
 +            @select=${(e) => this.onChange({ stroke: drawingColor(e.detail) })}
            ></edgeless-one-row-color-panel>
-         </div>
 diff --git a/dist/root-block/edgeless/components/toolbar/shape/shape-menu.js b/dist/root-block/edgeless/components/toolbar/shape/shape-menu.js
 --- a/dist/root-block/edgeless/components/toolbar/shape/shape-menu.js
 +++ b/dist/root-block/edgeless/components/toolbar/shape/shape-menu.js
-@@ -38,4 +38,5 @@
- import { SignalWatcher, WithDisposable } from '@blocksuite/global/utils';
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -39,2 +40,3 @@
  import { computed, effect, signal } from '@preact/signals-core';
 +import { drawingColor } from '../../panel/color-panel.js';
  import { css, html, LitElement } from 'lit';
- import { property } from 'lit/decorators.js';
-@@ -184,6 +185,6 @@
-                     .recordLastProps(`shape:${shapeName}`, {
+@@ -108,3 +110,4 @@
+             <edgeless-tool-icon-button
+-              .tooltip=${'General'}
++              aria-label=${leafdownLabel(this, 'General')}
++              .tooltip=${leafdownLabel(this, 'General')}
+               .active=${shapeStyle === ShapeStyle.General}
+@@ -118,3 +121,4 @@
+             <edgeless-tool-icon-button
+-              .tooltip=${'Scribbled'}
++              aria-label=${leafdownLabel(this, 'Scribbled')}
++              .tooltip=${leafdownLabel(this, 'Scribbled')}
+               .active=${shapeStyle === ShapeStyle.Scribbled}
+@@ -133,3 +137,4 @@
+                   <edgeless-tool-icon-button
+-                    .tooltip=${tooltip}
++                    aria-label=${leafdownLabel(this, tooltip)}
++                    .tooltip=${leafdownLabel(this, tooltip)}
+                     .active=${shapeName === name}
+@@ -185,4 +190,4 @@
                      filled,
 -                    fillColor,
 -                    strokeColor,
 +                    fillColor: drawingColor(fillColor),
 +                    strokeColor: drawingColor(strokeColor),
                  });
-                 this.onChange(shapeName);
 diff --git a/dist/root-block/edgeless/edgeless-root-service.js b/dist/root-block/edgeless/edgeless-root-service.js
 --- a/dist/root-block/edgeless/edgeless-root-service.js
 +++ b/dist/root-block/edgeless/edgeless-root-service.js
@@ -835,12 +922,23 @@ diff --git a/dist/root-block/edgeless/edgeless-root-service.js b/dist/root-block
 diff --git a/dist/root-block/widgets/element-toolbar/change-brush-button.js b/dist/root-block/widgets/element-toolbar/change-brush-button.js
 --- a/dist/root-block/widgets/element-toolbar/change-brush-button.js
 +++ b/dist/root-block/widgets/element-toolbar/change-brush-button.js
-@@ -151,4 +151,5 @@
-             <edgeless-color-panel
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -130,3 +131,3 @@
+               class="color"
+-              .label=${'Color'}
++              .label=${leafdownLabel(this, 'Color')}
+               .pick=${this.pickColor}
+@@ -143,3 +144,3 @@
+             .button=${html `
+-              <editor-icon-button aria-label="Color" .tooltip=${'Color'}>
++              <editor-icon-button aria-label=${leafdownLabel(this, 'Color')} .tooltip=${leafdownLabel(this, 'Color')}>
+                 <edgeless-color-button
+@@ -152,2 +153,3 @@
                .value=${selectedColor}
 +              .hasTransparent=${false}
                @select=${this._setBrushColor}
-             >
 diff --git a/dist/root-block/edgeless/components/toolbar/mixins/tool.mixin.js b/dist/root-block/edgeless/components/toolbar/mixins/tool.mixin.js
 --- a/dist/root-block/edgeless/components/toolbar/mixins/tool.mixin.js
 +++ b/dist/root-block/edgeless/components/toolbar/mixins/tool.mixin.js
@@ -1067,3 +1165,671 @@ diff --git a/dist/root-block/edgeless/components/toolbar/frame/frame-dense-menu.
 -                name: 'Custom',
 +                name: edgeless.doc.leafdownToolNames.custom,
                  select: () => edgeless.gfx.tool.setTool({ type: 'frame' }),
+@@ -15,3 +15,3 @@
+             ...FrameConfig.map(config => menu.action({
+-                name: `Slide ${config.name}`,
++                name: edgeless.doc.leafdownToolNames.slide(config.name),
+                 select: () => {
+diff --git a/dist/root-block/leafdown-label.js b/dist/root-block/leafdown-label.js
+new file mode 100644
+--- /dev/null
++++ b/dist/root-block/leafdown-label.js
+@@ -0,0 +1,5 @@
++export function leafdownLabel(control, key) {
++    const detail = { key, label: key };
++    control.dispatchEvent(new CustomEvent('leafdown-label', { bubbles: true, composed: true, detail }));
++    return detail.label;
++}
+diff --git a/dist/root-block/widgets/edgeless-zoom-toolbar/zoom-bar-toggle-button.js b/dist/root-block/widgets/edgeless-zoom-toolbar/zoom-bar-toggle-button.js
+--- a/dist/root-block/widgets/edgeless-zoom-toolbar/zoom-bar-toggle-button.js
++++ b/dist/root-block/widgets/edgeless-zoom-toolbar/zoom-bar-toggle-button.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -126,3 +127,4 @@
+         <edgeless-tool-icon-button
+-          .tooltip=${'Toggle Zoom Tool Bar'}
++          aria-label=${leafdownLabel(this, 'Toggle Zoom Tool Bar')}
++          .tooltip=${leafdownLabel(this, 'Toggle Zoom Tool Bar')}
+           .tipPosition=${'right'}
+diff --git a/dist/root-block/widgets/edgeless-zoom-toolbar/zoom-toolbar.js b/dist/root-block/widgets/edgeless-zoom-toolbar/zoom-toolbar.js
+--- a/dist/root-block/widgets/edgeless-zoom-toolbar/zoom-toolbar.js
++++ b/dist/root-block/widgets/edgeless-zoom-toolbar/zoom-toolbar.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -184,3 +185,4 @@
+         <edgeless-tool-icon-button
+-          .tooltip=${'Fit to screen'}
++          aria-label=${leafdownLabel(this, 'Fit to screen')}
++          .tooltip=${leafdownLabel(this, 'Fit to screen')}
+           .tipPosition=${this._isVerticalBar() ? 'right' : 'top-end'}
+@@ -194,3 +196,4 @@
+         <edgeless-tool-icon-button
+-          .tooltip=${'Zoom out'}
++          aria-label=${leafdownLabel(this, 'Zoom out')}
++          .tooltip=${leafdownLabel(this, 'Zoom out')}
+           .tipPosition=${this._isVerticalBar() ? 'right' : 'top'}
+@@ -204,3 +207,3 @@
+         <button
+-          class="zoom-percent"
++          class="zoom-percent" aria-label=${leafdownLabel(this, 'Reset zoom')}
+           @click=${() => this.viewport.smoothZoom(1)}
+@@ -211,3 +214,4 @@
+         <edgeless-tool-icon-button
+-          .tooltip=${'Zoom in'}
++          aria-label=${leafdownLabel(this, 'Zoom in')}
++          .tooltip=${leafdownLabel(this, 'Zoom in')}
+           .tipPosition=${this._isVerticalBar() ? 'right' : 'top'}
+diff --git a/dist/root-block/widgets/element-toolbar/add-frame-button.js b/dist/root-block/widgets/element-toolbar/add-frame-button.js
+--- a/dist/root-block/widgets/element-toolbar/add-frame-button.js
++++ b/dist/root-block/widgets/element-toolbar/add-frame-button.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -60,4 +61,4 @@
+       <editor-icon-button
+-        aria-label="Frame"
+-        .tooltip=${'Frame'}
++        aria-label=${leafdownLabel(this, 'Frame')}
++        .tooltip=${leafdownLabel(this, 'Frame')}
+         .labelHeight=${'20px'}
+@@ -65,3 +66,3 @@
+       >
+-        ${FrameIcon}<span class="label medium">Frame</span>
++        ${FrameIcon}<span class="label medium">${leafdownLabel(this, 'Frame')}</span>
+       </editor-icon-button>
+diff --git a/dist/root-block/widgets/element-toolbar/align-button.js b/dist/root-block/widgets/element-toolbar/align-button.js
+--- a/dist/root-block/widgets/element-toolbar/align-button.js
++++ b/dist/root-block/widgets/element-toolbar/align-button.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -279,4 +280,4 @@
+             <editor-icon-button
+-              aria-label=${name}
+-              .tooltip=${name}
++              aria-label=${leafdownLabel(this, name)}
++              .tooltip=${leafdownLabel(this, name)}
+               @click=${() => this._align(name)}
+@@ -297,4 +298,4 @@
+           <editor-icon-button
+-            aria-label="Align objects"
+-            .tooltip=${'Align objects'}
++            aria-label=${leafdownLabel(this, 'Align objects')}
++            .tooltip=${leafdownLabel(this, 'Align objects')}
+           >
+diff --git a/dist/root-block/widgets/element-toolbar/change-connector-button.js b/dist/root-block/widgets/element-toolbar/change-connector-button.js
+--- a/dist/root-block/widgets/element-toolbar/change-connector-button.js
++++ b/dist/root-block/widgets/element-toolbar/change-connector-button.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -286,3 +287,3 @@
+                 class="stroke-color"
+-                .label=${'Stroke style'}
++                .label=${leafdownLabel(this, 'Stroke style')}
+                 .pick=${this.pickColor}
+@@ -322,4 +323,4 @@
+                 <editor-icon-button
+-                  aria-label="Stroke style"
+-                  .tooltip=${'Stroke style'}
++                  aria-label=${leafdownLabel(this, 'Stroke style')}
++                  .tooltip=${leafdownLabel(this, 'Stroke style')}
+                 >
+@@ -344,3 +345,3 @@
+             .button=${html `
+-              <editor-icon-button aria-label="Style" .tooltip=${'Style'}>
++              <editor-icon-button aria-label=${leafdownLabel(this, 'Style')} .tooltip=${leafdownLabel(this, 'Style')}>
+                 ${choose(selectedRough, STYLE_CHOOSE)}${SmallArrowDownIcon}
+@@ -352,4 +353,4 @@
+                   <editor-icon-button
+-                    aria-label=${name}
+-                    .tooltip=${name}
++                    aria-label=${leafdownLabel(this, name)}
++                    .tooltip=${leafdownLabel(this, name)}
+                     .active=${selectedRough === value}
+@@ -368,4 +369,4 @@
+               <editor-icon-button
+-                aria-label="Start point style"
+-                .tooltip=${'Start point style'}
++                aria-label=${leafdownLabel(this, 'Start point style')}
++                .tooltip=${leafdownLabel(this, 'Start point style')}
+               >
+@@ -378,4 +379,4 @@
+                   <editor-icon-button
+-                    aria-label=${value}
+-                    .tooltip=${value}
++                    aria-label=${leafdownLabel(this, value)}
++                    .tooltip=${leafdownLabel(this, value)}
+                     .active=${selectedStartPointStyle === value}
+@@ -391,4 +392,4 @@
+           <editor-icon-button
+-            aria-label="Flip direction"
+-            .tooltip=${'Flip direction'}
++            aria-label=${leafdownLabel(this, 'Flip direction')}
++            .tooltip=${leafdownLabel(this, 'Flip direction')}
+             .disabled=${false}
+@@ -402,4 +403,4 @@
+               <editor-icon-button
+-                aria-label="End point style"
+-                .tooltip=${'End point style'}
++                aria-label=${leafdownLabel(this, 'End point style')}
++                .tooltip=${leafdownLabel(this, 'End point style')}
+               >
+@@ -412,4 +413,4 @@
+                   <editor-icon-button
+-                    aria-label=${value}
+-                    .tooltip=${value}
++                    aria-label=${leafdownLabel(this, value)}
++                    .tooltip=${leafdownLabel(this, value)}
+                     .active=${selectedEndPointStyle === value}
+@@ -427,4 +428,4 @@
+               <editor-icon-button
+-                aria-label="Shape"
+-                .tooltip=${'Connector shape'}
++                aria-label=${leafdownLabel(this, 'Shape')}
++                .tooltip=${leafdownLabel(this, 'Connector shape')}
+               >
+@@ -437,4 +438,4 @@
+                   <editor-icon-button
+-                    aria-label=${name}
+-                    .tooltip=${name}
++                    aria-label=${leafdownLabel(this, name)}
++                    .tooltip=${leafdownLabel(this, name)}
+                     .active=${selectedMode === value}
+@@ -454,4 +455,4 @@
+                 <editor-icon-button
+-                  aria-label="Add text"
+-                  .tooltip=${'Add text'}
++                  aria-label=${leafdownLabel(this, 'Add text')}
++                  .tooltip=${leafdownLabel(this, 'Add text')}
+                   @click=${this._addLabel}
+diff --git a/dist/root-block/widgets/element-toolbar/change-embed-card-button.js b/dist/root-block/widgets/element-toolbar/change-embed-card-button.js
+--- a/dist/root-block/widgets/element-toolbar/change-embed-card-button.js
++++ b/dist/root-block/widgets/element-toolbar/change-embed-card-button.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -294,3 +295,3 @@
+           <editor-icon-button
+-            aria-label="Open"
++            aria-label=${leafdownLabel(this, 'Open')}
+             .justify=${'space-between'}
+@@ -305,3 +306,3 @@
+               <editor-menu-action
+-                aria-label=${ifDefined(label)}
++                aria-label=${ifDefined(leafdownLabel(this, label))}
+                 ?disabled=${disabled}
+@@ -309,3 +310,3 @@
+               >
+-                ${icon}<span class="label">${label}</span>
++                ${icon}<span class="label">${leafdownLabel(this, label)}</span>
+               </editor-menu-action>
+@@ -343,3 +344,3 @@
+             <editor-icon-button
+-              aria-label="Switch view"
++              aria-label=${leafdownLabel(this, 'Switch view')}
+               .justify=${'space-between'}
+@@ -363,3 +364,3 @@
+                   data-testid=${`link-to-${type}`}
+-                  aria-label=${ifDefined(label)}
++                  aria-label=${ifDefined(leafdownLabel(this, label))}
+                   ?data-selected=${this._viewType === type}
+@@ -371,3 +372,3 @@
+                 >
+-                  ${label}
++                  ${leafdownLabel(this, label)}
+                 </editor-menu-action>
+@@ -411,3 +412,3 @@
+               class="doc-title"
+-              aria-label="Doc title"
++              aria-label=${leafdownLabel(this, 'Doc title')}
+               .hover=${false}
+@@ -425,4 +426,4 @@
+             <editor-icon-button
+-              aria-label="Click link"
+-              .tooltip=${'Click link'}
++              aria-label=${leafdownLabel(this, 'Click link')}
++              .tooltip=${leafdownLabel(this, 'Click link')}
+               class="change-embed-card-button copy"
+@@ -435,4 +436,4 @@
+             <editor-icon-button
+-              aria-label="Edit"
+-              .tooltip=${'Edit'}
++              aria-label=${leafdownLabel(this, 'Edit')}
++              .tooltip=${leafdownLabel(this, 'Edit')}
+               class="change-embed-card-button edit"
+@@ -451,4 +452,4 @@
+                 <editor-icon-button
+-                  aria-label="Card style"
+-                  .tooltip=${'Card style'}
++                  aria-label=${leafdownLabel(this, 'Card style')}
++                  .tooltip=${leafdownLabel(this, 'Card style')}
+                 >
+@@ -471,4 +472,4 @@
+             <editor-icon-button
+-              aria-label="Add caption"
+-              .tooltip=${'Add caption'}
++              aria-label=${leafdownLabel(this, 'Add caption')}
++              .tooltip=${leafdownLabel(this, 'Add caption')}
+               class="change-embed-card-button caption"
+@@ -489,4 +490,4 @@
+                 <editor-icon-button
+-                  aria-label="Scale"
+-                  .tooltip=${'Scale'}
++                  aria-label=${leafdownLabel(this, 'Scale')}
++                  .tooltip=${leafdownLabel(this, 'Scale')}
+                   .justify=${'space-between'}
+diff --git a/dist/root-block/widgets/element-toolbar/change-image-button.js b/dist/root-block/widgets/element-toolbar/change-image-button.js
+--- a/dist/root-block/widgets/element-toolbar/change-image-button.js
++++ b/dist/root-block/widgets/element-toolbar/change-image-button.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -70,4 +71,4 @@
+       <editor-icon-button
+-        aria-label="Download"
+-        .tooltip=${'Download'}
++        aria-label=${leafdownLabel(this, 'Download')}
++        .tooltip=${leafdownLabel(this, 'Download')}
+         ?disabled=${this._doc.readonly}
+@@ -81,4 +82,4 @@
+       <editor-icon-button
+-        aria-label="Add caption"
+-        .tooltip=${'Add caption'}
++        aria-label=${leafdownLabel(this, 'Add caption')}
++        .tooltip=${leafdownLabel(this, 'Add caption')}
+         class="change-image-button caption"
+diff --git a/dist/root-block/widgets/element-toolbar/change-note-button.js b/dist/root-block/widgets/element-toolbar/change-note-button.js
+--- a/dist/root-block/widgets/element-toolbar/change-note-button.js
++++ b/dist/root-block/widgets/element-toolbar/change-note-button.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -227,3 +228,3 @@
+                     ? html `
+-            <span class="display-mode-button-label">Show in</span>
++            <span class="display-mode-button-label">${leafdownLabel(this, 'Show in')}</span>
+             <editor-menu-button
+@@ -232,4 +233,4 @@
+                 <editor-icon-button
+-                  aria-label="Mode"
+-                  .tooltip=${'Display mode'}
++                  aria-label=${leafdownLabel(this, 'Mode')}
++                  .tooltip=${leafdownLabel(this, 'Display mode')}
+                   .justify=${'space-between'}
+@@ -237,3 +238,3 @@
+                 >
+-                  <span class="label">${currentMode}</span>
++                  <span class="label">${leafdownLabel(this, currentMode)}</span>
+                   ${SmallArrowDownIcon}
+@@ -257,3 +258,3 @@
+                   class="background"
+-                  .label=${'Background'}
++                  .label=${leafdownLabel(this, 'Background')}
+                   .pick=${this.pickColor}
+@@ -271,4 +272,4 @@
+                   <editor-icon-button
+-                    aria-label="Background"
+-                    .tooltip=${'Background'}
++                    aria-label=${leafdownLabel(this, 'Background')}
++                    .tooltip=${leafdownLabel(this, 'Background')}
+                   >
+@@ -295,4 +296,4 @@
+                 <editor-icon-button
+-                  aria-label="Shadow style"
+-                  .tooltip=${'Shadow style'}
++                  aria-label=${leafdownLabel(this, 'Shadow style')}
++                  .tooltip=${leafdownLabel(this, 'Shadow style')}
+                 >
+@@ -314,4 +315,4 @@
+                 <editor-icon-button
+-                  aria-label="Border style"
+-                  .tooltip=${'Border style'}
++                  aria-label=${leafdownLabel(this, 'Border style')}
++                  .tooltip=${leafdownLabel(this, 'Border style')}
+                 >
+@@ -334,3 +335,3 @@
+               .button=${html `
+-                <editor-icon-button aria-label="Corners" .tooltip=${'Corners'}>
++                <editor-icon-button aria-label=${leafdownLabel(this, 'Corners')} .tooltip=${leafdownLabel(this, 'Corners')}>
+                   ${NoteCornerIcon}${SmallArrowDownIcon}
+@@ -341,3 +342,3 @@
+                 .size=${borderRadius}
+-                .sizeList=${SIZE_LIST}
++                .sizeList=${SIZE_LIST.map(item => ({ ...item, name: leafdownLabel(this, item.name) }))}
+                 .minSize=${0}
+@@ -352,4 +353,4 @@
+             <editor-icon-button
+-              aria-label="Slicer"
+-              .tooltip=${getTooltipWithShortcut('Cutting mode', '-')}
++              aria-label=${leafdownLabel(this, 'Slicer')}
++              .tooltip=${getTooltipWithShortcut(leafdownLabel(this, 'Cutting mode'), '-')}
+               .active=${this.enableNoteSlicer}
+@@ -364,4 +365,4 @@
+         <editor-icon-button
+-          aria-label="Size"
+-          .tooltip=${collapse ? 'Auto height' : 'Customized height'}
++          aria-label=${leafdownLabel(this, 'Size')}
++          .tooltip=${leafdownLabel(this, collapse ? 'Auto height' : 'Customized height')}
+           @click=${() => this._setCollapse()}
+@@ -376,4 +377,4 @@
+             <editor-icon-button
+-              aria-label="Scale"
+-              .tooltip=${'Scale'}
++              aria-label=${leafdownLabel(this, 'Scale')}
++              .tooltip=${leafdownLabel(this, 'Scale')}
+               .justify=${'space-between'}
+diff --git a/dist/root-block/widgets/element-toolbar/change-shape-button.js b/dist/root-block/widgets/element-toolbar/change-shape-button.js
+--- a/dist/root-block/widgets/element-toolbar/change-shape-button.js
++++ b/dist/root-block/widgets/element-toolbar/change-shape-button.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -254,4 +255,4 @@
+               <editor-icon-button
+-                aria-label="Switch type"
+-                .tooltip=${'Switch type'}
++                aria-label=${leafdownLabel(this, 'Switch type')}
++                .tooltip=${leafdownLabel(this, 'Switch type')}
+               >
+@@ -271,3 +272,3 @@
+             .button=${html `
+-              <editor-icon-button aria-label="Style" .tooltip=${'Style'}>
++              <editor-icon-button aria-label=${leafdownLabel(this, 'Style')} .tooltip=${leafdownLabel(this, 'Style')}>
+                 ${cache(selectedShapeStyle === ShapeStyle.General
+@@ -291,3 +292,3 @@
+                 class="fill-color"
+-                .label=${'Fill color'}
++                .label=${leafdownLabel(this, 'Fill color')}
+                 .pick=${this.#pickColor('fillColor')}
+@@ -305,4 +306,4 @@
+                 <editor-icon-button
+-                  aria-label="Fill color"
+-                  .tooltip=${'Fill color'}
++                  aria-label=${leafdownLabel(this, 'Fill color')}
++                  .tooltip=${leafdownLabel(this, 'Fill color')}
+                 >
+@@ -316,3 +317,3 @@
+                 role="listbox"
+-                aria-label="Fill colors"
++                aria-label=${leafdownLabel(this, 'Fill colors')}
+                 .value=${selectedFillColor}
+@@ -329,3 +330,3 @@
+                 class="border-style"
+-                .label=${'Border style'}
++                .label=${leafdownLabel(this, 'Border style')}
+                 .pick=${this.#pickColor('strokeColor')}
+@@ -365,4 +366,4 @@
+                 <editor-icon-button
+-                  aria-label="Border style"
+-                  .tooltip=${'Border style'}
++                  aria-label=${leafdownLabel(this, 'Border style')}
++                  .tooltip=${leafdownLabel(this, 'Border style')}
+                 >
+@@ -391,4 +392,4 @@
+                 <editor-icon-button
+-                  aria-label="Add text"
+-                  .tooltip=${'Add text'}
++                  aria-label=${leafdownLabel(this, 'Add text')}
++                  .tooltip=${leafdownLabel(this, 'Add text')}
+                   @click=${this._addText}
+diff --git a/dist/root-block/widgets/element-toolbar/change-text-menu.js b/dist/root-block/widgets/element-toolbar/change-text-menu.js
+--- a/dist/root-block/widgets/element-toolbar/change-text-menu.js
++++ b/dist/root-block/widgets/element-toolbar/change-text-menu.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -187,4 +188,4 @@
+               <editor-icon-button
+-                aria-label="Font"
+-                .tooltip=${'Font'}
++                aria-label=${leafdownLabel(this, 'Font')}
++                .tooltip=${leafdownLabel(this, 'Font')}
+                 .justify=${'space-between'}
+@@ -214,3 +215,3 @@
+                 class="text-color"
+-                .label=${'Text color'}
++                .label=${leafdownLabel(this, 'Text color')}
+                 .pick=${this.pickColor}
+@@ -229,4 +230,4 @@
+                 <editor-icon-button
+-                  aria-label="Text color"
+-                  .tooltip=${'Text color'}
++                  aria-label=${leafdownLabel(this, 'Text color')}
++                  .tooltip=${leafdownLabel(this, 'Text color')}
+                 >
+@@ -249,4 +250,4 @@
+               <editor-icon-button
+-                aria-label="Font style"
+-                .tooltip=${'Font style'}
++                aria-label=${leafdownLabel(this, 'Font style')}
++                .tooltip=${leafdownLabel(this, 'Font style')}
+                 .justify=${'space-between'}
+@@ -279,4 +280,4 @@
+                   <editor-icon-button
+-                    aria-label="Font size"
+-                    .tooltip=${'Font size'}
++                    aria-label=${leafdownLabel(this, 'Font size')}
++                    .tooltip=${leafdownLabel(this, 'Font size')}
+                     .justify=${'space-between'}
+@@ -302,4 +303,4 @@
+               <editor-icon-button
+-                aria-label="Alignment"
+-                .tooltip=${'Alignment'}
++                aria-label=${leafdownLabel(this, 'Alignment')}
++                .tooltip=${leafdownLabel(this, 'Alignment')}
+               >
+diff --git a/dist/root-block/widgets/element-toolbar/lock-button.js b/dist/root-block/widgets/element-toolbar/lock-button.js
+--- a/dist/root-block/widgets/element-toolbar/lock-button.js
++++ b/dist/root-block/widgets/element-toolbar/lock-button.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -135,2 +136,4 @@
+             return html `<editor-icon-button
++      aria-label=${leafdownLabel(this, hasLocked ? 'Unlock' : 'Lock')}
++      .tooltip=${leafdownLabel(this, hasLocked ? 'Unlock' : 'Lock')}
+       @click=${hasLocked ? this._unlock : this._lock}
+@@ -139,3 +142,3 @@
+       ${hasLocked
+-                ? html `<span class="label medium">Click to unlock</span>`
++                ? html `<span class="label medium">${leafdownLabel(this, 'Click to unlock')}</span>`
+                 : nothing}
+diff --git a/dist/root-block/widgets/element-toolbar/more-menu/button.js b/dist/root-block/widgets/element-toolbar/more-menu/button.js
+--- a/dist/root-block/widgets/element-toolbar/more-menu/button.js
++++ b/dist/root-block/widgets/element-toolbar/more-menu/button.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -69,3 +70,6 @@
+             const context = new ElementToolbarMoreMenuContext(this.edgeless);
+-            const actions = renderGroups(this.groups, context);
++            const actions = renderGroups(this.groups.map(group => ({
++                ...group,
++                items: group.items.map(item => ({ ...item, label: leafdownLabel(this, item.label) })),
++            })), context);
+             return html `
+@@ -74,3 +78,3 @@
+         .button=${html `
+-          <editor-icon-button aria-label="More" .tooltip=${'More'}>
++          <editor-icon-button aria-label=${leafdownLabel(this, 'More')} .tooltip=${leafdownLabel(this, 'More')}>
+             ${this.vertical
+diff --git a/dist/root-block/edgeless/gfx-tool/frame-tool.js b/dist/root-block/edgeless/gfx-tool/frame-tool.js
+--- a/dist/root-block/edgeless/gfx-tool/frame-tool.js
++++ b/dist/root-block/edgeless/gfx-tool/frame-tool.js
+@@ -48,3 +48,3 @@
+             const id = this.doc.addBlock('affine:frame', {
+-                title: new Text(new DocCollection.Y.Text(`Frame ${frames.length + 1}`)),
++                title: new Text(new DocCollection.Y.Text(this.doc.leafdownToolNames.frameName(frames.length + 1))),
+                 xywh: Bound.fromPoints([this._startPoint, currentPoint]).serialize(),
+diff --git a/dist/root-block/edgeless/components/auto-complete/auto-complete-panel.js b/dist/root-block/edgeless/components/auto-complete/auto-complete-panel.js
+--- a/dist/root-block/edgeless/components/auto-complete/auto-complete-panel.js
++++ b/dist/root-block/edgeless/components/auto-complete/auto-complete-panel.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -152,3 +153,3 @@
+             const id = service.addBlock('affine:frame', {
+-                title: new DocCollection.Y.Text(`Frame ${frameIndex}`),
++                title: new DocCollection.Y.Text(edgeless.doc.leafdownToolNames.frameName(frameIndex)),
+                 xywh: serializeXYWH(...xywh),
+@@ -499,3 +500,4 @@
+         <edgeless-tool-icon-button
+-          .tooltip=${tooltip}
++          aria-label=${leafdownLabel(this, tooltip)}
++          .tooltip=${leafdownLabel(this, tooltip)}
+           @pointerenter=${() => this._showOverlay(name)}
+@@ -511,3 +513,4 @@
+       <edgeless-tool-icon-button
+-        .tooltip=${'Text'}
++        aria-label=${leafdownLabel(this, 'Text')}
++        .tooltip=${leafdownLabel(this, 'Text')}
+         @pointerenter=${() => this._showOverlay('text')}
+@@ -519,3 +522,4 @@
+       <edgeless-tool-icon-button
+-        .tooltip=${'Note'}
++        aria-label=${leafdownLabel(this, 'Note')}
++        .tooltip=${leafdownLabel(this, 'Note')}
+         @pointerenter=${() => this._showOverlay('note')}
+@@ -527,3 +531,4 @@
+       <edgeless-tool-icon-button
+-        .tooltip=${'Frame'}
++        aria-label=${leafdownLabel(this, 'Frame')}
++        .tooltip=${leafdownLabel(this, 'Frame')}
+         @pointerenter=${() => this._showOverlay('frame')}
+@@ -537,3 +542,4 @@
+         .iconContainerPadding=${0}
+-        .tooltip=${capitalizeFirstLetter(currentSourceType)}
++        aria-label=${leafdownLabel(this, capitalizeFirstLetter(currentSourceType))}
++        .tooltip=${leafdownLabel(this, capitalizeFirstLetter(currentSourceType))}
+         @pointerenter=${() => this._showOverlay(currentSourceType)}
+diff --git a/dist/root-block/edgeless/components/auto-complete/utils.js b/dist/root-block/edgeless/components/auto-complete/utils.js
+--- a/dist/root-block/edgeless/components/auto-complete/utils.js
++++ b/dist/root-block/edgeless/components/auto-complete/utils.js
+@@ -42,3 +42,3 @@
+         ctx.textBaseline = 'middle';
+-        ctx.fillText("Type '/' to insert", x + w / 2, y + h / 2);
++        ctx.fillText(this.gfx.doc.leafdownToolNames.insertHint, x + w / 2, y + h / 2);
+     }
+@@ -66,3 +66,3 @@
+         ctx.textBaseline = 'middle';
+-        ctx.fillText("Type '/' for command", x + 24, y + h / 2);
++        ctx.fillText(this.gfx.doc.leafdownToolNames.commandHint, x + 24, y + h / 2);
+     }
+@@ -92,3 +92,3 @@
+         ctx.textBaseline = 'middle';
+-        ctx.fillText('Frame', x + titleWidth / 2, titleY + titleHeight / 2);
++        ctx.fillText(this.gfx.doc.leafdownToolNames.frame, x + titleWidth / 2, titleY + titleHeight / 2);
+         // frame stroke
+diff --git a/dist/root-block/edgeless/components/panel/align-panel.js b/dist/root-block/edgeless/components/panel/align-panel.js
+--- a/dist/root-block/edgeless/components/panel/align-panel.js
++++ b/dist/root-block/edgeless/components/panel/align-panel.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -91,4 +92,4 @@
+           .activeMode=${'background'}
+-          aria-label=${name}
+-          .tooltip=${name}
++          aria-label=${leafdownLabel(this, name)}
++          .tooltip=${leafdownLabel(this, name)}
+           .active=${this.value === value}
+diff --git a/dist/root-block/edgeless/components/panel/card-style-panel.js b/dist/root-block/edgeless/components/panel/card-style-panel.js
+--- a/dist/root-block/edgeless/components/panel/card-style-panel.js
++++ b/dist/root-block/edgeless/components/panel/card-style-panel.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -95,3 +96,3 @@
+           ${Icon}
+-          <affine-tooltip .offset=${4}>${tooltip}</affine-tooltip>
++          <affine-tooltip .offset=${4}>${leafdownLabel(this, tooltip)}</affine-tooltip>
+         </icon-button>
+diff --git a/dist/root-block/edgeless/components/panel/line-styles-panel.js b/dist/root-block/edgeless/components/panel/line-styles-panel.js
+--- a/dist/root-block/edgeless/components/panel/line-styles-panel.js
++++ b/dist/root-block/edgeless/components/panel/line-styles-panel.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../leafdown-label.js';
+ import { BanIcon, DashLineIcon, StraightLineIcon, } from '@blocksuite/affine-components/icons';
+@@ -48,3 +49,4 @@
+           .activeMode=${'background'}
+-          .tooltip=${name}
++          aria-label=${leafdownLabel(this, name)}
++          .tooltip=${leafdownLabel(this, name)}
+           @click=${() => onClick?.({
+diff --git a/dist/root-block/edgeless/components/panel/note-display-mode-panel.js b/dist/root-block/edgeless/components/panel/note-display-mode-panel.js
+--- a/dist/root-block/edgeless/components/panel/note-display-mode-panel.js
++++ b/dist/root-block/edgeless/components/panel/note-display-mode-panel.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -129,3 +130,3 @@
+         >
+-          <div class="item-label">${this._DisplayModeLabel(displayMode)}</div>
++          <div class="item-label">${leafdownLabel(this, this._DisplayModeLabel(displayMode))}</div>
+           <div class="item-icon">${this._DisplayModeIcon(displayMode)}</div>
+diff --git a/dist/root-block/edgeless/components/panel/note-shadow-panel.js b/dist/root-block/edgeless/components/panel/note-shadow-panel.js
+--- a/dist/root-block/edgeless/components/panel/note-shadow-panel.js
++++ b/dist/root-block/edgeless/components/panel/note-shadow-panel.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -164,3 +165,4 @@
+               class="item-icon"
+-              .tooltip=${shadow.tooltip}
++              aria-label=${leafdownLabel(this, shadow.tooltip)}
++              .tooltip=${leafdownLabel(this, shadow.tooltip)}
+               .tipPosition=${'bottom'}
+diff --git a/dist/root-block/edgeless/components/panel/shape-panel.js b/dist/root-block/edgeless/components/panel/shape-panel.js
+--- a/dist/root-block/edgeless/components/panel/shape-panel.js
++++ b/dist/root-block/edgeless/components/panel/shape-panel.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -76,3 +77,4 @@
+           .disabled=${disabled}
+-          .tooltip=${tooltip}
++          aria-label=${leafdownLabel(this, tooltip)}
++          .tooltip=${leafdownLabel(this, tooltip)}
+           .active=${this.selectedShape === name}
+diff --git a/dist/root-block/edgeless/components/panel/shape-style-panel.js b/dist/root-block/edgeless/components/panel/shape-style-panel.js
+--- a/dist/root-block/edgeless/components/panel/shape-style-panel.js
++++ b/dist/root-block/edgeless/components/panel/shape-style-panel.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -84,4 +85,4 @@
+           .activeMode=${'background'}
+-          aria-label=${value}
+-          .tooltip=${value}
++          aria-label=${leafdownLabel(this, value)}
++          .tooltip=${leafdownLabel(this, value)}
+           .active=${this.value === value}
+diff --git a/dist/root-block/edgeless/components/panel/stroke-style-panel.js b/dist/root-block/edgeless/components/panel/stroke-style-panel.js
+--- a/dist/root-block/edgeless/components/panel/stroke-style-panel.js
++++ b/dist/root-block/edgeless/components/panel/stroke-style-panel.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../leafdown-label.js';
+ var __esDecorate = (this && this.__esDecorate) || function (ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+@@ -106,3 +107,3 @@
+         role="listbox"
+-        aria-label="Border colors"
++        aria-label=${leafdownLabel(this, 'Border colors')}
+         .options=${SHAPE_STROKE_COLORS}
+diff --git a/dist/root-block/edgeless/components/toolbar/frame/frame-menu.js b/dist/root-block/edgeless/components/toolbar/frame/frame-menu.js
+--- a/dist/root-block/edgeless/components/toolbar/frame/frame-menu.js
++++ b/dist/root-block/edgeless/components/toolbar/frame/frame-menu.js
+@@ -1 +1,2 @@
++import { leafdownLabel } from '../../../../leafdown-label.js';
+ import { css, html, LitElement } from 'lit';
+@@ -71,3 +72,3 @@
+         <div class="menu-content">
+-          <div class="frame-add-button custom">Custom</div>
++          <div class="frame-add-button custom">${leafdownLabel(this, 'Custom')}</div>
+           <div class="divider"></div>
+@@ -80,2 +81,3 @@
+                 class="frame-add-button ${index}"
++                aria-label=${edgeless.doc.leafdownToolNames.slide(item.name)}
+                 data-name="${item.name}"

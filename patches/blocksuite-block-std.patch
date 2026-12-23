@@ -1,0 +1,36 @@
+diff --git a/dist/utils/layer.js b/dist/utils/layer.js
+--- a/dist/utils/layer.js
++++ b/dist/utils/layer.js
+@@ -34,8 +34,16 @@
+ export function insertToOrderedArray(array, element) {
+-    let idx = 0;
+-    while (idx < array.length &&
+-        [SortOrder.BEFORE, SortOrder.SAME].includes(compare(array[idx], element))) {
+-        ++idx;
++    if (!array.length || compare(array[array.length - 1], element) !== SortOrder.AFTER) {
++        array.push(element);
++        return;
+     }
+-    array.splice(idx, 0, element);
++    let low = 0;
++    let high = array.length - 1;
++    while (low < high) {
++        const middle = (low + high) >>> 1;
++        if (compare(array[middle], element) === SortOrder.AFTER)
++            high = middle;
++        else
++            low = middle + 1;
++    }
++    array.splice(low, 0, element);
+ }
+diff --git a/dist/gfx/model/surface/decorators/derive.js b/dist/gfx/model/surface/decorators/derive.js
+--- a/dist/gfx/model/surface/decorators/derive.js
++++ b/dist/gfx/model/surface/decorators/derive.js
+@@ -55,5 +55,6 @@
+                 const derived = getDerivedMeta(proto, prop);
+                 if (Array.isArray(derived)) {
+-                    derived.push(fn);
++                    if (!derived.includes(fn))
++                        derived.push(fn);
+                 }
+                 else {

@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { emptyDrawing, type DrawingFrame } from "@/features/document";
 
 import {
+  changedCropBounds,
   DrawingHistory,
   brushPoints,
   withBounds,
@@ -43,7 +44,15 @@ it("moves just one crop, protects links and retains isolated histories", () => {
   const after = putItem(before, { ...first, bounds: [10, 30, 400, 200] });
   expect(after.frames[1]).toBe(before.frames[1]);
   expect(after.frames[0].bounds).toEqual([10, 30, 400, 200]);
+  expect(changedCropBounds(after, before)).toEqual([first]);
+  expect(changedCropBounds(before, after)).toEqual([after.frames[0]]);
+  expect(changedCropBounds(before, locked)).toBeUndefined();
+  expect(changedCropBounds(before, putItem(after, { ...first, title: "New" }))).toBeUndefined();
+  expect(
+    changedCropBounds(before, { ...after, frames: after.frames.toReversed() }),
+  ).toBeUndefined();
   const removed = { ...after, frames: [before.frames[1]] };
+  expect(changedCropBounds(after, removed)).toBeUndefined();
   expect(removedLinkedFrame(after, removed, new Set(["a"]))).toBe(true);
   expect(removedLinkedFrame(after, removed, new Set())).toBe(false);
   const history = new DrawingHistory();

@@ -27,12 +27,13 @@ import type { NavigatorEntry } from "../utils/articleNavigatorSelection";
 import { getFolderEntryErrorMessage } from "../utils/folderContextErrors";
 
 interface DestinationProps {
+  move: boolean;
   folder: FolderContextState;
   entries: NavigatorEntry[];
   finish: (path: string | null) => void;
 }
 
-export function CopyDestinationDialog({ folder, entries, finish }: DestinationProps) {
+export function CopyDestinationDialog({ move, folder, entries, finish }: DestinationProps) {
   const { t } = useLocalization();
   const [parent, setParent] = useState(folder.path);
   const [extra, setExtra] = useState<string[]>([]);
@@ -119,7 +120,11 @@ export function CopyDestinationDialog({ folder, entries, finish }: DestinationPr
         className="max-h-[90vh] gap-4 overflow-auto sm:max-w-lg"
       >
         <DialogHeader>
-          <DialogTitle>{t("articleNavigator.copyTo.title", { count: entries.length })}</DialogTitle>
+          <DialogTitle>
+            {t(move ? "articleNavigator.moveTo.title" : "articleNavigator.copyTo.title", {
+              count: entries.length,
+            })}
+          </DialogTitle>
           <DialogDescription className="break-all">
             {t("articleNavigator.copyTo.destination", { path: parent })}
           </DialogDescription>
@@ -219,7 +224,7 @@ export function CopyDestinationDialog({ folder, entries, finish }: DestinationPr
             disabled={busy || invalid(parent) || name !== null}
             onClick={() => finish(parent)}
           >
-            {t("articleNavigator.copyTo.copy")}
+            {t(move ? "articleNavigator.moveTo.move" : "articleNavigator.copyTo.copy")}
           </Button>
         </DialogFooter>
       </DialogContent>

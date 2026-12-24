@@ -380,6 +380,106 @@ describe("folder entry workflows", () => {
     },
   );
 
+  it("moves a dirty subtree outside the folder without saving and leaves cancelled entries and detached tabs alone", async () => {
+    const parent = "D:/Archive";
+    const path = parent + "/docs";
+    const detached = createSavedDocument({ path: "D:/other.md", isDirty: true });
+    setDefaultSession({
+      folderContext,
+      documents: [
+        createSavedDocument({ path: TEST_NESTED_MARKDOWN_FILE_PATH, isDirty: true }),
+        createSavedDocument({ isDirty: true }),
+        detached,
+      ],
+    });
+    const session = useSessionStore.getState();
+    session.setDrawing(TEST_NESTED_MARKDOWN_FILE_PATH, emptyDrawing());
+    const drawing = useSessionStore.getState().tabs[0].document.drawing;
+    attachEditorMarkdown(TEST_NESTED_MARKDOWN_FILE_PATH, "# Latest");
+    setDefaultRecentItems({ recentFiles: [{ openedAt: 1, path: TEST_NESTED_MARKDOWN_FILE_PATH }] });
+    mockFolderEntryCommands({
+      duplicateFolderEntry: ({ request }) => {
+        expect(request.mode).toBe("move");
+        if (!request.directory) {
+          return { kind: "cancelled" };
+        }
+        return {
+          kind: "moved",
+          path,
+          sessionSaved: true,
+          remainingPath: null,
+          drawingVersions: null,
+        };
+      },
+    });
+    const result = await copyFolderEntries([...entries], control(), {
+      parent,
+      move: true,
+      resolve: vi.fn(),
+    });
+    expect(
+      getLastTauriApiArgs("duplicateFolderEntry")?.request.destination?.protectedPaths,
+    ).toEqual([]);
+    expect(result).toMatchObject({ copied: [path], cancelled: true, failures: [] });
+    expect(requestDecision).not.toHaveBeenCalled();
+    expect(countTauriApiCalls("saveMarkdownFile")).toBe(0);
+    expect(countTauriApiCalls("notifyDocumentsMoved")).toBe(1);
+    expect(countTauriApiCalls("scanMarkdownFolder")).toBe(1);
+    expect(useSessionStore.getState().folderContext?.path).toBe(TEST_NOTES_FOLDER_PATH);
+    expect(useSessionStore.getState().tabs.map((tab) => tab.document)).toMatchObject([
+      { path: path + "/readme.md", isDirty: true, content: "# Latest", drawing },
+      { path: TEST_MARKDOWN_FILE_PATH, isDirty: true },
+      detached,
+    ]);
+    expect(useRecentItemsStore.getState().recentFiles[0].path).toBe(path + "/readme.md");
+  });
+
+  it("does not apply Replace all to another entry already moved in this batch", async () => {
+    setDefaultSession({ folderContext });
+    const parent = "D:/Archive";
+    const path = parent + "/readme.md";
+    const resolve = vi
+      .fn()
+      .mockResolvedValueOnce({ choice: "replace", applyAll: true })
+      .mockResolvedValueOnce({ choice: "skip", applyAll: false });
+    mockFolderEntryCommands({
+      duplicateFolderEntry: ({ request }) =>
+        request.destination?.resolution?.kind === "replace"
+          ? { kind: "moved", path, sessionSaved: true, remainingPath: null, drawingVersions: null }
+          : { kind: "conflict", path, merge: false, fingerprint: "version" },
+    });
+    const result = await copyFolderEntries(
+      [entries[1], { kind: "file", path: TEST_NESTED_MARKDOWN_FILE_PATH }],
+      control(),
+      { parent, move: true, resolve },
+    );
+    expect(result.copied).toEqual([path]);
+    expect(result.skipped).toEqual([TEST_NESTED_MARKDOWN_FILE_PATH]);
+    expect(resolve).toHaveBeenLastCalledWith(
+      TEST_NESTED_MARKDOWN_FILE_PATH,
+      expect.objectContaining({ fingerprint: null }),
+    );
+  });
+
+  it("leaves ownership unchanged for a same-parent move and a failed cleanup", async () => {
+    const doc = createSavedDocument({ isDirty: true });
+    setDefaultSession({ folderContext, activeDocument: doc });
+    const error = { kind: "partialMove", path: "D:/Archive/readme.md", remainingPath: doc.path };
+    mockFolderEntryCommands({
+      duplicateFolderEntry: ({ request }) =>
+        request.directory ? { kind: "unchanged" } : Promise.reject(error),
+    });
+    const result = await copyFolderEntries([...entries], control(), {
+      move: true,
+      parent: "D:/Archive",
+      resolve: vi.fn(),
+    });
+    expect(result.failures).toEqual([{ entry: entries[1], error }]);
+    expect(result.copied).toEqual([]);
+    expect(countTauriApiCalls("notifyDocumentsMoved")).toBe(0);
+    expect(useSessionStore.getState().activeDocument).toEqual(doc);
+  });
+
   it("keeps completed merge children and separates protected conflicts, failures and cancellation", async () => {
     const parent = "D:/Other";
     const path = parent + "/docs";

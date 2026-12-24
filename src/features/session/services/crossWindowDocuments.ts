@@ -1,10 +1,11 @@
-import { useArticleNavigatorStore } from "@/features/folder-context";
+import { useArticleNavigatorStore, scanFolderContext } from "@/features/folder-context";
 import { CancellationToken } from "@/lib/cancellation";
-import { isSameOrParentPath } from "@/lib/path";
+import { isSameOrParentPath, isSamePath, rebasePath } from "@/lib/path";
 
 import { findTabByPath, useSessionStore } from "../stores/session";
 import { runAfterPendingSaves } from "./documentWorkflows";
 import { checkDocumentFile } from "./externalChanges";
+import { getSessionFolderScanOptions } from "./folderContextOptions";
 import { moveOpenDocuments } from "./folderEntryWorkflows";
 import { activateDocumentTab } from "./tabWorkflows";
 
@@ -28,7 +29,16 @@ export const followDocumentsMovedElsewhere = (
 ) =>
   runAfterPendingSaves(async () => {
     moveOpenDocuments(fromPath, toPath, drawingVersions);
-    useArticleNavigatorStore.getState().moveDirectoryPaths(fromPath, toPath);
+    const root = useSessionStore.getState().folderContext?.path;
+    if (!root) return;
+    const next = rebasePath(root, fromPath, toPath);
+    if (!next && !isSameOrParentPath(root, fromPath) && !isSameOrParentPath(root, toPath)) return;
+    const context = await scanFolderContext(next ?? root, getSessionFolderScanOptions());
+    const current = useSessionStore.getState().folderContext;
+    if (current && isSamePath(current.path, root)) {
+      useSessionStore.getState().setFolderContext(context);
+      useArticleNavigatorStore.getState().moveDirectoryPaths(fromPath, toPath, context.path);
+    }
   });
 
 /** Checks the documents under a path another window deleted, so their tabs show the file missing. */

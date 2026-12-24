@@ -859,6 +859,13 @@ fn file_and_parent_renames_preserve_labels_and_parked_draft_ownership() {
     let restarted = KeptSession::default();
     restarted.load(directory.path.clone());
     let snapshot = restarted.inner().named_snapshot();
+    assert!(
+        snapshot
+            .folders
+            .iter()
+            .any(|item| !item.folder.is_file && item.folder.path == "C:/Moved")
+    );
+    assert_eq!(snapshot.sessions[0].folder.path, "C:/Moved");
     let file = &snapshot
         .folders
         .iter()
@@ -873,6 +880,137 @@ fn file_and_parent_renames_preserve_labels_and_parked_draft_ownership() {
             .as_deref(),
         Some("personal")
     );
+    let restored = restarted
+        .select_named("main", Some("personal"), &documents, false)
+        .unwrap()
+        .0
+        .unwrap();
+    assert_eq!(restored.state["folderPath"], "C:/Moved");
+    assert_eq!(restored.state["tabs"][0]["path"], file.path);
+    assert_eq!(restored.snapshots["saved"], "Saved edits");
+}
+
+#[test]
+fn a_fresh_report_can_include_a_new_document_at_a_reused_path() {
+    let (_directory, session, documents) = setup();
+    keep(&session, "main", "personal", "C:/Notes");
+    for (from, to) in [
+        ("C:/Notes/note.md", "C:/Notes/b.md"),
+        ("C:/Notes/b.md", "C:/Notes/c.md"),
+    ] {
+        session
+            .rename_documents(from, to, &documents, || Ok(()))
+            .unwrap();
+    }
+    let mut window = session.inner().entries[0].window.clone();
+    window.state["tabs"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"kind":"saved","path":"C:/Notes/note.md","isDirty":false,"snapshotId":null}));
+    session
+        .report_context("main", Some("personal"), true, window, vec![])
+        .unwrap();
+    assert!(session.inner().superseded_paths.is_empty());
+}
+
+#[test]
+fn reusing_only_the_original_path_before_the_next_report_keeps_new_drafts() {
+    let (directory, session, documents) = setup();
+    let root = directory.create_directory("Notes");
+    let root = root.to_str().unwrap();
+    keep(&session, "main", "personal", root);
+    let old = format!("{root}/note.md");
+    let new = format!("{root}/moved.md");
+    fs::write(&old, "old").unwrap();
+    session
+        .rename_documents(&old, &new, &documents, || {
+            fs::rename(&old, &new).unwrap();
+            Ok(())
+        })
+        .unwrap();
+    fs::write(&old, "fresh").unwrap();
+    let mut window = draft_window(root);
+    window.snapshot_ids[0] = "fresh".into();
+    window.state["tabs"][0]["snapshotId"] = "fresh".into();
+    session
+        .report_context(
+            "main",
+            Some("personal"),
+            true,
+            window,
+            vec![super::super::SnapshotText {
+                id: "fresh".into(),
+                text: "fresh edits".into(),
+            }],
+        )
+        .unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
+    let restarted = KeptSession::default();
+    restarted.load(directory.path.clone());
+    let restored = restarted
+        .select_named("main", Some("personal"), &documents, false)
+        .unwrap()
+        .0
+        .unwrap();
+    assert_eq!(restored.state["tabs"][0]["path"], old);
+    assert_eq!(restored.snapshots["fresh"], "fresh edits");
+}
+
+#[test]
+fn move_rebases_a_live_drawing_snapshot_before_parking_and_restart() {
+    let (directory, session, documents) = setup();
+    keep(&session, "main", "personal", "C:/Notes");
+    let mut window = draft_window("C:/Notes");
+    let id = "drawing-v1-original";
+    window.snapshot_ids[0] = id.into();
+    window.state["tabs"][0]["snapshotId"] = id.into();
+    let scene = json!({"format":"leafdown-drawing","version":1,"id":"original","owner":"note.md","frames":[],"objects":[],"assets":[]});
+    let snapshot = json!({"markdown":"# Draft","drawing":{"fingerprint":"before","unavailable":false,"dirty":true,"scene":scene}});
+    session
+        .report_context(
+            "main",
+            Some("personal"),
+            true,
+            window,
+            vec![super::super::SnapshotText {
+                id: id.into(),
+                text: snapshot.to_string(),
+            }],
+        )
+        .unwrap();
+    let stale = session.inner().entries[0].window.clone();
+    let target = "D:/Elsewhere/note - Copy.md";
+    let (_, saved) = session
+        .relocate_documents("C:/Notes/note.md", target, &documents, false, || {
+            Ok(((), Some(["before".into(), "after".into()])))
+        })
+        .unwrap();
+    assert!(saved);
+    assert!(matches!(
+        session.report_context("main", Some("personal"), true, stale, vec![]),
+        Err(KeptSessionError::InvalidContext)
+    ));
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
+    let restarted = KeptSession::default();
+    restarted.load(directory.path.clone());
+    let restored = restarted
+        .select_named("main", Some("personal"), &documents, false)
+        .unwrap()
+        .0
+        .unwrap();
+    let tab = &restored.state["tabs"][0];
+    assert_eq!(restored.state["folderPath"], "C:/Notes");
+    assert_eq!(tab["path"], target);
+    let next = tab["snapshotId"].as_str().unwrap();
+    assert_ne!(next, id);
+    let draft: serde_json::Value = serde_json::from_str(&restored.snapshots[next]).unwrap();
+    assert_eq!(draft["markdown"], "# Draft");
+    assert_eq!(draft["drawing"]["scene"], scene);
+    assert_eq!(draft["drawing"]["fingerprint"], "after");
 }
 
 #[test]

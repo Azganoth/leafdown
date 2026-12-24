@@ -221,6 +221,7 @@ export interface CopyConflict {
 
 export type CopyChoice = "keepBoth" | "skip" | "replace" | "merge" | "cancel";
 export interface CopyDestination {
+  move?: boolean;
   parent: string;
   resolve: (
     source: string,
@@ -229,7 +230,7 @@ export interface CopyDestination {
 }
 
 export type CopyResolution =
-  | { kind: "keepBoth" | "merge" }
+  | { kind: "keepBoth" | "merge" | "finishMerge" }
   | { kind: "replace"; fingerprint: string; path: string };
 
 export interface DuplicateFolderEntryArgs {
@@ -239,13 +240,21 @@ export interface DuplicateFolderEntryArgs {
     path: string;
     directory: boolean;
     ignoredDirectories: string[];
-    mode: "inspect" | "include" | "exclude";
+    mode: "move" | "inspect" | "include" | "exclude";
     externalSource?: boolean;
     destination?: { parent: string; protectedPaths: string[]; resolution?: CopyResolution };
   };
 }
 
 export type DuplicateOutcome =
+  | {
+      kind: "moved";
+      path: string;
+      drawingVersions: [string, string] | null;
+      remainingPath: string | null;
+      sessionSaved: boolean;
+    }
+  | { kind: "unchanged" }
   | CopyConflict
   | { kind: "merge"; path: string; children: { kind: "file" | "directory"; path: string }[] }
   | { kind: "ready" | "cancelled" | "skipped" }
@@ -258,6 +267,7 @@ interface CopyProgress {
 }
 
 export interface DuplicateProgress extends CopyProgress {
+  moving?: boolean;
   checking: boolean;
   index: number;
   total: number;
@@ -285,7 +295,14 @@ export const duplicateFolderEntry = async (
     `leafdown://copy-${operationId}`,
     ({ payload }) => {
       if (signal.aborted) cancel();
-      else onProgress({ ...payload, index, total, checking: request.mode === "inspect" });
+      else
+        onProgress({
+          ...payload,
+          index,
+          total,
+          ...(request.mode === "move" && { moving: true }),
+          checking: request.mode === "inspect",
+        });
     },
   );
   try {
@@ -329,6 +346,7 @@ export type FolderEntryApiError =
   | { kind: "unsafeTarget"; path: string }
   | { kind: "openFailed"; path: string }
   | { kind: "copyRecoveryRequired"; path: string; recoveryPath: string }
+  | { kind: "partialMove"; path: string; remainingPath: string }
   | { kind: "partialCopy"; path: string; remainingPath: string; completed: boolean }
   | { kind: "partialTrash"; path: string }
   | { kind: "trashFailed"; path: string; message: string };

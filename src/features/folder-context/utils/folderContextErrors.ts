@@ -165,6 +165,7 @@ const FOLDER_ENTRY_ERROR_KINDS = [
   "openFailed",
   "protectedEntry",
   "copyRecoveryRequired",
+  "partialMove",
   "partialCopy",
   "partialTrash",
   "trashFailed",
@@ -238,6 +239,11 @@ export const getFolderEntryErrorMessage = (error: unknown, fallback: MessageData
       return {
         title: t("document.saveError.copyRecoveryRequired", { path: error.path }),
         description: error.recoveryPath,
+      };
+    case "partialMove":
+      return {
+        title: t("folderContext.entryError.partialMove", { path: error.path }),
+        description: error.remainingPath,
       };
     case "partialCopy":
       return {

@@ -1,9 +1,10 @@
 import { create } from "zustand";
 
-import { isSamePath, PathSet, rebasePath } from "@/lib/path";
+import { isSameOrParentPath, isSamePath, PathSet, rebasePath } from "@/lib/path";
 
 export interface ArticleNavigatorState {
   expandedDirectoryPaths: string[];
+  lastMove: { fromPath: string; toPath: string } | null;
   focusPath: string | null;
   focusRequestId: number;
   revealPath: string | null;
@@ -13,7 +14,7 @@ export interface ArticleNavigatorState {
 export interface ArticleNavigatorStore extends ArticleNavigatorState {
   collapseAll: () => void;
   expandDirectories: (paths: string[]) => void;
-  moveDirectoryPaths: (fromPath: string, toPath: string) => void;
+  moveDirectoryPaths: (fromPath: string, toPath: string, root?: string) => void;
   requestFocus: (path: string) => void;
   requestReveal: (path: string, ancestorDirectoryPaths: string[]) => void;
   reset: () => void;
@@ -23,6 +24,7 @@ export interface ArticleNavigatorStore extends ArticleNavigatorState {
 
 const INITIAL_ARTICLE_NAVIGATOR_STATE: ArticleNavigatorState = {
   expandedDirectoryPaths: [],
+  lastMove: null,
   focusPath: null,
   focusRequestId: 0,
   revealPath: null,
@@ -63,11 +65,16 @@ export const useArticleNavigatorStore = create<ArticleNavigatorStore>()((set) =>
       revealPath: path,
       revealRequestId: state.revealRequestId + 1,
     })),
-  moveDirectoryPaths: (fromPath, toPath) =>
+  moveDirectoryPaths: (fromPath, toPath, root) =>
     set((state) => ({
-      expandedDirectoryPaths: state.expandedDirectoryPaths.map(
-        (path) => rebasePath(path, fromPath, toPath) ?? path,
-      ),
+      lastMove: { fromPath, toPath },
+      expandedDirectoryPaths: [
+        ...new PathSet(
+          state.expandedDirectoryPaths
+            .map((path) => rebasePath(path, fromPath, toPath) ?? path)
+            .filter((path) => !root || isSameOrParentPath(root, path)),
+        ),
+      ],
     })),
   requestFocus: (path) =>
     set((state) => ({ focusPath: path, focusRequestId: state.focusRequestId + 1 })),

@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Move files and folders with **Move to…** in the article navigator. Open edits, drawings, bookmarks and saved revisions follow the move.
 - Drag files and folders from your file manager onto the article navigator to import copies. Drop onto a folder, the header, or empty space to choose where they go while keeping your current document open.
 
 - Copy selected files and folders to another project folder or an external destination with **Copy to…**. Merge folders and choose how to handle matching names.

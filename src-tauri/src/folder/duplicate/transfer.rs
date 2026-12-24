@@ -26,6 +26,7 @@ pub(super) struct Destination {
 pub(super) enum Resolution {
     KeepBoth,
     Merge,
+    FinishMerge,
     Replace { fingerprint: String, path: PathBuf },
 }
 
@@ -34,7 +35,9 @@ fn canonical(path: &Path) -> Result<PathBuf, Error> {
 }
 
 pub(super) fn same_parent(path: &Path, parent: &Path) -> Result<bool, Error> {
-    Ok(canonical(path)?.parent() == Some(parent))
+    Ok(canonical(path)?.parent().is_some_and(|p| {
+        path_identity_key(&path_to_string(p)) == path_identity_key(&path_to_string(parent))
+    }))
 }
 
 pub(super) fn validate_parent(
@@ -110,6 +113,11 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         {
             return Ok(None);
         }
+        self.fingerprint(target)
+    }
+
+    pub(super) fn fingerprint(&mut self, target: &Path) -> Result<Option<String>, Error> {
+        let failure = |e| entry_io_error(e, target);
         let mut file = File::open(target).map_err(failure)?;
         let mut hash = Sha256::new();
         loop {
@@ -139,6 +147,11 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
             }
             let meta = fs::symlink_metadata(&path).map_err(|e| entry_io_error(e, &path))?;
             if is_link(&meta) || is_staging_directory(&path) {
+                if request.mode == Mode::Move {
+                    return Err(Error::ProtectedEntry {
+                        path: path_to_string(&path),
+                    });
+                }
                 continue;
             }
             let kind = if meta.is_dir() {
@@ -152,6 +165,11 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                 }
                 "directory"
             } else {
+                if request.mode == Mode::Move && (!meta.is_file() || is_staging_path(&path)) {
+                    return Err(Error::ProtectedEntry {
+                        path: path_to_string(&path),
+                    });
+                }
                 if !meta.is_file()
                     || is_staging_path(&path)
                     || (assets::possible_owner(&path).is_some()

@@ -155,7 +155,7 @@ describe("Shell", () => {
       ["Open in new window", "Bookmark folder"],
       ["Find in this folder...", "Replace in this folder..."],
       ["Copy as"],
-      ["DuplicateCtrl+D", "Copy to…"],
+      ["DuplicateCtrl+D", "Move to…", "Copy to…"],
       ["Open folder location"],
       ["RenameF2", "DeleteDelete"],
     ]);

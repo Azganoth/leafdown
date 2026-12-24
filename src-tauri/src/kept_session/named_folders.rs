@@ -300,6 +300,7 @@ impl Inner {
         }
         self.entries
             .retain(|entry| entry.owner != Owner::Parked || entry.named.is_some());
+        self.superseded_paths.remove(label);
         self.commit(previous)?;
         documents.assign_context(label, paths);
         let restored = self
@@ -317,6 +318,25 @@ impl Inner {
             });
         Ok((restored, None))
     }
+}
+
+fn move_drawing_snapshot(
+    directory: &Path,
+    id: &str,
+    before: &str,
+    after: &str,
+) -> std::io::Result<Option<String>> {
+    let snapshots = read_snapshots(directory, &[id.to_owned()]);
+    let text = snapshots.get(id).ok_or(std::io::ErrorKind::NotFound)?;
+    let mut value: serde_json::Value = serde_json::from_str(text)?;
+    if value["drawing"]["fingerprint"] != before {
+        return Ok(None);
+    }
+    value["drawing"]["fingerprint"] = after.into();
+    let new_id = format!("drawing-v1-{}", uuid::Uuid::new_v4());
+    let path = super::snapshot_path(&directory.join(super::SNAPSHOTS_DIRECTORY), &new_id);
+    super::write_file_atomically(&path, &serde_json::to_vec(&value)?)?;
+    Ok(Some(new_id))
 }
 
 impl KeptSession {
@@ -352,6 +372,20 @@ impl KeptSession {
         documents: &WindowDocuments,
         rename: impl FnOnce() -> Result<T, crate::folder::FolderEntryError>,
     ) -> Result<T, crate::folder::FolderEntryError> {
+        self.relocate_documents(from, to, documents, false, || {
+            rename().map(|value| (value, None))
+        })
+        .map(|(result, _)| result)
+    }
+
+    pub(crate) fn relocate_documents<T>(
+        &self,
+        from: &str,
+        to: &str,
+        documents: &WindowDocuments,
+        merging: bool,
+        rename: impl FnOnce() -> Result<(T, Option<[String; 2]>), crate::folder::FolderEntryError>,
+    ) -> Result<(T, bool), crate::folder::FolderEntryError> {
         let key = path_identity_key(from);
         let moved = |path: &str| {
             let path = Path::new(path);
@@ -367,13 +401,26 @@ impl KeptSession {
         };
         let mut inner = self.inner();
         let destination = path_identity_key(to);
-        let under_destination = |path: &str| {
-            path_identity_key(path)
-                .strip_prefix(&destination)
-                .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('/'))
+        let conflict = |path: &str| {
+            if merging {
+                return moved(path).is_some();
+            }
+            crate::document::copy::same_target(Path::new(to), path)
+                || path_identity_key(path)
+                    .strip_prefix(&destination)
+                    .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('/'))
         };
+        let mut roots = std::collections::HashSet::new();
         if key != destination
-            && (documents.holds_matching(under_destination)
+            && (inner
+                .entries
+                .iter()
+                .filter_map(|entry| entry.named.as_ref())
+                .any(|folder| {
+                    let next = moved(&folder.path);
+                    !roots.insert(path_identity_key(next.as_deref().unwrap_or(&folder.path)))
+                })
+                || documents.holds_matching(conflict, !merging)
                 || inner
                     .entries
                     .iter()
@@ -381,28 +428,57 @@ impl KeptSession {
                     .any(|entry| {
                         saved_paths(&entry.window)
                             .iter()
-                            .any(|(path, _)| under_destination(path))
+                            .any(|(path, _)| conflict(path))
                     }))
         {
             return Err(crate::folder::FolderEntryError::AlreadyExists {
                 path: to.to_owned(),
             });
         }
-        let result = rename()?;
+        let (result, versions) = rename()?;
         documents.reserve_moves(moved);
-        let previous = inner.clone();
         let mut changed = false;
+        let mut snapshots_saved = true;
+        let directory = inner.directory.clone();
         for bookmark in &mut inner.bookmarks {
-            if bookmark.is_file
-                && let Some(next) = moved(&bookmark.path)
-            {
+            if let Some(next) = moved(&bookmark.path) {
                 bookmark.path = next;
                 changed = true;
             }
         }
+        let inner = &mut *inner;
         for entry in &mut inner.entries {
-            if entry.named.is_none() || matches!(entry.owner, Owner::Window(_)) {
-                continue;
+            if let Owner::Window(label) = &entry.owner
+                && key != destination
+            {
+                let old_paths = saved_paths(&entry.window)
+                    .into_iter()
+                    .map(|(path, _)| path)
+                    .chain(entry.window.state["folderPath"].as_str().map(str::to_owned));
+                for old in old_paths {
+                    if let Some(new) = moved(&old) {
+                        let paths = inner.superseded_paths.entry(label.clone()).or_default();
+                        let old = path_identity_key(&old);
+                        let new = path_identity_key(&new);
+                        for target in paths.values_mut() {
+                            if *target == old {
+                                target.clone_from(&new);
+                            }
+                        }
+                        paths.remove(&new);
+                        paths.insert(old, new);
+                    }
+                }
+            }
+            if let Some(named) = &mut entry.named
+                && let Some(next) = moved(&named.path)
+            {
+                named.path = next;
+                changed = true;
+            }
+            if let Some(next) = entry.window.state["folderPath"].as_str().and_then(moved) {
+                entry.window.state["folderPath"] = next.into();
+                changed = true;
             }
             for tab in entry.window.state["tabs"]
                 .as_array_mut()
@@ -412,6 +488,29 @@ impl KeptSession {
                 if tab["kind"] == "saved"
                     && let Some(next) = tab["path"].as_str().and_then(moved)
                 {
+                    if let Some([before, after]) = &versions
+                        && before != after
+                        && let Some(directory) = directory.as_deref()
+                        && let Some(id) = tab["snapshotId"].as_str()
+                        && id.starts_with("drawing-v1-")
+                        && let Some(stored) = entry
+                            .window
+                            .snapshot_ids
+                            .iter_mut()
+                            .find(|stored| stored.as_str() == id)
+                    {
+                        match move_drawing_snapshot(directory, stored, before, after) {
+                            Ok(Some(new_id)) => {
+                                tab["snapshotId"] = new_id.clone().into();
+                                *stored = new_id;
+                            }
+                            Ok(None) => {}
+                            Err(error) => {
+                                log::error!("failed to update drawing snapshot: {error:?}");
+                                snapshots_saved = false;
+                            }
+                        }
+                    }
                     tab["path"] = next.into();
                     changed = true;
                 }
@@ -422,11 +521,14 @@ impl KeptSession {
             inner
                 .bookmarks
                 .retain(|bookmark| seen.insert(path_identity_key(&bookmark.path)));
-            if let Err(error) = inner.commit(previous) {
-                log::error!("failed to update bookmarks after rename: {error:?}");
+            // The filesystem already changed. Keep live ownership at the new paths even if the record cannot be written.
+            inner.revision += 1;
+            if let Err(error) = inner.persist() {
+                log::error!("failed to update session after move: {error:?}");
+                return Ok((result, false));
             }
         }
-        Ok(result)
+        Ok((result, snapshots_saved))
     }
 
     pub(crate) fn unsaved_elsewhere(

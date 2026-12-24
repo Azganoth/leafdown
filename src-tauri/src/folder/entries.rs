@@ -85,6 +85,10 @@ pub(crate) enum FolderEntryError {
         path: String,
         recovery_path: String,
     },
+    PartialMove {
+        path: String,
+        remaining_path: String,
+    },
     PartialCopy {
         path: String,
         remaining_path: String,

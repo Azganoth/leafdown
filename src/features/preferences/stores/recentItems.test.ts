@@ -32,6 +32,26 @@ describe("recent items store", () => {
     vi.useRealTimers();
   });
 
+  it("retains the latest recent entry when merging or replacing an existing path", () => {
+    setDefaultRecentItems({
+      recentFolders: [
+        { path: "C:/Out/docs", openedAt: 4 },
+        { path: "C:/Notes/docs", openedAt: 1 },
+      ],
+      recentFiles: [
+        { path: "C:/Notes/docs/page.md", openedAt: 3 },
+        { path: "c:/OUT/docs/page.md", openedAt: 2 },
+      ],
+    });
+    useRecentItemsStore.getState().moveRecentPaths("C:/Notes/docs", "C:/Out/docs");
+    expect(useRecentItemsStore.getState().recentFiles).toEqual([
+      { path: "C:/Out/docs/page.md", openedAt: 3 },
+    ]);
+    expect(useRecentItemsStore.getState().recentFolders).toEqual([
+      { path: "C:/Out/docs", openedAt: 4 },
+    ]);
+  });
+
   it("records deduplicated most-recent-first bounded lists", () => {
     for (let index = 0; index <= RECENT_ITEM_LIMIT; index += 1) {
       useRecentItemsStore.getState().recordRecentFile(`C:/Notes/${index}.md`);

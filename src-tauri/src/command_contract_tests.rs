@@ -1108,6 +1108,8 @@ fn duplicate_request_and_outcomes_use_navigator_paths() {
     assert!(serde_json::from_value::<Request>(request.clone()).is_ok());
     let mut copy = request;
     copy["destination"] = serde_json::json!({"parent":"D:/Archive", "protectedPaths":[], "resolution":{"kind":"keepBoth"}});
+    assert!(serde_json::from_value::<Request>(copy.clone()).is_ok());
+    copy["mode"] = "move".into();
     assert!(serde_json::from_value::<Request>(copy).is_ok());
     let mut import = serde_json::json!({
         "folderPath": "C:/Notes", "path": "D:/Archive/cover.png", "directory": false,
@@ -1117,6 +1119,22 @@ fn duplicate_request_and_outcomes_use_navigator_paths() {
     assert!(serde_json::from_value::<Request>(import.clone()).is_ok());
     import["externalSource"] = serde_json::json!("true");
     assert!(serde_json::from_value::<Request>(import).is_err());
+    assert_eq!(
+        serialized(Outcome::Moved {
+            path: "file".into(),
+            drawing_versions: None,
+            remaining_path: Some("backup".into()),
+            session_saved: true
+        }),
+        serde_json::json!({"kind":"moved","path":"file","drawingVersions":null,"remainingPath":"backup","sessionSaved":true})
+    );
+    assert_eq!(
+        serialized(folder::FolderEntryError::PartialMove {
+            path: "target".into(),
+            remaining_path: "source".into()
+        }),
+        serde_json::json!({"kind":"partialMove","path":"target","remainingPath":"source"})
+    );
     assert_eq!(
         serialized(Outcome::Conflict {
             path: "file".into(),

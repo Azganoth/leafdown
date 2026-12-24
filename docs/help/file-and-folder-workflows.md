@@ -104,6 +104,14 @@ Choose **Save first** to include unsaved text and drawing edits, or **Copy saved
 
 Folders include hidden files and assets, even with **Show all files** off. Leafdown skips symbolic links. Choose **Exclude ignored folders** to leave out folders such as `.git` and `node_modules`. If you cancel during a large copy, completed copies stay in place.
 
+### Move files and folders
+
+Right-click one or more entries and choose **Move to…**. Search for the destination, use **Browse…** to go outside the project, or choose **New folder**. Check the destination and choose **Move**. Choosing the original folder leaves the item where it is.
+
+Your open tabs, unsaved text and drawings, bookmarks and saved revisions follow the move. The current project stays open even when you move an item outside it. Folders include hidden and ignored files. Check relative links afterwards because moving files leaves link text unchanged.
+
+If names collide, choose **Keep both**, **Skip**, or **Merge** for folders. **Replace** is available only for eligible files. **Cancel** stops further moves. Check the results before trying again. If both locations still contain files, compare them before deleting anything.
+
 ### Copy to another folder
 
 Right-click a file, folder or selection and choose **Copy to…**. Search for a folder in the project or choose **Browse…** to pick one elsewhere. To create a folder, select its parent, choose **New folder**, enter the name and choose **Create**. Check the destination and item count, then choose **Copy**. Press `Escape` to return to the tree.

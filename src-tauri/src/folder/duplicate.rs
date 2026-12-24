@@ -28,6 +28,7 @@ use crate::{
     window_documents::{CopyReservation, WindowDocuments},
 };
 
+mod relocation;
 mod transfer;
 use transfer::{Destination, Resolution};
 
@@ -38,6 +39,7 @@ const STAGING_PREFIX: &str = ".leafdown-copy-";
 #[derive(Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Mode {
+    Move,
     Inspect,
     Include,
     Exclude,
@@ -71,6 +73,13 @@ struct Progress {
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum Outcome {
+    Moved {
+        path: String,
+        drawing_versions: Option<[String; 2]>,
+        remaining_path: Option<String>,
+        session_saved: bool,
+    },
+    Unchanged,
     Ready,
     Ignored {
         path: String,
@@ -165,6 +174,9 @@ pub(crate) async fn duplicate_folder_entry(
     })
     .await;
     window.unlisten(listener);
+    if matches!(result, Ok(Outcome::Moved { .. })) {
+        crate::kept_session::named_folders::publish(window.app_handle());
+    }
     result
 }
 
@@ -264,6 +276,10 @@ fn destination<'a>(
 struct CopyJob<F> {
     history: History,
     report: F,
+    cancelled: bool,
+    cross_volume: bool,
+    #[cfg(test)]
+    force_cross_volume: bool,
     bytes: u64,
     files: u64,
     buffer: Vec<u8>,
@@ -274,6 +290,10 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         Self {
             history,
             report,
+            cancelled: false,
+            cross_volume: false,
+            #[cfg(test)]
+            force_cross_volume: false,
             bytes: 0,
             files: 0,
             buffer: vec![0; BUFFER_SIZE],
@@ -281,7 +301,8 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
     }
 
     fn proceed(&mut self, path: &Path) -> bool {
-        (self.report)(path, self.bytes, self.files)
+        self.cancelled |= !(self.report)(path, self.bytes, self.files);
+        !self.cancelled
     }
 
     fn run(
@@ -301,6 +322,9 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         let invalid = || Error::InvalidPath {
             path: path_to_string(path),
         };
+        if *external_source && *mode == Mode::Move {
+            return Err(invalid());
+        }
         if !folder_path.is_absolute()
             || !path.is_absolute()
             || path.components().any(|c| c == Component::ParentDir)
@@ -334,7 +358,7 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                     });
                 }
                 Mode::Exclude => return Ok(Outcome::Skipped),
-                Mode::Include => {}
+                Mode::Include | Mode::Move => {}
             }
         }
         if *mode == Mode::Inspect {
@@ -345,8 +369,11 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
             };
         }
 
-        if !external_source && !directory && is_supported_markdown_path(path) {
-            recover_pair(&self.history, path)?;
+        let moving = *mode == Mode::Move;
+        if moving && request.destination.is_none() {
+            return Err(Error::InvalidPath {
+                path: path_to_string(path),
+            });
         }
         let chosen = request.destination.as_ref();
         let resolution = chosen.and_then(|d| d.resolution.as_ref());
@@ -363,6 +390,12 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         };
         let requested = parent.join(&name);
         let sibling = chosen.is_none() || transfer::same_parent(path, &parent)?;
+        if moving && sibling {
+            return Ok(Outcome::Unchanged);
+        }
+        if !external_source && !directory && is_supported_markdown_path(path) {
+            recover_pair(&self.history, path)?;
+        }
         if sibling || matches!(resolution, Some(Resolution::KeepBoth)) {
             let (target, _reservation) = destination(
                 &self.history,
@@ -373,6 +406,10 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                 sessions,
                 windows,
             )?;
+            if moving {
+                drop(_reservation);
+                return self.relocate(request, &target, None, sessions, windows);
+            }
             return self.publish(request, &parent, &target, None);
         }
         let occupied = exists(&requested)?;
@@ -420,7 +457,7 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         }
         if matches!(
             resolution,
-            Some(Resolution::Merge | Resolution::Replace { .. })
+            Some(Resolution::Merge | Resolution::FinishMerge | Resolution::Replace { .. })
         ) && let Some(d) = chosen
         {
             let key = path_identity_key(&path_to_string(&display_target));
@@ -461,10 +498,17 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                     fingerprint: None,
                 }),
                 Some(Resolution::Merge) if merge => self.merge_children(request, &display_target),
+                Some(Resolution::FinishMerge) if merge && moving => {
+                    self.relocate(request, &target, None, sessions, windows)
+                }
                 _ => Err(conflict()),
             };
         }
-        if matches!(resolution, Some(Resolution::Merge)) || (replacing.is_some() && !occupied) {
+        if matches!(
+            resolution,
+            Some(Resolution::Merge | Resolution::FinishMerge)
+        ) || (replacing.is_some() && !occupied)
+        {
             return Err(conflict());
         }
         let held = || {
@@ -517,6 +561,10 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                     _ => {}
                 }
             }
+        }
+        if moving {
+            drop(_reservation);
+            return self.relocate(request, &target, replacing, sessions, windows);
         }
         self.publish(request, &parent, &target, replacing)
     }
@@ -664,7 +712,7 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                                 });
                             }
                             Mode::Exclude => continue,
-                            Mode::Include => {}
+                            Mode::Include | Mode::Move => {}
                         }
                     }
                     pending.push(path.clone());
@@ -877,6 +925,12 @@ mod tests {
         let project = TestDirectory::new("import-boundary");
         let source = TestDirectory::new("import-boundary-source");
         source.write_file("readme.md");
+        let mut external_move = import(&project, &source, "readme.md", project.path.clone());
+        external_move.mode = Mode::Move;
+        assert!(matches!(
+            run(&external_move),
+            Err(Error::InvalidPath { .. })
+        ));
         assert!(matches!(
             run(&import(
                 &project,
@@ -1182,6 +1236,280 @@ mod tests {
             |_, _, _| true,
         )
         .run(request, &Default::default(), &Default::default())
+    }
+
+    fn moving(root: &TestDirectory, name: &str, parent: PathBuf) -> Request {
+        let mut request = to(root, name, parent, None);
+        request.mode = Mode::Move;
+        request
+    }
+
+    #[test]
+    fn move_preserves_hidden_ignored_and_nested_contents_and_noops_in_place() {
+        let root = TestDirectory::new("move-tree");
+        root.write_file("book/.git/config");
+        root.write_file("book/.hidden");
+        root.write_file("book/sub/page.md");
+        let out = root.create_directory("other");
+        assert!(matches!(
+            run(&moving(&root, "book", root.path.clone())),
+            Ok(Outcome::Unchanged)
+        ));
+        assert!(!root.path("book - Copy").exists());
+        assert!(run(&moving(&root, "book", root.path("book/sub"))).is_err());
+        assert!(matches!(
+            run(&moving(&root, "book", out.clone())),
+            Ok(Outcome::Moved { .. })
+        ));
+        for path in ["book/.git/config", "book/.hidden", "book/sub/page.md"] {
+            assert!(out.join(path).is_file());
+        }
+        assert!(!root.path("book").exists());
+    }
+
+    #[test]
+    fn move_keeps_pair_identity_and_revisions_and_protects_owned_destinations() {
+        let root = TestDirectory::new("move-pair");
+        let out = root.create_directory("archive");
+        let source = root.path("notes.md");
+        let history = History::new(Some(root.path("history")));
+        tauri::async_runtime::block_on(document::save_with_history(
+            history.clone(),
+            path_to_string(&source),
+            "text".into(),
+            DocumentEncoding::UTF8,
+            None,
+            None,
+            None,
+        ))
+        .unwrap();
+        let original = scene(&root, "notes.md.drawing.json");
+        let mut request = moving(&root, "notes.md", out.clone());
+        let target = out.join("notes.md");
+        let registry = WindowDocuments::default();
+        registry.assign_context("remote", vec![(path_to_string(&target), true)]);
+        assert!(matches!(
+            CopyJob::new(history.clone(), |_, _, _| true).run(
+                &request,
+                &Default::default(),
+                &registry
+            ),
+            Ok(Outcome::Conflict {
+                fingerprint: None,
+                ..
+            })
+        ));
+        root.write_file("archive/notes.md.drawing.json");
+        assert!(matches!(
+            run(&request),
+            Ok(Outcome::Conflict {
+                fingerprint: None,
+                ..
+            })
+        ));
+        request.destination.as_mut().unwrap().resolution = Some(Resolution::KeepBoth);
+        let Outcome::Moved {
+            path,
+            drawing_versions: Some([before, after]),
+            ..
+        } = run(&request).unwrap()
+        else {
+            panic!()
+        };
+        assert_ne!(before, after);
+        assert_eq!(Path::new(&path), out.join("notes - Copy.md"));
+        let moved = read_scene(Path::new(&path));
+        assert_eq!(moved["id"], original["id"]);
+        assert_eq!(moved["owner"], "notes - Copy.md");
+        assert_eq!(
+            tauri::async_runtime::block_on(list_revisions(history, path))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(!source.exists() && !drawing::sibling(&source).exists());
+        assert!(drawing::sibling(&target).exists());
+    }
+
+    #[test]
+    fn move_merge_removes_only_an_empty_source_and_rechecks_replacements() {
+        let root = TestDirectory::new("move-merge");
+        let source = root.write_file_with_content("book/file.txt", "new");
+        let target = root.write_file_with_content("out/book/file.txt", "old");
+        let mut dir = moving(&root, "book", root.path("out"));
+        dir.destination.as_mut().unwrap().resolution = Some(Resolution::Merge);
+        assert!(matches!(run(&dir),Ok(Outcome::Merge{children,..}) if children.len()==1));
+        dir.destination.as_mut().unwrap().resolution = Some(Resolution::FinishMerge);
+        assert!(run(&dir).is_err());
+        let mut file = moving(&root, "book/file.txt", root.path("out/book"));
+        replace(&mut file);
+        fs::write(&target, "changed").unwrap();
+        assert!(run(&file).is_err());
+        assert!(source.exists());
+        file.destination.as_mut().unwrap().resolution = None;
+        replace(&mut file);
+        assert!(matches!(run(&file), Ok(Outcome::Moved { .. })));
+        assert_eq!(fs::read(&target).unwrap(), b"new");
+        assert!(matches!(run(&dir), Ok(Outcome::Moved { .. })));
+        assert!(!root.path("book").exists());
+    }
+
+    #[test]
+    fn move_cross_volume_verifies_contents_and_rebinds_history() {
+        let root = TestDirectory::new("move-volumes");
+        let external = std::env::var_os("LEAFDOWN_TEST_MOVE_PARENT").map(|base| {
+            let path = PathBuf::from(base).join(format!("leafdown-move-{}", Uuid::new_v4()));
+            fs::create_dir(&path).unwrap();
+            TestDirectory { path }
+        });
+        let parent = external
+            .as_ref()
+            .map_or_else(|| root.create_directory("out"), |dir| dir.path.clone());
+        root.write_file("book/.git/index");
+        let source = root.path("book/notes.md");
+        let history = History::new(Some(root.path("history")));
+        tauri::async_runtime::block_on(document::save_with_history(
+            history.clone(),
+            path_to_string(&source),
+            "text".into(),
+            DocumentEncoding::UTF8,
+            None,
+            None,
+            None,
+        ))
+        .unwrap();
+        scene(&root, "book/notes.md.drawing.json");
+        let mut job = CopyJob::new(history.clone(), |_, _, _| true);
+        job.force_cross_volume = external.is_none();
+        let result = job
+            .run(
+                &moving(&root, "book", parent.clone()),
+                &Default::default(),
+                &Default::default(),
+            )
+            .unwrap();
+        assert!(matches!(
+            result,
+            Outcome::Moved {
+                remaining_path: None,
+                ..
+            }
+        ));
+        assert!(job.bytes > 0);
+        let destination = parent.join("book/notes.md");
+        assert_eq!(read_scene(&destination)["id"], "source");
+        assert!(parent.join("book/.git/index").is_file());
+        assert!(!root.path("book").exists());
+        assert_eq!(
+            tauri::async_runtime::block_on(list_revisions(history, path_to_string(&destination)))
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn move_cancel_and_corrupt_destination_leave_original_intact() {
+        let root = TestDirectory::new("move-stop");
+        let source = root.write_file_with_content("large.txt", vec![5; BUFFER_SIZE * 2]);
+        let parent = root.create_directory("out");
+        let request = moving(&root, "large.txt", parent.clone());
+        let target = dunce::canonicalize(&parent).unwrap().join("large.txt");
+        let mut job = CopyJob::new(History::new(None), |_, bytes, _| bytes == 0);
+        job.force_cross_volume = true;
+        assert!(matches!(
+            job.run(&request, &Default::default(), &Default::default()),
+            Ok(Outcome::Cancelled)
+        ));
+        assert_eq!(fs::read_dir(parent).unwrap().count(), 0);
+        let mut job = CopyJob::new(History::new(None), |path, _, _| {
+            if path == target {
+                fs::write(&target, "corrupt").unwrap();
+            }
+            true
+        });
+        job.force_cross_volume = true;
+        assert!(
+            matches!(job.run(&request,&Default::default(),&Default::default()),Err(Error::PartialMove{path,remaining_path}) if Path::new(&path)==target && Path::new(&remaining_path)==source)
+        );
+        assert_eq!(fs::read(&source).unwrap(), vec![5; BUFFER_SIZE * 2]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn move_preserves_private_directories_across_volumes() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = TestDirectory::new("move-permissions");
+        root.write_file("book/notes/page.md");
+        let out = root.create_directory("out");
+        for (path, mode) in [("book", 0o700), ("book/notes", 0o710)] {
+            fs::set_permissions(root.path(path), fs::Permissions::from_mode(mode)).unwrap();
+        }
+        let mut job = CopyJob::new(History::new(None), |_, _, _| true);
+        job.force_cross_volume = true;
+        job.run(
+            &moving(&root, "book", out.clone()),
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
+        for (path, mode) in [("book", 0o700), ("book/notes", 0o710)] {
+            assert_eq!(
+                fs::metadata(out.join(path)).unwrap().permissions().mode() & 0o777,
+                mode
+            );
+        }
+    }
+
+    #[test]
+    fn move_cancel_during_verification_preserves_source_and_reports_any_published_copy() {
+        let root = TestDirectory::new("move-verify-cancel");
+        let source = root.write_file("held.md");
+        let parent = root.create_directory("out");
+        let target = parent.join("held.md");
+        let request = moving(&root, "held.md", parent);
+        for published in [false, true] {
+            let mut checks = 0;
+            let mut job = CopyJob::new(History::new(None), |path, _, files| {
+                if path == source && files == 1 && target.exists() == published {
+                    checks += 1;
+                    if checks == if published { 4 } else { 5 } {
+                        return false;
+                    }
+                }
+                true
+            });
+            job.force_cross_volume = true;
+            let result = job.run(&request, &Default::default(), &Default::default());
+            if published {
+                assert!(matches!(result, Err(Error::PartialMove { .. })));
+            } else {
+                assert!(matches!(result, Ok(Outcome::Cancelled)));
+            }
+            assert_eq!(target.exists(), published);
+            assert!(source.exists());
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn move_source_removal_failure_identifies_both_copies() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = TestDirectory::new("move-removal");
+        let source = root.write_file("held.md");
+        let parent = root.create_directory("out");
+        let target = dunce::canonicalize(&parent).unwrap().join("held.md");
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&source)
+            .unwrap();
+        let mut job = CopyJob::new(History::new(None), |_, _, _| true);
+        job.force_cross_volume = true;
+        assert!(
+            matches!(job.run(&moving(&root,"held.md",parent),&Default::default(),&Default::default()),Err(Error::PartialMove{path,remaining_path}) if Path::new(&path)==target && Path::new(&remaining_path)==source)
+        );
+        assert_eq!(fs::read(target).unwrap(), fs::read(source).unwrap());
     }
 
     fn copy(root: &TestDirectory, name: &str) -> PathBuf {

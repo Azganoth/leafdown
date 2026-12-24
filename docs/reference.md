@@ -357,11 +357,11 @@ Right-click a row, the folder name, or empty space. Press `Shift+F10` or `Menu` 
 
 | Target | Group 1 | Group 2 | Group 3 | Group 4 | Group 5 | Group 6 | Group 7 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Copy as | Duplicate, Copy to… | Open file location | Rename, Delete |  |  |
-| Folder | New file, New folder | Open in new window, Bookmark folder or Remove bookmark | Find in this folder..., Replace in this folder... | Copy as | Duplicate, Copy to… | Open folder location | Rename, Delete |
-| Other file | Open externally | Copy as | Duplicate, Copy to… | Open file location | Rename, Delete |  |  |
+| Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Copy as | Duplicate, Move to…, Copy to… | Open file location | Rename, Delete |  |  |
+| Folder | New file, New folder | Open in new window, Bookmark folder or Remove bookmark | Find in this folder..., Replace in this folder... | Copy as | Duplicate, Move to…, Copy to… | Open folder location | Rename, Delete |
+| Other file | Open externally | Copy as | Duplicate, Move to…, Copy to… | Open file location | Rename, Delete |  |  |
 | Possible drawing without verified ownership | Copy as | Open file location |  |  |  |  |  |
-| Multiple entries | Copy as | Duplicate, Copy to… | Delete |  |  |  |  |
+| Multiple entries | Copy as | Duplicate, Move to…, Copy to… | Delete |  |  |  |  |
 | Empty space or folder name | New file, New folder | Find in folder..., Replace in folder... | Sort articles by, Show all files, Collapse all folders, Expand all folders | Open folder location, Copy path |  |  |  |
 
 Before these groups, every row offers **Select** or **Deselect**. Row and root menus offer **Selection** with **Select all** (`Mod+A`), **Select none** (`Escape`) and **Invert selection**. These commands include off-screen rows and exclude filtered and collapsed children. A selected row targets the selection, while another row targets only itself.
@@ -372,7 +372,7 @@ Drag a row onto editable document text to insert links for the same targets in t
 
 Drop files or folders from your file manager onto a navigator folder to import copies there. Drop on the header or empty space to import into the project root. File rows reject external drops. **Show all files** reveals imported assets.
 
-With focus in the tree, **Duplicate** (`Mod+D`) copies the selection or focused entry beside each original. **Copy to…** opens a searchable destination picker with **New folder** and **Browse…**. It has no default shortcut. A separately selected possible drawing disables Duplicate, Copy to… and Delete. `F2` renames a single editable target. On an ordinary asset, `Delete` asks to move it to Trash and `Enter` requests the system app. Leafdown reports blocked types and unavailable applications.
+With focus in the tree, **Duplicate** (`Mod+D`) copies the selection or focused entry beside each original. **Move to…** and **Copy to…** open a searchable destination picker with **New folder** and **Browse…**. Neither has a default shortcut. A separately selected possible drawing disables Duplicate, Move to…, Copy to… and Delete. `F2` renames a single editable target. On an ordinary asset, `Delete` asks to move it to Trash and `Enter` requests the system app. Leafdown reports blocked types and unavailable applications.
 
 The **Sort articles by** submenu selects Name, Modified date, or Type. **Show all files** reflects the current setting with a checkmark.
 

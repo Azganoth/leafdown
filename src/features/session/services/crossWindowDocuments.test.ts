@@ -63,6 +63,7 @@ describe("documents another window changed", () => {
     useArticleNavigatorStore.getState().expandDirectories([TEST_NESTED_DIRECTORY_PATH]);
     documentEditorBridge.set(TEST_NESTED_MARKDOWN_FILE_PATH, { getMarkdown: () => "# Unsaved" });
 
+    mockTauriApi({ scanMarkdownFolder: () => createFolderContext() });
     await followDocumentsMovedElsewhere(TEST_NESTED_DIRECTORY_PATH, RENAMED_DIRECTORY_PATH);
 
     expect(useSessionStore.getState().tabs.map(({ document }) => document)).toMatchObject([
@@ -79,6 +80,22 @@ describe("documents another window changed", () => {
     // Recent items are shared, so the window that renamed has already moved them.
     expect(useRecentItemsStore.getState().recentFiles).toEqual([
       { openedAt: 1, path: TEST_NESTED_MARKDOWN_FILE_PATH },
+    ]);
+  });
+
+  it("follows a moved window root while preserving its dirty and detached documents", async () => {
+    const detached = createSavedDocument({ path: "D:/outside.md", isDirty: true });
+    const next = "D:/Archive/Notes";
+    setDefaultSession({
+      folderContext: createFolderContext(),
+      documents: [createSavedDocument({ isDirty: true }), detached],
+    });
+    mockTauriApi({ scanMarkdownFolder: () => createFolderContext({ path: next }) });
+    await followDocumentsMovedElsewhere(TEST_NOTES_FOLDER_PATH, next);
+    expect(useSessionStore.getState().folderContext?.path).toBe(next);
+    expect(useSessionStore.getState().tabs.map((tab) => tab.document)).toMatchObject([
+      { path: next + "/readme.md", isDirty: true },
+      detached,
     ]);
   });
 

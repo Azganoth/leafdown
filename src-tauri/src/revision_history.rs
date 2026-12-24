@@ -323,14 +323,16 @@ impl History {
         &self,
         path: &Path,
         operation: impl FnOnce(Option<PathBuf>) -> Result<T, E>,
-        destination: impl FnOnce(&T) -> &Path,
+        destination: impl FnOnce(&T) -> (&Path, bool),
     ) -> Result<T, E> {
         self.with_store(|store| {
             let lineages = store.map(|store| store.under_path(path));
             let result = operation(store.map(drawing_root))?;
             if let (Some(store), Some(lineages)) = (store, lineages) {
+                let (target, verified_copy) = destination(&result);
                 report_maintenance_failure(
-                    lineages.and_then(|lineages| store.moved(path, destination(&result), lineages)),
+                    lineages
+                        .and_then(|lineages| store.moved(path, target, lineages, verified_copy)),
                 );
             }
             Ok(result)

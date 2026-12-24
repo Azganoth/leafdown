@@ -9,7 +9,7 @@ export interface InspectDroppedPathArgs {
 export type DroppedPath =
   | { kind: "folder"; path: string }
   | { kind: "markdownFile"; path: string }
-  | { kind: "unsupported"; path: string };
+  | { kind: "unsupported"; path: string; drawingOwner?: string };
 
 export type InspectDroppedPathError =
   | { kind: "invalidPath"; path: string }

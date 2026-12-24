@@ -160,9 +160,13 @@ Drag a file or folder from the navigator into your note. Release where the inser
 
 To add several links, select the rows first and drag any selected row. The links appear in the order shown in the navigator. Press `Escape` to cancel the drag or `Mod+Z` to undo the whole group. The files stay in place.
 
-From outside Leafdown, drop one supported Markdown file or folder onto the window. The drag preview tells you what will happen. Multiple or unsupported items are not opened.
+To add files to your project, drag them from your file manager onto a folder in the navigator. Drop on the navigator header or empty space to copy them into the project root. You can bring in files and folders together. The preview shows where they will go, and dropping onto a file row leaves the project as it was.
 
-Under **File > Preferences... > Files**, choose whether external drops open the item or insert a link at the editor selection. Links from either source use a relative path when the saved document and target share a filesystem root. An untitled document or a target on another drive gets an absolute path. Names such as `Plan #2.md` use a full file URL so the `#` stays part of the name.
+Import keeps the originals in place and leaves your document open. When names conflict, choose how to handle them in the copy dialog. Turn on **Show all files** to see imported images, PDFs, and other assets.
+
+Drop one Markdown file onto the tab strip to open it. Drop one Markdown file or folder onto Welcome to open it. Under **File > Preferences... > Files**, choose whether a drop onto the editor opens the item or inserts a link at the editor selection.
+
+Links from either source use a relative path when the saved document and target share a filesystem root. An untitled document or a target on another drive gets an absolute path. Names such as `Plan #2.md` use a full file URL so the `#` stays part of the name.
 
 ## Links and images
 

@@ -7,7 +7,7 @@ import {
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type Ref } from "react";
 
 import { ARTICLE_NAVIGATOR_ENTRY_ACTIONS, getCommandLabelId, useAppCommands } from "@/commands";
 import { AboutDialog } from "@/components/layout/about-dialog";
@@ -37,7 +37,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DiagnosticsDialog } from "@/features/diagnostics";
 import { formatDocumentEncoding } from "@/features/document";
 import { DocumentTypographyPreview } from "@/features/editor";
-import { ArticleNavigator, ArticleNavigatorSkeleton } from "@/features/folder-context";
+import {
+  ArticleNavigator,
+  ArticleNavigatorSkeleton,
+  type ArticleNavigatorHandle,
+} from "@/features/folder-context";
 import { FolderSearchPanel, useFolderSearchStore } from "@/features/folder-search";
 import { HelpDialog } from "@/features/help";
 import { PreferencesDialog, useSettingsStore } from "@/features/preferences";
@@ -116,10 +120,12 @@ const handleApplyFolderReplacement = () => {
 };
 
 interface ShellProps {
+  importTarget?: string;
+  navigatorRef?: Ref<ArticleNavigatorHandle>;
   sessionRestored?: boolean;
 }
 
-export function Shell({ sessionRestored = true }: ShellProps) {
+export function Shell({ importTarget, navigatorRef, sessionRestored = true }: ShellProps) {
   useNamedFolders();
   const contextTransitioning = useNamedFoldersStore((state) => state.transitioning);
   useFolderContextWatcher();
@@ -256,6 +262,7 @@ export function Shell({ sessionRestored = true }: ShellProps) {
                         folderSearchOpen ? "shell.folderSearch" : "shell.articleNavigator",
                       )}
                       data-testid="article-navigator-host"
+                      data-external-drop-navigator=""
                       className="flex size-full min-h-0 min-w-0 flex-col"
                     >
                       {!folderContext ? (
@@ -283,6 +290,8 @@ export function Shell({ sessionRestored = true }: ShellProps) {
                           activeArticlePath={activeArticlePath}
                           fileIconStyle={fileIconStyle}
                           folderContext={folderContext}
+                          importTarget={importTarget}
+                          ref={navigatorRef}
                           viewMenu={<NavigatorViewMenu commands={commands} />}
                           onOpenBackgroundArticle={handleOpenBackgroundArticle}
                           onKeepArticle={handleKeepArticle}
@@ -301,6 +310,7 @@ export function Shell({ sessionRestored = true }: ShellProps) {
                 <main
                   aria-label={t("shell.documentSurface")}
                   data-testid="document-surface-host"
+                  data-external-drop-welcome={sessionMode === "welcome" ? "" : undefined}
                   className={cn("size-full min-w-0", !welcomeGlowShown && "bg-background")}
                 >
                   {sessionMode === "welcome" && <WelcomeScreen />}

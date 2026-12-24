@@ -47,7 +47,7 @@ Global settings persist across application launches unless specified otherwise.
   - Automatically reopens windows left at quit or crash, including their assigned retained folder sessions. Turning it off clears automatic restart state and unnamed sessions; bookmarks and retained folder drafts remain available. See [Kept Session](./specification.md#kept-session).
 - **When dropping a folder:** Open or Insert folder link. Default: Open.
 - **When dropping a Markdown file:** Open or Insert file link. Default: Open.
-  - Both drop settings apply to items dragged from outside Leafdown. Dragging from the article navigator always inserts links at the indicated position in editable text.
+  - Both settings apply to external drops over the editor. The navigator imports copies, Welcome opens files and folders, and the tab strip opens supported Markdown files. Dragging from the navigator into editable text inserts links at the indicated position.
 - **Clear all history:** Confirm permanent removal of saved Markdown revisions on this computer. See [Local Document History](./specification.md#local-document-history).
 
 ### Editor
@@ -369,6 +369,8 @@ Before these groups, every row offers **Select** or **Deselect**. Row and root m
 **Copy as** lists **Filename** for files, **Folder name** for folders or **Name** for a mixed selection, followed by **Path** and **Relative path**. After a separator, it offers **Markdown link** and **Wiki link** when the format applies to every target. Possible drawings offer name and path formats for recovery.
 
 Drag a row onto editable document text to insert links for the same targets in tree order. During the drag, `Escape` cancels it and keeps the selection. After a drop, `Mod+Z` undoes the insertion as a group.
+
+Drop files or folders from your file manager onto a navigator folder to import copies there. Drop on the header or empty space to import into the project root. File rows reject external drops. **Show all files** reveals imported assets.
 
 With focus in the tree, **Duplicate** (`Mod+D`) copies the selection or focused entry beside each original. **Copy to…** opens a searchable destination picker with **New folder** and **Browse…**. It has no default shortcut. A separately selected possible drawing disables Duplicate, Copy to… and Delete. `F2` renames a single editable target. On an ordinary asset, `Delete` asks to move it to Trash and `Enter` requests the system app. Leafdown reports blocked types and unavailable applications.
 

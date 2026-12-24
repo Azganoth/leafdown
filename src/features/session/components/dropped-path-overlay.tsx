@@ -1,4 +1,4 @@
-import { CircleSlash2Icon, LinkIcon, LoaderCircleIcon } from "lucide-react";
+import { CircleSlash2Icon, CopyIcon, LinkIcon, LoaderCircleIcon } from "lucide-react";
 import type { ComponentProps, ComponentType } from "react";
 
 import { FileEntryIcon, FolderEntryIcon } from "@/features/folder-context";
@@ -24,6 +24,27 @@ export function DroppedPathOverlay({ indicator }: DroppedPathOverlayProps) {
 
   if (!indicator) {
     return null;
+  }
+
+  if (indicator.status === "import" || indicator.status === "invalidImportTarget") {
+    const importing = indicator.status === "import";
+    const Icon = importing ? CopyIcon : CircleSlash2Icon;
+    return (
+      <div
+        className="pointer-events-none fixed right-4 bottom-8 z-[100] flex max-w-sm items-center gap-2 rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-lg"
+        role="status"
+      >
+        <Icon aria-hidden="true" className={cn("size-4 shrink-0", importing && "text-primary")} />
+        <div className="min-w-0">
+          <p className="font-medium">
+            {importing
+              ? t("articleNavigator.import.action", { count: indicator.count })
+              : t("articleNavigator.import.unavailable")}
+          </p>
+          {importing && <p className="truncate text-muted-foreground">{indicator.parent}</p>}
+        </div>
+      </div>
+    );
   }
 
   const { description, Icon, title, unavailable } = getOverlayContent(indicator, t);
@@ -56,7 +77,7 @@ export function DroppedPathOverlay({ indicator }: DroppedPathOverlayProps) {
 }
 
 const getOverlayContent = (
-  indicator: Exclude<DroppedPathIndicator, null>,
+  indicator: Exclude<DroppedPathIndicator, null | { status: "import" | "invalidImportTarget" }>,
   t: Translate,
 ): OverlayContent => {
   if (indicator.status === "checking") {
@@ -95,10 +116,15 @@ const getOverlayContent = (
           unavailable: true,
         };
       case "unsupported":
+      case "documentOnly":
         return {
           description: getPathParts(indicator.path).name,
           Icon: CircleSlash2Icon,
-          title: t("session.dropOverlay.unsupported"),
+          title: t(
+            indicator.reason === "documentOnly"
+              ? "session.drop.documentOnly"
+              : "session.dropOverlay.unsupported",
+          ),
           unavailable: true,
         };
     }

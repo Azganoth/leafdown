@@ -348,7 +348,7 @@ Each report rewrites the session record from the process's active and parked con
 
 ### Drop Workflow
 
-Tauri reports native paths -> Backend classifies one dropped path -> Session reads the matching persisted preference -> Session opens through the existing file or folder workflow, or inserts a path link through the active editor bridge.
+Tauri reports native paths and a physical pointer position. The session listener hit-tests in CSS pixels and routes by surface. For navigator imports, the navigator owns copy progress and conflicts, the session shares the batch copy workflow, and Rust validates sources and confines destinations to the project folder. For single-item opens and links, Rust classifies the path and the session uses the existing open workflow or the active editor bridge.
 
 ### Folder Entry Workflow
 

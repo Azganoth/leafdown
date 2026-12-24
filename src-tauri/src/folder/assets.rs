@@ -29,6 +29,10 @@ pub(super) fn possible_owner(path: &Path) -> Option<PathBuf> {
         .then(|| path.with_file_name(owner))
 }
 
+pub(crate) fn verified_drawing_owner(path: &Path) -> Option<PathBuf> {
+    possible_owner(path).filter(|_| restriction(path) == Some(Restriction::OwnedDrawing))
+}
+
 pub(super) fn restriction(path: &Path) -> Option<Restriction> {
     if let Some(owner) = possible_owner(path) {
         // Recovery also verifies drawings whose owner has gone missing.

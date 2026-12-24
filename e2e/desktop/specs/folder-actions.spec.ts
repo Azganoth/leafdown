@@ -67,6 +67,13 @@ const waitForPath = (filePath: string, present: boolean) =>
 const activeElementText = () =>
   browser.execute(() => globalThis.document.activeElement?.textContent?.trim() ?? "");
 
+const pressMenuKey = (key: string) =>
+  browser.execute((pressedKey) => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: pressedKey, bubbles: true, cancelable: true }),
+    );
+  }, key);
+
 const readPosition = () =>
   browser.execute(() => {
     const active = document.querySelector(
@@ -385,6 +392,13 @@ describe("desktop article navigator actions", () => {
     await browser.switchToWindow(source);
     await openRowMenu("notes");
     await chooseMenuItem("Remove bookmark");
+    await browser.tauri.execute(
+      ({ core }, label) => core.invoke("plugin:window|set_focus", { label }),
+      source,
+    );
+    await browser.waitUntil(() => browser.execute(() => document.hasFocus()), {
+      timeoutMsg: "The source window did not receive keyboard focus.",
+    });
     const notes = await findTreeItem("notes");
     await notes.execute((row) => {
       row.focus();
@@ -398,14 +412,25 @@ describe("desktop article navigator actions", () => {
       );
     });
     const openItem = await findMenuItem((text) => text === "Open in new window");
-    await browser.keys("Home");
-    await browser.keys("ArrowDown");
-    await browser.keys("ArrowDown");
+    for (const key of ["Home", "ArrowDown", "ArrowDown"]) {
+      await pressMenuKey(key);
+    }
     await expect(openItem).toBeFocused();
-    await browser.keys("Enter");
-    await browser.waitUntil(() => browser.execute(() => !document.hasFocus()), {
-      timeoutMsg: "The source window did not yield focus to the folder's owner.",
-    });
+    await pressMenuKey("Enter");
+    await browser.waitUntil(
+      async () => {
+        const windows = await browser.tauri.execute(
+          ({ core }) =>
+            core.invoke("plugin:wdio|get_window_states") as Promise<
+              { label: string; is_focused: boolean }[]
+            >,
+        );
+        return windows.some((window) => window.label === child && window.is_focused);
+      },
+      {
+        timeoutMsg: "The folder's owner did not receive native focus.",
+      },
+    );
     expect(new Set(await browser.getWindowHandles())).toEqual(new Set([source, child]));
 
     await browser.switchToWindow(child);

@@ -29,7 +29,7 @@ fn open_url(url: String) {
 }
 
 #[tauri::command]
-fn open_path(path: String) {
+pub(crate) fn open_path(path: String) {
     record_suppressed_open("openPath", json!(path));
 }
 

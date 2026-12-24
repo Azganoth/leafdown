@@ -2,8 +2,9 @@ use std::{cmp::Reverse, fs, io, path::Path, time::UNIX_EPOCH};
 
 use super::{
     FileTreeSortOrder, MarkdownFolderScanResult, MarkdownFolderTree, MarkdownFolderTreeNode,
-    ScanDepth, ScanMarkdownFolderError, ScanMarkdownFolderWarning, scan_folder_metadata_error,
-    scan_folder_metadata_warning, scan_folder_read_error, scan_folder_read_warning,
+    ScanDepth, ScanMarkdownFolderError, ScanMarkdownFolderWarning, assets,
+    scan_folder_metadata_error, scan_folder_metadata_warning, scan_folder_read_error,
+    scan_folder_read_warning,
 };
 use crate::{
     document::is_supported_markdown_path, file_utils::is_staging_path, path_utils::path_to_string,
@@ -179,7 +180,15 @@ fn scan_directory_entries(
                 if is_markdown_file {
                     MarkdownFolderTreeNode::File { name, path }
                 } else {
-                    MarkdownFolderTreeNode::UnsupportedFile { name, path }
+                    let restriction = assets::restriction(&entry_path);
+                    if restriction == Some(assets::Restriction::OwnedDrawing) {
+                        continue;
+                    }
+                    MarkdownFolderTreeNode::UnsupportedFile {
+                        name,
+                        path,
+                        restriction,
+                    }
                 },
                 modified_at_sort_key(sort_order, || entry.metadata()),
             ));

@@ -27,7 +27,7 @@ Global settings persist across application launches unless specified otherwise.
   - The setting applies while a document is open. Without one the status bar is not shown, and the setting is preserved rather than changed.
 - **Article sort order:** Name, modified date, or type. Default: Name.
 - **Show all files:** On or Off. Default: Off.
-  - Off lists articles, the directories holding them, and directories holding no file. On also lists the files Leafdown cannot open, muted, and the directories holding only them. See the article navigator in the [Interface Model](./specification.md#interface-model).
+  - Off lists articles, the directories holding them, and directories holding no file. On also lists muted project assets and their directories and enables creation with explicit extensions and dotfile names. Verified drawings stay with their Markdown owner. See the article navigator in the [Interface Model](./specification.md#interface-model).
   - Also set from View > Show all files.
 - **Always on top:** On or Off. Default: Off.
   - Set from View > Always on top. See [Always On Top](./specification.md#always-on-top).
@@ -358,8 +358,11 @@ Right-click a row, the folder name, or empty space. Press `Shift+F10` or `Menu` 
 | --- | --- | --- | --- | --- | --- |
 | Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Open file location | Copy path, Copy relative path | Rename, Delete |  |
 | Folder | New file, New folder | Find in this folder..., Replace in this folder... | Open folder location | Copy path, Copy relative path | Rename, Delete |
-| Unsupported file | Open file location | Copy path, Copy relative path |  |  |  |
+| Other file | Open externally | Open file location | Copy path, Copy relative path | Rename, Delete |  |
+| Possible drawing without verified ownership | Open file location | Copy path, Copy relative path |  |  |  |
 | Empty space or folder name | New file, New folder | Find in folder..., Replace in folder... | Sort articles by, Show all files, Collapse all folders, Expand all folders | Open folder location, Copy path |  |
+
+`F2` renames a focused, editable row. On an ordinary asset, `Delete` asks to move it to Trash and `Enter` requests the system app. Leafdown reports blocked types and unavailable applications.
 
 The **Sort articles by** submenu selects Name, Modified date, or Type. **Show all files** reflects the current setting with a checkmark.
 

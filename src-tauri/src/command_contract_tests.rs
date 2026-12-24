@@ -706,11 +706,12 @@ fn folder_entry_commands_return_paths_the_folder_scan_reports() {
     );
     let directory_path = json_string(&directory, "path").to_owned();
     let article = serialized(
-        tauri::async_runtime::block_on(folder::create_markdown_article(
+        tauri::async_runtime::block_on(folder::create_folder_file(
             root_path_string.clone(),
             directory_path.clone(),
             "setup".to_owned(),
             ".md".to_owned(),
+            false,
         ))
         .expect("command should create an article"),
     );
@@ -720,6 +721,7 @@ fn folder_entry_commands_return_paths_the_folder_scan_reports() {
             &root_path_string,
             json_string(&article, "path"),
             "install",
+            false,
             &Default::default(),
             &Default::default(),
         )
@@ -754,20 +756,22 @@ fn folder_entry_errors_serialize_with_frontend_error_kinds() {
         .expect_err("invalid name should fail"),
     );
     let collision = serialized(
-        tauri::async_runtime::block_on(folder::create_markdown_article(
+        tauri::async_runtime::block_on(folder::create_folder_file(
             root_path_string.clone(),
             root_path_string.clone(),
             "taken".to_owned(),
             ".md".to_owned(),
+            false,
         ))
         .expect_err("collision should fail"),
     );
     let unsupported = serialized(
-        tauri::async_runtime::block_on(folder::create_markdown_article(
+        tauri::async_runtime::block_on(folder::create_folder_file(
             root_path_string.clone(),
             root_path_string.clone(),
             "notes.txt".to_owned(),
             ".md".to_owned(),
+            false,
         ))
         .expect_err("unsupported extension should fail"),
     );
@@ -776,6 +780,7 @@ fn folder_entry_errors_serialize_with_frontend_error_kinds() {
             History::new(Some(root.path("history"))),
             root_path_string.clone(),
             root_path_string.clone(),
+            true,
         ))
         .expect_err("folder context root should be refused"),
     );
@@ -785,6 +790,7 @@ fn folder_entry_errors_serialize_with_frontend_error_kinds() {
             &root_path_string,
             &path_string(root.path("missing.md").as_path()),
             "other",
+            false,
             &Default::default(),
             &Default::default(),
         )
@@ -944,6 +950,79 @@ fn json_string<'a>(value: &'a Value, key: &str) -> &'a str {
         .get(key)
         .and_then(Value::as_str)
         .expect("JSON field should be a string")
+}
+
+#[test]
+fn scans_hide_only_verified_pairs_and_protect_unresolved_drawing_files() {
+    let root = TestDirectory::new("command-contract-asset-ownership");
+    let folder = path_string(&root.path);
+    let history = History::new(Some(root.path("history")));
+    root.write_file("note.md");
+    root.write_file("other.md");
+    root.write_file("bad.md");
+    root.write_file("bad.md.drawing.json");
+    for owner in ["note.md", "gone.md", "other.md"] {
+        let scene = serde_json::json!({"format":"leafdown-drawing","version":1,"id":"s","owner":if owner == "other.md" {"note.md"} else {owner},"frames":[],"objects":[],"assets":[]});
+        root.write_file_with_content(&format!("{owner}.drawing.json"), scene.to_string());
+    }
+    let created = tauri::async_runtime::block_on(folder::create_folder_file(
+        folder.clone(),
+        folder.clone(),
+        ".gitignore".into(),
+        ".md".into(),
+        true,
+    ))
+    .unwrap();
+    let scan = serialized(
+        tauri::async_runtime::block_on(folder::scan_markdown_folder(folder.clone(), None, None))
+            .unwrap(),
+    );
+    let tree = &scan["tree"];
+    assert_tree_contains_path(tree, &created.path);
+    assert!(!tree_contains_path(
+        tree,
+        &path_string(&root.path("note.md.drawing.json"))
+    ));
+    let children = tree["children"].as_array().unwrap();
+    for name in [
+        "other.md.drawing.json",
+        "bad.md.drawing.json",
+        "gone.md.drawing.json",
+    ] {
+        let child = children.iter().find(|node| node["name"] == name).unwrap();
+        assert_eq!(child["restriction"], "possibleDrawing");
+    }
+    for name in [
+        "note.md.drawing.json",
+        "other.md.drawing.json",
+        "bad.md.drawing.json",
+        "gone.md.drawing.json",
+    ] {
+        let path = path_string(&root.path(name));
+        let refused = folder::rename_entry_with_history(
+            &history,
+            &folder,
+            &path,
+            "moved.json",
+            false,
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap_err();
+        assert_eq!(serialized(refused)["kind"], "protectedEntry");
+        let refused = tauri::async_runtime::block_on(folder::trash_entry_with_history(
+            history.clone(),
+            folder.clone(),
+            path.clone(),
+            false,
+        ))
+        .unwrap_err();
+        assert_eq!(serialized(refused)["kind"], "protectedEntry");
+        let refused =
+            tauri::async_runtime::block_on(folder::open_folder_asset(folder.clone(), path))
+                .unwrap_err();
+        assert_eq!(serialized(refused)["kind"], "unsafeTarget");
+    }
 }
 
 #[test]

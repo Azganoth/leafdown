@@ -314,6 +314,20 @@ describe("desktop article navigator actions", () => {
     );
     await browser.keys("Escape");
 
+    await openRowMenu("idea - Copy.md");
+    await chooseMenuItem("Move to…");
+    await search.waitForDisplayed();
+    await search.setValue("archive");
+    await $('[role="dialog"] input[type="radio"]').click();
+    await $("aria/Move").click();
+    await waitForPath(path.join(notesPath, "archive", "idea - Copy.md"), true);
+    await waitForPath(path.join(notesPath, "idea - Copy.md"), false);
+    await browser.waitUntil(async () => (await findTreeItem("idea - Copy.md")).isFocused());
+    await expect(await findTreeItem("idea - Copy.md")).toHaveAttribute("aria-selected", "true");
+    await expect(await findTreeItem("readme.md")).toHaveAttribute("aria-current", "page");
+    await browser.keys("Escape");
+
+    await (await findTreeItem("archive")).click();
     const idea = await findTreeItem("idea.md");
     await idea.execute((element) => {
       element.focus();

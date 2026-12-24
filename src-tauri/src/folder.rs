@@ -401,7 +401,7 @@ pub(crate) fn rename_entry_with_history(
                 documents,
             )
         },
-        |result| Path::new(&result.path),
+        |result| (Path::new(&result.path), false),
     )
 }
 

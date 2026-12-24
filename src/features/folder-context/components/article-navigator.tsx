@@ -10,6 +10,7 @@ import {
   FilePlusIcon,
   PanelTopOpenIcon,
   FileTextIcon,
+  FolderInputIcon,
   FolderOpenIcon,
   FolderPlusIcon,
   InfoIcon,
@@ -86,7 +87,14 @@ import {
   isPrimaryModifierEvent,
   hasNonPrimaryModifierEvent,
 } from "@/lib/input";
-import { isSameOrParentPath, isSamePath, PathMap, PathSet } from "@/lib/path";
+import {
+  getPathParts,
+  isSameOrParentPath,
+  isSamePath,
+  PathMap,
+  PathSet,
+  rebasePath,
+} from "@/lib/path";
 import { isMacPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
@@ -164,7 +172,7 @@ export interface ArticleNavigatorEntryActions extends NavigatorCopyActions {
     entries: NavigatorEntry[],
     control: DuplicateControl,
     destination: CopyDestination,
-  ) => Promise<void>;
+  ) => Promise<string[] | void>;
   duplicateEntries: (entries: NavigatorEntry[], control: DuplicateControl) => Promise<string[]>;
   deleteEntries: (entries: NavigatorEntry[]) => Promise<string[]>;
   openExternally: (folderPath: string, path: string) => void;
@@ -273,6 +281,20 @@ export function ArticleNavigator({
   const hasRows = rows.length > 0;
   const rowIndexes = useMemo(() => getArticleNavigatorRowIndexes(rows), [rows]);
   const [selection, setSelection] = useState(() => singleSelection(null));
+  useEffect(
+    () =>
+      useArticleNavigatorStore.subscribe((state, previous) => {
+        const move = state.lastMove;
+        if (!move || move === previous.lastMove) return;
+        const rebase = (path: string) => rebasePath(path, move.fromPath, move.toPath) ?? path;
+        setSelection((current) => ({
+          ...current,
+          anchor: current.anchor && rebase(current.anchor),
+          paths: new PathSet([...current.paths].map(rebase)),
+        }));
+      }),
+    [],
+  );
   const [pendingFile, setPendingFile] = useState<string | null>(null);
   const created = rows[getRowIndex(rowIndexes, pendingFile)];
   if (created) {
@@ -336,6 +358,7 @@ export function ArticleNavigator({
   );
   const [picker, setPicker] = useState<{
     entries: NavigatorEntry[];
+    move: boolean;
     source: string;
     root: string;
   } | null>(null);
@@ -354,7 +377,7 @@ export function ArticleNavigator({
   const duplicateEntries = async (
     entries: NavigatorEntry[],
     batch: boolean,
-    destination?: { parent: string; source: string },
+    destination?: { parent: string; source: string; move: boolean },
   ) => {
     if (!actions || !entries.length || copying.current) return;
     const controller = new AbortController();
@@ -377,11 +400,12 @@ export function ArticleNavigator({
     try {
       const { signal } = controller;
       if (destination) {
-        await actions.copyEntries(
+        const paths = await actions.copyEntries(
           entries,
           { signal, onProgress },
           {
             parent: destination.parent,
+            move: destination.move,
             resolve: (source, conflict) =>
               new Promise((resolve) => {
                 const cancel = () => finish("cancel", false);
@@ -398,7 +422,33 @@ export function ArticleNavigator({
               }),
           },
         );
-        if (copying.current === controller) requestFocus(destination.source);
+        if (copying.current !== controller) return;
+        if (destination.move && paths?.length) {
+          const inside = paths.filter((path) => isSameOrParentPath(folderContext.path, path));
+          if (inside.length) {
+            setFilterQuery("");
+            const ancestors = new PathSet();
+            for (const path of inside) {
+              let { parent } = getPathParts(path);
+              while (parent && !isSamePath(parent, folderContext.path)) {
+                ancestors.add(parent);
+                parent = getPathParts(parent).parent;
+              }
+            }
+            expandDirectories([...ancestors]);
+            setSelection({
+              paths: new PathSet(inside),
+              anchor: inside[0],
+              multiple: inside.length > 1,
+            });
+            requestFocus(inside[0]);
+          } else {
+            setDeleted({
+              paths: new PathSet(entries.map((entry) => entry.path)),
+              index: rowIndexes.get(destination.source) ?? 0,
+            });
+          }
+        } else requestFocus(destination.source);
         return;
       }
       const paths = await actions.duplicateEntries(entries, { signal, onProgress });
@@ -451,16 +501,24 @@ export function ArticleNavigator({
             {isMacPlatform() ? "Command+D" : "Ctrl+D"}
           </ContextMenuShortcut>
         </ContextMenuItem>
-        <ContextMenuItem
-          disabled={!menuEntries.length}
-          onClick={() => {
-            menuCloseFocusRef.current = "editor";
-            setPicker({ entries: menuEntries, source: menuTarget.path, root: folderContext.path });
-          }}
-        >
-          <CopyIcon />
-          {t("articleNavigator.menu.copyTo")}
-        </ContextMenuItem>
+        {(["move", "copy"] as const).map((action) => (
+          <ContextMenuItem
+            key={action}
+            disabled={!menuEntries.length}
+            onClick={() => {
+              menuCloseFocusRef.current = "editor";
+              setPicker({
+                move: action === "move",
+                entries: menuEntries,
+                source: menuTarget.path,
+                root: folderContext.path,
+              });
+            }}
+          >
+            {action === "move" ? <FolderInputIcon /> : <CopyIcon />}
+            {t(action === "move" ? "articleNavigator.menu.moveTo" : "articleNavigator.menu.copyTo")}
+          </ContextMenuItem>
+        ))}
       </ContextMenuGroup>
       <ContextMenuSeparator />
     </>
@@ -776,11 +834,16 @@ export function ArticleNavigator({
       {picker && isSamePath(picker.root, folderContext.path) && (
         <CopyDestinationDialog
           folder={folderContext}
+          move={picker.move}
           entries={picker.entries}
           finish={(parent) => {
             setPicker(null);
             if (parent)
-              void duplicateEntries(picker.entries, false, { parent, source: picker.source });
+              void duplicateEntries(picker.entries, false, {
+                parent,
+                source: picker.source,
+                move: picker.move,
+              });
             else requestFocus(picker.source);
           }}
         />
@@ -1031,7 +1094,9 @@ function DuplicateProgressDialog({
             {t(
               progress.checking
                 ? "articleNavigator.duplicate.checking"
-                : "articleNavigator.duplicate.copying",
+                : progress.moving
+                  ? "articleNavigator.moveTo.moving"
+                  : "articleNavigator.duplicate.copying",
               { index: progress.index, total: progress.total },
             )}
           </DialogTitle>

@@ -100,6 +100,17 @@ export const createDirectoryInFolder = async (parentPath: string, name: string) 
   return path;
 };
 
+const applyMove = async (path: string, nextPath: string, drawingVersions?: [string, string]) => {
+  moveOpenDocuments(path, nextPath, drawingVersions);
+  useRecentItemsStore.getState().moveRecentPaths(path, nextPath);
+  useArticleNavigatorStore
+    .getState()
+    .moveDirectoryPaths(path, nextPath, getFolderContextPath() ?? undefined);
+  await notifyDocumentsMoved(path, nextPath, drawingVersions).catch((error) =>
+    handleUnexpectedError(error, "notifyDocumentsMoved"),
+  );
+};
+
 export const renameFolderEntry = async (
   path: string,
   name: string,
@@ -131,12 +142,7 @@ export const renameFolderEntry = async (
     });
 
     if (nextPath !== path) {
-      moveOpenDocuments(path, nextPath, drawingVersions);
-      useRecentItemsStore.getState().moveRecentPaths(path, nextPath);
-      useArticleNavigatorStore.getState().moveDirectoryPaths(path, nextPath);
-      await notifyDocumentsMoved(path, nextPath, drawingVersions).catch((error) =>
-        handleUnexpectedError(error, "notifyDocumentsMoved"),
-      );
+      await applyMove(path, nextPath, drawingVersions);
       await refreshAfterFolderEntryChange();
     }
 
@@ -238,7 +244,10 @@ export const copyFolderEntries = async (
   const copied: string[] = [];
   const skipped: string[] = [];
   const failures: EntryFailure[] = [];
-  const result = { copied, failures, skipped, cancelled: true };
+  const moving = destination?.move;
+  const completed = new PathSet();
+  const warnings: string[] = [];
+  const result = { copied, failures, skipped, cancelled: true, ...(moving && { warnings }) };
   if (!folderPath || !entries.length) return result;
   const { ignoredDirectories } = useSettingsStore.getState();
   const stopped = () =>
@@ -250,7 +259,7 @@ export const copyFolderEntries = async (
   const run = (
     entry: NavigatorEntry,
     index: number,
-    mode: "include" | "exclude" | "inspect",
+    mode: "move" | "include" | "exclude" | "inspect",
     parent?: string,
     resolution?: CopyResolution,
   ) =>
@@ -265,10 +274,12 @@ export const copyFolderEntries = async (
           destination: {
             parent,
             resolution,
-            protectedPaths:
-              resolution?.kind === "replace" || resolution?.kind === "merge"
-                ? selectedPaths
-                : selectedDirectories,
+            protectedPaths: (resolution?.kind === "replace" ||
+            resolution?.kind === "merge" ||
+            resolution?.kind === "finishMerge"
+              ? selectedPaths
+              : selectedDirectories
+            ).filter((path) => !completed.has(path)),
           },
         }),
       },
@@ -278,33 +289,35 @@ export const copyFolderEntries = async (
     );
 
   let include = false;
-  try {
-    for (const [index, entry] of entries.entries()) {
-      if (stopped()) return result;
-      if (entry.kind !== "directory" || !ignoredDirectories.length) continue;
-      const outcome = await run(entry, index, "inspect").catch((error: unknown) => {
-        failures.push({ entry, error });
-        return null;
-      });
-      if (!outcome) return result;
-      if (stopped() || outcome.kind === "cancelled") return result;
-      if (outcome.kind === "ignored") {
-        control.onProgress(null);
-        const decision = await requestDecision({
-          title: t("session.duplicate.ignoredTitle"),
-          message: t("session.duplicate.ignoredMessage"),
-          detail: outcome.path,
-          confirmLabel: t("session.duplicate.exclude"),
-          alternateLabel: t("session.duplicate.include"),
-          cancelLabel: t("session.deleteEntry.cancel"),
+  if (!moving) {
+    try {
+      for (const [index, entry] of entries.entries()) {
+        if (stopped()) return result;
+        if (entry.kind !== "directory" || !ignoredDirectories.length) continue;
+        const outcome = await run(entry, index, "inspect").catch((error: unknown) => {
+          failures.push({ entry, error });
+          return null;
         });
-        if (decision === "cancel") return result;
-        include = decision === "alternate";
-        break;
+        if (!outcome) return result;
+        if (stopped() || outcome.kind === "cancelled") return result;
+        if (outcome.kind === "ignored") {
+          control.onProgress(null);
+          const decision = await requestDecision({
+            title: t("session.duplicate.ignoredTitle"),
+            message: t("session.duplicate.ignoredMessage"),
+            detail: outcome.path,
+            confirmLabel: t("session.duplicate.exclude"),
+            alternateLabel: t("session.duplicate.include"),
+            cancelLabel: t("session.deleteEntry.cancel"),
+          });
+          if (decision === "cancel") return result;
+          include = decision === "alternate";
+          break;
+        }
       }
+    } finally {
+      control.onProgress(null);
     }
-  } finally {
-    control.onProgress(null);
   }
   const affected = (documentPath: string) =>
     entries.some(({ path }) => {
@@ -315,10 +328,10 @@ export const copyFolderEntries = async (
         ignoredDirectories.some((name) => sameDirectoryName(name, part)),
       );
     });
-  if (stopped() || !(await confirmCopyContents(affected))) return result;
+  if (stopped() || (!moving && !(await confirmCopyContents(affected)))) return result;
 
   const decisions = new Map<string, CopyChoice>();
-  const mode = include ? "include" : "exclude";
+  const mode = moving ? "move" : include ? "include" : "exclude";
   const copy = async (entry: NavigatorEntry, index: number, parent?: string): Promise<boolean> => {
     if (stopped()) return false;
     try {
@@ -326,7 +339,9 @@ export const copyFolderEntries = async (
       if (outcome.kind === "conflict" && destination) {
         if (stopped()) return false;
         const target = outcome.path;
-        const protectedSource = entries.some(({ path }) => isSameOrParentPath(path, target));
+        const protectedSource =
+          entries.some(({ path }) => isSameOrParentPath(path, target)) ||
+          (moving && copied.some((path) => isSameOrParentPath(path, target)));
         const conflict = protectedSource
           ? { ...outcome, merge: false, fingerprint: null }
           : outcome;
@@ -353,12 +368,30 @@ export const copyFolderEntries = async (
           outcome = await run(entry, index, mode, parent, { kind: choice });
         }
       }
-      if (outcome.kind === "copied") copied.push(outcome.path);
       if (outcome.kind === "merge") {
+        const before = skipped.length + failures.length;
         for (const child of outcome.children) {
           if (!(await copy(child, index, outcome.path))) return false;
         }
-        if (!outcome.children.length) skipped.push(entry.path);
+        if (moving && before === skipped.length + failures.length) {
+          if (stopped()) return false;
+          outcome = await run(entry, index, mode, parent, { kind: "finishMerge" });
+        } else if (!outcome.children.length) skipped.push(entry.path);
+      }
+      if (outcome.kind === "copied") copied.push(outcome.path);
+      if (outcome.kind === "moved") {
+        completed.add(entry.path);
+        copied.push(outcome.path);
+        await applyMove(entry.path, outcome.path, outcome.drawingVersions ?? undefined);
+        if (outcome.remainingPath)
+          warnings.push(
+            t("commands.navigator.moveRemaining", {
+              path: outcome.path,
+              remaining: outcome.remainingPath,
+            }),
+          );
+        if (!outcome.sessionSaved)
+          warnings.push(t("commands.navigator.moveSession", { path: outcome.path }));
       }
       if (outcome.kind === "conflict") {
         failures.push({ entry, error: { kind: "alreadyExists", path: outcome.path } });
@@ -523,6 +556,8 @@ export const moveOpenDocuments = (
           current?.fingerprint === drawingVersions[0] && {
             drawing: { ...current, fingerprint: drawingVersions[1] },
           }),
+        externalChange:
+          document.externalChange?.kind === "missing" ? null : document.externalChange,
         content: documentEditorBridge.getMarkdown(document.path) ?? document.content,
         path: nextPath,
       });

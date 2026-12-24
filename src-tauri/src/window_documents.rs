@@ -119,6 +119,9 @@ impl WindowDocuments {
     // paths claimed until its tab report catches up or the tab closes.
     pub(crate) fn reserve_moves(&self, moved: impl Fn(&str) -> Option<String>) {
         for entry in &mut self.registry().windows {
+            if let Some(path) = entry.folder_path.as_deref().and_then(&moved) {
+                entry.folder_path = Some(path);
+            }
             let next: Vec<_> = entry
                 .documents
                 .iter()
@@ -133,14 +136,18 @@ impl WindowDocuments {
         }
     }
 
-    pub(crate) fn holds_matching(&self, matches: impl Fn(&str) -> bool) -> bool {
+    pub(crate) fn holds_matching(
+        &self,
+        matches: impl Fn(&str) -> bool,
+        include_pending_sources: bool,
+    ) -> bool {
         let registry = self.registry();
         registry.copy_targets.values().any(|path| matches(path))
             || registry.windows.iter().any(|window| {
-                window
-                    .documents
-                    .iter()
-                    .any(|doc| matches(&doc.path) || matches(window.destination(&doc.path)))
+                window.documents.iter().any(|doc| {
+                    (include_pending_sources && matches(&doc.path))
+                        || matches(window.destination(&doc.path))
+                })
             })
     }
 
@@ -606,7 +613,7 @@ mod tests {
         let path = "C:/Notes/Copy.md";
         let reservation = windows.reserve_copy(path).unwrap();
         windows.set_documents("main", vec![document("C:/Notes/source.md", true)]);
-        assert!(windows.holds_matching(|target| target == path));
+        assert!(windows.holds_matching(|target| target == path, true));
         assert!(windows.reserve_copy("c:/notes/COPY.md").is_none());
         assert!(windows.reserve_copy("C:/Notes/source.md").is_none());
         assert_eq!(windows.claim("main", path).0, Claim::Reserved);
@@ -620,6 +627,30 @@ mod tests {
             path: path.to_owned(),
             unsaved,
         }
+    }
+
+    #[test]
+    fn a_merge_can_finish_before_the_owner_reports_a_moved_child() {
+        let registry = WindowDocuments::default();
+        let sessions = crate::kept_session::KeptSession::default();
+        registry.set_documents("owner", vec![document("C:/Notes/docs/a.md", true)]);
+        let finish = || {
+            sessions.relocate_documents("C:/Notes/docs", "D:/Archive/docs", &registry, true, || {
+                Ok(((), None))
+            })
+        };
+        assert!(finish().is_err());
+        sessions
+            .rename_documents(
+                "C:/Notes/docs/a.md",
+                "D:/Archive/docs/a.md",
+                &registry,
+                || Ok(()),
+            )
+            .unwrap();
+        assert!(finish().is_ok());
+        assert!(registry.reserve_copy("D:/Archive/docs/a.md").is_none());
+        assert!(registry.reserve_copy("C:/Notes/docs/a.md").is_none());
     }
 
     #[test]

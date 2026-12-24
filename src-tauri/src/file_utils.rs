@@ -39,7 +39,7 @@ pub(crate) fn read_file_with_size_limit(
 pub(crate) fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
 
-    use windows_sys::Win32::Storage::FileSystem::MoveFileW;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
 
     let wide = |path: &Path| {
         path.as_os_str()
@@ -49,8 +49,8 @@ pub(crate) fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()>
     };
     let source = wide(from);
     let target = wide(to);
-    // MoveFileW refuses a destination created after the navigator's collision check.
-    if unsafe { MoveFileW(source.as_ptr(), target.as_ptr()) } == 0 {
+    // With no flags Windows can neither replace a racing destination nor copy across volumes.
+    if unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), 0) } == 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(())

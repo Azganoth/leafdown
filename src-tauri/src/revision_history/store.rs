@@ -411,7 +411,13 @@ impl Store {
         Ok(matches)
     }
 
-    pub(super) fn moved(&self, from: &Path, to: &Path, lineages: Vec<Lineage>) -> io::Result<()> {
+    pub(super) fn moved(
+        &self,
+        from: &Path,
+        to: &Path,
+        lineages: Vec<Lineage>,
+        verified_copy: bool,
+    ) -> io::Result<()> {
         let from = association_path(from)?;
         let to = association_path(to)?;
         let mut result = Ok(());
@@ -425,7 +431,9 @@ impl Store {
                 to.join(relative)
             };
             let update = (|| {
-                if native::identity(&File::open(&next)?)? == lineage.association.identity {
+                let identity = native::identity(&File::open(&next)?)?;
+                if verified_copy || identity == lineage.association.identity {
+                    lineage.association.identity = identity;
                     lineage.association.path = next;
                     lineage.association.write(&lineage.directory)
                 } else {

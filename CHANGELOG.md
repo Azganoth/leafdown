@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Move files and folders with **Move to…** in the article navigator. Open edits, drawings, bookmarks and saved revisions follow the move.
 - Copy selected files and folders to another project folder or an external destination with **Copy to…**. Merge folders and choose how to handle matching names.
 - Copy names, paths, Markdown links or wiki links from the article navigator's **Copy as** submenu. Copy a selection as one line per entry without opening any of the targets.
 - Duplicate files and folders beside their originals with **Duplicate** or `Mod+D` in the article navigator. Choose whether to save pending edits first and whether to include ignored folders.

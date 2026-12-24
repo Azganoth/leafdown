@@ -141,29 +141,41 @@ const copyNavigatorEntries = async (
   control: DuplicateControl,
   destination: CopyDestination,
 ) => {
-  const title = t("commands.navigator.copyFailed");
+  const moving = destination.move;
+  const title = t(moving ? "commands.navigator.moveFailed" : "commands.navigator.copyFailed");
   try {
-    const { copied, skipped, failures, cancelled } = await copyFolderEntries(
-      entries,
-      control,
-      destination,
-    );
-    if (!failures.length && !skipped.length && !cancelled) {
+    const {
+      copied,
+      skipped,
+      failures,
+      cancelled,
+      warnings = [],
+    } = await copyFolderEntries(entries, control, destination);
+    if (!failures.length && !skipped.length && !cancelled && !warnings.length) {
+      if (!copied.length) return;
       notifySuccess(
-        t("commands.navigator.copied", { count: copied.length, path: destination.parent }),
+        t(moving ? "commands.navigator.moved" : "commands.navigator.copied", {
+          count: copied.length,
+          path: destination.parent,
+        }),
       );
-      return;
+      return copied;
     }
     if (!failures.length && !skipped.length && !copied.length) return;
     const details = [
-      ...copied.map((path) => t("commands.navigator.completedItem", { path })),
+      ...warnings,
+      ...copied.map((path) =>
+        t(moving ? "commands.navigator.movedItem" : "commands.navigator.completedItem", { path }),
+      ),
       ...skipped.map((path) => t("commands.navigator.skippedItem", { path })),
       ...failures.map(({ entry, error }) => {
         if (!isFolderEntryError(error)) handleUnexpectedError(error, "copyNavigatorEntries");
         const message = getFolderEntryErrorMessage(error, { title });
         const failedPath = isFolderEntryError(error) && "path" in error ? error.path : entry.path;
         return [
-          t("commands.navigator.failedItem", { path: entry.path }),
+          t(moving ? "commands.navigator.moveFailedItem" : "commands.navigator.failedItem", {
+            path: entry.path,
+          }),
           failedPath !== entry.path && failedPath !== message.description ? failedPath : null,
           message.title,
           message.description,
@@ -173,8 +185,16 @@ const copyNavigatorEntries = async (
       }),
     ];
     await requestConfirmation({
-      title: t(cancelled ? "commands.navigator.copyStopped" : "commands.navigator.copyReport"),
-      message: t("commands.navigator.copySummary", {
+      title: t(
+        moving
+          ? cancelled
+            ? "commands.navigator.moveStopped"
+            : "commands.navigator.moveReport"
+          : cancelled
+            ? "commands.navigator.copyStopped"
+            : "commands.navigator.copyReport",
+      ),
+      message: t(moving ? "commands.navigator.moveSummary" : "commands.navigator.copySummary", {
         copied: copied.length,
         skipped: skipped.length,
         failed: failures.length,
@@ -182,6 +202,7 @@ const copyNavigatorEntries = async (
       detail: details.join("\n\n"),
       confirmLabel: t("ui.dialog.close"),
     });
+    return copied;
   } catch (error) {
     notifyFolderEntryFailure(title, error, "copyNavigatorEntries");
   }

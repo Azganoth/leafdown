@@ -462,6 +462,14 @@ pub(crate) fn independent_pair(
     path: &Path,
     destination: &Path,
 ) -> io::Result<Option<IndependentPair>> {
+    transfer_pair(path, destination, true)
+}
+
+pub(crate) fn transfer_pair(
+    path: &Path,
+    destination: &Path,
+    independent: bool,
+) -> io::Result<Option<IndependentPair>> {
     let path = target(path)?;
     let Some(bytes) = read(&sibling(&path), LIMIT)? else {
         return Ok(None);
@@ -469,8 +477,16 @@ pub(crate) fn independent_pair(
     let mut scene = parse(&bytes, owner(&path)?)?;
     let text = read(&path, MAX_MARKDOWN_FILE_SIZE_BYTES)?.ok_or(io::ErrorKind::NotFound)?;
     check(read(&sibling(&path), LIMIT)?.as_ref() == Some(&bytes))?;
-    scene.id = uuid::Uuid::new_v4().to_string();
-    scene.owner = owner(&target(destination)?)?.to_owned();
+    let next = target(destination)?;
+    if independent {
+        scene.id = uuid::Uuid::new_v4().to_string();
+    } else if owner(&path)? == owner(&next)? {
+        return Ok(Some(IndependentPair {
+            text,
+            drawing: bytes,
+        }));
+    }
+    scene.owner = owner(&next)?.to_owned();
     let drawing = serde_json::to_vec(&scene)?;
     parse(&drawing, &scene.owner)?;
     Ok(Some(IndependentPair { text, drawing }))

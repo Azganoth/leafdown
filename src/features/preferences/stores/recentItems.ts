@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import { isSamePath, rebasePath } from "@/lib/path";
+import { isSamePath, PathSet, rebasePath } from "@/lib/path";
 import { createPersistedTauriStore, definePersistedState } from "@/lib/persistedTauriStore";
 import {
   boundedList,
@@ -84,12 +84,15 @@ const addRecentItem = (items: RecentItem[], path: string) =>
       ].slice(0, RECENT_ITEM_LIMIT)
     : items;
 
-const moveRecentItems = (items: RecentItem[], fromPath: string, toPath: string) =>
-  items.map((item) => {
-    const path = rebasePath(item.path, fromPath, toPath);
-
-    return path === null ? item : { ...item, path };
+const moveRecentItems = (items: RecentItem[], fromPath: string, toPath: string) => {
+  const seen = new PathSet();
+  return items.flatMap((item) => {
+    const path = rebasePath(item.path, fromPath, toPath) ?? item.path;
+    if (seen.has(path)) return [];
+    seen.add(path);
+    return [{ ...item, path }];
   });
+};
 
 const removeRecentItem = (items: RecentItem[], path: string) =>
   items.filter((item) => !isSamePath(item.path, path));

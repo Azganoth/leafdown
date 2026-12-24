@@ -111,6 +111,7 @@ struct Inner {
     /// Windows already closed in this run. A report one sent before closing can arrive after it
     /// closed, and must not bring it back; labels are never reused within a run.
     closed_windows: HashSet<String>,
+    superseded_paths: HashMap<String, HashMap<String, String>>,
     revision: u64,
     restore_session: bool,
 }
@@ -167,9 +168,29 @@ impl KeptSession {
         if context_id.is_none() && !inner.restore_session && restore_session {
             return Ok(());
         }
-        let previous = inner.clone();
-
         let snapshots_directory = inner.directory()?.join(SNAPSHOTS_DIRECTORY);
+        // A queued report can still reference a drawing snapshot superseded by Keep both.
+        // A newly created file at the old path is a legitimate tab, even after closing the destination.
+        if let Some(paths) = inner.superseded_paths.get(window_label) {
+            let reported: HashMap<_, _> = named_folders::saved_paths(&window)
+                .into_iter()
+                .map(|(path, _)| path)
+                .chain(window.state["folderPath"].as_str().map(str::to_owned))
+                .map(|path| (crate::path_utils::path_identity_key(&path), path))
+                .collect();
+            if paths.iter().any(|(old, new)| {
+                !reported.contains_key(new)
+                    && reported
+                        .get(old)
+                        .is_some_and(|path| !Path::new(path).exists())
+            }) || window.snapshot_ids.iter().any(|id| {
+                !snapshots.iter().any(|snapshot| snapshot.id == *id)
+                    && !snapshot_path(&snapshots_directory, id).is_file()
+            }) {
+                return Err(KeptSessionError::InvalidContext);
+            }
+        }
+        let previous = inner.clone();
 
         fs::create_dir_all(snapshots_directory.as_path()).map_err(write_failed)?;
 
@@ -187,6 +208,7 @@ impl KeptSession {
             .map_err(write_failed)?;
         }
 
+        inner.superseded_paths.remove(window_label);
         let owner = Owner::Window(window_label.to_owned());
 
         match inner.entries.iter_mut().find(|entry| entry.owner == owner) {
@@ -291,6 +313,7 @@ impl KeptSession {
         let owner = Owner::Window(window_label.to_owned());
 
         inner.closed_windows.insert(window_label.to_owned());
+        inner.superseded_paths.remove(window_label);
 
         let restore_session = inner.restore_session;
         if let Some(entry) = inner

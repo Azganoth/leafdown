@@ -3,16 +3,18 @@ import {
   isFolderEntryError,
   type ArticleNavigatorEntryActionResult,
   type ArticleNavigatorEntryActions,
+  type NavigatorEntry,
   type ArticleNavigatorEntryKind,
 } from "@/features/folder-context";
 import {
   createArticleInFolder,
   createDirectoryInFolder,
-  deleteFolderEntry,
+  deleteFolderEntries,
   openFolderSearchInDirectory,
   renameFolderEntry,
 } from "@/features/session";
-import { notifyOperationFailure } from "@/lib/errors";
+import { requestConfirmation } from "@/lib/confirmation";
+import { handleUnexpectedError, notifyOperationFailure } from "@/lib/errors";
 import { t } from "@/lib/i18n";
 import { notifyError, notifySuccess } from "@/lib/toast";
 
@@ -65,15 +67,34 @@ export const renameNavigatorEntry = async (
   }
 };
 
-export const deleteNavigatorEntry = async (path: string, entryKind: ArticleNavigatorEntryKind) => {
+const deleteNavigatorEntries = async (entries: NavigatorEntry[]) => {
   try {
-    await deleteFolderEntry(path, entryKind);
+    const { removed, failures } = await deleteFolderEntries(entries);
+    if (failures.length) {
+      const details = failures.map(({ entry, error }) => {
+        const title = t("commands.navigator.deleteEntryFailed", { entryKind: entry.kind });
+        if (error === null) return [entry.path, t("commands.navigator.deleteChanged")].join("\n");
+        if (!isFolderEntryError(error)) handleUnexpectedError(error, "deleteNavigatorEntries");
+        const message = getFolderEntryErrorMessage(error, { title });
+        return [
+          entry.path,
+          message.title,
+          message.description === entry.path ? null : message.description,
+        ]
+          .filter(Boolean)
+          .join("\n");
+      });
+      await requestConfirmation({
+        title: t("commands.navigator.deleteFailures"),
+        message: t("commands.navigator.deleteFailureCount", { count: failures.length }),
+        detail: details.join("\n\n"),
+        confirmLabel: t("ui.dialog.close"),
+      });
+    }
+    return removed;
   } catch (error) {
-    notifyFolderEntryFailure(
-      t("commands.navigator.deleteEntryFailed", { entryKind }),
-      error,
-      "deleteNavigatorEntry",
-    );
+    notifyOperationFailure(t("commands.navigator.deleteFailures"), error, "deleteNavigatorEntries");
+    return [];
   }
 };
 
@@ -95,7 +116,7 @@ export const copyFilePath = async (path: string) => {
 export const ARTICLE_NAVIGATOR_ENTRY_ACTIONS: ArticleNavigatorEntryActions = {
   copyPath: (path) => void copyFilePath(path),
   createEntry: createNavigatorEntry,
-  deleteEntry: (path, entryKind) => void deleteNavigatorEntry(path, entryKind),
+  deleteEntries: deleteNavigatorEntries,
   renameEntry: renameNavigatorEntry,
   searchFolder: openFolderSearchInDirectory,
   revealEntry: (path) =>

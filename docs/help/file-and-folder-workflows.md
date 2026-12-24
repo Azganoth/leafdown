@@ -71,7 +71,7 @@ Click a Markdown file once to preview it. Double-click it or choose **Open** fro
 
 To read a file later, middle-click it or choose **Open in background tab**. Open several files this way and their tabs appear to the right of your current tab, in the order you opened them. Your caret stays put. After you switch tabs, the next background tab opens beside the newly selected tab. If the file already has a tab, Leafdown keeps that tab in place, even if it was a preview. If another window or folder session has the file, you’ll see a notice and stay where you are. The first tab in an empty window becomes active.
 
-A dot at the right edge marks any article with unsaved changes in this window. Expand folders to reach nested notes. Keyboard focus moves with the arrow keys; `Enter` or `Space` opens the focused article. **View > Collapse all folders** and **Expand all folders** change the tree at once.
+A dot at the right edge marks any article with unsaved changes in this window. Expand folders to reach nested notes. Move with the arrow keys and press `Enter` to open the focused article. **View > Collapse all folders** and **Expand all folders** change the tree at once.
 
 Right-click a folder and choose **New file** or **New folder** to create inside it. To create at the top level, right-click the folder name above the tree or the blank space below the last row. Scroll past the last row if needed. Enter a name and press `Enter`. A new file opens in an ordinary tab.
 
@@ -85,6 +85,18 @@ Right-click a row or press `Shift+F10` or `Menu` on it for more actions.
 - **Copy path / Copy relative path:** Copy an absolute path or one relative to the open folder.
 
 **View > Show all files** includes images, PDFs, and other unsupported files as dimmed rows. Their menus let you reveal the file or copy its path. Empty folders remain visible, including one you just created. **File > Reveal in sidebar** locates the active document when it belongs to this folder.
+
+### Select several entries
+
+Hold `Mod` and click each file or folder you want to select without opening it. Hold `Shift` and click the other end of a range. Use `Mod+Shift` to add a range. The short bar on the left still marks the open article.
+
+With focus in the tree, press `Mod+A` to select all visible rows, even those off screen. Hold `Shift` while moving with the arrow keys to select a range. In a multi-selection, press `Space` to toggle the focused row or `Escape` to clear the selection. Filtering and collapsing folders remove hidden rows from the selection.
+
+Right-click a selected row or press `Shift+F10` or `Menu` on it. Choosing another row replaces the selection. Press `F2` to rename one entry.
+
+To move the selection to the Recycle Bin or Trash, press `Delete` and review the paths. A folder includes everything inside it, even hidden files. A Markdown file includes its verified drawing. If **Delete** is unavailable, deselect any unsupported files outside selected folders.
+
+Leafdown asks once about all affected unsaved tabs. Cancel either prompt to keep everything. If a move fails, check the paths in the report before retrying. Other entries may already have moved.
 
 ## Search the folder
 

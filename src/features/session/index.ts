@@ -55,9 +55,8 @@ export {
 export {
   createArticleInFolder,
   createDirectoryInFolder,
-  deleteFolderEntry,
+  deleteFolderEntries,
   renameFolderEntry,
-  type FolderEntryKind,
 } from "./services/folderEntryWorkflows";
 export {
   notifyOpenMarkdownFileError,

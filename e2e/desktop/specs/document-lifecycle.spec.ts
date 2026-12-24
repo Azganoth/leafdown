@@ -26,7 +26,7 @@ const expectActiveDocumentMarker = async (name: string) => {
   await browser.waitUntil(
     () =>
       browser.execute(() => {
-        const row = document.querySelector('[role="treeitem"][aria-selected="true"]');
+        const row = document.querySelector('[role="treeitem"][aria-current="page"]');
         const tab = document.querySelector('[role="tab"][aria-selected="true"]');
         return Boolean(
           row &&
@@ -38,7 +38,7 @@ const expectActiveDocumentMarker = async (name: string) => {
   );
 
   const appearance = await browser.execute(() => {
-    const row = document.querySelector('[role="treeitem"][aria-selected="true"]');
+    const row = document.querySelector('[role="treeitem"][aria-current="page"]');
     const tab = document.querySelector('[role="tab"][aria-selected="true"]');
     if (!row || !tab) return null;
 
@@ -60,7 +60,7 @@ const expectActiveDocumentMarker = async (name: string) => {
         getComputedStyle(row).backgroundColor === getComputedStyle(tab).backgroundColor,
       inactiveMarkers: Array.from(
         document.querySelectorAll(
-          '[role="treeitem"][aria-selected="false"], [role="tab"][aria-selected="false"]',
+          '[role="treeitem"]:not([aria-current]), [role="tab"][aria-selected="false"]',
         ),
       ).filter((element) => getComputedStyle(element, "::before").content !== "none").length,
     };

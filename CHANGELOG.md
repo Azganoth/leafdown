@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Select several files and folders in the article navigator without opening them. Review the selection and move it to the Recycle Bin or Trash together.
 - Bookmark individual Markdown files and open them from Bookmarks or the command palette, even outside the current folder.
 - Middle-click a Markdown file or choose Open in background tab to read it later without leaving your current document. Right-click the folder name or the space below the last row for creation, search, and view controls.
 - Choose Save a copy… from File or a document tab to write the current text and full drawing under a different name while you keep editing the original.

@@ -488,7 +488,37 @@ describe("Shell", () => {
     expect(screen.queryByTestId("active-document-host")).not.toBeInTheDocument();
   });
 
-  it("reveals and selects the active saved document in the sidebar", async () => {
+  it("returns focus after cancelling batch Trash and reports a failed path after retry", async () => {
+    setDefaultSession({ folderContext: nestedFolderContext });
+    const trash = vi.fn(({ path }: { path: string }) =>
+      path.endsWith("readme.md")
+        ? Promise.reject({ kind: "trashFailed", path, message: "Locked" })
+        : undefined,
+    );
+    mockTauriApi({ trashFolderEntry: trash, scanMarkdownFolder: () => createFolderContext() });
+    const { user } = renderWithUser(<Shell />);
+    const first = screen.getByRole("treeitem", { name: "readme.md" });
+    const second = screen.getByRole("treeitem", { name: "draft.markdown" });
+    first.focus();
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}{ContextMenu}");
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const prompt = await screen.findByRole("dialog", { name: "Delete selected entries" });
+    await user.click(within(prompt).getByRole("button", { name: "Cancel" }));
+    expect(trash).not.toHaveBeenCalled();
+    await waitFor(() => expect(second).toHaveFocus());
+    await user.keyboard("{Delete}");
+    const retry = await screen.findByRole("dialog", { name: "Delete selected entries" });
+    await user.click(within(retry).getByRole("button", { name: /Move to/u }));
+    const report = await screen.findByRole("dialog", { name: "Could not finish deleting" });
+    expect(report).toHaveTextContent(TEST_MARKDOWN_FILE_PATH);
+    expect(report).toHaveTextContent("Locked");
+    expect(trash).toHaveBeenCalledTimes(2);
+    await user.click(within(report).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(first).toHaveFocus());
+    expect(first).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("reveals and marks the active saved document in the sidebar", async () => {
     setDefaultSession({
       folderContext: nestedFolderContext,
       activeDocument: createSavedDocument({
@@ -501,8 +531,8 @@ describe("Shell", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("treeitem", { name: "spec.md" })).toHaveAttribute(
-        "aria-selected",
-        "true",
+        "aria-current",
+        "page",
       );
     });
 

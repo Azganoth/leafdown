@@ -359,7 +359,10 @@ Right-click a row, the folder name, or empty space. Press `Shift+F10` or `Menu` 
 | Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Open file location | Copy path, Copy relative path | Rename, Delete |  |
 | Folder | New file, New folder | Find in this folder..., Replace in this folder... | Open folder location | Copy path, Copy relative path | Rename, Delete |
 | Unsupported file | Open file location | Copy path, Copy relative path |  |  |  |
+| Multiple entries | Delete |  |  |  |  |
 | Empty space or folder name | New file, New folder | Find in folder..., Replace in folder... | Sort articles by, Show all files, Collapse all folders, Expand all folders | Open folder location, Copy path |  |
+
+A selected row addresses the selection. Another row becomes the sole target. With tree focus, `Mod+A` selects all visible entries, `Shift+Arrow` extends a range, and `Space` toggles the focused row in multi-selection. `Escape` clears selection. `F2` renames a single entry and `Delete` moves the targets to Trash after confirmation. Both use the focused row when nothing is selected. A separately selected unsupported file disables Delete. See [Article Navigator Traversal](./specification.md#article-navigator-traversal).
 
 The **Sort articles by** submenu selects Name, Modified date, or Type. **Show all files** reflects the current setting with a checkmark.
 

@@ -3,6 +3,8 @@ import {
   createFolderDirectory,
   getScanFolderContextErrorMessage,
   getTrashKind,
+  isFolderEntryError,
+  type NavigatorEntry,
   renameFolderContextEntry,
   trashFolderContextEntry,
   useArticleNavigatorStore,
@@ -11,18 +13,28 @@ import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
 import { requestConfirmation } from "@/lib/confirmation";
 import { handleUnexpectedError } from "@/lib/errors";
 import { t } from "@/lib/i18n";
-import { getPathParts, isSameOrParentPath, rebasePath } from "@/lib/path";
+import {
+  getPathParts,
+  isSameOrParentPath,
+  isSameNullablePath,
+  PathSet,
+  rebasePath,
+} from "@/lib/path";
 import { notifyError } from "@/lib/toast";
 
-import { useSessionStore } from "../stores/session";
+import { useSessionStore, type DocumentTab } from "../stores/session";
 import { documentEditorBridge } from "./documentEditorBridge";
 import { runAfterPendingSaves } from "./documentWorkflows";
+import { checkDocumentFile } from "./externalChanges";
 import { refreshFolderContext } from "./folderContextWorkflows";
 import { notifyOpenMarkdownFileError, openMarkdownFileAtPath } from "./openSession";
 import { confirmDiscardTabChanges } from "./unsavedChanges";
 import { notifyDocumentsMoved, notifyDocumentsRemoved } from "./windowDocumentsApi";
 
-export type FolderEntryKind = "directory" | "file";
+interface DeleteFailure {
+  entry: NavigatorEntry;
+  error: unknown;
+}
 
 export const createArticleInFolder = async (parentPath: string, name: string) => {
   const folderPath = getFolderContextPath();
@@ -90,44 +102,93 @@ export const renameFolderEntry = (path: string, name: string) =>
     return nextPath;
   });
 
-export const deleteFolderEntry = async (path: string, kind: FolderEntryKind) => {
-  const folderPath = getFolderContextPath();
-
-  if (!folderPath) {
-    return false;
-  }
-
+const confirmDelete = (entries: NavigatorEntry[]) => {
   const trash = getTrashKind();
+  const { kind, path } = entries[0];
   const { name } = getPathParts(path);
-  const confirmed = await requestConfirmation({
-    title: t("session.deleteEntry.title", { kind }),
-    message: t(
-      kind === "directory"
-        ? "session.deleteEntry.folderMessage"
-        : "session.deleteEntry.fileMessage",
-      { name, trash },
-    ),
-    detail: kind === "file" ? t("drawing.trash", { path }) : path,
+  const multiple = entries.length > 1;
+  return requestConfirmation({
+    title: multiple
+      ? t("session.deleteEntry.batchTitle")
+      : t("session.deleteEntry.title", { kind }),
+    message: multiple
+      ? t("session.deleteEntry.batchMessage", { count: entries.length, trash })
+      : t(
+          kind === "directory"
+            ? "session.deleteEntry.folderMessage"
+            : "session.deleteEntry.fileMessage",
+          { name, trash },
+        ),
+    detail: multiple
+      ? entries.map((entry) => entry.path).join("\n")
+      : kind === "file"
+        ? t("drawing.trash", { path })
+        : path,
     confirmLabel: t("session.deleteEntry.confirm", { trash }),
     cancelLabel: t("session.deleteEntry.cancel"),
   });
+};
 
-  if (!confirmed || !(await confirmDiscardTabChanges(getTabIdsInside(path)))) {
-    return false;
-  }
+export const deleteFolderEntries = async (entries: NavigatorEntry[]) => {
+  const folderPath = getFolderContextPath();
+  const removed: string[] = [];
+  const failures: DeleteFailure[] = [];
+  const result = { removed, failures };
+  if (!folderPath || !entries.length || !(await confirmDelete(entries))) return result;
 
-  return runAfterPendingSaves(async () => {
-    await trashFolderContextEntry({ folderPath, path });
+  const affected = entries.flatMap(({ path }) => getTabsInside(path));
+  const approved = new Map(affected.map((tab) => [tab.id, tab.document]));
+  const edited = new PathSet();
+  const subscription = documentEditorBridge.onDidChangeContent((path) => edited.add(path));
+  try {
+    if (!(await confirmDiscardTabChanges(affected.map((tab) => tab.id)))) return result;
 
-    useSessionStore.getState().closeTabs(getTabIdsInside(path));
+    const retained: string[] = [];
+    const canClose = ({ document, id }: DocumentTab) =>
+      document.status === "saved" &&
+      !edited.has(document.path) &&
+      (!document.isDirty || approved.get(id) === document);
+    await runAfterPendingSaves(async () => {
+      for (const entry of entries) {
+        const { path } = entry;
+        if (
+          !isSameNullablePath(folderPath, getFolderContextPath()) ||
+          !getTabsInside(path).every(canClose)
+        ) {
+          failures.push({ entry, error: null });
+          continue;
+        }
+        try {
+          await trashFolderContextEntry({ folderPath, path });
+        } catch (error) {
+          failures.push({ entry, error });
+          if (!isFolderEntryError(error) || error.kind !== "partialTrash") continue;
+        }
+        removed.push(path);
+        const closing: string[] = [];
+        for (const tab of getTabsInside(path)) {
+          if (canClose(tab)) closing.push(tab.id);
+          else if (tab.document.status === "saved") retained.push(tab.document.path);
+        }
+        useSessionStore.getState().closeTabs(closing);
+        await notifyDocumentsRemoved(path).catch((error) =>
+          handleUnexpectedError(error, "notifyDocumentsRemoved"),
+        );
+      }
 
-    await notifyDocumentsRemoved(path).catch((error) =>
-      handleUnexpectedError(error, "notifyDocumentsRemoved"),
+      if (removed.length) await refreshAfterFolderEntryChange();
+    });
+    await Promise.all(
+      retained.map((path) =>
+        checkDocumentFile(path).catch((error) =>
+          handleUnexpectedError(error, "checkTrashedDocument"),
+        ),
+      ),
     );
-    await refreshAfterFolderEntryChange();
-
-    return true;
-  });
+    return result;
+  } finally {
+    subscription.dispose();
+  }
 };
 
 // The change already happened, so a failed rescan is reported without undoing it; the folder
@@ -142,13 +203,12 @@ const refreshAfterFolderEntryChange = async () => {
 
 const getFolderContextPath = () => useSessionStore.getState().folderContext?.path ?? null;
 
-const getTabIdsInside = (path: string) =>
+const getTabsInside = (path: string) =>
   useSessionStore
     .getState()
     .tabs.filter(
       ({ document }) => document.status === "saved" && isSameOrParentPath(path, document.path),
-    )
-    .map((tab) => tab.id);
+    );
 
 // The editor is keyed by the document path, so a moved document remounts from the Markdown its
 // editor holds now rather than from content that may predate the latest edit.

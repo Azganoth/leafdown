@@ -23,7 +23,7 @@ import { documentEditorBridge } from "./documentEditorBridge";
 import {
   createArticleInFolder,
   createDirectoryInFolder,
-  deleteFolderEntry,
+  deleteFolderEntries,
   renameFolderEntry,
 } from "./folderEntryWorkflows";
 
@@ -203,10 +203,139 @@ describe("folder entry workflows", () => {
     expect(countTauriApiCalls("scanMarkdownFolder")).toBe(0);
   });
 
+  const entries = [
+    { kind: "directory", path: TEST_NESTED_DIRECTORY_PATH },
+    { kind: "file", path: TEST_MARKDOWN_FILE_PATH },
+  ] as const;
+
+  it("confirms the entire batch and all dirty tabs before touching any entry", async () => {
+    const documents = [
+      createSavedDocument({ path: TEST_NESTED_MARKDOWN_FILE_PATH, isDirty: true }),
+      createSavedDocument({ isDirty: true }),
+    ];
+    setDefaultSession({ folderContext, documents, activeIndex: 1 });
+    vi.mocked(requestConfirmation).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    await expect(deleteFolderEntries([...entries])).resolves.toEqual({ removed: [], failures: [] });
+    expect(requestConfirmation).toHaveBeenCalledTimes(2);
+    expect(requestConfirmation).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        message: expect.stringContaining("verified companion drawings"),
+        detail: entries.map((entry) => entry.path).join("\n"),
+      }),
+    );
+    expect(requestConfirmation).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ confirmLabel: "Discard all" }),
+    );
+    expect(countTauriApiCalls("trashFolderEntry")).toBe(0);
+    expect(useSessionStore.getState().tabs.map((tab) => tab.document)).toEqual(documents);
+  });
+
+  it("keeps failed tabs, continues with other targets and refreshes once", async () => {
+    const documents = [
+      createSavedDocument({ path: TEST_NESTED_MARKDOWN_FILE_PATH, isDirty: true }),
+      createSavedDocument({ isDirty: true }),
+    ];
+    setDefaultSession({ folderContext, documents, activeIndex: 0 });
+    vi.mocked(requestConfirmation).mockResolvedValue(true);
+    const error = {
+      kind: "trashFailed",
+      path: TEST_NESTED_DIRECTORY_PATH,
+      message: "Access denied",
+    };
+    mockFolderEntryCommands({
+      trashFolderEntry: ({ path }) =>
+        path === TEST_NESTED_DIRECTORY_PATH ? Promise.reject(error) : undefined,
+    });
+    await expect(deleteFolderEntries([...entries])).resolves.toEqual({
+      removed: [TEST_MARKDOWN_FILE_PATH],
+      failures: [{ entry: entries[0], error }],
+    });
+    expect(countTauriApiCalls("trashFolderEntry")).toBe(2);
+    expect(countTauriApiCalls("scanMarkdownFolder")).toBe(1);
+    expect(countTauriApiCalls("notifyDocumentsRemoved")).toBe(1);
+    expect(getLastTauriApiArgs("notifyDocumentsRemoved")).toEqual({
+      path: TEST_MARKDOWN_FILE_PATH,
+    });
+    expect(useSessionStore.getState().tabs.map((tab) => tab.document)).toEqual([documents[0]]);
+  });
+
+  it("reports a surviving companion, but reconciles the trashed Markdown and other successful entries", async () => {
+    setDefaultSession({ folderContext, activeDocument: createSavedDocument() });
+    vi.mocked(requestConfirmation).mockResolvedValue(true);
+    const error = { kind: "partialTrash", path: TEST_MARKDOWN_FILE_PATH + ".drawing.json" };
+    mockFolderEntryCommands({
+      trashFolderEntry: ({ path }) =>
+        path === TEST_MARKDOWN_FILE_PATH ? Promise.reject(error) : undefined,
+    });
+    await expect(deleteFolderEntries([...entries])).resolves.toEqual({
+      removed: entries.map((entry) => entry.path),
+      failures: [{ entry: entries[1], error }],
+    });
+    expect(countTauriApiCalls("notifyDocumentsRemoved")).toBe(2);
+    expect(countTauriApiCalls("scanMarkdownFolder")).toBe(1);
+    expect(useSessionStore.getState().tabs).toHaveLength(0);
+  });
+
+  it("preserves a tab edited while an earlier entry is moving to Trash", async () => {
+    setDefaultSession({ folderContext, activeDocument: createSavedDocument() });
+    vi.mocked(requestConfirmation).mockResolvedValue(true);
+    mockFolderEntryCommands({
+      trashFolderEntry: () => useSessionStore.getState().markDocumentDirty(TEST_MARKDOWN_FILE_PATH),
+    });
+    await expect(deleteFolderEntries([...entries])).resolves.toMatchObject({
+      removed: [TEST_NESTED_DIRECTORY_PATH],
+      failures: [{ entry: entries[1] }],
+    });
+    expect(countTauriApiCalls("trashFolderEntry")).toBe(1);
+    expect(useSessionStore.getState().activeDocument?.isDirty).toBe(true);
+  });
+
+  it("keeps edits made in an already dirty editor during native Trash", async () => {
+    setDefaultSession({ folderContext, activeDocument: createSavedDocument({ isDirty: true }) });
+    vi.mocked(requestConfirmation).mockResolvedValue(true);
+    mockFolderEntryCommands({
+      trashFolderEntry: () => documentEditorBridge.fireContentChanged(TEST_MARKDOWN_FILE_PATH),
+      inspectMarkdownFile: () => ({ kind: "missing" }),
+    });
+    await expect(deleteFolderEntries([entries[1]])).resolves.toMatchObject({
+      removed: [TEST_MARKDOWN_FILE_PATH],
+    });
+    expect(useSessionStore.getState().activeDocument?.isDirty).toBe(true);
+  });
+
+  it("closes untouched siblings and marks late edits missing after native folder Trash", async () => {
+    setDefaultSession({
+      folderContext,
+      documents: [
+        createSavedDocument({ path: TEST_NESTED_MARKDOWN_FILE_PATH, isDirty: true }),
+        createSavedDocument({ path: TEST_NESTED_DIRECTORY_PATH + "/other.md" }),
+      ],
+      activeIndex: 0,
+    });
+    vi.mocked(requestConfirmation).mockResolvedValue(true);
+    const trash = Promise.withResolvers<void>();
+    mockFolderEntryCommands({
+      trashFolderEntry: () => trash.promise,
+      inspectMarkdownFile: () => ({ kind: "missing" }),
+    });
+    const deletion = deleteFolderEntries([entries[0]]);
+    await vi.waitFor(() => expect(countTauriApiCalls("trashFolderEntry")).toBe(1));
+    documentEditorBridge.fireContentChanged(TEST_NESTED_MARKDOWN_FILE_PATH);
+    trash.resolve();
+    await deletion;
+    expect(useSessionStore.getState().tabs.map((tab) => tab.document)).toMatchObject([
+      { path: TEST_NESTED_MARKDOWN_FILE_PATH, isDirty: true, externalChange: { kind: "missing" } },
+    ]);
+  });
+
   it("does not trash anything when deletion is declined", async () => {
     setDefaultSession({ folderContext });
 
-    await expect(deleteFolderEntry(TEST_MARKDOWN_FILE_PATH, "file")).resolves.toBe(false);
+    await expect(
+      deleteFolderEntries([{ path: TEST_MARKDOWN_FILE_PATH, kind: "file" }]),
+    ).resolves.toEqual({ removed: [], failures: [] });
 
     expect(countTauriApiCalls("trashFolderEntry")).toBe(0);
     expect(countTauriApiCalls("notifyDocumentsRemoved")).toBe(0);
@@ -220,7 +349,9 @@ describe("folder entry workflows", () => {
     });
     setDefaultSession({ activeDocument, folderContext });
 
-    await expect(deleteFolderEntry(TEST_NESTED_DIRECTORY_PATH, "directory")).resolves.toBe(false);
+    await expect(
+      deleteFolderEntries([{ path: TEST_NESTED_DIRECTORY_PATH, kind: "directory" }]),
+    ).resolves.toEqual({ removed: [], failures: [] });
 
     expect(requestConfirmation).toHaveBeenCalledTimes(2);
     expect(countTauriApiCalls("trashFolderEntry")).toBe(0);
@@ -235,7 +366,9 @@ describe("folder entry workflows", () => {
     });
     mockFolderEntryCommands({ trashFolderEntry: () => undefined });
 
-    await expect(deleteFolderEntry(TEST_NESTED_DIRECTORY_PATH, "directory")).resolves.toBe(true);
+    await expect(
+      deleteFolderEntries([{ path: TEST_NESTED_DIRECTORY_PATH, kind: "directory" }]),
+    ).resolves.toEqual({ removed: [TEST_NESTED_DIRECTORY_PATH], failures: [] });
 
     expect(getLastTauriApiArgs("trashFolderEntry")).toEqual({
       folderPath: TEST_NOTES_FOLDER_PATH,
@@ -263,7 +396,9 @@ describe("folder entry workflows", () => {
     });
     mockFolderEntryCommands({ trashFolderEntry: () => undefined });
 
-    await expect(deleteFolderEntry(TEST_NESTED_DIRECTORY_PATH, "directory")).resolves.toBe(true);
+    await expect(
+      deleteFolderEntries([{ path: TEST_NESTED_DIRECTORY_PATH, kind: "directory" }]),
+    ).resolves.toEqual({ removed: [TEST_NESTED_DIRECTORY_PATH], failures: [] });
 
     expect(requestConfirmation).toHaveBeenCalledTimes(2);
     expect(requestConfirmation).toHaveBeenLastCalledWith(
@@ -283,7 +418,9 @@ describe("folder entry workflows", () => {
     setDefaultSession({ activeDocument, folderContext });
     mockFolderEntryCommands({ trashFolderEntry: () => undefined });
 
-    await expect(deleteFolderEntry(TEST_NESTED_MARKDOWN_FILE_PATH, "file")).resolves.toBe(true);
+    await expect(
+      deleteFolderEntries([{ path: TEST_NESTED_MARKDOWN_FILE_PATH, kind: "file" }]),
+    ).resolves.toEqual({ removed: [TEST_NESTED_MARKDOWN_FILE_PATH], failures: [] });
 
     expect(requestConfirmation).toHaveBeenCalledOnce();
     expect(useSessionStore.getState().activeDocument).toEqual(activeDocument);

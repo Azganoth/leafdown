@@ -256,7 +256,7 @@ describe("article-navigator", () => {
         .getAllByRole("treeitem")
         .map((row) => [row.textContent, row.getAttribute("aria-selected")]),
     ).toEqual([
-      ["readme.md", "true"],
+      ["readme.md", "false"],
       ["draft.markdown", "false"],
       ["docs", "false"],
       ["empty", "false"],
@@ -265,7 +265,7 @@ describe("article-navigator", () => {
       "Unsaved changes",
     );
     expect(screen.getByRole("treeitem", { name: "readme.md" })).not.toHaveAccessibleDescription();
-    expect(screen.queryByRole("treeitem", { current: "page" })).not.toBeInTheDocument();
+    expect(screen.getByRole("treeitem", { current: "page" })).toHaveTextContent("readme.md");
   });
 
   it("holds a single tab stop that follows the focused row", async () => {
@@ -901,7 +901,7 @@ const createEntryActions = (): ArticleNavigatorEntryActions => ({
   createEntry: vi.fn(async (): Promise<ArticleNavigatorEntryActionResult> => ({
     outcome: "cancelled",
   })),
-  deleteEntry: vi.fn(),
+  deleteEntries: vi.fn(async () => []),
   renameEntry: vi.fn(async (): Promise<ArticleNavigatorEntryActionResult> => ({
     outcome: "cancelled",
   })),
@@ -932,13 +932,212 @@ const expectMenuGroups = (groups: string[][]) => {
       .map((group) =>
         within(group)
           .getAllByRole("menuitem")
-          .map((item) => item.textContent?.trim()),
+          .map((item) =>
+            item.textContent
+              ?.replace(
+                item.querySelector('[data-slot="context-menu-shortcut"]')?.textContent ?? "",
+                "",
+              )
+              .trim(),
+          ),
       ),
   ).toEqual(groups);
 };
 
 describe("article-navigator entry actions", () => {
   beforeEach(() => useArticleNavigatorStore.getState().reset());
+
+  it("adds a visible range without activating entries and keeps the active marker independent", async () => {
+    const onOpenArticle = vi.fn();
+    const onKeepArticle = vi.fn();
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        activeArticlePath={TEST_MARKDOWN_FILE_PATH}
+        folderContext={nestedFolderContext}
+        onOpenArticle={onOpenArticle}
+        onKeepArticle={onKeepArticle}
+      />,
+    );
+    const [first, second, directory, last] = screen.getAllByRole("treeitem");
+    expect(screen.getByRole("tree")).toHaveAttribute("aria-multiselectable", "true");
+    await user.keyboard("{Control>}");
+    await user.click(first);
+    await user.click(last);
+    await user.keyboard("{Shift>}");
+    await user.click(directory);
+    expect(screen.getAllByRole("treeitem", { selected: true })).toEqual([first, directory, last]);
+    expect(directory).toHaveFocus();
+    expect(directory).toHaveAttribute("aria-expanded", "false");
+    await user.keyboard("{/Control}");
+    await user.click(second);
+    expect(screen.getAllByRole("treeitem", { selected: true })).toEqual([second, directory, last]);
+    await user.dblClick(second);
+    await user.keyboard("{/Shift}");
+    expect(first).toHaveAttribute("aria-current", "page");
+    expect(onOpenArticle).not.toHaveBeenCalled();
+    expect(onKeepArticle).not.toHaveBeenCalled();
+    await user.click(second);
+    expect(screen.getAllByRole("treeitem", { selected: true })).toEqual([second]);
+    expect(onOpenArticle).toHaveBeenCalledWith("C:/Notes/draft.markdown");
+  });
+
+  it("extends and shrinks with the keyboard, toggles with Space and scopes F2 to single targets", async () => {
+    const { user, actions } = renderNavigatorWithActions();
+    const [first, second, directory] = screen.getAllByRole("treeitem");
+    first.focus();
+    await user.keyboard("{Shift>}{ArrowDown}{ArrowDown}{ArrowUp}{/Shift}{ArrowDown} {F2}");
+    expect(screen.getAllByRole("treeitem", { selected: true })).toEqual([first, second, directory]);
+    expect(directory).toHaveFocus();
+    expect(screen.queryByRole("textbox", { name: "Folder name" })).toBeNull();
+    await user.keyboard(" {Escape}");
+    expect(screen.queryAllByRole("treeitem", { selected: true })).toHaveLength(0);
+    await user.keyboard("{F2}");
+    const name = screen.getByRole("textbox", { name: "Folder name" });
+    expect(name).toHaveFocus();
+    await user.keyboard("{Control>}a{/Control}{Delete}");
+    expect(name).toHaveValue("");
+    expect(actions.deleteEntries).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole("treeitem", { selected: true })).toHaveLength(0);
+  });
+
+  it("uses the selection for both keyboard menus and right click, and replaces it on an outside row", async () => {
+    const { user, actions } = renderNavigatorWithActions();
+    const [first, second, directory] = screen.getAllByRole("treeitem");
+    first.focus();
+    await user.keyboard("{Shift>}{ArrowDown}{F10}{/Shift}");
+    await screen.findByRole("menu", { name: "Selection actions" });
+    expectMenuGroups([["Delete"]]);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(second).toHaveFocus());
+    await user.keyboard("{ContextMenu}");
+    await screen.findByRole("menu", { name: "Selection actions" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(second).toHaveFocus());
+    await user.pointer({ keys: "[MouseRight]", target: first });
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    expect(actions.deleteEntries).toHaveBeenCalledWith([
+      { kind: "file", path: TEST_MARKDOWN_FILE_PATH },
+      { kind: "file", path: "C:/Notes/draft.markdown" },
+    ]);
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("tree") });
+    await screen.findByRole("menu", { name: "Folder context actions" });
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.pointer({ keys: "[MouseRight]", target: directory });
+    await screen.findByRole("menu", { name: "Folder actions" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(directory).toHaveFocus());
+    expect(screen.getAllByRole("treeitem", { selected: true })).toEqual([directory]);
+  });
+
+  it("drops hidden paths on collapse and filtering and sends a selected subtree once", async () => {
+    const { user, actions } = renderNavigatorWithActions();
+    const directory = screen.getByRole("treeitem", { name: "docs" });
+    directory.focus();
+    await user.keyboard("{ArrowRight}{Control>}a{/Control}{Delete}");
+    expect(screen.getAllByRole("treeitem", { selected: true })).toHaveLength(5);
+    expect(actions.deleteEntries).toHaveBeenCalledWith([
+      { kind: "file", path: TEST_MARKDOWN_FILE_PATH },
+      { kind: "file", path: "C:/Notes/draft.markdown" },
+      { kind: "directory", path: TEST_NESTED_DIRECTORY_PATH },
+      { kind: "directory", path: "C:/Notes/empty" },
+    ]);
+    await user.keyboard("{ArrowLeft}{ArrowRight}");
+    expect(screen.getByRole("treeitem", { name: "spec.md" })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+    const filter = screen.getByRole("textbox", { name: "Filter articles" });
+    await user.type(filter, "spec");
+    await user.keyboard("{Control>}a{/Control}{Delete}");
+    expect(filter).toHaveValue("");
+    expect(actions.deleteEntries).toHaveBeenCalledOnce();
+    expect(screen.getAllByRole("treeitem", { selected: true })).toEqual([
+      screen.getByRole("treeitem", { name: "docs" }),
+    ]);
+  });
+
+  it("selects unmounted rows, preserves survivors on refresh and focuses the remaining selected row", async () => {
+    const actions: ArticleNavigatorEntryActions = createEntryActions();
+    const files = Array.from({ length: 200 }, (_, i) => ({
+      kind: "file" as const,
+      name: i + ".md",
+      path: "C:/Notes/" + i + ".md",
+    }));
+    const tree = (children: typeof files) => (
+      <ArticleNavigator
+        actions={actions}
+        activeArticlePath={null}
+        folderContext={createFolderContext({ tree: createArticleTree({ children }) })}
+        onOpenArticle={vi.fn()}
+      />
+    );
+    const { user, rerender } = renderWithUser(tree(files));
+    screen.getByRole("treeitem", { name: "0.md" }).focus();
+    await user.keyboard("{Control>}a{/Control}{End}");
+    expect(screen.getByRole("treeitem", { name: "199.md", selected: true })).toHaveFocus();
+    rerender(
+      tree([files[0], files[199], { kind: "file", name: "new.md", path: "C:/Notes/new.md" }]),
+    );
+    expect(screen.getAllByRole("treeitem", { selected: true })).toHaveLength(2);
+    vi.mocked(actions.deleteEntries).mockResolvedValue([files[199].path]);
+    await user.keyboard("{Delete}");
+    expect(actions.deleteEntries).toHaveBeenCalledWith([
+      { kind: "file", path: files[0].path },
+      { kind: "file", path: files[199].path },
+    ]);
+    await waitFor(() => expect(screen.getByRole("treeitem", { name: "0.md" })).toHaveFocus());
+  });
+
+  it("keeps focus in the filter when rows return after a completed deletion", async () => {
+    const { actions, user } = renderNavigatorWithActions();
+    vi.mocked(actions.deleteEntries).mockResolvedValue([TEST_MARKDOWN_FILE_PATH]);
+    const [first, second] = screen.getAllByRole("treeitem");
+    first.focus();
+    await user.keyboard("{Delete}");
+    await waitFor(() => expect(second).toHaveFocus());
+    const filter = screen.getByRole("textbox", { name: "Filter articles" });
+    await user.type(filter, "zzz");
+    expect(screen.queryByRole("tree")).toBeNull();
+    await user.keyboard("{Control>}a{/Control}{Backspace}{Delete}");
+    expect(filter).toHaveFocus();
+    expect(actions.deleteEntries).toHaveBeenCalledOnce();
+  });
+
+  it("removes a trashed subtree from selection before a failed rescan can be retried", async () => {
+    const { actions, user } = renderNavigatorWithActions();
+    vi.mocked(actions.deleteEntries).mockResolvedValueOnce([TEST_NESTED_DIRECTORY_PATH]);
+    const directory = screen.getByRole("treeitem", { name: "docs" });
+    const sibling = screen.getByRole("treeitem", { name: "empty" });
+    directory.focus();
+    await user.keyboard("{ArrowRight}{Shift>}{ArrowDown}{ArrowDown}{/Shift}{Delete}");
+    await waitFor(() => expect(sibling).toHaveFocus());
+    expect(screen.getAllByRole("treeitem", { selected: true })).toEqual([sibling]);
+    await user.keyboard("{Delete}");
+    expect(actions.deleteEntries).toHaveBeenLastCalledWith([
+      { kind: "directory", path: "C:/Notes/empty" },
+    ]);
+  });
+
+  it("does not partially execute a selection containing a read-only file", async () => {
+    const actions = createEntryActions();
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        actions={actions}
+        activeArticlePath={null}
+        folderContext={mixedFolderContext}
+        showAllFiles
+        onOpenArticle={vi.fn()}
+      />,
+    );
+    screen.getByRole("treeitem", { name: "manual.pdf" }).focus();
+    await user.keyboard("{Control>}a{/Control}{Delete}{ContextMenu}");
+    expect(await screen.findByRole("menuitem", { name: "Delete" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(actions.deleteEntries).not.toHaveBeenCalled();
+  });
 
   it("offers file actions on a file row", async () => {
     const { user } = renderNavigatorWithActions();
@@ -1197,7 +1396,9 @@ describe("article-navigator entry actions", () => {
     expect(actions.copyPath).toHaveBeenNthCalledWith(1, "docs/spec.md");
     expect(actions.copyPath).toHaveBeenNthCalledWith(2, `${TEST_NESTED_DIRECTORY_PATH}/spec.md`);
     expect(actions.revealEntry).toHaveBeenCalledWith(TEST_NESTED_DIRECTORY_PATH);
-    expect(actions.deleteEntry).toHaveBeenCalledWith("C:/Notes/empty", "directory");
+    expect(actions.deleteEntries).toHaveBeenCalledWith([
+      { path: "C:/Notes/empty", kind: "directory" },
+    ]);
   });
 
   it("renames a row inline and commits on Enter", async () => {

@@ -306,7 +306,13 @@ Leafdown builds its own titlebar, menu bar, context popup, and navigator, so tra
 Example:
 
 ```tsx
-<div role="treeitem" tabIndex={isTabStop ? 0 : -1} aria-level={depth} aria-selected={isActive} />
+<div
+  role="treeitem"
+  tabIndex={isTabStop ? 0 : -1}
+  aria-level={depth}
+  aria-selected={isSelected}
+  aria-current={isActive ? "page" : undefined}
+/>
 ```
 
 ### Stores And Persistence

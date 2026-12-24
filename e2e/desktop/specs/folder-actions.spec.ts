@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { access, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
+import { Key } from "webdriverio";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
@@ -89,6 +90,10 @@ const openRootMenu = async () => {
 };
 
 const chooseMenuItem = async (label: string) => {
+  if (label === "Rename" || label === "Delete") {
+    await $(`aria/${label}`).click();
+    return;
+  }
   await (await findMenuItem((text) => text === label)).click();
 };
 
@@ -171,7 +176,7 @@ describe("desktop article navigator actions", () => {
 
     await waitForPath(planPath, true);
     expect(await readFile(planPath, "utf8")).toBe("");
-    await expect(await findTreeItem("plan.md")).toHaveAttribute("aria-selected", "true");
+    await expect(await findTreeItem("plan.md")).toHaveAttribute("aria-current", "page");
 
     await openRowMenu("plan.md");
     await chooseMenuItem("Rename");
@@ -180,7 +185,7 @@ describe("desktop article navigator actions", () => {
 
     await waitForPath(roadmapPath, true);
     await waitForPath(planPath, false);
-    await expect(await findTreeItem("roadmap.md")).toHaveAttribute("aria-selected", "true");
+    await expect(await findTreeItem("roadmap.md")).toHaveAttribute("aria-current", "page");
     await browser.waitUntil(async () => (await activeElementText()) === "roadmap.md", {
       timeoutMsg: "Focus did not move to the renamed row.",
     });
@@ -206,11 +211,24 @@ describe("desktop article navigator actions", () => {
       timeoutMsg: "Focus did not move to the created folder row.",
     });
 
+    const archive = await findTreeItem("archive");
+    await archive.click();
+    const roadmap = await findTreeItem("roadmap.md");
+    await roadmap.execute((row) =>
+      row.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true })),
+    );
     await openRowMenu("roadmap.md");
+    await $('[role="menu"][aria-label="Selection actions"]').waitForDisplayed();
     await chooseMenuItem("Delete");
+    await $("aria/Cancel").click();
+    expect(await exists(roadmapPath)).toBe(true);
+    expect(await exists(path.join(notesPath, "archive"))).toBe(true);
+    await browser.waitUntil(() => roadmap.isFocused());
+    await browser.keys("Delete");
     await $("aria/Move to Recycle Bin").click();
 
     await waitForPath(roadmapPath, false);
+    await waitForPath(path.join(notesPath, "archive"), false);
     // The trashed file's tab closes, leaving the folder's index file open in its own tab.
     await browser.waitUntil(async () => (await countDocumentTabs()) === 1, {
       timeoutMsg: "Trashing the open file did not close its tab.",
@@ -220,7 +238,9 @@ describe("desktop article navigator actions", () => {
     );
 
     await browser.pause(WATCHER_SETTLE_MS);
-    expect(await treeItemNames()).toEqual(["notes", "archive", "idea.md", "readme.md"]);
+    expect(await treeItemNames()).toEqual(["notes", "idea.md", "readme.md"]);
+    expect(await restoreFromRecycleBin(path.join(notesPath, "archive"))).toBe("restored");
+    await waitForPath(path.join(notesPath, "archive"), true);
 
     expect(await restoreFromRecycleBin(roadmapPath)).toBe("restored");
     await waitForPath(roadmapPath, true);
@@ -258,7 +278,11 @@ describe("desktop article navigator actions", () => {
     await $('[role="menu"][aria-label="File actions"]').waitForDisplayed();
     await browser.keys("Escape");
     await browser.waitUntil(() => idea.isFocused());
-    await expect(idea).toHaveAttribute("aria-selected", "false");
+    await expect(idea).toHaveAttribute("aria-selected", "true");
+    await expect(idea).not.toHaveAttribute("aria-current");
+    expect(await treeItemNames()).not.toContain("zz-219.md");
+    await browser.keys([Key.Ctrl, "a", Key.NULL]);
+    await expect(idea).toHaveAttribute("aria-selected", "true");
     expect(await countDocumentTabs()).toBe(1);
 
     await browser.waitUntil(() =>
@@ -269,6 +293,7 @@ describe("desktop article navigator actions", () => {
         );
       }),
     );
+    await expect(await findTreeItem("zz-219.md")).toHaveAttribute("aria-selected", "true");
     const gap = await browser.execute(() => {
       const element = document
         .querySelector('[role="tree"]')!

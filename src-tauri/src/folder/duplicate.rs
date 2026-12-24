@@ -1173,7 +1173,7 @@ mod tests {
         let source = root.write_file_with_content("large.txt", vec![5; BUFFER_SIZE * 2]);
         let parent = root.create_directory("out");
         let request = moving(&root, "large.txt", parent.clone());
-        let target = parent.join("large.txt");
+        let target = dunce::canonicalize(&parent).unwrap().join("large.txt");
         let mut job = CopyJob::new(History::new(None), |_, bytes, _| bytes == 0);
         job.force_cross_volume = true;
         assert!(matches!(
@@ -1257,7 +1257,7 @@ mod tests {
         let root = TestDirectory::new("move-removal");
         let source = root.write_file("held.md");
         let parent = root.create_directory("out");
-        let target = parent.join("held.md");
+        let target = dunce::canonicalize(&parent).unwrap().join("held.md");
         let _held = fs::OpenOptions::new()
             .read(true)
             .share_mode(1)

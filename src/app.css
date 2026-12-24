@@ -320,7 +320,12 @@
     font-weight: var(--active-item-font-weight, var(--font-weight-medium));
   }
 
-  &[aria-selected="true"]::before,
+  &[role="treeitem"][aria-selected="true"],
+  &[role="treeitem"][aria-selected="true"]:hover {
+    @apply bg-linear-to-r from-primary/15 to-primary/15 text-foreground;
+  }
+
+  &[aria-selected="true"]:not([role="treeitem"])::before,
   &[data-active="true"]::before {
     @apply pointer-events-none absolute top-1/2 left-[3px] h-3 w-[3px] -translate-y-1/2 rounded-full bg-primary;
     content: "";

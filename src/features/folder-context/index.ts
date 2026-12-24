@@ -4,6 +4,7 @@ export {
   type ArticleNavigatorEntryActions,
   type ArticleNavigatorEntryKind,
 } from "./components/article-navigator";
+export type { NavigatorEntry } from "./utils/articleNavigatorSelection";
 export { ArticleNavigatorSkeleton } from "./components/article-navigator-skeleton";
 export { FileEntryIcon, FolderEntryIcon } from "./components/entry-icons";
 export {

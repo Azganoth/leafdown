@@ -42,8 +42,8 @@ describe("desktop launch document", () => {
     await expect(editor).toHaveText(expect.stringContaining(launchDocument.marker));
 
     await expect(await findTreeItem(path.basename(launchDocument.path))).toHaveAttribute(
-      "aria-selected",
-      "true",
+      "aria-current",
+      "page",
     );
     await expect(await findTreeItem(launchDocument.siblingFileName)).toBeDisplayed();
 

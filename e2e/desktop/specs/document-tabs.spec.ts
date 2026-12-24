@@ -161,7 +161,7 @@ describe("desktop document tabs", () => {
     await expect(await findDocumentTab(calloutsName)).toHaveAttribute("aria-selected", "true");
     expect(await getTabGeometry()).toEqual(tabGeometry);
     const inactiveSeparatorRow = await findTreeItem(separatorName);
-    await expect(inactiveSeparatorRow).toHaveAttribute("aria-selected", "false");
+    await expect(inactiveSeparatorRow).not.toHaveAttribute("aria-current");
     await expect(inactiveSeparatorRow).toHaveAttribute("aria-description", "Unsaved changes");
     expect(await getFilenameGeometry(inactiveSeparatorRow)).toEqual(filenameGeometry);
     await expect($(ACTIVE_EDITOR)).not.toHaveText(expect.stringContaining("Separator tab edit"));

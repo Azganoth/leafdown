@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent,
   type SyntheticEvent,
   type ReactNode,
 } from "react";
@@ -38,6 +39,9 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubTrigger,
+  ContextMenuSubContent,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
@@ -64,8 +68,13 @@ import {
 } from "@/components/ui/virtual-list";
 import { isContextMenuKey, openContextMenuAtElement } from "@/lib/contextMenu";
 import { useLocalization } from "@/lib/i18n";
-import { hasNoShortcutModifier } from "@/lib/input";
-import { getRelativePath, isSameOrParentPath, isSamePath, type PathMap } from "@/lib/path";
+import {
+  hasNoShortcutModifier,
+  isPrimaryModifierEvent,
+  hasNonPrimaryModifierEvent,
+} from "@/lib/input";
+import { getRelativePath, isSameOrParentPath, isSamePath, PathMap, PathSet } from "@/lib/path";
+import { isMacPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 import type { FolderContextState } from "../services/folderContext";
@@ -84,6 +93,15 @@ import {
   type ArticleNavigatorRow,
   type ArticleNavigatorUnsupportedFileRow,
 } from "../utils/articleNavigatorRows";
+import {
+  getDeletionTargets,
+  rangeSelection,
+  singleSelection,
+  toggleSelection,
+  filterSelection,
+  type NavigatorEntry,
+  type NavigatorSelection,
+} from "../utils/articleNavigatorSelection";
 import {
   ARTICLE_NAVIGATOR_TYPEAHEAD_RESET_MS,
   getArticleNavigatorFocusedIndex,
@@ -115,7 +133,7 @@ export interface ArticleNavigatorEntryActions {
     entryKind: ArticleNavigatorEntryKind,
     name: string,
   ) => Promise<ArticleNavigatorEntryActionResult>;
-  deleteEntry: (path: string, entryKind: ArticleNavigatorEntryKind) => void;
+  deleteEntries: (entries: NavigatorEntry[]) => Promise<string[]>;
   openExternally: (folderPath: string, path: string) => void;
   renameEntry: (
     path: string,
@@ -171,13 +189,11 @@ export function ArticleNavigator({
   const expandDirectories = useArticleNavigatorStore((state) => state.expandDirectories);
   const requestFocus = useArticleNavigatorStore((state) => state.requestFocus);
   const toggleDirectory = useArticleNavigatorStore((state) => state.toggleDirectory);
-  const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
   useEffect(
     () =>
       useArticleNavigatorStore.subscribe((state, previous) => {
         if (state.revealRequestId !== previous.revealRequestId) {
-          setSelectedAsset(null);
           setFilterQuery("");
         }
       }),
@@ -222,6 +238,51 @@ export function ArticleNavigator({
     unsavedArticlePaths,
   });
   const hasRows = rows.length > 0;
+  const rowIndexes = useMemo(() => getArticleNavigatorRowIndexes(rows), [rows]);
+  const [selection, setSelection] = useState(() => singleSelection(null));
+  const [pendingFile, setPendingFile] = useState<string | null>(null);
+  const created = rows[getRowIndex(rowIndexes, pendingFile)];
+  if (created) {
+    setPendingFile(null);
+    if (created.kind === "unsupportedFile") setSelection(singleSelection(created.path));
+  }
+  const visible = filterSelection(selection, (path) => rowIndexes.get(path) !== undefined);
+  if (selection !== visible) setSelection(visible);
+
+  const [deleted, setDeleted] = useState<{ paths: PathSet; index: number } | null>(null);
+  const handledDeletion = useRef<typeof deleted>(null);
+  useEffect(() => {
+    if (!deleted || handledDeletion.current === deleted) return;
+    handledDeletion.current = deleted;
+    const host = rowsHostRef.current;
+    if (
+      !host ||
+      (document.activeElement !== document.body && !host.contains(document.activeElement))
+    )
+      return;
+    const survivors = rows.filter((row) => !deleted.paths.has(row.path));
+    const next =
+      survivors.find((row) => selection.paths.has(row.path)) ??
+      survivors[Math.min(deleted.index, survivors.length - 1)];
+    if (next) requestFocus(next.path);
+    else headerRef.current?.querySelector("button")?.focus();
+  }, [deleted, requestFocus, rows, selection]);
+
+  const deleteEntries = async (entries: NavigatorEntry[]) => {
+    if (!actions || !entries.length) return;
+    const removed = await actions.deleteEntries(entries);
+    if (!removed.length) return;
+    const paths = new PathSet(removed);
+    for (const row of rows) {
+      if (row.parentIndex !== null && paths.has(rows[row.parentIndex].path)) paths.add(row.path);
+    }
+    setSelection((current) => filterSelection(current, (path) => !paths.has(path)));
+    setDeleted({ paths, index: rowIndexes.get(entries[0].path) ?? 0 });
+  };
+  const multiple =
+    menuTarget.kind !== "root" && selection.paths.has(menuTarget.path) && selection.paths.size > 1;
+  const menuEntries = multiple ? getDeletionTargets(rows, selection.paths) : [];
+
   const menuTargetLabelKind = menuTarget.kind === "unsupportedFile" ? "file" : menuTarget.kind;
   const renamingPath = edit?.kind === "rename" ? edit.path : null;
   const isEditing =
@@ -237,7 +298,6 @@ export function ArticleNavigator({
   }, [activeFileAncestorDirectoryPathSignature, expandDirectories]);
 
   const handleOpenArticle = (path: string) => {
-    setSelectedAsset(null);
     if (activeArticlePath && isSamePath(path, activeArticlePath)) {
       return;
     }
@@ -264,7 +324,7 @@ export function ArticleNavigator({
       event.target instanceof Element
         ? event.target.closest(`[${ROW_PATH_ATTRIBUTE}]`)?.getAttribute(ROW_PATH_ATTRIBUTE)
         : null;
-    const row = rowPath ? rows.find((candidate) => candidate.path === rowPath) : undefined;
+    const row = rows[getRowIndex(rowIndexes, rowPath ?? null)];
 
     if (!row || row.kind === "draft") {
       setMenuTarget({ kind: "root", path: folderContext.path });
@@ -313,7 +373,7 @@ export function ArticleNavigator({
   };
 
   const openAsset = (path: string) => {
-    setSelectedAsset(path);
+    setSelection(singleSelection(path));
     actions?.openExternally(folderContext.path, path);
   };
 
@@ -333,7 +393,8 @@ export function ArticleNavigator({
     setEdit(null);
 
     if (result.outcome === "applied") {
-      setSelectedAsset(finishedEdit?.entryKind === "file" ? result.path : null);
+      setPendingFile(finishedEdit?.entryKind === "file" ? result.path : null);
+      setSelection(singleSelection(null));
       requestFocus(result.path);
       return;
     }
@@ -394,25 +455,24 @@ export function ArticleNavigator({
         ) : (
           <NavigatorEmptyState art={<EmptyFolderArt />}>{emptyFolderMessage}</NavigatorEmptyState>
         ))}
-      {hasRows && (
-        <ArticleNavigatorRows
-          edit={isEditing ? edit : null}
-          fileIconStyle={fileIconStyle}
-          onCancelEdit={() => finishEdit({ outcome: "cancelled" })}
-          onCommitEdit={commitEdit}
-          onFinishEdit={finishEdit}
-          selectedAsset={selectedAsset}
-          onSelectAsset={setSelectedAsset}
-          onOpenAsset={openAsset}
-          onRename={actions && startRename}
-          onDelete={actions?.deleteEntry}
-          onOpenBackgroundArticle={onOpenBackgroundArticle}
-          onKeepArticle={onKeepArticle}
-          onOpenArticle={handleOpenArticle}
-          onToggleDirectory={toggleDirectory}
-          rows={rows}
-        />
-      )}
+      <ArticleNavigatorRows
+        edit={isEditing ? edit : null}
+        fileIconStyle={fileIconStyle}
+        onCancelEdit={() => finishEdit({ outcome: "cancelled" })}
+        onCommitEdit={commitEdit}
+        onFinishEdit={finishEdit}
+        onOpenBackgroundArticle={onOpenBackgroundArticle}
+        onKeepArticle={onKeepArticle}
+        onOpenArticle={handleOpenArticle}
+        onToggleDirectory={toggleDirectory}
+        selection={selection}
+        onSelectRows={setSelection}
+        rowIndexes={rowIndexes}
+        onOpenAsset={openAsset}
+        onRename={actions ? startRename : undefined}
+        onDelete={actions ? deleteEntries : undefined}
+        rows={rows}
+      />
       {!folderContext.isEmpty && !hasRows && (
         <NavigatorEmptyState art={isFiltering ? <NoMatchesArt /> : <NoVisibleEntriesArt />}>
           {t(isFiltering ? "articleNavigator.noMatches" : "articleNavigator.noVisibleEntries")}
@@ -430,6 +490,15 @@ export function ArticleNavigator({
     </Tooltip>
   );
   const root = menuTarget.kind === "root";
+  const selected = !root && selection.paths.has(menuTarget.path);
+  const selectVisible = (invert: boolean) => {
+    const paths = new PathSet(
+      rows
+        .filter((row) => row.kind !== "draft" && (!invert || !selection.paths.has(row.path)))
+        .map((row) => row.path),
+    );
+    setSelection({ paths, anchor: root ? null : menuTarget.path, multiple: paths.size > 0 });
+  };
   const search = (mode: "find" | "replace") => {
     menuCloseFocusRef.current = "search";
     actions?.searchFolder(menuTarget.path, mode);
@@ -516,134 +585,193 @@ export function ArticleNavigator({
     <ContextMenu disabled={isEditing}>
       {card}
       <ContextMenuContent
-        aria-label={t("articleNavigator.menu.label", { kind: menuTargetLabelKind })}
+        aria-label={t("articleNavigator.menu.label", {
+          kind: multiple ? "multiple" : menuTargetLabelKind,
+        })}
         className="min-w-56"
         finalFocus={getMenuFinalFocus}
       >
-        {menuTarget.kind === "unsupportedFile" && menuTarget.restriction !== "possibleDrawing" && (
-          <>
-            <ContextMenuGroup>
-              <ContextMenuItem onClick={() => openAsset(menuTarget.path)}>
-                <ExternalLinkIcon />
-                {t("articleNavigator.menu.openExternally")}
-              </ContextMenuItem>
-            </ContextMenuGroup>
-            <ContextMenuSeparator />
-          </>
-        )}
-        {menuTarget.kind === "file" && (
-          <>
-            <ContextMenuGroup>
-              <ContextMenuItem
-                onClick={() => {
-                  setSelectedAsset(null);
-                  onKeepArticle?.(menuTarget.path);
-                }}
-              >
-                <FileTextIcon />
-                {t("articleNavigator.menu.open")}
+        <ContextMenuGroup>
+          {!root && (
+            <ContextMenuItem
+              onClick={() => setSelection(toggleSelection(selection, menuTarget.path))}
+            >
+              {t(selected ? "articleNavigator.menu.deselect" : "articleNavigator.menu.select")}
+            </ContextMenuItem>
+          )}
+          <ContextMenuSub>
+            <ContextMenuSubTrigger disabled={!hasRows}>
+              {t("articleNavigator.menu.selection")}
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              <ContextMenuItem onClick={() => selectVisible(false)}>
+                {t("command.edit.selectAll")}
+                <ContextMenuShortcut aria-hidden>
+                  {isMacPlatform() ? "Command+A" : "Ctrl+A"}
+                </ContextMenuShortcut>
               </ContextMenuItem>
               <ContextMenuItem
-                onClick={() => {
-                  menuCloseFocusRef.current = "previous";
-                  onOpenBackgroundArticle?.(menuTarget.path);
-                }}
+                disabled={!selection.paths.size}
+                onClick={() => setSelection(singleSelection(null))}
               >
-                <PanelTopOpenIcon />
-                {t("articleNavigator.menu.openBackground")}
+                {t("articleNavigator.menu.none")}
+                <ContextMenuShortcut aria-hidden>Escape</ContextMenuShortcut>
               </ContextMenuItem>
-              {fileBookmarkItem?.(menuTarget.path)}
-            </ContextMenuGroup>
-            <ContextMenuSeparator />
-          </>
-        )}
-        {(root || menuTarget.kind === "directory") && (
+              <ContextMenuItem onClick={() => selectVisible(true)}>
+                {t("articleNavigator.menu.invert")}
+              </ContextMenuItem>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        </ContextMenuGroup>
+        <ContextMenuSeparator />
+        {multiple ? (
+          <ContextMenuGroup>
+            <ContextMenuItem
+              variant="destructive"
+              disabled={!menuEntries.length}
+              onClick={() => void deleteEntries(menuEntries)}
+            >
+              <Trash2Icon />
+              {t("articleNavigator.menu.delete")}
+              <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
+            </ContextMenuItem>
+          </ContextMenuGroup>
+        ) : (
           <>
-            <ContextMenuGroup>
-              <ContextMenuItem onClick={() => startCreate("file")}>
-                <FilePlusIcon />
-                {t("articleNavigator.menu.newFile")}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => startCreate("directory")}>
-                <FolderPlusIcon />
-                {t("articleNavigator.menu.newFolder")}
-              </ContextMenuItem>
-            </ContextMenuGroup>
-            <ContextMenuSeparator />
-            {menuTarget.kind === "directory" && folderShortcutItems && (
+            {menuTarget.kind === "unsupportedFile" &&
+              menuTarget.restriction !== "possibleDrawing" && (
+                <>
+                  <ContextMenuGroup>
+                    <ContextMenuItem onClick={() => openAsset(menuTarget.path)}>
+                      <ExternalLinkIcon />
+                      {t("articleNavigator.menu.openExternally")}
+                    </ContextMenuItem>
+                  </ContextMenuGroup>
+                  <ContextMenuSeparator />
+                </>
+              )}
+            {menuTarget.kind === "file" && (
               <>
-                <ContextMenuGroup>{folderShortcutItems(menuTarget.path)}</ContextMenuGroup>
+                <ContextMenuGroup>
+                  <ContextMenuItem
+                    onClick={() => {
+                      onKeepArticle?.(menuTarget.path);
+                    }}
+                  >
+                    <FileTextIcon />
+                    {t("articleNavigator.menu.open")}
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    onClick={() => {
+                      menuCloseFocusRef.current = "previous";
+                      onOpenBackgroundArticle?.(menuTarget.path);
+                    }}
+                  >
+                    <PanelTopOpenIcon />
+                    {t("articleNavigator.menu.openBackground")}
+                  </ContextMenuItem>
+                  {fileBookmarkItem?.(menuTarget.path)}
+                </ContextMenuGroup>
                 <ContextMenuSeparator />
               </>
             )}
+            {(root || menuTarget.kind === "directory") && (
+              <>
+                <ContextMenuGroup>
+                  <ContextMenuItem onClick={() => startCreate("file")}>
+                    <FilePlusIcon />
+                    {t("articleNavigator.menu.newFile")}
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => startCreate("directory")}>
+                    <FolderPlusIcon />
+                    {t("articleNavigator.menu.newFolder")}
+                  </ContextMenuItem>
+                </ContextMenuGroup>
+                <ContextMenuSeparator />
+                {menuTarget.kind === "directory" && folderShortcutItems && (
+                  <>
+                    <ContextMenuGroup>{folderShortcutItems(menuTarget.path)}</ContextMenuGroup>
+                    <ContextMenuSeparator />
+                  </>
+                )}
+                <ContextMenuGroup>
+                  <ContextMenuItem onClick={() => search("find")}>
+                    <SearchIcon />
+                    {t(root ? "command.edit.findInFolder" : "articleNavigator.menu.findInFolder")}
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => search("replace")}>
+                    <ReplaceIcon />
+                    {t(
+                      root
+                        ? "command.edit.replaceInFolder"
+                        : "articleNavigator.menu.replaceInFolder",
+                    )}
+                  </ContextMenuItem>
+                </ContextMenuGroup>
+                <ContextMenuSeparator />
+                {root && viewMenu}
+              </>
+            )}
             <ContextMenuGroup>
-              <ContextMenuItem onClick={() => search("find")}>
-                <SearchIcon />
-                {t(root ? "command.edit.findInFolder" : "articleNavigator.menu.findInFolder")}
+              <ContextMenuItem onClick={() => actions.revealEntry(menuTarget.path)}>
+                <FolderOpenIcon />
+                {t("articleNavigator.menu.openLocation", { kind: menuTargetLabelKind })}
               </ContextMenuItem>
-              <ContextMenuItem onClick={() => search("replace")}>
-                <ReplaceIcon />
-                {t(root ? "command.edit.replaceInFolder" : "articleNavigator.menu.replaceInFolder")}
-              </ContextMenuItem>
+              {root && (
+                <ContextMenuItem onClick={() => actions.copyPath(menuTarget.path)}>
+                  <CopyIcon />
+                  {t("articleNavigator.menu.copyPath")}
+                </ContextMenuItem>
+              )}
             </ContextMenuGroup>
-            <ContextMenuSeparator />
-            {root && viewMenu}
+            {!root && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuGroup>
+                  <ContextMenuItem onClick={() => actions.copyPath(menuTarget.path)}>
+                    <CopyIcon />
+                    {t("articleNavigator.menu.copyPath")}
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => copyRelativePath(menuTarget.path)}>
+                    <CopyIcon />
+                    {t("articleNavigator.menu.copyRelativePath")}
+                  </ContextMenuItem>
+                </ContextMenuGroup>
+              </>
+            )}
+            {!root &&
+              !(
+                menuTarget.kind === "unsupportedFile" &&
+                menuTarget.restriction === "possibleDrawing"
+              ) && (
+                <>
+                  <ContextMenuSeparator />
+                  <ContextMenuGroup>
+                    <ContextMenuItem onClick={() => startRename(menuTarget)}>
+                      <PencilLineIcon />
+                      {t("articleNavigator.menu.rename")}
+                      <ContextMenuShortcut aria-hidden>F2</ContextMenuShortcut>
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      variant="destructive"
+                      onClick={() =>
+                        void deleteEntries([
+                          {
+                            path: menuTarget.path,
+                            kind: menuTarget.kind === "directory" ? "directory" : "file",
+                          },
+                        ])
+                      }
+                    >
+                      <Trash2Icon />
+                      {t("articleNavigator.menu.delete")}
+                      <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
+                    </ContextMenuItem>
+                  </ContextMenuGroup>
+                </>
+              )}
           </>
         )}
-        <ContextMenuGroup>
-          <ContextMenuItem onClick={() => actions.revealEntry(menuTarget.path)}>
-            <FolderOpenIcon />
-            {t("articleNavigator.menu.openLocation", { kind: menuTargetLabelKind })}
-          </ContextMenuItem>
-          {root && (
-            <ContextMenuItem onClick={() => actions.copyPath(menuTarget.path)}>
-              <CopyIcon />
-              {t("articleNavigator.menu.copyPath")}
-            </ContextMenuItem>
-          )}
-        </ContextMenuGroup>
-        {!root && (
-          <>
-            <ContextMenuSeparator />
-            <ContextMenuGroup>
-              <ContextMenuItem onClick={() => actions.copyPath(menuTarget.path)}>
-                <CopyIcon />
-                {t("articleNavigator.menu.copyPath")}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => copyRelativePath(menuTarget.path)}>
-                <CopyIcon />
-                {t("articleNavigator.menu.copyRelativePath")}
-              </ContextMenuItem>
-            </ContextMenuGroup>
-          </>
-        )}
-        {!root &&
-          !(
-            menuTarget.kind === "unsupportedFile" && menuTarget.restriction === "possibleDrawing"
-          ) && (
-            <>
-              <ContextMenuSeparator />
-              <ContextMenuGroup>
-                <ContextMenuItem onClick={() => startRename(menuTarget)}>
-                  <PencilLineIcon />
-                  {t("articleNavigator.menu.rename")}
-                  <ContextMenuShortcut aria-hidden>F2</ContextMenuShortcut>
-                </ContextMenuItem>
-                <ContextMenuItem
-                  variant="destructive"
-                  onClick={() =>
-                    actions.deleteEntry(
-                      menuTarget.path,
-                      menuTarget.kind === "directory" ? "directory" : "file",
-                    )
-                  }
-                >
-                  <Trash2Icon />
-                  {t("articleNavigator.menu.delete")}
-                </ContextMenuItem>
-              </ContextMenuGroup>
-            </>
-          )}
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -703,11 +831,9 @@ function NavigatorNotice({ children, icon: Icon, tone = "info" }: NavigatorNotic
 }
 
 interface ArticleNavigatorRowsProps {
-  selectedAsset: string | null;
-  onSelectAsset: (path: string) => void;
   onOpenAsset: (path: string) => void;
   onRename?: (row: ArticleNavigatorRow) => void;
-  onDelete?: ArticleNavigatorEntryActions["deleteEntry"];
+
   edit: ArticleNavigatorEdit | null;
   fileIconStyle: FileIconStyle;
   onCancelEdit: () => void;
@@ -718,6 +844,10 @@ interface ArticleNavigatorRowsProps {
   onOpenArticle: (path: string) => void;
   onToggleDirectory: (path: string) => void;
   rows: ArticleNavigatorRow[];
+  rowIndexes: PathMap<number>;
+  selection: NavigatorSelection;
+  onSelectRows: (selection: NavigatorSelection) => void;
+  onDelete?: (entries: NavigatorEntry[]) => void;
 }
 
 interface ArticleNavigatorFocus {
@@ -726,11 +856,7 @@ interface ArticleNavigatorFocus {
 }
 
 function ArticleNavigatorRows({
-  selectedAsset,
-  onSelectAsset,
   onOpenAsset,
-  onRename,
-  onDelete,
   edit,
   fileIconStyle,
   onCancelEdit,
@@ -741,6 +867,11 @@ function ArticleNavigatorRows({
   onOpenArticle,
   onToggleDirectory,
   rows,
+  rowIndexes,
+  selection,
+  onSelectRows,
+  onDelete,
+  onRename,
 }: ArticleNavigatorRowsProps) {
   const { t } = useLocalization();
   const [rowTooltip] = useState(() => createTooltipHandle<string>());
@@ -750,12 +881,10 @@ function ArticleNavigatorRows({
   const focusRequestPath = useArticleNavigatorStore((state) => state.focusPath);
   const focusRequestId = useArticleNavigatorStore((state) => state.focusRequestId);
   const [focus, setFocus] = useState<ArticleNavigatorFocus>({ path: null, requestId: 0 });
-  const rowElementsRef = useRef(new Map<string, HTMLLIElement>());
+  const rowElementsRef = useRef(new PathMap<HTMLLIElement>());
   const hasRowFocusRef = useRef(false);
   const typeaheadRef = useRef({ buffer: "", lastKeyAtMs: 0 });
-  // React Compiler leaves this unmemoized, which would rebuild it, at one path key per row, on
-  // every focus change.
-  const rowIndexes = useMemo(() => getArticleNavigatorRowIndexes(rows), [rows]);
+
   const focusedIndex = getArticleNavigatorFocusedIndex({
     focusedPath: focus.path,
     rowIndexes,
@@ -767,8 +896,6 @@ function ArticleNavigatorRows({
   const revealRowIndex = getRowIndex(rowIndexes, revealPath);
   const revealRowPath = revealRowIndex < 0 ? null : rows[revealRowIndex].path;
   const focusRequestRowIndex = getRowIndex(rowIndexes, focusRequestPath);
-  const assetIndex = getRowIndex(rowIndexes, selectedAsset);
-  const selectedAssetIndex = rows[assetIndex]?.kind === "unsupportedFile" ? assetIndex : -1;
   const editRowIndex = rows.findIndex((row) =>
     edit?.kind === "rename" ? isSamePath(row.path, edit.path) : row.kind === "draft",
   );
@@ -847,13 +974,17 @@ function ArticleNavigatorRows({
       return;
     }
 
+    onSelectRows(
+      row.kind === "unsupportedFile"
+        ? singleSelection(row.path)
+        : { ...singleSelection(null), anchor: row.path },
+    );
     if (row.kind === "directory") {
       onToggleDirectory(row.path);
     } else if (row.kind === "file") {
       onOpenArticle(row.path);
     } else if (row.kind === "unsupportedFile") {
       if (open && row.restriction !== "possibleDrawing") onOpenAsset(row.path);
-      else onSelectAsset(row.path);
     }
   };
 
@@ -875,7 +1006,63 @@ function ArticleNavigatorRows({
     }
   };
 
+  const selectRange = (index: number, additive: boolean) =>
+    onSelectRows(rangeSelection(selection, rows, rowIndexes, focusedIndex, index, additive));
+
+  const handleClick = (event: MouseEvent, index: number) => {
+    if (event.shiftKey || isPrimaryModifierEvent(event.nativeEvent)) {
+      if (event.shiftKey) selectRange(index, isPrimaryModifierEvent(event.nativeEvent));
+      else onSelectRows(toggleSelection(selection, rows[index].path));
+      focusRow(index);
+    } else {
+      activateRow(index);
+    }
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
+    if (edit || event.altKey || hasNonPrimaryModifierEvent(event.nativeEvent)) return;
+    const mod = isPrimaryModifierEvent(event.nativeEvent);
+    if (mod && !event.shiftKey && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      onSelectRows({
+        paths: new PathSet(rows.map((row) => row.path)),
+        anchor: focusedRowPath,
+        multiple: true,
+      });
+      return;
+    }
+    if (!mod && !event.shiftKey) {
+      if (event.key === "Escape" && (selection.multiple || selection.paths.size)) {
+        event.preventDefault();
+        onSelectRows(singleSelection(null));
+        return;
+      }
+      if (event.key === " " && selection.multiple) {
+        event.preventDefault();
+        onSelectRows(toggleSelection(selection, focusedRowPath));
+        return;
+      }
+      if ((event.key === "F2" && onRename) || (event.key === "Delete" && onDelete)) {
+        event.preventDefault();
+        if (event.repeat) return;
+        const paths = selection.paths.size ? selection.paths : new PathSet([focusedRowPath]);
+        const entries = getDeletionTargets(rows, paths);
+        if (event.key === "F2") {
+          if (paths.size === 1 && entries.length)
+            onRename?.(rows[getRowIndex(rowIndexes, entries[0].path)]);
+        } else if (entries.length) onDelete?.(entries);
+        return;
+      }
+    }
+    if (event.shiftKey && event.key.startsWith("Arrow")) {
+      event.preventDefault();
+      const action = getArticleNavigatorTraversalAction({ focusedIndex, key: event.key, rows });
+      if (action?.type === "focusRow") {
+        selectRange(action.index, mod);
+        focusRow(action.index);
+      }
+      return;
+    }
     if (isContextMenuKey(event)) {
       // Also suppresses the native contextmenu event the key would produce, which would open
       // the menu a second time at the pointer's position.
@@ -896,23 +1083,6 @@ function ArticleNavigatorRows({
     }
 
     const row = rows[focusedIndex];
-    if (row && !edit && event.key === "F2" && onRename) {
-      event.preventDefault();
-      onRename(row);
-      return;
-    }
-    if (
-      !edit &&
-      event.key === "Delete" &&
-      row?.kind === "unsupportedFile" &&
-      row.restriction !== "possibleDrawing" &&
-      onDelete
-    ) {
-      event.preventDefault();
-      if (!event.repeat) onDelete(row.path, "file");
-      return;
-    }
-
     if (isArticleNavigatorTypeaheadKey(event.key, readTypeaheadBuffer())) {
       event.preventDefault();
       searchByTypeahead(event.key);
@@ -942,6 +1112,7 @@ function ArticleNavigatorRows({
     }
   };
 
+  if (!rows.length) return null;
   return (
     <>
       <VirtualList
@@ -954,6 +1125,7 @@ function ArticleNavigatorRows({
       >
         <VirtualListContent
           aria-label={t("articleNavigator.tree.label")}
+          aria-multiselectable="true"
           className="mx-1 box-content pb-24"
           onBlur={() => {
             hasRowFocusRef.current = false;
@@ -966,11 +1138,6 @@ function ArticleNavigatorRows({
               <ArticleNavigatorTreeItem
                 key={row.path}
                 fileIconStyle={fileIconStyle}
-                selected={
-                  selectedAssetIndex >= 0
-                    ? index === selectedAssetIndex
-                    : row.kind === "file" && row.isActive
-                }
                 isTabStop={index === focusedIndex}
                 nameEditor={
                   index === editRowIndex && edit ? (
@@ -983,7 +1150,8 @@ function ArticleNavigatorRows({
                     />
                   ) : null
                 }
-                onActivate={() => activateRow(index)}
+                selected={selection.paths.has(row.path)}
+                onActivate={(event) => handleClick(event, index)}
                 onOpenBackground={
                   row.kind === "file" && onOpenBackgroundArticle
                     ? () => onOpenBackgroundArticle(row.path)
@@ -1026,7 +1194,7 @@ const getRowIndex = (rowIndexes: PathMap<number>, path: string | null) =>
   path === null ? -1 : (rowIndexes.get(path) ?? -1);
 
 const registerRowElement = (
-  rowElements: Map<string, HTMLLIElement>,
+  rowElements: PathMap<HTMLLIElement>,
   row: ArticleNavigatorRow,
   element: HTMLLIElement | null,
 ) => {
@@ -1038,11 +1206,11 @@ const registerRowElement = (
 };
 
 interface ArticleNavigatorTreeItemProps {
-  selected: boolean;
   fileIconStyle: FileIconStyle;
   isTabStop: boolean;
   nameEditor: ReactNode;
-  onActivate: () => void;
+  selected: boolean;
+  onActivate: (event: MouseEvent) => void;
   onFocus: () => void;
   onKeep?: () => void;
   onOpenBackground?: () => void;
@@ -1053,10 +1221,10 @@ interface ArticleNavigatorTreeItemProps {
 }
 
 function ArticleNavigatorTreeItem({
-  selected,
   fileIconStyle,
   isTabStop,
   nameEditor,
+  selected,
   onActivate,
   onFocus,
   onKeep,
@@ -1105,17 +1273,24 @@ function ArticleNavigatorTreeItem({
           }
           aria-level={row.depth + 1}
           aria-posinset={row.posInSet}
-          aria-selected={selected}
+          aria-selected={row.kind === "draft" ? undefined : selected}
+          aria-current={row.kind === "file" && row.isActive ? "page" : undefined}
           aria-setsize={row.setSize}
           className={cn(
             buttonVariants({ variant: "ghost" }),
             "active-item-marker h-8 w-full justify-start gap-1 rounded-md pr-2 text-[0.8125rem]/5 font-normal [--active-item-font-weight:var(--font-weight-normal)] hover:bg-muted/70 aria-expanded:bg-transparent aria-expanded:text-inherit dark:aria-expanded:bg-transparent",
             isUnsupportedFile && "text-muted-foreground hover:text-muted-foreground",
           )}
-          data-active={row.kind === "file" ? row.isActive && selected : undefined}
+          data-active={row.kind === "file" ? row.isActive : undefined}
           data-navigator-path={row.kind === "draft" ? undefined : row.path}
           onMouseDown={(event) => {
-            if (!nameEditor && event.button === MIDDLE_MOUSE_BUTTON) event.preventDefault();
+            if (
+              !nameEditor &&
+              (event.button === MIDDLE_MOUSE_BUTTON ||
+                (event.button === 0 &&
+                  (event.shiftKey || isPrimaryModifierEvent(event.nativeEvent))))
+            )
+              event.preventDefault();
           }}
           onAuxClick={(event) => {
             if (!nameEditor && event.button === MIDDLE_MOUSE_BUTTON) {
@@ -1124,7 +1299,13 @@ function ArticleNavigatorTreeItem({
             }
           }}
           onClick={nameEditor ? undefined : onActivate}
-          onDoubleClick={nameEditor ? undefined : onKeep}
+          onDoubleClick={
+            nameEditor
+              ? undefined
+              : (event) => {
+                  if (!event.shiftKey && hasNoShortcutModifier(event.nativeEvent)) onKeep?.();
+                }
+          }
           onFocus={onFocus}
           ref={registerElement}
           role="treeitem"

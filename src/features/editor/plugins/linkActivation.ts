@@ -60,7 +60,7 @@ export const createLeafdownLinkActivationPlugin = (
               if (
                 event.button !== 0 ||
                 !isPrimaryModifierEvent(event) ||
-                !getRenderedLinkAtTarget(view.dom, event.target)
+                !getRenderedLinkAtTarget(view, event.target)
               ) {
                 return false;
               }
@@ -70,7 +70,7 @@ export const createLeafdownLinkActivationPlugin = (
               return true;
             },
             click: (view, event) => {
-              const link = getRenderedLinkAtTarget(view.dom, event.target);
+              const link = getRenderedLinkAtTarget(view, event.target);
 
               if (!link) {
                 return false;
@@ -95,7 +95,7 @@ export const createLeafdownLinkActivationPlugin = (
               return true;
             },
             auxclick: (view, event) => {
-              if (!getRenderedLinkAtTarget(view.dom, event.target)) {
+              if (!getRenderedLinkAtTarget(view, event.target)) {
                 return false;
               }
 

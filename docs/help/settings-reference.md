@@ -45,7 +45,7 @@ Leave **Restore session** on to reopen the windows left open at quit or crash, w
 
 ### Choose what a drop does
 
-**When dropping a folder** and **When dropping a Markdown file** each choose between opening the item and inserting a link into the active document. Both default to opening. The drag preview shows the configured action before you drop.
+**When dropping a folder** and **When dropping a Markdown file** control drops from outside Leafdown. Both default to opening the item. Choose **Insert folder link** or **Insert file link** to add a link at the editor selection. The drag preview shows the configured action. Dragging from the navigator always inserts links at the indicated position.
 
 ### Clear local document history
 

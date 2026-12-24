@@ -53,7 +53,7 @@ import {
   closeCodeBlockLanguage as closeCodeBlockLanguageInView,
 } from "../commands/formatting/codeBlockLanguage";
 import { insertBlockAtBoundary, type BoundaryInsertKind } from "../commands/inserting/blocks";
-import { insertLinkTarget } from "../commands/inserting/links";
+import { insertLinkTarget, prepareLinkDrop } from "../commands/inserting/links";
 import type { BlockInsertionRequest } from "../plugins/blockSelectionInteraction";
 import type { CalloutTypeRequest } from "../plugins/calloutType";
 import { setCodeBlockSoftWrapEnabled, type CodeBlockSetting } from "../plugins/codeBlockControls";
@@ -128,6 +128,7 @@ export interface MilkdownEditorBridge {
   getViewState?: () => EditorViewState | null;
   /** Focuses the editor where its selection is, without scrolling. */
   focus?: () => void;
+  prepareLinkDrop?: (left: number, top: number) => ReturnType<typeof prepareLinkDrop>;
   insertLink?: (label: string, target: string) => boolean;
   navigateToHeading?: (heading: string) => void;
   navigateToOutlineHeading?: (position: number) => boolean;
@@ -308,6 +309,10 @@ export const useMilkdownEditorInstance = ({
 
         return { anchor, head, focused: view.hasFocus() };
       },
+      prepareLinkDrop: (left, top) =>
+        editorRef.current?.ctx
+          ? prepareLinkDrop(editorRef.current.ctx.get(editorViewCtx), left, top)
+          : null,
       insertLink: (label, target) => {
         if (!editorRef.current?.ctx) {
           return false;

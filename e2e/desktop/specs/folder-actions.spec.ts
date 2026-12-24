@@ -15,6 +15,7 @@ import {
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
   countDocumentTabs,
+  ctrlClickElement,
   dispatchContextMenu,
   findMenuItem,
   findTreeItem,
@@ -481,5 +482,60 @@ describe("desktop article navigator actions", () => {
     await selectFileMenuItem("Close window");
     await browser.switchToWindow(source);
     await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1);
+  });
+
+  it("drops a navigator link at the indicated text position and follows it from a draft", async () => {
+    const { folderActions } = await getDesktopE2ERunContext();
+    await openRecentPath(folderActions.path);
+    await selectFileMenuItem("New");
+    await appendToNamedDraft("Left right");
+    const tabs = await countDocumentTabs();
+    const row = await findTreeItem("readme.md");
+    await row.scrollIntoView();
+    const drag = async (cancel: boolean) => {
+      await row.execute(
+        (source, selector, cancelDrag) => {
+          const paragraph = document.querySelector(selector + " p")!;
+          const range = document.createRange();
+          range.setStart(paragraph.firstChild!, 5);
+          range.collapse(true);
+          const point = range.getBoundingClientRect();
+          const origin = source.getBoundingClientRect();
+          const target = document.elementFromPoint(point.left, point.top + point.height / 2)!;
+          const options = { bubbles: true, cancelable: true, button: 0 };
+          source.dispatchEvent(
+            new MouseEvent("mousedown", {
+              ...options,
+              buttons: 1,
+              clientX: origin.left + 10,
+              clientY: origin.top + 10,
+            }),
+          );
+          const end = { ...options, clientX: point.left, clientY: point.top + point.height / 2 };
+          target.dispatchEvent(new MouseEvent("mousemove", { ...end, buttons: 1 }));
+          if (cancelDrag)
+            source.dispatchEvent(new KeyboardEvent("keydown", { ...options, key: "Escape" }));
+          target.dispatchEvent(new MouseEvent("mouseup", end));
+        },
+        ACTIVE_EDITOR,
+        cancel,
+      );
+    };
+    await drag(true);
+    await expect($(ACTIVE_EDITOR)).toHaveText("Left right");
+    await drag(false);
+    await expect($(ACTIVE_EDITOR)).toHaveText("Left readme.mdright");
+    expect(await countDocumentTabs()).toBe(tabs);
+    await $("aria/Edit").click();
+    await (await findMenuItem((text) => text.startsWith("Undo"))).click();
+    await expect($(ACTIVE_EDITOR)).toHaveText("Left right");
+    await drag(false);
+    const link = $(ACTIVE_EDITOR + " a");
+    await link.waitForDisplayed();
+    await ctrlClickElement(await link.getElement());
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Actions fixture marker."));
+    expect(await readFile(path.join(folderActions.path, "readme.md"), "utf8")).toBe(
+      "Actions fixture marker.\n",
+    );
   });
 });

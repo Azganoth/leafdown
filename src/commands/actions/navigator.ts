@@ -12,6 +12,7 @@ import {
   createDirectoryInFolder,
   deleteFolderEntries,
   openFolderSearchInDirectory,
+  prepareNavigatorLinkDrop,
   renameFolderEntry,
 } from "@/features/session";
 import { requestConfirmation } from "@/lib/confirmation";
@@ -116,6 +117,7 @@ export const copyFilePath = async (path: string) => {
 };
 
 export const ARTICLE_NAVIGATOR_ENTRY_ACTIONS: ArticleNavigatorEntryActions = {
+  prepareLinkDrop: prepareNavigatorLinkDrop,
   copyPath: (path) => void copyFilePath(path),
   createEntry: createNavigatorEntry,
   deleteEntries: deleteNavigatorEntries,

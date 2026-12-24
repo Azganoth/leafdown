@@ -1,10 +1,11 @@
 import { getActiveDocumentKey } from "@/features/document";
+import type { NavigatorEntry } from "@/features/folder-context";
 import { useSettingsStore } from "@/features/preferences";
 import { t } from "@/lib/i18n";
-import { getDocumentLinkTarget, getPathParts } from "@/lib/path";
+import { getMarkdownLinkTarget, getPathParts } from "@/lib/path";
 import { notifyWarning } from "@/lib/toast";
 
-import { useSessionStore } from "../stores/session";
+import { getActiveTab, getTabDocumentKey, useSessionStore } from "../stores/session";
 import { documentEditorBridge } from "./documentEditorBridge";
 import { inspectDroppedPath, type DroppedPath } from "./dropApi";
 import { openFolderContextAtPath, openMarkdownFileAtPath } from "./openSession";
@@ -105,6 +106,50 @@ const openDroppedPath = (droppedPath: SupportedDroppedPath) =>
     ? openFolderContextAtPath(droppedPath.path)
     : openMarkdownFileAtPath(droppedPath.path);
 
+const INSPECTION_BATCH_SIZE = 16;
+
+const checkLinkTargets = async (entries: NavigatorEntry[]) => {
+  for (let start = 0; start < entries.length; start += INSPECTION_BATCH_SIZE) {
+    const batch = entries.slice(start, start + INSPECTION_BATCH_SIZE);
+    const available = await Promise.all(
+      batch.map(async ({ path, kind }) => {
+        const result = await inspectDroppedPath({ path });
+        return (result.kind === "folder") === (kind === "directory");
+      }),
+    );
+    if (!available.every(Boolean)) return false;
+  }
+  return true;
+};
+
+export const prepareNavigatorLinkDrop = (left: number, top: number) => {
+  const tab = getActiveTab(useSessionStore.getState());
+  if (!tab) return null;
+  const drop = documentEditorBridge.prepareLinkDrop(getTabDocumentKey(tab), left, top);
+  if (!drop) return null;
+  const documentPath = tab.document.status === "saved" ? tab.document.path : null;
+
+  return {
+    caret: drop.caret,
+    commit: async (entries: NavigatorEntry[]) => {
+      if (!(await checkLinkTargets(entries).catch(() => false))) {
+        notifyWarning(t("session.drop.targetUnavailable"));
+        return;
+      }
+      const active = getActiveTab(useSessionStore.getState());
+      if (active?.id !== tab.id || active.generation !== tab.generation) return;
+      drop.insert(
+        entries.map(({ path }) => ({
+          label: path.startsWith("/")
+            ? path.slice(path.lastIndexOf("/") + 1)
+            : getPathParts(path).name,
+          target: getMarkdownLinkTarget(documentPath, path),
+        })),
+      );
+    },
+  };
+};
+
 const insertDroppedPathLink = (droppedPath: SupportedDroppedPath) => {
   const activeDocument = useSessionStore.getState().activeDocument;
 
@@ -115,7 +160,7 @@ const insertDroppedPathLink = (droppedPath: SupportedDroppedPath) => {
 
   const documentKey = getActiveDocumentKey(activeDocument);
   const label = getPathParts(droppedPath.path).name;
-  const target = getDocumentLinkTarget(
+  const target = getMarkdownLinkTarget(
     activeDocument.status === "saved" ? activeDocument.path : null,
     droppedPath.path,
   );

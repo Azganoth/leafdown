@@ -4,11 +4,16 @@ import { documentEditorBridge } from "@/features/session";
 import { toastManager } from "@/lib/toast";
 import { createSavedDocument, createUntitledDocument } from "@/test/factories/document";
 import { createMilkdownEditorBridge } from "@/test/factories/editor";
-import { setDefaultSession, setDefaultSettings } from "@/test/utils/appStores";
+import {
+  replaceActiveDocument,
+  setDefaultSession,
+  setDefaultSettings,
+} from "@/test/utils/appStores";
 import { mockInvokeCommands } from "@/test/utils/tauri";
 
+import { useSessionStore } from "../stores/session";
 import { INSPECT_DROPPED_PATH_COMMAND } from "./dropApi";
-import { handleDroppedPaths, prepareDroppedPaths } from "./dropWorkflows";
+import { prepareNavigatorLinkDrop, handleDroppedPaths, prepareDroppedPaths } from "./dropWorkflows";
 
 const openSessionMocks = vi.hoisted(() => ({
   openFolderContextAtPath: vi.fn(async () => true),
@@ -24,6 +29,101 @@ const inspectAs = (result: { kind: "folder" | "markdownFile" | "unsupported"; pa
 };
 
 describe("dropped path workflows", () => {
+  it.each([
+    [createUntitledDocument(), "C:/Notes/"],
+    [createSavedDocument({ path: "D:/other.md" }), "C:/Notes/"],
+    [createSavedDocument({ path: "C:/Notes/docs/other.md" }), "../"],
+  ] as const)(
+    "links navigator targets independently of external drop settings for %o",
+    async (doc, prefix) => {
+      const key = doc.status === "saved" ? doc.path : doc.id;
+      const insert = vi.fn(() => true);
+      const prepareLinkDrop = vi.fn(() => ({
+        caret: { left: 1, right: 1, top: 2, bottom: 3 },
+        insert,
+      }));
+      setDefaultSession({ activeDocument: doc });
+      documentEditorBridge.set(key, createMilkdownEditorBridge({ prepareLinkDrop }));
+      documentEditorBridge.show(key);
+      inspectAs({ kind: "unsupported", path: "C:/Notes/Plan (2)%.pdf" });
+      await prepareNavigatorLinkDrop(10, 20)?.commit([
+        { kind: "file", path: "C:/Notes/Plan (2)%.pdf" },
+      ]);
+      expect(prepareLinkDrop).toHaveBeenCalledWith(10, 20);
+      expect(insert).toHaveBeenCalledWith([
+        { label: "Plan (2)%.pdf", target: prefix + "Plan (2)%.pdf" },
+      ]);
+      expect(openSessionMocks.openMarkdownFileAtPath).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves a literal backslash in a POSIX name", async () => {
+    const doc = createUntitledDocument();
+    setDefaultSession({ activeDocument: doc });
+    const insert = vi.fn(() => true);
+    documentEditorBridge.set(
+      doc.id,
+      createMilkdownEditorBridge({
+        prepareLinkDrop: () => ({ caret: { left: 1, right: 1, top: 0, bottom: 10 }, insert }),
+      }),
+    );
+    documentEditorBridge.show(doc.id);
+    const path = "/tmp/a\\b.md";
+    inspectAs({ kind: "markdownFile", path });
+    await prepareNavigatorLinkDrop(1, 4)?.commit([{ kind: "file", path }]);
+    expect(insert).toHaveBeenCalledWith([{ label: "a\\b.md", target: "file:///tmp/a%5Cb.md" }]);
+  });
+
+  it("leaves both tabs unchanged when switching after the drag preview", async () => {
+    const doc = createSavedDocument();
+    const insert = vi.fn(() => true);
+    setDefaultSession({ documents: [doc, createUntitledDocument()] });
+    documentEditorBridge.set(
+      doc.path,
+      createMilkdownEditorBridge({
+        prepareLinkDrop: () => ({ caret: { left: 1, right: 1, top: 0, bottom: 10 }, insert }),
+      }),
+    );
+    documentEditorBridge.show(doc.path);
+    const preview = prepareNavigatorLinkDrop(1, 4)!;
+    const { activateTab, tabs } = useSessionStore.getState();
+    activateTab(tabs[1].id);
+    inspectAs({ kind: "markdownFile", path: "C:/Notes/plan.md" });
+    await preview.commit([{ kind: "file", path: "C:/Notes/plan.md" }]);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("abandons the whole group for a missing or changed target or replaced document", async () => {
+    const doc = createSavedDocument();
+    const insert = vi.fn(() => true);
+    setDefaultSession({ activeDocument: doc });
+    documentEditorBridge.set(
+      doc.path,
+      createMilkdownEditorBridge({
+        prepareLinkDrop: () => ({ caret: { left: 0, right: 0, top: 0, bottom: 3 }, insert }),
+      }),
+    );
+    documentEditorBridge.show(doc.path);
+    const entries = ["one.md", "two.md"].map((path) => ({ kind: "file" as const, path }));
+    const drop = prepareNavigatorLinkDrop(20, 30)!;
+    let count = 0;
+    mockInvokeCommands({
+      [INSPECT_DROPPED_PATH_COMMAND]: () => {
+        if (++count === 2) throw { kind: "missingPath", path: "two.md" };
+        return { kind: "markdownFile", path: "one.md" };
+      },
+    });
+    await drop.commit(entries);
+    expect(count).toBe(2);
+    inspectAs({ kind: "folder", path: "one.md" });
+    await drop.commit(entries);
+    inspectAs({ kind: "markdownFile", path: "one.md" });
+    const pending = drop.commit(entries);
+    replaceActiveDocument(createSavedDocument({ path: doc.path }));
+    await pending;
+    expect(insert).not.toHaveBeenCalled();
+  });
+
   it("prepares the configured action for drag feedback", async () => {
     setDefaultSettings({ whenDroppingMarkdownFile: "insertLink" });
     setDefaultSession({ activeDocument: createUntitledDocument() });

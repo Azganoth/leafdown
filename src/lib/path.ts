@@ -139,6 +139,28 @@ export const getDocumentLinkTarget = (documentPath: string | null, targetPath: s
   (documentPath === null ? null : getRelativePath(getPathParts(documentPath).parent, targetPath)) ??
   toSlashPath(targetPath);
 
+export const encodeHrefPath = (path: string) =>
+  encodeURI(path).replaceAll("#", "%23").replaceAll("?", "%3F");
+
+export const toFileUrl = (slashPath: string) =>
+  "file://" + (slashPath.startsWith("/") ? "" : "/") + encodeHrefPath(slashPath);
+
+const FILE_URL_REQUIRED = /[#?\t\r\n]|^\s|\s$/u;
+const URI_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:/iu;
+
+// Plain local paths keep percent sequences literally. Only file URLs decode escapes
+// that distinguish characters in the filename from a link's query and fragment.
+export const getMarkdownLinkTarget = (documentPath: string | null, targetPath: string) => {
+  const target = getDocumentLinkTarget(documentPath, targetPath);
+  const posixBackslash = targetPath.startsWith("/") && targetPath.includes("\\");
+  if (FILE_URL_REQUIRED.test(target) || posixBackslash) {
+    return toFileUrl(posixBackslash ? targetPath : toSlashPath(targetPath));
+  }
+  return URI_SCHEME_PATTERN.test(target) && !WINDOWS_DRIVE_PATH_PATTERN.test(target)
+    ? "./" + target
+    : target;
+};
+
 const splitPathRoot = (path: string): PathRoot => {
   const slashPath = toSlashPath(path);
   const driveMatch = slashPath.match(WINDOWS_DRIVE_RELATIVE_ROOT_PATTERN);

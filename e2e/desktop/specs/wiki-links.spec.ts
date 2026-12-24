@@ -1,10 +1,18 @@
 import { $, browser, expect } from "@wdio/globals";
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { Key } from "webdriverio";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { ctrlClickElement, findMenuItem, findTreeItem, openRecentPath } from "../support/ui.js";
+import {
+  countDocumentTabs,
+  ctrlClickElement,
+  findMenuItem,
+  findTreeItem,
+  getSaveMenuItem,
+  openRecentPath,
+  selectFileMenuItem,
+} from "../support/ui.js";
 
 const EDITOR = "[data-testid=active-document-host] .ProseMirror";
 const link = (source: string) =>
@@ -56,10 +64,22 @@ const pasteIntoParagraph = async (text: string) => {
     const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData });
     if (editor.dispatchEvent(paste)) throw new Error("The editor did not handle the paste event.");
   });
-  await $(`${EDITOR} h1`).execute((heading) => {
-    window.getSelection()?.collapse(heading, 0);
-    document.dispatchEvent(new Event("selectionchange"));
+};
+
+const saveAndReopenPastedLink = async (path: string, text: string, source: string) => {
+  await pasteIntoParagraph(text);
+  await (await getSaveMenuItem()).click();
+  await browser.waitUntil(
+    async () => (await readFile(path, "utf8")).split(/\r?\n/u).includes(text + source),
+    { timeoutMsg: `The intended paragraph did not save the copied link ${source}.` },
+  );
+
+  const tabs = await countDocumentTabs();
+  await selectFileMenuItem("Close document");
+  await browser.waitUntil(async () => (await countDocumentTabs()) === tabs - 1, {
+    timeoutMsg: "The saved link document did not close.",
   });
+  await (await findTreeItem(basename(path))).click();
 };
 
 describe("desktop wiki links", () => {
@@ -68,12 +88,13 @@ describe("desktop wiki links", () => {
     const specialName = "Plan #2.md";
     const wikiName = "Copied Plan.markdown";
     const receivingName = "paste-links.md";
+    const receivingPath = join(wikiLinks.folderPath, receivingName);
     const wikiDestination = "Wiki link goes here.";
     const markdownDestination = "Markdown link goes here.";
     await writeFile(join(wikiLinks.folderPath, specialName), "# Special copied target\n");
     await writeFile(join(wikiLinks.folderPath, wikiName), "# Copied wiki target\n");
     await writeFile(
-      join(wikiLinks.folderPath, receivingName),
+      receivingPath,
       `# Paste copied links\n\n${wikiDestination}\n\n${markdownDestination}\n`,
     );
     await openRecentPath(wikiLinks.folderPath);
@@ -132,7 +153,7 @@ describe("desktop wiki links", () => {
     await (await findTreeItem(receivingName)).click();
     const wikiSource = `[[${wikiName}]]`;
     await copyFromNavigator(wikiName, "Wiki link", wikiSource);
-    await pasteIntoParagraph(wikiDestination);
+    await saveAndReopenPastedLink(receivingPath, wikiDestination, wikiSource);
     const copiedWikiLink = $(`${EDITOR} p [data-type="wiki-link"][data-source="${wikiSource}"]`);
     await expect(copiedWikiLink).toHaveAttribute("data-wiki-status", "resolved");
     await ctrlClickElement(await copiedWikiLink.getElement());
@@ -141,8 +162,9 @@ describe("desktop wiki links", () => {
     await (await findTreeItem(receivingName)).click();
     const slashFolder = wikiLinks.folderPath.replaceAll("\\", "/");
     const specialUrl = `file:///${encodeURI(slashFolder)}/Plan%20%232.md`;
-    await copyFromNavigator(specialName, "Markdown link", `[${specialName}](${specialUrl})`);
-    await pasteIntoParagraph(markdownDestination);
+    const markdownSource = `[${specialName}](${specialUrl})`;
+    await copyFromNavigator(specialName, "Markdown link", markdownSource);
+    await saveAndReopenPastedLink(receivingPath, markdownDestination, markdownSource);
     const copiedLink = editor.$(`p a[data-leafdown-local-link-target="${specialUrl}"]`);
     await expect(copiedLink).toBeDisplayed();
     await ctrlClickElement(await copiedLink.getElement());

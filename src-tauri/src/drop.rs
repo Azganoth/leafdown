@@ -1,9 +1,13 @@
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Component, PathBuf},
+};
 
 use serde::Serialize;
 
 use crate::{
     document::is_supported_markdown_path,
+    folder::verified_drawing_owner,
     path_utils::{IoErrorClass, classify_io_error, path_to_string},
 };
 
@@ -14,9 +18,17 @@ use crate::{
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum DroppedPath {
-    Folder { path: String },
-    MarkdownFile { path: String },
-    Unsupported { path: String },
+    Folder {
+        path: String,
+    },
+    MarkdownFile {
+        path: String,
+    },
+    Unsupported {
+        path: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        drawing_owner: Option<String>,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -51,6 +63,15 @@ pub(crate) async fn inspect_dropped_path(
 
 fn classify_dropped_path(path: PathBuf) -> Result<DroppedPath, InspectDroppedPathError> {
     let serialized_path = path_to_string(path.as_path());
+    if !path.is_absolute()
+        || path
+            .components()
+            .any(|component| component == Component::ParentDir)
+    {
+        return Err(InspectDroppedPathError::InvalidPath {
+            path: serialized_path,
+        });
+    }
     let metadata =
         fs::metadata(path.as_path()).map_err(|error| match classify_io_error(error) {
             IoErrorClass::InvalidPath => InspectDroppedPathError::InvalidPath {
@@ -83,6 +104,7 @@ fn classify_dropped_path(path: PathBuf) -> Result<DroppedPath, InspectDroppedPat
 
     Ok(DroppedPath::Unsupported {
         path: serialized_path,
+        drawing_owner: verified_drawing_owner(&path).as_deref().map(path_to_string),
     })
 }
 
@@ -114,6 +136,7 @@ mod tests {
             classify_dropped_path(unsupported_path.clone()),
             Ok(DroppedPath::Unsupported {
                 path: path_to_string(unsupported_path.as_path()),
+                drawing_owner: None,
             })
         );
 
@@ -133,6 +156,7 @@ mod tests {
             classify_dropped_path(text_path.clone()),
             Ok(DroppedPath::Unsupported {
                 path: path_to_string(text_path.as_path()),
+                drawing_owner: None,
             })
         );
     }
@@ -148,5 +172,17 @@ mod tests {
                 path: path_to_string(path.as_path()),
             })
         );
+    }
+
+    #[test]
+    fn rejects_relative_paths_and_parent_traversals_before_reading_metadata() {
+        let root = TestDirectory::new("inspect-drop-invalid");
+        let folder = root.create_directory("folder");
+        for path in ["relative.md".into(), folder.join("../folder")] {
+            assert!(matches!(
+                classify_dropped_path(path),
+                Err(InspectDroppedPathError::InvalidPath { .. })
+            ));
+        }
     }
 }

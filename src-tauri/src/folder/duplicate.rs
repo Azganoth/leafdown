@@ -52,6 +52,8 @@ pub(crate) struct Request {
     ignored_directories: Vec<String>,
     mode: Mode,
     destination: Option<Destination>,
+    #[serde(default)]
+    external_source: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -73,6 +75,7 @@ pub(crate) enum Outcome {
     Ignored {
         path: String,
     },
+    Skipped,
     Copied {
         path: String,
     },
@@ -103,7 +106,8 @@ pub(crate) async fn copy_destination_directory(
     name: Option<String>,
 ) -> Result<String, Error> {
     run_folder_entry_operation(path_to_string(&parent_path), move || {
-        let parent = transfer::validate_parent(&folder_path, &parent_path, &protected_paths)?;
+        let parent =
+            transfer::validate_parent(&folder_path, &parent_path, &protected_paths, false)?;
         let directory = match name {
             Some(name) => PathBuf::from(
                 super::entries::create_article_directory(&parent, &parent, &name)?.path,
@@ -291,22 +295,47 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
             path,
             directory,
             mode,
+            external_source,
             ..
         } = request;
-        let (parent, name) = split_folder_entry_path(folder_path, path)?;
+        let invalid = || Error::InvalidPath {
+            path: path_to_string(path),
+        };
         if !folder_path.is_absolute()
-            || !path.starts_with(folder_path)
+            || !path.is_absolute()
             || path.components().any(|c| c == Component::ParentDir)
             || is_staging_directory(path)
         {
-            return Err(Error::InvalidPath {
-                path: path_to_string(path),
-            });
+            return Err(invalid());
         }
+        let (parent, name) = if *external_source {
+            let parent = path.parent().ok_or_else(invalid)?;
+            split_folder_entry_path(parent, path)?
+        } else {
+            let source = split_folder_entry_path(folder_path, path)?;
+            if !path.starts_with(folder_path) {
+                return Err(invalid());
+            }
+            source
+        };
         let metadata = fs::symlink_metadata(path).map_err(|e| entry_io_error(e, path))?;
         assets::check_entry(path, &metadata, *directory)?;
         if !self.proceed(path) {
             return Ok(Outcome::Cancelled);
+        }
+        if *external_source
+            && *directory
+            && is_ignored_directory(&name, &request.ignored_directories)
+        {
+            match mode {
+                Mode::Inspect => {
+                    return Ok(Outcome::Ignored {
+                        path: path_to_string(path),
+                    });
+                }
+                Mode::Exclude => return Ok(Outcome::Skipped),
+                Mode::Include => {}
+            }
         }
         if *mode == Mode::Inspect {
             return if *directory {
@@ -316,7 +345,7 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
             };
         }
 
-        if !directory && is_supported_markdown_path(path) {
+        if !external_source && !directory && is_supported_markdown_path(path) {
             recover_pair(&self.history, path)?;
         }
         let chosen = request.destination.as_ref();
@@ -327,8 +356,9 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                 if *directory {
                     protected.push(path.clone());
                 }
-                transfer::validate_parent(folder_path, &d.parent, &protected)?
+                transfer::validate_parent(folder_path, &d.parent, &protected, *external_source)?
             }
+            None if *external_source => return Err(invalid()),
             None => parent,
         };
         let requested = parent.join(&name);
@@ -370,6 +400,24 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
             requested
         };
         let display_target = transfer::navigator_path(folder_path, &target)?;
+        if *external_source
+            && occupied
+            && let Some(d) = chosen
+        {
+            let key = PathBuf::from(path_identity_key(&path_to_string(&target)));
+            if d.protected_paths.iter().any(|source| {
+                dunce::canonicalize(source).is_ok_and(|source| {
+                    key.starts_with(path_identity_key(&path_to_string(&source)))
+                }) || (!directory
+                    && crate::document::copy::same_target(&target, &path_to_string(source)))
+            }) {
+                return Ok(Outcome::Conflict {
+                    path: path_to_string(&display_target),
+                    merge: false,
+                    fingerprint: None,
+                });
+            }
+        }
         if matches!(
             resolution,
             Some(Resolution::Merge | Resolution::Replace { .. })
@@ -412,7 +460,7 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                     merge,
                     fingerprint: None,
                 }),
-                Some(Resolution::Merge) if merge => self.merge_children(request, &target),
+                Some(Resolution::Merge) if merge => self.merge_children(request, &display_target),
                 _ => Err(conflict()),
             };
         }
@@ -483,6 +531,14 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         let Request {
             path, directory, ..
         } = request;
+        let display_target = if request.external_source {
+            transfer::navigator_path(&request.folder_path, target)?
+        } else {
+            target.to_path_buf()
+        };
+        let copied = || Outcome::Copied {
+            path: path_to_string(&display_target),
+        };
         if !directory && is_supported_markdown_path(path) {
             let history = self.history.clone();
             let paired = history.with_document_copy(|root| -> Result<_, Error> {
@@ -508,9 +564,7 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                     }
                     return Err(entry_io_error(error, target));
                 }
-                Ok(Some(Outcome::Copied {
-                    path: path_to_string(target),
-                }))
+                Ok(Some(copied()))
             })?;
             if let Some(outcome) = paired {
                 return Ok(outcome);
@@ -527,12 +581,17 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                     return Ok(Outcome::Cancelled);
                 }
                 rename_without_replacing(&stage, target).map_err(|e| entry_io_error(e, target))?;
-                Ok(Outcome::Copied {
-                    path: path_to_string(target),
-                })
+                Ok(copied())
             })
         } else {
             self.single(path, target, &stage, replacing)
+                .map(|finished| {
+                    if finished {
+                        copied()
+                    } else {
+                        Outcome::Cancelled
+                    }
+                })
         };
         if !(*directory && matches!(result, Ok(Outcome::Copied { .. }))) {
             fs::remove_dir_all(&stage).map_err(|_| Error::PartialCopy {
@@ -550,19 +609,19 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         target: &Path,
         stage: &Path,
         replacing: Option<&str>,
-    ) -> Result<Outcome, Error> {
+    ) -> Result<bool, Error> {
         let staged = stage.join("file");
         if !self.file(source, &staged)? {
-            return Ok(Outcome::Cancelled);
+            return Ok(false);
         }
         if !self.proceed(source) {
-            return Ok(Outcome::Cancelled);
+            return Ok(false);
         }
         assets::check_destination(target)?;
         if let Some(expected) = replacing {
             let current = self.replacement_version(source, target)?;
             if current.is_none() && !self.proceed(source) {
-                return Ok(Outcome::Cancelled);
+                return Ok(false);
             }
             if current.as_deref() != Some(expected) {
                 return Err(Error::AlreadyExists {
@@ -574,9 +633,7 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         } else {
             rename_without_replacing(&staged, target).map_err(|e| entry_io_error(e, target))?;
         }
-        Ok(Outcome::Copied {
-            path: path_to_string(target),
-        })
+        Ok(true)
     }
 
     fn walk(&mut self, request: &Request, stage: Option<&Path>) -> Result<Outcome, Error> {
@@ -700,6 +757,7 @@ mod tests {
             ignored_directories: vec![".git".into(), "node_modules".into()],
             mode,
             destination: None,
+            external_source: false,
         }
     }
 
@@ -715,6 +773,18 @@ mod tests {
             resolution,
             protected_paths: vec![],
         });
+        request
+    }
+
+    fn import(
+        project: &TestDirectory,
+        source: &TestDirectory,
+        name: &str,
+        parent: PathBuf,
+    ) -> Request {
+        let mut request = to(source, name, parent, None);
+        request.folder_path = project.path.clone();
+        request.external_source = true;
         request
     }
 
@@ -759,6 +829,168 @@ mod tests {
         if create_directory_symlink(&root.path("book"), &outside.path("alias")).is_ok() {
             assert!(run(&to(&root, "book", outside.path("alias/sub"), None)).is_err());
         }
+    }
+
+    #[test]
+    fn imports_files_and_folders_without_changing_same_drive_sources() {
+        let project = TestDirectory::new("import-project");
+        let source = TestDirectory::new("import-source");
+        let parent = project.create_directory("inbox");
+        let image = source.write_file_with_content("cover.png", [1, 2, 3]);
+        let text = source.write_file_with_content("bundle/readme.md", b"# Original");
+        let ignored = source.write_file("bundle/.git/config");
+
+        let mut file = import(&project, &source, "cover.png", parent.clone());
+        project.write_file_with_content("inbox/cover.png", [9]);
+        assert!(matches!(
+            run(&file),
+            Ok(Outcome::Conflict {
+                fingerprint: Some(_),
+                ..
+            })
+        ));
+        file.destination.as_mut().unwrap().resolution = Some(Resolution::KeepBoth);
+        run(&file).unwrap();
+        assert_eq!(
+            fs::read(project.path("inbox/cover - Copy.png")).unwrap(),
+            [1, 2, 3]
+        );
+        assert_eq!(fs::read(project.path("inbox/cover.png")).unwrap(), [9]);
+
+        let mut folder = import(&project, &source, "bundle", parent);
+        folder.mode = Mode::Inspect;
+        assert!(matches!(run(&folder), Ok(Outcome::Ignored { .. })));
+        folder.mode = Mode::Exclude;
+        assert!(matches!(run(&folder), Ok(Outcome::Copied { .. })));
+        assert_eq!(
+            fs::read(project.path("inbox/bundle/readme.md")).unwrap(),
+            b"# Original"
+        );
+        assert!(!project.path("inbox/bundle/.git").exists());
+        assert!(ignored.is_file());
+        assert_eq!(fs::read(text).unwrap(), b"# Original");
+        assert_eq!(fs::read(image).unwrap(), [1, 2, 3]);
+    }
+
+    #[test]
+    fn rejects_missing_paths_and_unsafe_import_destinations() {
+        let project = TestDirectory::new("import-boundary");
+        let source = TestDirectory::new("import-boundary-source");
+        source.write_file("readme.md");
+        assert!(matches!(
+            run(&import(
+                &project,
+                &source,
+                "missing.md",
+                project.path.clone()
+            )),
+            Err(Error::MissingEntry { .. })
+        ));
+        assert!(matches!(
+            run(&import(&project, &source, "readme.md", source.path.clone())),
+            Err(Error::InvalidPath { .. })
+        ));
+
+        let alias = project.path("alias");
+        if create_directory_symlink(&source.path, &alias).is_ok() {
+            assert!(matches!(
+                run(&import(&project, &source, "readme.md", alias)),
+                Err(Error::InvalidPath { .. })
+            ));
+        }
+        let nested = project.create_directory("bundle/subfolder");
+        assert!(matches!(
+            run(&import(&project, &project, "bundle", nested)),
+            Err(Error::InvalidPath { .. })
+        ));
+    }
+
+    #[test]
+    fn importing_cannot_replace_a_second_selected_source() {
+        let project = TestDirectory::new("import-protected");
+        let source = TestDirectory::new("import-protected-source");
+        source.write_file_with_content("readme.md", b"new");
+        let original = project.write_file_with_content("readme.md", b"original");
+        let mut request = import(&project, &source, "readme.md", project.path.clone());
+        request.destination.as_mut().unwrap().protected_paths = vec![original.clone()];
+
+        assert!(matches!(
+            run(&request),
+            Ok(Outcome::Conflict {
+                merge: false,
+                fingerprint: None,
+                ..
+            })
+        ));
+        assert_eq!(fs::read(original).unwrap(), b"original");
+    }
+
+    #[test]
+    fn merges_an_import_using_the_spelling_of_an_aliased_project_root() {
+        let project = TestDirectory::new("import-merge-root");
+        let source = TestDirectory::new("import-merge-source");
+        let parent = TestDirectory::new("import-merge-alias");
+        let alias = parent.path("project");
+        if create_directory_symlink(&project.path, &alias).is_err() {
+            return;
+        }
+        project.write_file("bundle/existing.md");
+        source.write_file_with_content("bundle/new.md", b"new");
+        let mut request = import(&project, &source, "bundle", alias.clone());
+        request.folder_path = alias.clone();
+        request.destination.as_mut().unwrap().resolution = Some(Resolution::Merge);
+
+        let Outcome::Merge { path, children } = run(&request).unwrap() else {
+            panic!("expected a folder merge");
+        };
+        assert_eq!(PathBuf::from(&path), alias.join("bundle"));
+        assert_eq!(children.len(), 1);
+        let mut child = import(&project, &source, "bundle/new.md", path.into());
+        child.folder_path = alias;
+        assert!(matches!(run(&child), Ok(Outcome::Copied { .. })));
+        assert_eq!(fs::read(project.path("bundle/new.md")).unwrap(), b"new");
+        assert!(project.path("bundle/existing.md").is_file());
+    }
+
+    #[test]
+    fn directly_dropped_ignored_folders_are_inspected_and_excluded_unless_included() {
+        let project = TestDirectory::new("import-ignored-root");
+        let source = TestDirectory::new("import-ignored-source");
+        let original = source.write_file_with_content(".git/config", b"original");
+        let mut request = import(&project, &source, ".git", project.path.clone());
+        request.mode = Mode::Inspect;
+        assert!(
+            matches!(run(&request), Ok(Outcome::Ignored { path }) if Path::new(&path) == source.path(".git"))
+        );
+        request.mode = Mode::Exclude;
+        assert!(matches!(run(&request), Ok(Outcome::Skipped)));
+        assert!(!project.path(".git").exists());
+        request.mode = Mode::Include;
+        assert!(matches!(run(&request), Ok(Outcome::Copied { .. })));
+        assert_eq!(fs::read(project.path(".git/config")).unwrap(), b"original");
+        assert_eq!(fs::read(original).unwrap(), b"original");
+    }
+
+    #[test]
+    fn imports_a_drawing_pair_with_an_independent_identity() {
+        let project = TestDirectory::new("import-drawing-root");
+        let source = TestDirectory::new("import-drawing-source");
+        let owner = source.write_file_with_content("notes.md", b"# Saved");
+        let original_scene = scene(&source, "notes.md.drawing.json");
+        let sidecar = drawing::sibling(&owner);
+        assert_eq!(
+            assets::verified_drawing_owner(&sidecar),
+            Some(owner.clone())
+        );
+
+        let request = import(&project, &source, "notes.md", project.path.clone());
+        assert!(matches!(run(&request), Ok(Outcome::Copied { .. })));
+        assert_ne!(
+            read_scene(&project.path("notes.md"))["id"],
+            original_scene["id"]
+        );
+        assert_eq!(read_scene(&owner), original_scene);
+        assert_eq!(fs::read(owner).unwrap(), b"# Saved");
     }
 
     #[test]

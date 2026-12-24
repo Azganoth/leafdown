@@ -34,6 +34,7 @@ import { notifyError } from "@/lib/toast";
 import { findTab, useSessionStore, type DocumentTab } from "../stores/session";
 import { documentEditorBridge } from "./documentEditorBridge";
 import { runAfterPendingSaves, saveDocumentTab } from "./documentWorkflows";
+import { inspectDroppedPath, type InspectDroppedPathError } from "./dropApi";
 import { checkDocumentFile } from "./externalChanges";
 import { refreshFolderContext } from "./folderContextWorkflows";
 import { activateNamedFolder } from "./namedFolderWorkflows";
@@ -230,7 +231,7 @@ export const duplicateFolderEntries = async (
 };
 
 export const copyFolderEntries = async (
-  entries: NavigatorEntry[],
+  selection: NavigatorEntry[] | { droppedPaths: string[] },
   control: DuplicateControl,
   destination?: CopyDestination,
 ) => {
@@ -239,14 +240,59 @@ export const copyFolderEntries = async (
   const skipped: string[] = [];
   const failures: EntryFailure[] = [];
   const result = { copied, failures, skipped, cancelled: true };
-  if (!folderPath || !entries.length) return result;
+  if (!folderPath) return result;
   const { ignoredDirectories } = useSettingsStore.getState();
   const stopped = () =>
     control.signal.aborted || !isSameNullablePath(folderPath, getFolderContextPath());
+  const importing = "droppedPaths" in selection;
+  const candidates: (NavigatorEntry & { drawingOwner?: string })[] = [];
+  if (importing) {
+    if (!destination) return result;
+    for (const path of new PathSet(selection.droppedPaths)) {
+      if (stopped()) return result;
+      try {
+        const item = await inspectDroppedPath({ path });
+        candidates.push({
+          kind: item.kind === "folder" ? "directory" : "file",
+          path: item.path,
+          ...(item.kind === "unsupported" &&
+            item.drawingOwner && { drawingOwner: item.drawingOwner }),
+        });
+      } catch (error) {
+        const issue = error as InspectDroppedPathError | null;
+        failures.push({
+          entry: { kind: "file", path },
+          error:
+            issue?.kind === "missingPath"
+              ? { kind: "missingEntry", path }
+              : issue?.kind === "metadataFailed"
+                ? { ...issue, kind: "operationFailed" }
+                : error,
+        });
+      }
+    }
+  }
+  const droppedPathSet = new PathSet(candidates.map(({ path }) => path));
+  const entries = importing
+    ? candidates.filter(
+        (entry) =>
+          !(entry.drawingOwner && droppedPathSet.has(entry.drawingOwner)) &&
+          !candidates.some(
+            (other) =>
+              other !== entry &&
+              other.kind === "directory" &&
+              isSameOrParentPath(other.path, entry.path),
+          ),
+      )
+    : selection;
+  if (!entries.length) {
+    result.cancelled = stopped();
+    return result;
+  }
   const selectedDirectories = entries
     .filter((entry) => entry.kind === "directory")
     .map((entry) => entry.path);
-  const selectedPaths = entries.map((entry) => entry.path);
+  const selectedPaths = (importing ? candidates : entries).map((entry) => entry.path);
   const run = (
     entry: NavigatorEntry,
     index: number,
@@ -261,12 +307,13 @@ export const copyFolderEntries = async (
         directory: entry.kind === "directory",
         ignoredDirectories,
         mode,
+        ...(importing && { externalSource: true }),
         ...(parent && {
           destination: {
             parent,
             resolution,
             protectedPaths:
-              resolution?.kind === "replace" || resolution?.kind === "merge"
+              importing || resolution?.kind === "replace" || resolution?.kind === "merge"
                 ? selectedPaths
                 : selectedDirectories,
           },
@@ -277,6 +324,7 @@ export const copyFolderEntries = async (
       entries.length,
     );
 
+  const failedInspection = new PathSet();
   let include = false;
   try {
     for (const [index, entry] of entries.entries()) {
@@ -286,7 +334,11 @@ export const copyFolderEntries = async (
         failures.push({ entry, error });
         return null;
       });
-      if (!outcome) return result;
+      if (!outcome) {
+        if (!importing) return result;
+        failedInspection.add(entry.path);
+        continue;
+      }
       if (stopped() || outcome.kind === "cancelled") return result;
       if (outcome.kind === "ignored") {
         control.onProgress(null);
@@ -315,7 +367,10 @@ export const copyFolderEntries = async (
         ignoredDirectories.some((name) => sameDirectoryName(name, part)),
       );
     });
-  if (stopped() || !(await confirmCopyContents(affected))) return result;
+  if (stopped() || (!importing && !(await confirmCopyContents(affected)))) {
+    result.cancelled = true;
+    return result;
+  }
 
   const decisions = new Map<string, CopyChoice>();
   const mode = include ? "include" : "exclude";
@@ -354,6 +409,7 @@ export const copyFolderEntries = async (
         }
       }
       if (outcome.kind === "copied") copied.push(outcome.path);
+      if (outcome.kind === "skipped") skipped.push(entry.path);
       if (outcome.kind === "merge") {
         for (const child of outcome.children) {
           if (!(await copy(child, index, outcome.path))) return false;
@@ -374,6 +430,7 @@ export const copyFolderEntries = async (
     result.cancelled = false;
     try {
       for (const [index, entry] of entries.entries()) {
+        if (failedInspection.has(entry.path)) continue;
         if (!(await copy(entry, index, destination?.parent))) {
           result.cancelled = true;
           break;

@@ -3,6 +3,7 @@ export {
   type ArticleNavigatorEntryActionResult,
   type ArticleNavigatorEntryActions,
   type ArticleNavigatorEntryKind,
+  type ArticleNavigatorHandle,
 } from "./components/article-navigator";
 export type { NavigatorEntry } from "./utils/articleNavigatorSelection";
 export { ArticleNavigatorSkeleton } from "./components/article-navigator-skeleton";
@@ -46,6 +47,7 @@ export {
   getArticleDirectoryPaths,
   getArticlePaths,
   getArticleTreeEntryPaths,
+  hasNavigatorAssetsAtPaths,
 } from "./utils/articleNavigatorRows";
 export { FILE_ICON_STYLES, type FileIconStyle } from "./utils/fileIcons";
 export {

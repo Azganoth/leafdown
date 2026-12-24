@@ -1,4 +1,4 @@
-import { isSamePath, PathMap, PathSet } from "@/lib/path";
+import { isSameOrParentPath, isSamePath, PathMap, PathSet } from "@/lib/path";
 import { findTreeNodeAncestors, flattenTree, type TreeTraversalEntry } from "@/lib/tree";
 
 import type { ArticleTree, ArticleTreeNode } from "../services/folderContext";
@@ -128,6 +128,12 @@ export const getArticleDirectoryPaths = (tree: ArticleTree) =>
 
 export const getArticlePaths = (tree: ArticleTree) =>
   flattenArticleTree(tree).flatMap(({ node }) => (node.kind === "file" ? [node.path] : []));
+
+export const hasNavigatorAssetsAtPaths = (tree: ArticleTree, paths: string[]) =>
+  flattenArticleTree(tree).some(
+    ({ node }) =>
+      node.kind === "unsupportedFile" && paths.some((path) => isSameOrParentPath(path, node.path)),
+  );
 
 export const getArticleTreeEntryPaths = (tree: ArticleTree) =>
   flattenArticleTree(tree).map(({ node }) => node.path);

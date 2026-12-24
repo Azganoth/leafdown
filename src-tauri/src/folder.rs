@@ -22,6 +22,7 @@ mod scan;
 mod search;
 mod watch;
 
+pub(crate) use assets::verified_drawing_owner;
 pub(crate) use entries::{FolderEntryError, FolderEntryResult};
 pub(crate) use replace::{FolderReplacementFile, FolderReplacementOutcome};
 pub(crate) use search::{FolderSearchFileOutcome, FolderSearchFileRequest};

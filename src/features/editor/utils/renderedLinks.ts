@@ -45,7 +45,7 @@ const findLastTextNode = (node: Node): Text | null => {
 };
 
 export const getRenderedLinkAtTarget = (
-  root: HTMLElement,
+  view: EditorView,
   target: EventTarget | null,
 ): RenderedLink | null => {
   if (!(target instanceof Element)) {
@@ -54,13 +54,22 @@ export const getRenderedLinkAtTarget = (
 
   const link = target.closest<HTMLAnchorElement>("a[href]");
 
-  if (!link || !root.contains(link)) {
+  if (!link || !view.dom.contains(link)) {
     return null;
   }
 
   const href = link.getAttribute("href")?.trim();
 
-  return href ? { element: link, target: href } : null;
+  if (href) return { element: link, target: href };
+
+  // Milkdown clears file URLs and drive paths from browser hrefs. Keep them inert
+  // there and let Leafdown's native resolver validate the authored destination.
+  const range = getRenderedLinkTextRange(view, link);
+  const node = range && view.state.doc.nodeAt(range.from);
+  const destination: unknown = node && view.state.schema.marks.link.isInSet(node.marks)?.attrs.href;
+  return typeof destination === "string" && /^(?:file:\/\/\/|[a-z]:[\\/])/iu.test(destination)
+    ? { element: link, target: destination }
+    : null;
 };
 
 export const getRenderedLinkTextRange = (

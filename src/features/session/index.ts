@@ -22,6 +22,7 @@ export { followKeptSession, restoreKeptWindowSession } from "./services/keptSess
 export { confirmWindowClose, type WindowCloseRequest } from "./services/windowClose";
 export { declineWindowClose, WINDOW_CLOSE_REQUESTED_EVENT } from "./services/windowCloseApi";
 export { listenForLaunchDocuments } from "./services/launchDocumentApi";
+export { prepareNavigatorLinkDrop } from "./services/dropWorkflows";
 export { documentEditorBridge } from "./services/documentEditorBridge";
 export {
   closeActiveMarkdownDocument,

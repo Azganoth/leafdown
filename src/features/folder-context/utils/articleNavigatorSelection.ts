@@ -55,6 +55,21 @@ export const rangeSelection = (
   return { anchor: rows[start].path, paths, multiple: true };
 };
 
+export const getLinkTargets = (
+  rows: ArticleNavigatorRow[],
+  selection: NavigatorSelection,
+  source: string,
+) => {
+  const remaining = new PathSet(selection.paths.has(source) ? selection.paths : [source]);
+  const targets: NavigatorEntry[] = [];
+  for (const row of rows) {
+    if (row.kind !== "draft" && remaining.delete(row.path)) {
+      targets.push({ kind: row.kind === "directory" ? "directory" : "file", path: row.path });
+    }
+  }
+  return targets;
+};
+
 // The flattened tree is in preorder. A selected folder covers every deeper row until its next sibling.
 export const getEntryTargets = (rows: ArticleNavigatorRow[], paths: PathSet): NavigatorEntry[] => {
   const targets: NavigatorEntry[] = [];

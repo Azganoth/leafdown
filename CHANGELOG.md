@@ -9,6 +9,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Added
 
 - Duplicate files and folders beside their originals with **Duplicate** or `Mod+D` in the article navigator. Choose whether to save pending edits first and whether to include ignored folders.
+- Drag files and folders from the article navigator into a document to insert links. Drag a selection to link several items in tree order and undo them together.
 - Select several files and folders with the article navigator’s context menus or keyboard without opening them. Review the selection and move it to the Recycle Bin or Trash together.
 - Bookmark a subfolder from its navigator menu, or open its session in a new window while keeping your current tabs and drafts.
 - Bookmark individual Markdown files and open them from Bookmarks or the command palette, even outside the current folder.

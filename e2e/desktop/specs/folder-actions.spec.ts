@@ -375,6 +375,10 @@ describe("desktop article navigator actions", () => {
       expect.stringContaining("readme.md"),
     );
     expect(await readPosition()).toEqual(before);
+
+    await last.execute((row) => row.focus());
+    await browser.keys("Escape");
+    await expect(last).toHaveAttribute("aria-selected", "false");
   });
 
   it("opens a nested folder by mouse, focuses its owner by keyboard, and keeps both drafts", async () => {

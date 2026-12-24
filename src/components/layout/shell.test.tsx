@@ -155,7 +155,7 @@ describe("Shell", () => {
       ["Open in new window", "Bookmark folder"],
       ["Find in this folder...", "Replace in this folder..."],
       ["Copy as"],
-      ["DuplicateCtrl+D"],
+      ["DuplicateCtrl+D", "Copy to…"],
       ["Open folder location"],
       ["RenameF2", "DeleteDelete"],
     ]);
@@ -624,6 +624,44 @@ describe("Shell", () => {
     expect(useSessionStore.getState().activeTabId).toBe(before.activeTabId);
   });
 
+  it("reports completed and skipped destinations and returns to the invoking row after Copy to", async () => {
+    setDefaultSession({ folderContext: nestedFolderContext, documents: [createSavedDocument()] });
+    const before = useSessionStore.getState();
+    const completed = TEST_NESTED_DIRECTORY_PATH + "/readme.md";
+    const protectedPath = TEST_NESTED_DIRECTORY_PATH + "/draft.markdown";
+    mockTauriApi({
+      duplicateFolderEntry: ({ request }) => {
+        if (request.destination?.parent !== TEST_NESTED_DIRECTORY_PATH)
+          throw new Error("Unexpected parent");
+        return request.path === TEST_MARKDOWN_FILE_PATH
+          ? { kind: "copied", path: completed }
+          : { kind: "conflict", path: protectedPath, merge: false, fingerprint: null };
+      },
+      scanMarkdownFolder: () => nestedFolderContext,
+    });
+    const { user } = renderWithUser(<Shell />);
+    const first = screen.getByRole("treeitem", { name: "readme.md" });
+    const second = screen.getByRole("treeitem", { name: "draft.markdown" });
+    first.focus();
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}{ContextMenu}");
+    await user.click(await screen.findByRole("menuitem", { name: "Copy to…" }));
+    const picker = await screen.findByRole("dialog", { name: "Copy 2 items" });
+    await user.click(within(picker).getByRole("radio", { name: "docs" }));
+    await user.click(within(picker).getByRole("button", { name: "Copy" }));
+    const conflict = await screen.findByRole("dialog", { name: "This name is already in use" });
+    expect(conflict).toHaveTextContent(protectedPath);
+    expect(within(conflict).queryByRole("button", { name: "Replace" })).toBeNull();
+    await user.click(within(conflict).getByRole("button", { name: "Skip" }));
+    const report = await screen.findByRole("dialog", { name: "Copy results" });
+    expect(report).toHaveTextContent("Copied to " + completed);
+    expect(report).toHaveTextContent("Skipped " + TEST_NOTES_FOLDER_PATH + "/draft.markdown");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(second).toHaveFocus());
+    expect(screen.getAllByRole("treeitem", { selected: true })).toHaveLength(2);
+    expect(useSessionStore.getState().tabs).toEqual(before.tabs);
+    expect(useSessionStore.getState().activeTabId).toBe(before.activeTabId);
+  });
+
   it("cancels a long duplicate from the progress dialog and restores tree focus", async () => {
     setDefaultSession({ folderContext: nestedFolderContext });
     const pending = Promise.withResolvers<{ kind: "cancelled" }>();
@@ -641,7 +679,7 @@ describe("Shell", () => {
     const first = screen.getByRole("treeitem", { name: "readme.md" });
     first.focus();
     await user.keyboard("{Control>}d{/Control}");
-    const dialog = await screen.findByRole("dialog", { name: "Duplicating (1 of 1)" });
+    const dialog = await screen.findByRole("dialog", { name: "Copying (1 of 1)" });
     expect(dialog).toHaveTextContent("2 KB copied");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(getCurrentWindow().emit).toHaveBeenCalledWith("leafdown://cancel-copy-" + id);

@@ -17,6 +17,7 @@ export const OPEN_FOLDER_ASSET_COMMAND = "open_folder_asset";
 export const CREATE_FOLDER_FILE_COMMAND = "create_folder_file";
 export const CREATE_ARTICLE_DIRECTORY_COMMAND = "create_article_directory";
 export const RENAME_FOLDER_ENTRY_COMMAND = "rename_folder_entry";
+export const COPY_DESTINATION_DIRECTORY_COMMAND = "copy_destination_directory";
 export const DUPLICATE_FOLDER_ENTRY_COMMAND = "duplicate_folder_entry";
 export const TRASH_FOLDER_ENTRY_COMMAND = "trash_folder_entry";
 
@@ -201,6 +202,36 @@ export interface RenameFolderEntryArgs {
   name: string;
 }
 
+export interface CopyDirectoryArgs {
+  folderPath: string;
+  parentPath: string;
+  protectedPaths: string[];
+  name?: string;
+}
+
+export const copyDestinationDirectory = (args: CopyDirectoryArgs) =>
+  invoke<string>(COPY_DESTINATION_DIRECTORY_COMMAND, { ...args });
+
+export interface CopyConflict {
+  kind: "conflict";
+  path: string;
+  merge: boolean;
+  fingerprint: string | null;
+}
+
+export type CopyChoice = "keepBoth" | "skip" | "replace" | "merge" | "cancel";
+export interface CopyDestination {
+  parent: string;
+  resolve: (
+    source: string,
+    conflict: CopyConflict,
+  ) => Promise<{ choice: CopyChoice; applyAll: boolean }>;
+}
+
+export type CopyResolution =
+  | { kind: "keepBoth" | "merge" }
+  | { kind: "replace"; fingerprint: string; path: string };
+
 export interface DuplicateFolderEntryArgs {
   operationId: string;
   request: {
@@ -209,10 +240,13 @@ export interface DuplicateFolderEntryArgs {
     directory: boolean;
     ignoredDirectories: string[];
     mode: "inspect" | "include" | "exclude";
+    destination?: { parent: string; protectedPaths: string[]; resolution?: CopyResolution };
   };
 }
 
 export type DuplicateOutcome =
+  | CopyConflict
+  | { kind: "merge"; path: string; children: { kind: "file" | "directory"; path: string }[] }
   | { kind: "ready" | "cancelled" }
   | { kind: "copied" | "ignored"; path: string };
 
@@ -294,6 +328,7 @@ export type FolderEntryApiError =
   | { kind: "unsafeTarget"; path: string }
   | { kind: "openFailed"; path: string }
   | { kind: "copyRecoveryRequired"; path: string; recoveryPath: string }
+  | { kind: "partialCopy"; path: string; remainingPath: string; completed: boolean }
   | { kind: "partialTrash"; path: string }
   | { kind: "trashFailed"; path: string; message: string };
 

@@ -92,7 +92,11 @@ import { cn } from "@/lib/utils";
 
 import { useNavigatorDrag, type PrepareLinkDrop } from "../hooks/useNavigatorDrag";
 import type { FolderContextState } from "../services/folderContext";
-import type { DuplicateControl, DuplicateProgress } from "../services/folderContextApi";
+import type {
+  CopyDestination,
+  DuplicateControl,
+  DuplicateProgress,
+} from "../services/folderContextApi";
 import { useArticleNavigatorStore } from "../stores/articleNavigator";
 import {
   buildArticleNavigatorRows,
@@ -127,6 +131,11 @@ import {
 } from "../utils/articleNavigatorTraversal";
 import { getFileIconKind, type FileIconStyle } from "../utils/fileIcons";
 import { EmptyFolderArt, NoMatchesArt, NoVisibleEntriesArt } from "./article-navigator-art";
+import {
+  CopyDestinationDialog,
+  CopyConflictDialog,
+  type ConflictPrompt,
+} from "./copy-destination-dialog";
 import { FileEntryIcon, FolderEntryIcon } from "./entry-icons";
 import { NavigatorCopyMenu, type NavigatorCopyActions } from "./navigator-copy-menu";
 
@@ -151,6 +160,11 @@ export interface ArticleNavigatorEntryActions extends NavigatorCopyActions {
     entryKind: ArticleNavigatorEntryKind,
     name: string,
   ) => Promise<ArticleNavigatorEntryActionResult>;
+  copyEntries: (
+    entries: NavigatorEntry[],
+    control: DuplicateControl,
+    destination: CopyDestination,
+  ) => Promise<void>;
   duplicateEntries: (entries: NavigatorEntry[], control: DuplicateControl) => Promise<string[]>;
   deleteEntries: (entries: NavigatorEntry[]) => Promise<string[]>;
   openExternally: (folderPath: string, path: string) => void;
@@ -320,6 +334,12 @@ export function ArticleNavigator({
       folderPath={folderContext.path}
     />
   );
+  const [picker, setPicker] = useState<{
+    entries: NavigatorEntry[];
+    source: string;
+    root: string;
+  } | null>(null);
+  const [prompt, setPrompt] = useState<ConflictPrompt | null>(null);
   const copying = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<DuplicateProgress | null>(null);
   const [duplicates, setDuplicates] = useState<{ paths: string[]; batch: boolean } | null>(null);
@@ -331,7 +351,11 @@ export function ArticleNavigator({
     [folderContext.path],
   );
 
-  const duplicateEntries = async (entries: NavigatorEntry[], batch: boolean) => {
+  const duplicateEntries = async (
+    entries: NavigatorEntry[],
+    batch: boolean,
+    destination?: { parent: string; source: string },
+  ) => {
     if (!actions || !entries.length || copying.current) return;
     const controller = new AbortController();
     copying.current = controller;
@@ -351,10 +375,33 @@ export function ArticleNavigator({
       latest = value;
     };
     try {
-      const paths = await actions.duplicateEntries(entries, {
-        signal: controller.signal,
-        onProgress,
-      });
+      const { signal } = controller;
+      if (destination) {
+        await actions.copyEntries(
+          entries,
+          { signal, onProgress },
+          {
+            parent: destination.parent,
+            resolve: (source, conflict) =>
+              new Promise((resolve) => {
+                const cancel = () => finish("cancel", false);
+                const finish: ConflictPrompt["finish"] = (choice, applyAll) => {
+                  signal.removeEventListener("abort", cancel);
+                  setPrompt(null);
+                  resolve({ choice, applyAll });
+                };
+                if (signal.aborted) cancel();
+                else {
+                  signal.addEventListener("abort", cancel, { once: true });
+                  setPrompt({ source, conflict, finish });
+                }
+              }),
+          },
+        );
+        if (copying.current === controller) requestFocus(destination.source);
+        return;
+      }
+      const paths = await actions.duplicateEntries(entries, { signal, onProgress });
       if (copying.current !== controller) return;
       if (!paths.length) {
         requestFocus(entries[0].path);
@@ -403,6 +450,16 @@ export function ArticleNavigator({
           <ContextMenuShortcut aria-hidden>
             {isMacPlatform() ? "Command+D" : "Ctrl+D"}
           </ContextMenuShortcut>
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={!menuEntries.length}
+          onClick={() => {
+            menuCloseFocusRef.current = "editor";
+            setPicker({ entries: menuEntries, source: menuTarget.path, root: folderContext.path });
+          }}
+        >
+          <CopyIcon />
+          {t("articleNavigator.menu.copyTo")}
         </ContextMenuItem>
       </ContextMenuGroup>
       <ContextMenuSeparator />
@@ -716,6 +773,19 @@ export function ArticleNavigator({
   return (
     <ContextMenu disabled={isEditing}>
       {card}
+      {picker && isSamePath(picker.root, folderContext.path) && (
+        <CopyDestinationDialog
+          folder={folderContext}
+          entries={picker.entries}
+          finish={(parent) => {
+            setPicker(null);
+            if (parent)
+              void duplicateEntries(picker.entries, false, { parent, source: picker.source });
+            else requestFocus(picker.source);
+          }}
+        />
+      )}
+      {prompt && <CopyConflictDialog {...prompt} />}
       {progress && (
         <DuplicateProgressDialog progress={progress} cancel={() => copying.current?.abort()} />
       )}

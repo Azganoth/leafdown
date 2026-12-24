@@ -1,0 +1,296 @@
+import { FolderIcon, FolderPlusIcon, FolderOpenIcon } from "lucide-react";
+import { useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { notifyOperationFailure } from "@/lib/errors";
+import { useLocalization } from "@/lib/i18n";
+import { getPathParts, getRelativePath, isSameOrParentPath, isSamePath, PathSet } from "@/lib/path";
+import { cn } from "@/lib/utils";
+
+import { selectFolderContextPath, type FolderContextState } from "../services/folderContext";
+import {
+  copyDestinationDirectory,
+  type CopyChoice,
+  type CopyConflict,
+} from "../services/folderContextApi";
+import { getArticleDirectoryPaths } from "../utils/articleNavigatorRows";
+import type { NavigatorEntry } from "../utils/articleNavigatorSelection";
+import { getFolderEntryErrorMessage } from "../utils/folderContextErrors";
+
+interface DestinationProps {
+  folder: FolderContextState;
+  entries: NavigatorEntry[];
+  finish: (path: string | null) => void;
+}
+
+export function CopyDestinationDialog({ folder, entries, finish }: DestinationProps) {
+  const { t } = useLocalization();
+  const [parent, setParent] = useState(folder.path);
+  const [extra, setExtra] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
+  const [name, setName] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const destinations = new PathSet([
+    folder.path,
+    ...getArticleDirectoryPaths(folder.tree),
+    ...extra,
+  ]);
+  const invalid = (path: string) =>
+    entries.some((entry) => entry.kind === "directory" && isSameOrParentPath(entry.path, path));
+  const label = (path: string) =>
+    isSamePath(folder.path, path)
+      ? getPathParts(path).name
+      : isSameOrParentPath(folder.path, path)
+        ? (getRelativePath(folder.path, path) ?? path)
+        : path;
+  const options = [...destinations].filter((path) =>
+    label(path).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+  );
+  const select = (path: string) => {
+    setParent(path);
+    setError("");
+    setName(null);
+  };
+  const add = (path: string) => {
+    setExtra((previous) => [...previous, path]);
+    setSearch("");
+    select(path);
+  };
+  const directory = (parentPath: string, newName?: string) =>
+    copyDestinationDirectory({
+      folderPath: folder.path,
+      parentPath,
+      name: newName,
+      protectedPaths: entries
+        .filter((entry) => entry.kind === "directory")
+        .map((entry) => entry.path),
+    });
+  const browse = async () => {
+    setBusy(true);
+    try {
+      const path = await selectFolderContextPath();
+      if (path) add(invalid(path) ? path : await directory(path));
+    } catch (cause) {
+      notifyOperationFailure(
+        t("articleNavigator.copyTo.browseFailed"),
+        cause,
+        "browseCopyDestination",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  const create = async () => {
+    if (!name?.trim() || busy || invalid(parent)) return;
+    setBusy(true);
+    try {
+      add(await directory(parent, name));
+    } catch (cause) {
+      const message = getFolderEntryErrorMessage(cause, {
+        title: t("commands.navigator.createEntryFailed", { entryKind: "directory" }),
+      });
+      setError([message.title, message.description].filter(Boolean).join(" "));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) finish(null);
+      }}
+    >
+      <DialogContent
+        initialFocus={searchInput}
+        finalFocus={false}
+        className="max-h-[90vh] gap-4 overflow-auto sm:max-w-lg"
+      >
+        <DialogHeader>
+          <DialogTitle>{t("articleNavigator.copyTo.title", { count: entries.length })}</DialogTitle>
+          <DialogDescription className="break-all">
+            {t("articleNavigator.copyTo.destination", { path: parent })}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid min-w-0 gap-2">
+          <Input
+            ref={searchInput}
+            type="search"
+            value={search}
+            placeholder={t("articleNavigator.copyTo.search")}
+            aria-label={t("articleNavigator.copyTo.search")}
+            disabled={busy}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <div
+            className="h-48 overflow-auto rounded-md border p-1"
+            role="radiogroup"
+            aria-label={t("articleNavigator.copyTo.folders")}
+          >
+            {options.map((path) => {
+              const selected = isSamePath(path, parent);
+              const disabled = invalid(path);
+              return (
+                <label
+                  key={path}
+                  title={disabled ? t("articleNavigator.copyTo.invalid") : path}
+                  className={cn(
+                    "flex items-center gap-2 rounded-sm px-2 py-1.5 focus-within:ring-2 focus-within:ring-ring focus-within:ring-inset",
+                    selected ? "bg-accent text-accent-foreground" : "hover:bg-muted",
+                    disabled && "opacity-50",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="copy-destination"
+                    className="accent-primary"
+                    checked={selected}
+                    disabled={busy || disabled}
+                    onChange={() => select(path)}
+                  />
+                  <FolderIcon className="size-4 shrink-0" aria-hidden />
+                  <span className="truncate">{label(path)}</span>
+                </label>
+              );
+            })}
+            {!options.length && (
+              <p className="p-2 text-muted-foreground">{t("articleNavigator.copyTo.empty")}</p>
+            )}
+          </div>
+          {invalid(parent) && <p role="alert">{t("articleNavigator.copyTo.invalid")}</p>}
+        </div>
+        {name === null ? (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={busy || invalid(parent)}
+              onClick={() => setName("")}
+            >
+              <FolderPlusIcon />
+              {t("articleNavigator.menu.newFolder")}
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={() => void browse()}>
+              <FolderOpenIcon />
+              {t("articleNavigator.copyTo.browse")}
+            </Button>
+          </div>
+        ) : (
+          <form
+            className="flex gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void create();
+            }}
+          >
+            <Input
+              autoFocus
+              aria-label={t("articleNavigator.copyTo.name")}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              disabled={busy}
+            />
+            <Button type="submit" variant="outline" disabled={busy || !name.trim()}>
+              {t("articleNavigator.copyTo.create")}
+            </Button>
+          </form>
+        )}
+        {error && (
+          <p role="alert" className="break-all text-destructive">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} onClick={() => finish(null)}>
+            {t("articleNavigator.duplicate.cancel")}
+          </Button>
+          <Button
+            disabled={busy || invalid(parent) || name !== null}
+            onClick={() => finish(parent)}
+          >
+            {t("articleNavigator.copyTo.copy")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export interface ConflictPrompt {
+  source: string;
+  conflict: CopyConflict;
+  finish: (choice: CopyChoice, applyAll: boolean) => void;
+}
+
+export function CopyConflictDialog({ source, conflict, finish }: ConflictPrompt) {
+  const { t } = useLocalization();
+  const [applyAll, setApplyAll] = useState(false);
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) finish("cancel", false);
+      }}
+    >
+      <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-lg" finalFocus={false}>
+        <DialogHeader>
+          <DialogTitle>{t("articleNavigator.copyTo.conflict")}</DialogTitle>
+          <DialogDescription>
+            {t(
+              conflict.merge
+                ? "articleNavigator.copyTo.mergeDescription"
+                : conflict.fingerprint
+                  ? "articleNavigator.copyTo.replaceDescription"
+                  : "articleNavigator.copyTo.protected",
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-2 break-all">
+          <p>{t("articleNavigator.copyTo.source", { path: source })}</p>
+          <p>{t("articleNavigator.copyTo.destination", { path: conflict.path })}</p>
+        </div>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            className="accent-primary"
+            checked={applyAll}
+            onChange={(event) => setApplyAll(event.target.checked)}
+          />
+          {t("articleNavigator.copyTo.applyAll")}
+        </label>
+        <DialogFooter className="flex-wrap">
+          <Button variant="outline" onClick={() => finish("cancel", false)}>
+            {t("articleNavigator.duplicate.cancel")}
+          </Button>
+          <Button variant="outline" onClick={() => finish("skip", applyAll)}>
+            {t("articleNavigator.copyTo.skip")}
+          </Button>
+          {conflict.fingerprint && (
+            <Button variant="destructive" onClick={() => finish("replace", applyAll)}>
+              {t("articleNavigator.copyTo.replace")}
+            </Button>
+          )}
+          {conflict.merge && (
+            <Button variant="outline" onClick={() => finish("merge", applyAll)}>
+              {t("articleNavigator.copyTo.merge")}
+            </Button>
+          )}
+          <Button onClick={() => finish("keepBoth", applyAll)}>
+            {t("articleNavigator.copyTo.keepBoth")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -58,6 +58,7 @@ export {
   createFileInFolder,
   createDirectoryInFolder,
   duplicateFolderEntries,
+  copyFolderEntries,
   deleteFolderEntries,
   renameFolderEntry,
 } from "./services/folderEntryWorkflows";

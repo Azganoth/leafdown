@@ -198,6 +198,7 @@ pub fn run() {
             folder::create_folder_file,
             folder::open_folder_asset,
             folder::create_article_directory,
+            folder::duplicate::copy_destination_directory,
             folder::duplicate::duplicate_folder_entry,
             folder::rename_folder_entry,
             folder::trash_folder_entry,

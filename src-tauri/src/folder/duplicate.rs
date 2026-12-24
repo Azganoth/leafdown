@@ -25,8 +25,11 @@ use crate::{
     kept_session::KeptSession,
     path_utils::{path_identity_key, path_to_string},
     revision_history::{History, is_link},
-    window_documents::WindowDocuments,
+    window_documents::{CopyReservation, WindowDocuments},
 };
+
+mod transfer;
+use transfer::{Destination, Resolution};
 
 const BUFFER_SIZE: usize = 256 * 1024;
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
@@ -48,6 +51,7 @@ pub(crate) struct Request {
     directory: bool,
     ignored_directories: Vec<String>,
     mode: Mode,
+    destination: Option<Destination>,
 }
 
 #[derive(Clone, Serialize)]
@@ -66,9 +70,52 @@ struct Progress {
 )]
 pub(crate) enum Outcome {
     Ready,
-    Ignored { path: String },
-    Copied { path: String },
+    Ignored {
+        path: String,
+    },
+    Copied {
+        path: String,
+    },
+    Conflict {
+        path: String,
+        merge: bool,
+        fingerprint: Option<String>,
+    },
+    Merge {
+        path: String,
+        children: Vec<Child>,
+    },
     Cancelled,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Child {
+    path: String,
+    kind: &'static str,
+}
+
+#[tauri::command]
+pub(crate) async fn copy_destination_directory(
+    folder_path: PathBuf,
+    parent_path: PathBuf,
+    protected_paths: Vec<PathBuf>,
+    name: Option<String>,
+) -> Result<String, Error> {
+    run_folder_entry_operation(path_to_string(&parent_path), move || {
+        let parent = transfer::validate_parent(&folder_path, &parent_path, &protected_paths)?;
+        let directory = match name {
+            Some(name) => PathBuf::from(
+                super::entries::create_article_directory(&parent, &parent, &name)?.path,
+            ),
+            None => parent,
+        };
+        Ok(path_to_string(&transfer::navigator_path(
+            &folder_path,
+            &directory,
+        )?))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -147,13 +194,31 @@ fn recover_pair(history: &History, path: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-fn destination(
+fn reserve<'a>(
+    sessions: &KeptSession,
+    windows: &'a WindowDocuments,
+    target: &Path,
+) -> Option<CopyReservation<'a>> {
+    let reservation = sessions.reserve_copy(windows, &path_to_string(target))?;
+    let key = path_identity_key(&path_to_string(target));
+    if reservation.held_paths.iter().any(|held| {
+        Path::new(&path_identity_key(held)).starts_with(&key)
+            || crate::document::copy::same_target(target, held)
+    }) {
+        return None;
+    }
+    Some(reservation)
+}
+
+fn destination<'a>(
     history: &History,
     path: &Path,
     name: &str,
     directory: bool,
     ignored: &[String],
-) -> Result<PathBuf, Error> {
+    sessions: &KeptSession,
+    windows: &'a WindowDocuments,
+) -> Result<(PathBuf, CopyReservation<'a>), Error> {
     let stem = if directory {
         name
     } else {
@@ -184,7 +249,9 @@ fn destination(
             if !directory {
                 assets::check_destination(&next)?;
             }
-            return Ok(next);
+            if let Some(reservation) = reserve(sessions, windows, &next) {
+                return Ok((next, reservation));
+            }
         }
         number += 1;
     }
@@ -252,31 +319,174 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         if !directory && is_supported_markdown_path(path) {
             recover_pair(&self.history, path)?;
         }
-        let target = destination(
-            &self.history,
-            path,
-            &name,
-            *directory,
-            &request.ignored_directories,
-        )?;
-        let key = path_identity_key(&path_to_string(&target));
+        let chosen = request.destination.as_ref();
+        let resolution = chosen.and_then(|d| d.resolution.as_ref());
+        let parent = match chosen {
+            Some(d) => {
+                let mut protected = d.protected_paths.clone();
+                if *directory {
+                    protected.push(path.clone());
+                }
+                transfer::validate_parent(folder_path, &d.parent, &protected)?
+            }
+            None => parent,
+        };
+        let requested = parent.join(&name);
+        let sibling = chosen.is_none() || transfer::same_parent(path, &parent)?;
+        if sibling || matches!(resolution, Some(Resolution::KeepBoth)) {
+            let (target, _reservation) = destination(
+                &self.history,
+                &requested,
+                &name,
+                *directory,
+                &request.ignored_directories,
+                sessions,
+                windows,
+            )?;
+            return self.publish(request, &parent, &target, None);
+        }
+        let occupied = exists(&requested)?;
+        let target = if occupied {
+            let meta =
+                fs::symlink_metadata(&requested).map_err(|e| entry_io_error(e, &requested))?;
+            if is_link(&meta) {
+                return Ok(Outcome::Conflict {
+                    path: path_to_string(&requested),
+                    merge: false,
+                    fingerprint: None,
+                });
+            }
+            let actual =
+                dunce::canonicalize(&requested).map_err(|e| entry_io_error(e, &requested))?;
+            if actual.parent() != Some(&parent)
+                || is_supported_markdown_path(&requested) != is_supported_markdown_path(&actual)
+            {
+                return Err(Error::ProtectedEntry {
+                    path: path_to_string(&requested),
+                });
+            }
+            actual
+        } else {
+            requested
+        };
+        let display_target = transfer::navigator_path(folder_path, &target)?;
+        if matches!(
+            resolution,
+            Some(Resolution::Merge | Resolution::Replace { .. })
+        ) && let Some(d) = chosen
+        {
+            let key = path_identity_key(&path_to_string(&display_target));
+            if d.protected_paths.iter().any(|p| {
+                path_identity_key(&path_to_string(p)) == key
+                    || (!directory
+                        && occupied
+                        && crate::document::copy::same_target(&target, &path_to_string(p)))
+            }) {
+                return Err(Error::ProtectedEntry {
+                    path: path_to_string(&target),
+                });
+            }
+        }
         let conflict = || Error::AlreadyExists {
             path: path_to_string(&target),
         };
-        let reservation = sessions
-            .reserve_copy(windows, &path_to_string(&target))
-            .ok_or_else(conflict)?;
-        if reservation
-            .held_paths
-            .iter()
-            .any(|held| Path::new(&path_identity_key(held)).starts_with(&key))
-        {
+        let protected = || Outcome::Conflict {
+            path: path_to_string(&display_target),
+            merge: false,
+            fingerprint: None,
+        };
+        let replacing = match resolution {
+            Some(Resolution::Replace {
+                fingerprint,
+                path: confirmed,
+            }) if *confirmed == display_target => Some(fingerprint.as_str()),
+            Some(Resolution::Replace { .. }) => return Err(conflict()),
+            _ => None,
+        };
+        if occupied && *directory {
+            let meta = fs::symlink_metadata(&target).map_err(|e| entry_io_error(e, &target))?;
+            let merge = meta.is_dir() && !is_link(&meta);
+            return match resolution {
+                None => Ok(Outcome::Conflict {
+                    path: path_to_string(&display_target),
+                    merge,
+                    fingerprint: None,
+                }),
+                Some(Resolution::Merge) if merge => self.merge_children(request, &target),
+                _ => Err(conflict()),
+            };
+        }
+        if matches!(resolution, Some(Resolution::Merge)) || (replacing.is_some() && !occupied) {
             return Err(conflict());
         }
+        let held = || {
+            if resolution.is_none() {
+                Ok(protected())
+            } else {
+                Err(conflict())
+            }
+        };
+        let Some(_reservation) = reserve(sessions, windows, &target) else {
+            return held();
+        };
+        if !directory && is_supported_markdown_path(&target) {
+            if occupied {
+                let meta = fs::symlink_metadata(&target).map_err(|e| entry_io_error(e, &target))?;
+                if !meta.is_file() || is_link(&meta) {
+                    return held();
+                }
+            }
+            recover_pair(&self.history, &target)?;
+        }
+        if !directory {
+            if let Err(error) = assets::check_destination(&target) {
+                return if matches!(error, Error::ProtectedEntry { .. }) {
+                    held()
+                } else {
+                    Err(error)
+                };
+            }
+            if occupied {
+                let Some(fingerprint) = self.replacement_version(path, &target)? else {
+                    return if self.proceed(&target) {
+                        held()
+                    } else {
+                        Ok(Outcome::Cancelled)
+                    };
+                };
+                if !self.proceed(&target) {
+                    return Ok(Outcome::Cancelled);
+                }
+                match replacing {
+                    None => {
+                        return Ok(Outcome::Conflict {
+                            path: path_to_string(&display_target),
+                            merge: false,
+                            fingerprint: Some(fingerprint),
+                        });
+                    }
+                    Some(expected) if expected != fingerprint => return Err(conflict()),
+                    _ => {}
+                }
+            }
+        }
+        self.publish(request, &parent, &target, replacing)
+    }
+
+    fn publish(
+        &mut self,
+        request: &Request,
+        parent: &Path,
+        target: &Path,
+        replacing: Option<&str>,
+    ) -> Result<Outcome, Error> {
+        let Request {
+            path, directory, ..
+        } = request;
         if !directory && is_supported_markdown_path(path) {
             let history = self.history.clone();
             let paired = history.with_document_copy(|root| -> Result<_, Error> {
-                let Some(pair) = drawing::independent_pair(path, &target)
+                let Some(pair) = drawing::independent_pair(path, target)
                     .map_err(|e| entry_io_error(e, &drawing::sibling(path)))?
                 else {
                     return Ok(None);
@@ -286,11 +496,20 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                     return Ok(Some(Outcome::Cancelled));
                 }
                 let root =
-                    root.ok_or_else(|| entry_io_error(io::ErrorKind::NotFound.into(), &target))?;
-                drawing::publish_copy(&root, &target, &pair)
-                    .map_err(|e| entry_io_error(e, &target))?;
+                    root.ok_or_else(|| entry_io_error(io::ErrorKind::NotFound.into(), target))?;
+                if let Err(error) = drawing::publish_copy(&root, target, &pair, replacing) {
+                    let companion = drawing::sibling(target);
+                    if exists(&companion)? {
+                        return Err(Error::PartialCopy {
+                            path: path_to_string(target),
+                            remaining_path: path_to_string(&companion),
+                            completed: false,
+                        });
+                    }
+                    return Err(entry_io_error(error, target));
+                }
                 Ok(Some(Outcome::Copied {
-                    path: path_to_string(&target),
+                    path: path_to_string(target),
                 }))
             })?;
             if let Some(outcome) = paired {
@@ -298,7 +517,7 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
             }
         }
         let stage = parent.join(format!("{STAGING_PREFIX}{}.leafdown-tmp", Uuid::new_v4()));
-        fs::create_dir(&stage).map_err(|e| entry_io_error(e, &target))?;
+        fs::create_dir(&stage).map_err(|e| entry_io_error(e, target))?;
         let result = if *directory {
             self.walk(request, Some(&stage)).and_then(|outcome| {
                 if !matches!(outcome, Outcome::Ready) {
@@ -307,22 +526,31 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                 if !self.proceed(path) {
                     return Ok(Outcome::Cancelled);
                 }
-                rename_without_replacing(&stage, &target)
-                    .map_err(|e| entry_io_error(e, &target))?;
+                rename_without_replacing(&stage, target).map_err(|e| entry_io_error(e, target))?;
                 Ok(Outcome::Copied {
-                    path: path_to_string(&target),
+                    path: path_to_string(target),
                 })
             })
         } else {
-            self.single(path, &target, &stage)
+            self.single(path, target, &stage, replacing)
         };
         if !(*directory && matches!(result, Ok(Outcome::Copied { .. }))) {
-            fs::remove_dir_all(&stage).map_err(|e| entry_io_error(e, &stage))?;
+            fs::remove_dir_all(&stage).map_err(|_| Error::PartialCopy {
+                path: path_to_string(target),
+                remaining_path: path_to_string(&stage),
+                completed: matches!(result, Ok(Outcome::Copied { .. })),
+            })?;
         }
         result
     }
 
-    fn single(&mut self, source: &Path, target: &Path, stage: &Path) -> Result<Outcome, Error> {
+    fn single(
+        &mut self,
+        source: &Path,
+        target: &Path,
+        stage: &Path,
+        replacing: Option<&str>,
+    ) -> Result<Outcome, Error> {
         let staged = stage.join("file");
         if !self.file(source, &staged)? {
             return Ok(Outcome::Cancelled);
@@ -331,7 +559,21 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
             return Ok(Outcome::Cancelled);
         }
         assets::check_destination(target)?;
-        rename_without_replacing(&staged, target).map_err(|e| entry_io_error(e, target))?;
+        if let Some(expected) = replacing {
+            let current = self.replacement_version(source, target)?;
+            if current.is_none() && !self.proceed(source) {
+                return Ok(Outcome::Cancelled);
+            }
+            if current.as_deref() != Some(expected) {
+                return Err(Error::AlreadyExists {
+                    path: path_to_string(target),
+                });
+            }
+            assets::check_destination(target)?;
+            fs::rename(&staged, target).map_err(|e| entry_io_error(e, target))?;
+        } else {
+            rename_without_replacing(&staged, target).map_err(|e| entry_io_error(e, target))?;
+        }
         Ok(Outcome::Copied {
             path: path_to_string(target),
         })
@@ -457,7 +699,249 @@ mod tests {
             path,
             ignored_directories: vec![".git".into(), "node_modules".into()],
             mode,
+            destination: None,
         }
+    }
+
+    fn to(
+        root: &TestDirectory,
+        name: &str,
+        parent: PathBuf,
+        resolution: Option<Resolution>,
+    ) -> Request {
+        let mut request = request(root, name, Mode::Exclude);
+        request.destination = Some(Destination {
+            parent,
+            resolution,
+            protected_paths: vec![],
+        });
+        request
+    }
+
+    fn replace(request: &mut Request) {
+        let Outcome::Conflict {
+            fingerprint: Some(fingerprint),
+            path,
+            ..
+        } = run(request).unwrap()
+        else {
+            panic!()
+        };
+        request.destination.as_mut().unwrap().resolution = Some(Resolution::Replace {
+            fingerprint,
+            path: path.into(),
+        });
+    }
+
+    #[test]
+    fn copies_to_external_and_current_parents_and_refuses_descendants() {
+        let root = TestDirectory::new("copy-to");
+        let outside = TestDirectory::new("external");
+        root.write_file_with_content("book/sub/page.txt", [1, 2, 3]);
+        let mut copy = to(&root, "book", root.path("book/sub"), None);
+        assert!(matches!(run(&copy), Err(Error::InvalidPath { .. })));
+        copy.destination.as_mut().unwrap().parent = root.path.clone();
+        assert!(matches!(run(&copy), Ok(Outcome::Copied { .. })));
+        assert!(root.path("book - Copy/sub/page.txt").is_file());
+        copy.destination.as_mut().unwrap().parent = outside.path.clone();
+        assert!(matches!(run(&copy), Ok(Outcome::Copied { .. })));
+        assert_eq!(
+            fs::read(outside.path("book/sub/page.txt")).unwrap(),
+            [1, 2, 3]
+        );
+        assert!(matches!(
+            run(&copy),
+            Ok(Outcome::Conflict { merge: true, .. })
+        ));
+        copy.destination.as_mut().unwrap().resolution = Some(Resolution::KeepBoth);
+        run(&copy).unwrap();
+        assert!(outside.path("book - Copy/sub/page.txt").is_file());
+        if create_directory_symlink(&root.path("book"), &outside.path("alias")).is_ok() {
+            assert!(run(&to(&root, "book", outside.path("alias/sub"), None)).is_err());
+        }
+    }
+
+    #[test]
+    fn refuses_a_replacement_alias_of_another_selected_file() {
+        let root = TestDirectory::new("copy-alias-selection");
+        root.write_file_with_content("a/x.md", "source");
+        let other = root.write_file_with_content("b/x.md", "other");
+        let selected = root.path("also-selected.md");
+        fs::hard_link(&other, &selected).unwrap();
+        let mut copy = to(&root, "a/x.md", root.path("b"), None);
+        replace(&mut copy);
+        copy.destination.as_mut().unwrap().protected_paths = vec![selected];
+        assert!(matches!(run(&copy), Err(Error::ProtectedEntry { .. })));
+        assert_eq!(fs::read(other).unwrap(), b"other");
+    }
+
+    #[test]
+    fn protects_the_whole_selection_through_an_aliased_project_root() {
+        let root = TestDirectory::new("copy-alias");
+        let folder = root.create_directory("project");
+        let alias = root.path("alias");
+        if create_directory_symlink(&folder, &alias).is_err() {
+            return;
+        }
+        root.write_file_with_content("project/a/x.md", "source");
+        let other = root.write_file_with_content("project/b/x.md", "selected");
+        let mut copy = to(&root, "alias/a/x.md", folder.join("b"), None);
+        copy.folder_path = alias.clone();
+        let Outcome::Conflict { path, .. } = run(&copy).unwrap() else {
+            panic!()
+        };
+        assert_eq!(Path::new(&path), alias.join("b/x.md"));
+        replace(&mut copy);
+        copy.destination.as_mut().unwrap().protected_paths = vec![alias.join("b/x.md")];
+        assert!(matches!(run(&copy), Err(Error::ProtectedEntry { .. })));
+        assert_eq!(fs::read(&other).unwrap(), b"selected");
+        let selected = vec![alias.join("b")];
+        copy.destination.as_mut().unwrap().protected_paths = selected.clone();
+        assert!(matches!(run(&copy), Err(Error::InvalidPath { .. })));
+        let result = tauri::async_runtime::block_on(copy_destination_directory(
+            alias,
+            folder.join("b"),
+            selected,
+            Some("new".into()),
+        ));
+        assert!(result.is_err());
+        assert!(!folder.join("b/new").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn replacing_different_case_uses_the_existing_owner_and_reopens_the_pair() {
+        let root = TestDirectory::new("copy-different-case");
+        root.write_file_with_content("notes.md", "with drawing");
+        scene(&root, "notes.md.drawing.json");
+        let target = root.write_file_with_content("out/NOTES.md", "before");
+        let mut copy = to(&root, "notes.md", root.path("out"), None);
+        replace(&mut copy);
+        assert!(matches!(run(&copy), Ok(Outcome::Copied { .. })));
+        let history = History::new(Some(root.path("history")));
+        assert!(history.recover_pair(&target).unwrap().is_none());
+        assert_eq!(fs::read(&target).unwrap(), b"with drawing");
+        assert_eq!(read_scene(&target)["owner"], "NOTES.md");
+    }
+
+    #[test]
+    fn replacing_identical_text_with_a_pair_starts_independent_history() {
+        let root = TestDirectory::new("copy-history");
+        let history = History::new(Some(root.path("history")));
+        root.write_file_with_content("notes.md", "same");
+        scene(&root, "notes.md.drawing.json");
+        let target = root.create_directory("out").join("notes.md");
+        let revisions = || {
+            tauri::async_runtime::block_on(list_revisions(history.clone(), path_to_string(&target)))
+                .unwrap()
+        };
+        tauri::async_runtime::block_on(document::save_with_history(
+            history.clone(),
+            path_to_string(&target),
+            "same".into(),
+            DocumentEncoding::UTF8,
+            None,
+            None,
+            None,
+        ))
+        .unwrap();
+        assert_eq!(revisions().len(), 1);
+        let mut copy = to(&root, "notes.md", root.path("out"), None);
+        replace(&mut copy);
+        assert!(matches!(run(&copy), Ok(Outcome::Copied { .. })));
+        assert!(revisions().is_empty());
+        assert_ne!(read_scene(&target)["id"], "source");
+    }
+
+    #[test]
+    fn merges_actual_children_without_copying_an_owned_drawing_twice() {
+        let root = TestDirectory::new("merge");
+        root.write_file("book/.git/HEAD");
+        root.write_file("book/notes.md");
+        scene(&root, "book/notes.md.drawing.json");
+        root.write_file("book/.hidden");
+        root.write_file("book/nested/file.bin");
+        root.write_file("out/book/existing.md");
+        let copy = to(&root, "book", root.path("out"), Some(Resolution::Merge));
+        let Outcome::Merge { children, .. } = run(&copy).unwrap() else {
+            panic!()
+        };
+        assert_eq!(children.len(), 3);
+        for child in children {
+            let from = Path::new(&child.path).strip_prefix(&root.path).unwrap();
+            run(&to(
+                &root,
+                from.to_str().unwrap(),
+                root.path("out/book"),
+                None,
+            ))
+            .unwrap();
+        }
+        assert!(root.path("out/book/.hidden").exists());
+        assert!(root.path("out/book/nested/file.bin").exists());
+        assert!(root.path("out/book/existing.md").exists());
+        assert_ne!(read_scene(&root.path("out/book/notes.md"))["id"], "source");
+        assert!(!root.path("out/book/.git").exists());
+    }
+
+    #[test]
+    fn replacement_rechecks_bytes_and_reservations_and_refuses_companions() {
+        let root = TestDirectory::new("copy-replace");
+        let source = root.write_file_with_content("notes.md", "new");
+        let target = root.write_file_with_content("out/notes.md", "old");
+        let mut copy = to(&root, "notes.md", root.path("out"), None);
+        replace(&mut copy);
+        let windows = WindowDocuments::default();
+        let attempt = || {
+            CopyJob::new(History::new(None), |_, _, _| true).run(
+                &copy,
+                &Default::default(),
+                &windows,
+            )
+        };
+        let held = windows.reserve_copy(&path_to_string(&target)).unwrap();
+        assert!(attempt().is_err());
+        drop(held);
+        windows.assign_context("another", vec![(path_to_string(&target), true)]);
+        assert!(attempt().is_err());
+        fs::write(&target, "changed").unwrap();
+        assert!(run(&copy).is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"changed");
+        fs::write(&target, "old").unwrap();
+        let sibling = root.write_file_with_content("out/notes.md.drawing.json", "unrelated");
+        assert!(run(&copy).is_err());
+        assert_eq!(fs::read(&sibling).unwrap(), b"unrelated");
+        fs::remove_file(sibling).unwrap();
+        let mut job = CopyJob::new(History::new(None), |_, _, files| {
+            if files == 1 {
+                fs::write(&target, "late").unwrap();
+            }
+            true
+        });
+        assert!(
+            job.run(&copy, &Default::default(), &Default::default())
+                .is_err()
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"late");
+        fs::write(&target, "old").unwrap();
+        assert!(matches!(run(&copy), Ok(Outcome::Copied { .. })));
+        assert_eq!(fs::read(&target).unwrap(), b"new");
+        assert_eq!(fs::read(&source).unwrap(), b"new");
+        scene(&root, "notes.md.drawing.json");
+        assert!(matches!(run(&copy), Err(Error::AlreadyExists { .. })));
+        copy.destination.as_mut().unwrap().resolution = None;
+        replace(&mut copy);
+        run(&copy).unwrap();
+        assert_ne!(read_scene(&target)["id"], "source");
+        copy.destination.as_mut().unwrap().resolution = None;
+        assert!(matches!(
+            run(&copy),
+            Ok(Outcome::Conflict {
+                fingerprint: None,
+                merge: false,
+                ..
+            })
+        ));
     }
 
     fn run(request: &Request) -> Result<Outcome, Error> {

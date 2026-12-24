@@ -4,6 +4,9 @@ import {
   createFolderDirectory,
   duplicateFolderEntry,
   type DuplicateControl,
+  type CopyDestination,
+  type CopyResolution,
+  type CopyChoice,
   getScanFolderContextErrorMessage,
   getTrashKind,
   isFolderEntryError,
@@ -222,15 +225,35 @@ export const duplicateFolderEntries = async (
   entries: NavigatorEntry[],
   control: DuplicateControl,
 ) => {
+  const { copied, failures } = await copyFolderEntries(entries, control);
+  return { copied, failures };
+};
+
+export const copyFolderEntries = async (
+  entries: NavigatorEntry[],
+  control: DuplicateControl,
+  destination?: CopyDestination,
+) => {
   const folderPath = getFolderContextPath();
   const copied: string[] = [];
+  const skipped: string[] = [];
   const failures: EntryFailure[] = [];
-  const result = { copied, failures };
+  const result = { copied, failures, skipped, cancelled: true };
   if (!folderPath || !entries.length) return result;
   const { ignoredDirectories } = useSettingsStore.getState();
   const stopped = () =>
     control.signal.aborted || !isSameNullablePath(folderPath, getFolderContextPath());
-  const run = (entry: NavigatorEntry, index: number, mode: "include" | "exclude" | "inspect") =>
+  const selectedDirectories = entries
+    .filter((entry) => entry.kind === "directory")
+    .map((entry) => entry.path);
+  const selectedPaths = entries.map((entry) => entry.path);
+  const run = (
+    entry: NavigatorEntry,
+    index: number,
+    mode: "include" | "exclude" | "inspect",
+    parent?: string,
+    resolution?: CopyResolution,
+  ) =>
     duplicateFolderEntry(
       {
         folderPath,
@@ -238,6 +261,16 @@ export const duplicateFolderEntries = async (
         directory: entry.kind === "directory",
         ignoredDirectories,
         mode,
+        ...(parent && {
+          destination: {
+            parent,
+            resolution,
+            protectedPaths:
+              resolution?.kind === "replace" || resolution?.kind === "merge"
+                ? selectedPaths
+                : selectedDirectories,
+          },
+        }),
       },
       control,
       index + 1,
@@ -284,22 +317,72 @@ export const duplicateFolderEntries = async (
     });
   if (stopped() || !(await confirmCopyContents(affected))) return result;
 
+  const decisions = new Map<string, CopyChoice>();
+  const mode = include ? "include" : "exclude";
+  const copy = async (entry: NavigatorEntry, index: number, parent?: string): Promise<boolean> => {
+    if (stopped()) return false;
+    try {
+      let outcome = await run(entry, index, mode, parent);
+      if (outcome.kind === "conflict" && destination) {
+        if (stopped()) return false;
+        const target = outcome.path;
+        const protectedSource = entries.some(({ path }) => isSameOrParentPath(path, target));
+        const conflict = protectedSource
+          ? { ...outcome, merge: false, fingerprint: null }
+          : outcome;
+        const group = conflict.merge ? "folders" : conflict.fingerprint ? "files" : "protected";
+        let choice = decisions.get(group);
+        if (!choice) {
+          control.onProgress(null);
+          const decision = await destination.resolve(entry.path, conflict);
+          choice = decision.choice;
+          if (decision.applyAll) decisions.set(group, choice);
+        }
+        if (stopped() || choice === "cancel") return false;
+        if (choice === "skip") {
+          skipped.push(entry.path);
+          return true;
+        }
+        if (choice === "replace" && conflict.fingerprint) {
+          outcome = await run(entry, index, mode, parent, {
+            kind: choice,
+            fingerprint: conflict.fingerprint,
+            path: target,
+          });
+        } else if (choice === "keepBoth" || (choice === "merge" && conflict.merge)) {
+          outcome = await run(entry, index, mode, parent, { kind: choice });
+        }
+      }
+      if (outcome.kind === "copied") copied.push(outcome.path);
+      if (outcome.kind === "merge") {
+        for (const child of outcome.children) {
+          if (!(await copy(child, index, outcome.path))) return false;
+        }
+        if (!outcome.children.length) skipped.push(entry.path);
+      }
+      if (outcome.kind === "conflict") {
+        failures.push({ entry, error: { kind: "alreadyExists", path: outcome.path } });
+      }
+      return outcome.kind !== "cancelled";
+    } catch (error) {
+      failures.push({ entry, error });
+      return true;
+    }
+  };
+
   await runAfterPendingSaves(async () => {
+    result.cancelled = false;
     try {
       for (const [index, entry] of entries.entries()) {
-        if (stopped()) break;
-        try {
-          const outcome = await run(entry, index, include ? "include" : "exclude");
-          if (outcome.kind === "copied") copied.push(outcome.path);
-          if (outcome.kind === "cancelled") break;
-        } catch (error) {
-          failures.push({ entry, error });
+        if (!(await copy(entry, index, destination?.parent))) {
+          result.cancelled = true;
+          break;
         }
       }
     } finally {
       control.onProgress(null);
     }
-    if (copied.length) await refreshAfterFolderEntryChange();
+    if (copied.length || (destination && failures.length)) await refreshAfterFolderEntryChange();
   });
   return result;
 };

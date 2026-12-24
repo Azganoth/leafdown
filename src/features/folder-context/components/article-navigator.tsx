@@ -335,7 +335,7 @@ export function ArticleNavigator({
       });
       if (copying.current !== controller) return;
       if (!paths.length) {
-        if (controller.signal.aborted) requestFocus(entries[0].path);
+        requestFocus(entries[0].path);
         return;
       }
       setFilterQuery("");
@@ -371,7 +371,10 @@ export function ArticleNavigator({
       <ContextMenuGroup>
         <ContextMenuItem
           disabled={!menuEntries.length}
-          onClick={() => void duplicateEntries(menuEntries, multiple)}
+          onClick={() => {
+            menuCloseFocusRef.current = "editor";
+            void duplicateEntries(menuEntries, multiple);
+          }}
         >
           <CopyPlusIcon />
           {t("articleNavigator.menu.duplicate")}

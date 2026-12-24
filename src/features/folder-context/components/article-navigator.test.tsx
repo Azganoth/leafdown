@@ -1206,6 +1206,27 @@ describe("article-navigator entry actions", () => {
     expect(screen.getAllByRole("treeitem", { selected: true })).toEqual([first, second]);
   });
 
+  it("waits for the duplicate result before returning focus to the source when nothing was copied", async () => {
+    const actions = createEntryActions();
+    const pending = Promise.withResolvers<string[]>();
+    vi.mocked(actions.duplicateEntries).mockReturnValue(pending.promise);
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        activeArticlePath={null}
+        actions={actions}
+        folderContext={folderContext}
+        onOpenArticle={vi.fn()}
+      />,
+    );
+    const original = screen.getByRole("treeitem", { name: "readme.md" });
+    await user.pointer({ keys: "[MouseRight]", target: original });
+    await user.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(original).not.toHaveFocus();
+    pending.resolve([]);
+    await waitFor(() => expect(original).toHaveFocus());
+  });
+
   it("selects a single duplicate after refresh and starts stem rename without opening it", async () => {
     const actions = createEntryActions();
     const onOpenArticle = vi.fn();

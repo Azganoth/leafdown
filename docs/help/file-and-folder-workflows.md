@@ -104,6 +104,16 @@ Choose **Save first** to include unsaved text and drawing edits, or **Copy saved
 
 Folders include hidden files and assets, even with **Show all files** off. Leafdown skips symbolic links. Choose **Exclude ignored folders** to leave out folders such as `.git` and `node_modules`. If you cancel during a large copy, completed copies stay in place.
 
+### Copy to another folder
+
+Right-click a file, folder or selection and choose **Copy to…**. Search for a folder in the project or choose **Browse…** to pick one elsewhere. To create a folder, select its parent, choose **New folder**, enter the name and choose **Create**. Check the destination and item count, then choose **Copy**. Press `Escape` to return to the tree.
+
+Like **Duplicate**, this copies saved contents, including verified drawings. Copying into the original folder adds ` - Copy` to the name. Your current document stays open.
+
+If a name is taken, choose **Keep both** for a new name or **Skip** to leave that item out. **Merge** combines two folders and checks each child separately. **Replace** overwrites a file. Close any document using the destination first. Leafdown protects existing drawing companions from replacement. To repeat a choice for similar conflicts, check **Apply to all remaining conflicts of this kind**.
+
+**Cancel** stops the remaining work. Check the listed paths before trying again. Items already copied stay in the destination, including any files added during a merge.
+
 ### Select several entries
 
 Hold `Mod` and click each file or folder you want to select without opening it. Hold `Shift` and click the other end of a range. Use `Mod+Shift` to add a range. The short bar on the left still marks the open article.

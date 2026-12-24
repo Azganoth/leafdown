@@ -7,6 +7,7 @@ import {
   type ArticleNavigatorEntryActions,
   type NavigatorEntry,
   type DuplicateControl,
+  type CopyDestination,
   type ArticleNavigatorEntryKind,
 } from "@/features/folder-context";
 import {
@@ -14,6 +15,7 @@ import {
   createDirectoryInFolder,
   deleteFolderEntries,
   duplicateFolderEntries,
+  copyFolderEntries,
   openFolderSearchInDirectory,
   prepareNavigatorLinkDrop,
   renameFolderEntry,
@@ -134,6 +136,57 @@ const duplicateNavigatorEntries = async (entries: NavigatorEntry[], control: Dup
   }
 };
 
+const copyNavigatorEntries = async (
+  entries: NavigatorEntry[],
+  control: DuplicateControl,
+  destination: CopyDestination,
+) => {
+  const title = t("commands.navigator.copyFailed");
+  try {
+    const { copied, skipped, failures, cancelled } = await copyFolderEntries(
+      entries,
+      control,
+      destination,
+    );
+    if (!failures.length && !skipped.length && !cancelled) {
+      notifySuccess(
+        t("commands.navigator.copied", { count: copied.length, path: destination.parent }),
+      );
+      return;
+    }
+    if (!failures.length && !skipped.length && !copied.length) return;
+    const details = [
+      ...copied.map((path) => t("commands.navigator.completedItem", { path })),
+      ...skipped.map((path) => t("commands.navigator.skippedItem", { path })),
+      ...failures.map(({ entry, error }) => {
+        if (!isFolderEntryError(error)) handleUnexpectedError(error, "copyNavigatorEntries");
+        const message = getFolderEntryErrorMessage(error, { title });
+        const failedPath = isFolderEntryError(error) && "path" in error ? error.path : entry.path;
+        return [
+          t("commands.navigator.failedItem", { path: entry.path }),
+          failedPath !== entry.path && failedPath !== message.description ? failedPath : null,
+          message.title,
+          message.description,
+        ]
+          .filter(Boolean)
+          .join("\n");
+      }),
+    ];
+    await requestConfirmation({
+      title: t(cancelled ? "commands.navigator.copyStopped" : "commands.navigator.copyReport"),
+      message: t("commands.navigator.copySummary", {
+        copied: copied.length,
+        skipped: skipped.length,
+        failed: failures.length,
+      }),
+      detail: details.join("\n\n"),
+      confirmLabel: t("ui.dialog.close"),
+    });
+  } catch (error) {
+    notifyFolderEntryFailure(title, error, "copyNavigatorEntries");
+  }
+};
+
 export const copyFilePath = (path: string) => copyNavigatorText(path, "path");
 
 const copyNavigatorText = async (text: string, format: "path" | "text") => {
@@ -168,6 +221,7 @@ export const ARTICLE_NAVIGATOR_ENTRY_ACTIONS: ArticleNavigatorEntryActions = {
   createEntry: createNavigatorEntry,
   deleteEntries: deleteNavigatorEntries,
   duplicateEntries: duplicateNavigatorEntries,
+  copyEntries: copyNavigatorEntries,
   prepareMarkdownLink: prepareMarkdownFileLink,
   formatWikiLinks: formatWikiFileLinks,
   openExternally: (folderPath, path) => {

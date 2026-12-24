@@ -31,6 +31,7 @@ import {
   createDirectoryInFolder,
   deleteFolderEntries,
   duplicateFolderEntries,
+  copyFolderEntries,
   renameFolderEntry,
 } from "./folderEntryWorkflows";
 
@@ -378,6 +379,94 @@ describe("folder entry workflows", () => {
       expect(requestDecision).toHaveBeenCalledTimes(decision === "alternate" ? 2 : 1);
     },
   );
+
+  it("keeps completed merge children and separates protected conflicts, failures and cancellation", async () => {
+    const parent = "D:/Other";
+    const path = parent + "/docs";
+    const activeDocument = createSavedDocument();
+    setDefaultSession({ folderContext, activeDocument });
+    const children = ["a", "b", "c", "d", "e", "f"].map((name) => ({
+      kind: "file" as const,
+      path: TEST_NESTED_DIRECTORY_PATH + "/" + name,
+    }));
+    const failed = { kind: "permissionDenied", path: children[3].path, message: "denied" };
+    const resolve = vi
+      .fn()
+      .mockResolvedValueOnce({ choice: "merge", applyAll: true })
+      .mockResolvedValueOnce({ choice: "replace", applyAll: true })
+      .mockResolvedValueOnce({ choice: "skip", applyAll: true });
+    const versions: string[] = [];
+    const progressResets: number[] = [];
+    const progress = control();
+    mockFolderEntryCommands({
+      duplicateFolderEntry: ({ request }) => {
+        if (request.mode === "inspect") return { kind: "ready" };
+        const resolution = request.destination?.resolution;
+        if (request.directory)
+          return resolution?.kind === "merge"
+            ? { kind: "merge", path, children }
+            : { kind: "conflict", path, merge: true, fingerprint: null };
+        const name = request.path.slice(-1);
+        if (name === "d") return Promise.reject(failed);
+        if (name === "e") return { kind: "cancelled" };
+        if (resolution?.kind === "replace") {
+          progressResets.push(progress.onProgress.mock.calls.length);
+          versions.push(resolution.fingerprint);
+          return { kind: "copied", path: request.destination?.parent + "/" + name };
+        }
+        return {
+          kind: "conflict",
+          path: path + "/" + name,
+          merge: false,
+          fingerprint: name === "c" ? null : name,
+        };
+      },
+    });
+    const result = await copyFolderEntries([...entries], progress, { parent, resolve });
+    expect(versions).toEqual(["a", "b"]);
+    expect(progressResets).toEqual([3, 3]);
+    expect(resolve).toHaveBeenCalledTimes(3);
+    expect(result).toEqual({
+      copied: [path + "/a", path + "/b"],
+      skipped: [children[2].path],
+      failures: [{ entry: children[3], error: failed }],
+      cancelled: true,
+    });
+    expect(useSessionStore.getState().activeDocument).toEqual(activeDocument);
+    expect(countTauriApiCalls("scanMarkdownFolder")).toBe(1);
+    expect(countTauriApiCalls("duplicateFolderEntry")).toBe(10);
+  });
+
+  it("keeps both without replacing another selected source and stops at Cancel", async () => {
+    const resolve = vi
+      .fn()
+      .mockResolvedValueOnce({ choice: "keepBoth", applyAll: false })
+      .mockResolvedValueOnce({ choice: "cancel", applyAll: false });
+    setDefaultSession({ folderContext });
+    mockFolderEntryCommands({
+      duplicateFolderEntry: ({ request }) =>
+        request.destination?.resolution?.kind === "keepBoth"
+          ? { kind: "copied", path: CREATED_ARTICLE_PATH }
+          : {
+              kind: "conflict",
+              path: TEST_MARKDOWN_FILE_PATH,
+              merge: false,
+              fingerprint: "version",
+            },
+    });
+    const result = await copyFolderEntries(
+      [{ kind: "file", path: TEST_NESTED_MARKDOWN_FILE_PATH }, entries[1]],
+      control(),
+      { parent: TEST_NOTES_FOLDER_PATH, resolve },
+    );
+    expect(result.cancelled).toBe(true);
+    expect(result.copied).toEqual([CREATED_ARTICLE_PATH]);
+    expect(resolve).toHaveBeenCalledWith(
+      TEST_NESTED_MARKDOWN_FILE_PATH,
+      expect.objectContaining({ fingerprint: null }),
+    );
+    expect(countTauriApiCalls("duplicateFolderEntry")).toBe(3);
+  });
 
   it("keeps completed copies on cancellation and reports the exact failed path", async () => {
     setDefaultSession({ folderContext });

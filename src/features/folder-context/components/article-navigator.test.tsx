@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { open } from "@tauri-apps/plugin-dialog";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { prepareMarkdownFileLink, formatWikiFileLinks } from "@/features/editor";
@@ -24,6 +25,7 @@ import {
   waitFor,
   within,
 } from "@/test/utils/react";
+import { mockTauriApi } from "@/test/utils/tauriApi";
 import { hoverAndQueryTooltip, hoverTooltip, setCutShort } from "@/test/utils/tooltip";
 
 import { useArticleNavigatorStore } from "../stores/articleNavigator";
@@ -1086,6 +1088,7 @@ const createEntryActions = (): ArticleNavigatorEntryActions => ({
   createEntry: vi.fn(async (): Promise<ArticleNavigatorEntryActionResult> => ({
     outcome: "cancelled",
   })),
+  copyEntries: vi.fn(async () => {}),
   duplicateEntries: vi.fn(async () => []),
   deleteEntries: vi.fn(async () => []),
   prepareMarkdownLink: prepareMarkdownFileLink,
@@ -1256,7 +1259,10 @@ describe("article-navigator entry actions", () => {
     first.focus();
     await user.keyboard("{Shift>}{ArrowDown}{F10}{/Shift}");
     await screen.findByRole("menu", { name: "Selection actions" });
-    expectMenuGroups([["Copy as"], ["Duplicate"], ["Delete"]], ["Deselect", "Selection"]);
+    expectMenuGroups(
+      [["Copy as"], ["Duplicate", "Copy to…"], ["Delete"]],
+      ["Deselect", "Selection"],
+    );
     await user.keyboard("{Escape}");
     await waitFor(() => expect(second).toHaveFocus());
     await user.keyboard("{ContextMenu}");
@@ -1278,6 +1284,82 @@ describe("article-navigator entry actions", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(directory).toHaveFocus());
     expect(screen.getAllByRole("treeitem", { selected: true })).toEqual([first, second]);
+  });
+
+  it("filters destination folders, creates one inside the selection and copies without opening it", async () => {
+    const { user, actions } = renderNavigatorWithActions();
+    mockTauriApi({
+      copyDestinationDirectory: ({ parentPath, name }) => parentPath + "/" + name,
+    });
+    const original = screen.getByRole("treeitem", { name: "readme.md" });
+    await user.pointer({ keys: "[MouseRight]", target: original });
+    await user.click(await screen.findByRole("menuitem", { name: "Copy to…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Copy one item" });
+    const search = within(dialog).getByRole("searchbox");
+    await waitFor(() => expect(search).toHaveFocus());
+    expect(within(dialog).getAllByRole("radio")).toHaveLength(3);
+    await user.type(search, "DOC");
+    expect(within(dialog).getAllByRole("radio")).toHaveLength(1);
+    await user.click(within(dialog).getByRole("radio", { name: "docs" }));
+    await user.click(within(dialog).getByRole("button", { name: "New folder" }));
+    await user.type(within(dialog).getByLabelText("Folder name"), "Drafts{Enter}");
+    expect(await screen.findByRole("radio", { name: "docs/Drafts" })).toBeChecked();
+    await user.click(within(dialog).getByRole("button", { name: "Copy" }));
+    expect(actions.copyEntries).toHaveBeenCalledWith(
+      [{ kind: "file", path: TEST_MARKDOWN_FILE_PATH }],
+      expect.anything(),
+      expect.objectContaining({ parent: TEST_NESTED_DIRECTORY_PATH + "/Drafts" }),
+    );
+    await waitFor(() => expect(original).toHaveFocus());
+  });
+
+  it("disables the selected folder and browsed descendants and restores focus on Escape", async () => {
+    const { user, actions } = renderNavigatorWithActions();
+    const original = screen.getByRole("treeitem", { name: "docs" });
+    original.focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.click(await screen.findByRole("menuitem", { name: "Copy to…" }));
+    expect(await screen.findByRole("radio", { name: "docs" })).toBeDisabled();
+    vi.mocked(open).mockResolvedValueOnce("c:/notes/docs/sub");
+    await user.click(screen.getByRole("button", { name: "Browse…" }));
+    expect(screen.getByRole("button", { name: "Copy" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "New folder" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(original).toHaveFocus());
+    expect(actions.copyEntries).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Keep both", "keepBoth"],
+    ["Skip", "skip"],
+    ["Replace", "replace"],
+    ["Merge", "merge"],
+    ["Cancel", "cancel"],
+  ])("chooses %s at an external destination", async (label, choice) => {
+    const { user, actions } = renderNavigatorWithActions();
+    const decision = vi.fn();
+    vi.mocked(actions.copyEntries).mockImplementation(async ([entry], _control, destination) => {
+      decision(
+        await destination.resolve(entry.path, {
+          kind: "conflict",
+          path: destination.parent + "/readme.md",
+          merge: choice === "merge",
+          fingerprint: choice === "merge" ? null : "hash",
+        }),
+      );
+    });
+    mockTauriApi({ copyDestinationDirectory: ({ parentPath }) => parentPath });
+    vi.mocked(open).mockResolvedValueOnce("D:/Archive");
+    const original = screen.getByRole("treeitem", { name: "readme.md" });
+    await user.pointer({ keys: "[MouseRight]", target: original });
+    await user.click(await screen.findByRole("menuitem", { name: "Copy to…" }));
+    await user.click(screen.getByRole("button", { name: "Browse…" }));
+    expect(screen.getByRole("radio", { name: "D:/Archive" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    await user.click(await screen.findByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: label }));
+    expect(decision).toHaveBeenCalledWith({ choice, applyAll: choice !== "cancel" });
+    await waitFor(() => expect(original).toHaveFocus());
   });
 
   it("waits for the duplicate result before returning focus to the source when nothing was copied", async () => {
@@ -1506,7 +1588,7 @@ describe("article-navigator entry actions", () => {
     expectMenuGroups([
       ["Open", "Open in background tab"],
       ["Copy as"],
-      ["Duplicate"],
+      ["Duplicate", "Copy to…"],
       ["Open file location"],
       ["Rename", "Delete"],
     ]);
@@ -1579,7 +1661,7 @@ describe("article-navigator entry actions", () => {
       ["New file", "New folder"],
       ["Find in this folder...", "Replace in this folder..."],
       ["Copy as"],
-      ["Duplicate"],
+      ["Duplicate", "Copy to…"],
       ["Open folder location"],
       ["Rename", "Delete"],
     ]);
@@ -1617,7 +1699,7 @@ describe("article-navigator entry actions", () => {
     expectMenuGroups([
       ["Open externally"],
       ["Copy as"],
-      ["Duplicate"],
+      ["Duplicate", "Copy to…"],
       ["Open file location"],
       ["Rename", "Delete"],
     ]);

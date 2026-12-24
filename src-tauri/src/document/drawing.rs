@@ -470,7 +470,7 @@ pub(crate) fn independent_pair(
     let text = read(&path, MAX_MARKDOWN_FILE_SIZE_BYTES)?.ok_or(io::ErrorKind::NotFound)?;
     check(read(&sibling(&path), LIMIT)?.as_ref() == Some(&bytes))?;
     scene.id = uuid::Uuid::new_v4().to_string();
-    scene.owner = owner(destination)?.to_owned();
+    scene.owner = owner(&target(destination)?)?.to_owned();
     let drawing = serde_json::to_vec(&scene)?;
     parse(&drawing, &scene.owner)?;
     Ok(Some(IndependentPair { text, drawing }))
@@ -480,16 +480,19 @@ pub(crate) fn publish_copy(
     root: &Path,
     destination: &Path,
     pair: &IndependentPair,
+    confirmed: Option<&str>,
 ) -> io::Result<()> {
     let path = target(destination)?;
     check(
-        read(&path, MAX_MARKDOWN_FILE_SIZE_BYTES)?.is_none()
+        digest(&read(&path, MAX_MARKDOWN_FILE_SIZE_BYTES)?).as_deref() == confirmed
             && read(&sibling(&path), LIMIT)?.is_none(),
     )?;
+    parse(&pair.drawing, owner(&path)?)?;
     let mut staged = stage_file(&path, |file| file.write_all(&pair.text))?;
     Journal {
+        new_lineage: confirmed.is_some(),
         path,
-        before_text: None,
+        before_text: confirmed.map(str::to_owned),
         before_drawing: None,
         text: STANDARD.encode(&pair.text),
         drawing: STANDARD.encode(&pair.drawing),
@@ -760,6 +763,8 @@ impl Change {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Journal {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    new_lineage: bool,
     path: PathBuf,
     before_text: Option<String>,
     before_drawing: Option<String>,
@@ -790,13 +795,20 @@ impl Journal {
     }
 
     fn hash(&self) -> io::Result<String> {
-        Ok(fingerprint_bytes(&serde_json::to_vec(&(
+        let fields = (
             &self.path,
             &self.before_text,
             &self.before_drawing,
             &self.text,
             &self.drawing,
-        ))?))
+        );
+        // Keep the original checksum for pre-existing save journals.
+        let bytes = if self.new_lineage {
+            serde_json::to_vec(&(fields, self.new_lineage))?
+        } else {
+            serde_json::to_vec(&fields)?
+        };
+        Ok(fingerprint_bytes(&bytes))
     }
 
     fn finish(
@@ -828,7 +840,9 @@ impl Journal {
         let current = read(path, MAX_MARKDOWN_FILE_SIZE_BYTES)?;
         let existing = read(&companion, LIMIT)?;
         let ready = existing.as_deref() == Some(&drawing);
-        let done = current.as_deref() == Some(&text);
+        // Replacing identical prose must still give a copied drawing a new file identity.
+        let done = current.as_deref() == Some(&text)
+            && !(self.new_lineage && digest(&current) == self.before_text);
         if !(ready && done) {
             let original_text = digest(&current) == self.before_text;
             let original_pair =
@@ -858,7 +872,9 @@ impl Journal {
                     staged.publish(path, current.is_some())?;
                 } else {
                     let mut next = stage_file(path, |f| f.write_all(&text))?;
-                    before_replay(path, next.path(), &fingerprint_bytes(&text));
+                    if !self.new_lineage {
+                        before_replay(path, next.path(), &fingerprint_bytes(&text));
+                    }
                     check(
                         read(path, MAX_MARKDOWN_FILE_SIZE_BYTES)? == current
                             && read(&companion, LIMIT)?.as_deref() == Some(&drawing),
@@ -929,6 +945,7 @@ pub(crate) fn publish(
     }
     check(!change.ink_only || current.as_deref() == Some(text))?;
     Journal {
+        new_lineage: false,
         path,
         before_text: digest(&current),
         before_drawing: digest(&existing),
@@ -1120,6 +1137,7 @@ pub(crate) fn interrupt_copy(root: &Path, path: &Path, companion: bool) {
     let path = target(path).unwrap();
     let data=serde_json::to_vec(&serde_json::json!({"format":"leafdown-drawing","version":1,"id":"s","owner":owner(&path).unwrap(),"frames":[],"objects":[],"assets":[]})).unwrap();
     let mut journal = Journal {
+        new_lineage: false,
         path: path.clone(),
         before_text: None,
         before_drawing: None,
@@ -1144,6 +1162,7 @@ pub(crate) fn interrupt_after_companion(root: &Path, path: &Path) {
     let path = target(path).unwrap();
     let drawing=br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"a.md","frames":[],"objects":[],"assets":[]}"#;
     let mut journal = Journal {
+        new_lineage: false,
         path: path.clone(),
         before_text: Some(fingerprint_bytes(&fs::read(&path).unwrap())),
         before_drawing: None,
@@ -1167,6 +1186,38 @@ mod tests {
     use crate::test_utils::TestDirectory;
 
     const DATA:&[u8]=br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"a.md","frames":[],"objects":[],"assets":[]}"#;
+    #[test]
+    fn replay_of_a_replacement_copy_does_not_carry_over_the_previous_lineage() {
+        for original in ["before", "same"] {
+            let folder = TestDirectory::new("replay-copy");
+            let path = target(&folder.write_file_with_content("a.md", original)).unwrap();
+            let prior = folder.path("original");
+            fs::hard_link(&path, &prior).unwrap();
+            let mut journal = Journal {
+                new_lineage: true,
+                path: path.clone(),
+                before_text: Some(fingerprint_bytes(original.as_bytes())),
+                before_drawing: None,
+                text: STANDARD.encode("same"),
+                drawing: STANDARD.encode(DATA),
+                checksum: String::new(),
+            };
+            journal.checksum = journal.hash().unwrap();
+            let file = journal_path(&folder.path, &path);
+            fs::write(&file, serde_json::to_vec(&journal).unwrap()).unwrap();
+            fs::write(sibling(&path), DATA).unwrap();
+            let result = recover_with_history(&folder.path, &path, |_, _, _| {
+                panic!("unexpected history reassociation")
+            })
+            .unwrap();
+            assert!(result.is_none());
+            assert!(!file.exists());
+            assert_eq!(fs::read(&path).unwrap(), b"same");
+            assert_eq!(verified(&path).unwrap().unwrap(), DATA);
+            assert!(!crate::revision_history::same_file(&path, &prior).unwrap());
+        }
+    }
+
     #[test]
     fn recovers_a_duplicate_interrupted_after_the_companion_without_replacing_a_new_file() {
         for collision in [false, true] {
@@ -1283,6 +1334,7 @@ mod tests {
             let dir = TestDirectory::new("drawing-recovery");
             let path = target(&dir.write_file_with_content("a.md", b"old")).unwrap();
             let mut journal = Journal {
+                new_lineage: false,
                 path: path.clone(),
                 before_text: Some(fingerprint_bytes(b"old")),
                 before_drawing: None,
@@ -1356,6 +1408,7 @@ mod tests {
         let file = journal_path(&dir.path, &path);
         assert!(!file.exists());
         let mut journal = Journal {
+            new_lineage: false,
             path: path.clone(),
             before_text: Some(fingerprint_bytes(b"old")),
             before_drawing: None,

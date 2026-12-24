@@ -716,6 +716,14 @@ fn folder_entry_commands_return_paths_the_folder_scan_reports() {
         .expect("command should create a directory"),
     );
     let directory_path = json_string(&directory, "path").to_owned();
+    let nested = tauri::async_runtime::block_on(folder::duplicate::copy_destination_directory(
+        root.path.clone(),
+        Path::new(&directory_path).to_owned(),
+        vec![],
+        Some("copies".into()),
+    ))
+    .unwrap();
+    assert!(Path::new(&nested).is_dir());
     let article = serialized(
         tauri::async_runtime::block_on(folder::create_folder_file(
             root_path_string.clone(),
@@ -1097,7 +1105,18 @@ fn duplicate_request_and_outcomes_use_navigator_paths() {
         "folderPath": "C:/Notes", "path": "C:/Notes/drafts", "directory": true,
         "ignoredDirectories": [".git"], "mode": "inspect"
     });
-    assert!(serde_json::from_value::<Request>(request).is_ok());
+    assert!(serde_json::from_value::<Request>(request.clone()).is_ok());
+    let mut copy = request;
+    copy["destination"] = serde_json::json!({"parent":"D:/Archive", "protectedPaths":[], "resolution":{"kind":"keepBoth"}});
+    assert!(serde_json::from_value::<Request>(copy).is_ok());
+    assert_eq!(
+        serialized(Outcome::Conflict {
+            path: "file".into(),
+            merge: false,
+            fingerprint: Some("hash".into())
+        }),
+        serde_json::json!({"kind":"conflict","path":"file","merge":false,"fingerprint":"hash"})
+    );
     assert_eq!(
         serialized(folder::FolderEntryError::CopyRecoveryRequired {
             path: "a.md".into(),

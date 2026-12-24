@@ -287,6 +287,21 @@ describe("desktop article navigator actions", () => {
     await $('[role="dialog"][aria-label="Bookmarks"]').waitForDisplayed({ reverse: true });
 
     await openRowMenu("idea.md");
+    await chooseMenuItem("Copy to…");
+    const search = $('input[aria-label="Search folders"]');
+    await search.waitForDisplayed();
+    await browser.waitUntil(() => search.isFocused());
+    await search.setValue("archive");
+    await $('[role="dialog"] input[type="radio"]').click();
+    await $("aria/Copy").click();
+    const archived = path.join(notesPath, "archive", "idea.md");
+    await waitForPath(archived, true);
+    expect(await readFile(archived)).toEqual(await readFile(path.join(notesPath, "idea.md")));
+    await browser.waitUntil(async () => (await findTreeItem("idea.md")).isFocused());
+    await expect(await findTreeItem("readme.md")).toHaveAttribute("aria-current", "page");
+    expect(await countDocumentTabs()).toBe(1);
+
+    await openRowMenu("idea.md");
     await chooseMenuItem("Duplicate");
     await replaceName("File name", "idea - Copy", "unused");
     await browser.keys("Escape");

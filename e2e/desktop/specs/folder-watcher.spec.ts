@@ -1,5 +1,5 @@
 import { $, $$, browser, expect } from "@wdio/globals";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { waitForDiagnosticRecord } from "../support/diagnostics.js";
@@ -107,6 +107,7 @@ describe("desktop folder context watcher", () => {
     await expect(await findTreeItem("watcher-assets")).toHaveAttribute("aria-expanded", "false");
     await expect(await findTreeItem("watcher-empty")).not.toHaveAttribute("aria-expanded");
 
+    const expectedOpenPath = await realpath(unsupportedPath);
     await unsupportedRow.click();
     await expect(unsupportedRow).toBeFocused();
     await expect(unsupportedRow).toHaveAttribute("aria-selected", "true");
@@ -127,7 +128,7 @@ describe("desktop folder context watcher", () => {
         record.event === "desktopE2eOpenerSuppressed" &&
         record.command === "openPath" &&
         typeof record.request === "string" &&
-        path.normalize(record.request) === path.normalize(unsupportedPath),
+        path.normalize(record.request) === expectedOpenPath,
     );
     await expect($('[data-testid=active-document-host] [contenteditable="true"]')).toHaveText(
       expect.stringContaining(folder.addedMarker),

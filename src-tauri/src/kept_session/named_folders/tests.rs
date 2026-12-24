@@ -44,7 +44,7 @@ fn keep(session: &KeptSession, label: &str, id: &str, root: &str) {
         )
         .unwrap();
     session
-        .create_named(label, id.into(), id.into(), root.into(), false)
+        .create_named(Some(label), id.into(), id.into(), root.into(), false)
         .unwrap();
 }
 
@@ -53,12 +53,14 @@ fn switching_and_restart_share_one_state_and_restore_tab_order_and_drafts() {
     let (directory, session, documents) = setup();
     keep(&session, "main", "personal", r"C:\Notes");
     let original = session.inner().entries[0].window.clone();
-    session.select_named("main", None, &documents).unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
     let restarted = KeptSession::default();
     restarted.load(directory.path.clone());
     assert!(restarted.take("main", || "unexpected".into()).0.is_none());
     let (restored, focused) = restarted
-        .select_named("main", Some("personal"), &documents)
+        .select_named("main", Some("personal"), &documents, false)
         .unwrap();
     let restored = restored.unwrap();
     assert!(focused.is_none());
@@ -78,7 +80,11 @@ fn failed_parking_retains_current_ownership_and_persisted_drafts() {
     let previous = fs::read(directory.path("session.json")).unwrap();
     fs::remove_file(directory.path("session.json")).unwrap();
     fs::create_dir(directory.path("session.json")).unwrap();
-    assert!(session.select_named("main", None, &documents).is_err());
+    assert!(
+        session
+            .select_named("main", None, &documents, false)
+            .is_err()
+    );
     assert_eq!(session.inner().context_id("main"), Some("personal"));
     assert_eq!(session.inner().entries[0].window.state["activeTabIndex"], 1);
     assert_eq!(
@@ -124,7 +130,9 @@ fn a_failed_snapshot_report_never_replaces_the_current_record() {
 fn only_one_concurrent_selection_claims_a_parked_folder() {
     let (_directory, session, documents) = setup();
     keep(&session, "main", "personal", r"C:\Notes");
-    session.select_named("main", None, &documents).unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
     let session = Arc::new(session);
     let documents = Arc::new(documents);
     let barrier = Arc::new(Barrier::new(2));
@@ -137,7 +145,7 @@ fn only_one_concurrent_selection_claims_a_parked_folder() {
             thread::spawn(move || {
                 barrier.wait();
                 session
-                    .select_named(label, Some("personal"), &documents)
+                    .select_named(label, Some("personal"), &documents, false)
                     .unwrap()
                     .1
             })
@@ -160,11 +168,168 @@ fn only_one_concurrent_selection_claims_a_parked_folder() {
 }
 
 #[test]
+fn selecting_a_nested_path_creates_one_session_without_a_bookmark() {
+    let (directory, session, documents) = setup();
+    let nested = directory.create_directory("nested");
+    let path = nested.to_str().unwrap();
+    keep(&session, "main", "parent", directory.path.to_str().unwrap());
+    let source = session.inner().entries[0].window.clone();
+    let session = Arc::new(session);
+    let documents = Arc::new(documents);
+    let barrier = Arc::new(Barrier::new(2));
+    let selections: Vec<_> = thread::scope(|scope| {
+        ["window-2", "window-3"]
+            .map(|label| {
+                let session = &session;
+                let documents = &documents;
+                let barrier = &barrier;
+                scope.spawn(move || {
+                    barrier.wait();
+                    (
+                        label,
+                        session.select_folder_path(label, path, documents).unwrap(),
+                    )
+                })
+            })
+            .into_iter()
+            .map(|worker| worker.join().unwrap())
+            .collect()
+    });
+    let (owner, restored) = selections
+        .iter()
+        .find_map(|(label, (restored, _))| restored.as_ref().map(|window| (*label, window)))
+        .unwrap();
+    assert_eq!(restored.state["folderPath"], path);
+    assert_eq!(restored.state["tabs"], json!([]));
+    assert!(
+        selections
+            .iter()
+            .any(|(_, (_, focused))| focused.as_deref() == Some(owner))
+    );
+    let inner = session.inner();
+    assert_eq!(inner.named_snapshot().folders.len(), 1);
+    assert_eq!(inner.named_snapshot().sessions.len(), 2);
+    assert_eq!(inner.entries[0].window, source);
+}
+
+#[test]
+fn preexisting_ordinary_folder_window_takes_precedence_over_creating_a_session() {
+    let (directory, session, documents) = setup();
+    let path = directory.path.to_str().unwrap();
+    documents.set_folder_path("main", Some(format!("{path}/")));
+    let (restored, focus) = session
+        .select_folder_path("window-2", path, &documents)
+        .unwrap();
+    assert!(restored.is_none());
+    assert_eq!(focus.as_deref(), Some("main"));
+    assert!(session.inner().entries.is_empty());
+
+    session
+        .create_named(None, "notes".into(), "Notes".into(), path.into(), false)
+        .unwrap();
+    let (restored, focus) = session
+        .select_named("window-2", Some("notes"), &documents, true)
+        .unwrap();
+    assert!(restored.is_none());
+    assert_eq!(focus.as_deref(), Some("main"));
+    let (restored, focus) = session
+        .select_folder_path("window-2", path, &documents)
+        .unwrap();
+    assert!(restored.is_none());
+    assert_eq!(focus.as_deref(), Some("main"));
+
+    documents.set_folder_path("main", None);
+    assert!(
+        session
+            .select_folder_path("window-3", path, &documents)
+            .unwrap()
+            .0
+            .is_some()
+    );
+}
+
+#[test]
+fn ordinary_roots_are_available_for_folder_focus_before_their_windows_report() {
+    let (directory, session, _) = setup();
+    let root = directory.path.to_str().unwrap();
+    let nested = directory.create_directory("nested");
+    let nested_path = nested.to_str().unwrap();
+    for (label, path) in [("main", root), ("window-2", nested_path)] {
+        session.report(label, draft_window(path), vec![]).unwrap();
+    }
+
+    let restarted = KeptSession::default();
+    restarted.load(directory.path.clone());
+    let documents = WindowDocuments::default();
+    let (_, windows) =
+        restarted.take_with_documents("main", || "window-2".into(), Some(&documents));
+    assert_eq!(windows, ["window-2"]);
+    let (restored, focus) = restarted
+        .select_folder_path("window-3", nested_path, &documents)
+        .unwrap();
+    assert!(restored.is_none());
+    assert_eq!(focus.as_deref(), Some("window-2"));
+    assert!(restarted.inner().named_snapshot().sessions.is_empty());
+}
+
+#[test]
+fn selecting_a_missing_path_leaves_the_source_and_retained_drafts_in_place() {
+    let (directory, session, documents) = setup();
+    let missing = directory.path("missing");
+    let path = missing.to_str().unwrap();
+    keep(&session, "main", "source", directory.path.to_str().unwrap());
+    let revision = session.inner().revision;
+    assert!(matches!(
+        session.select_folder_path("window-2", path, &documents),
+        Err(KeptSessionError::FolderUnavailable { path: missing, .. }) if missing == path
+    ));
+    let inner = session.inner();
+    assert_eq!(inner.revision, revision);
+    assert_eq!(inner.context_id("main"), Some("source"));
+    assert_eq!(inner.named_snapshot().sessions.len(), 1);
+}
+
+#[test]
+fn opening_an_unbookmarked_path_restores_its_parked_drafts_and_checks_document_ownership() {
+    let (directory, session, documents) = setup();
+    let path = directory.path.to_str().unwrap();
+    keep(&session, "main", "notes", path);
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
+    session
+        .edit_named(
+            "notes",
+            NamedFolderChanges {
+                remove: true,
+                ..Default::default()
+            },
+            &documents,
+        )
+        .unwrap();
+    documents.assign_context("other", vec![(format!("{path}/note.md"), false)]);
+    assert!(matches!(
+        session.select_folder_path("window-2", path, &documents),
+        Err(KeptSessionError::ContextBusy)
+    ));
+    assert!(session.inner().context_id("window-2").is_none());
+    documents.assign_context("other", Vec::new());
+    let (restored, focus) = session
+        .select_folder_path("window-3", path, &documents)
+        .unwrap();
+    let restored = restored.unwrap();
+    assert!(focus.is_none());
+    assert_eq!(restored.context_id.as_deref(), Some("notes"));
+    assert_eq!(restored.snapshots["draft"], "Untitled edits");
+    assert!(session.inner().bookmarks.is_empty());
+}
+
+#[test]
 fn parked_document_rejects_a_copy_even_when_its_file_is_missing() {
     let (directory, session, windows) = setup();
     let root = directory.path.to_str().unwrap();
     keep(&session, "main", "personal", root);
-    session.select_named("main", None, &windows).unwrap();
+    session.select_named("main", None, &windows, false).unwrap();
     let path = directory.path("note.md");
     let request = serde_json::from_value(json!({
         "path": path, "content": "copy", "encoding": {"name":"UTF-8","bom":false}
@@ -187,13 +352,15 @@ fn parked_document_rejects_a_copy_even_when_its_file_is_missing() {
 fn parked_and_active_files_route_to_their_context_under_platform_path_identity() {
     let (_directory, session, documents) = setup();
     keep(&session, "main", "personal", "C:/Notes");
-    session.select_named("main", None, &documents).unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
     assert_eq!(
         session.with_document_owner("main", r"c:\NOTES\NOTE.md", |owner| owner),
         Some("personal".into())
     );
     session
-        .select_named("window-2", Some("personal"), &documents)
+        .select_named("window-2", Some("personal"), &documents, false)
         .unwrap();
     assert_eq!(
         session.with_document_owner("main", "C:/Notes/note.md", |owner| owner),
@@ -218,10 +385,12 @@ fn parked_and_active_files_route_to_their_context_under_platform_path_identity()
 fn selection_respects_files_claimed_by_an_unnamed_window() {
     let (_directory, session, documents) = setup();
     keep(&session, "main", "personal", "C:/Notes");
-    session.select_named("main", None, &documents).unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
     documents.assign_context("other", vec![(r"c:\notes\NOTE.md".into(), true)]);
     assert!(matches!(
-        session.select_named("main", Some("personal"), &documents),
+        session.select_named("main", Some("personal"), &documents, false),
         Err(KeptSessionError::ContextBusy)
     ));
     assert!(session.inner().context_id("main").is_none());
@@ -237,7 +406,7 @@ fn disabling_restart_keeps_named_drafts_but_opens_no_context_next_launch() {
     assert!(restarted.take("main", || "extra".into()).0.is_none());
     assert_eq!(restarted.inner().named_snapshot().folders.len(), 1);
     let restored = restarted
-        .select_named("main", Some("personal"), &documents)
+        .select_named("main", Some("personal"), &documents, false)
         .unwrap()
         .0
         .unwrap();
@@ -253,7 +422,7 @@ fn closing_a_secondary_named_window_parks_it_while_quitting_reopens_it() {
     restarted.load(directory.path.clone());
     assert!(restarted.take("main", || "extra".into()).0.is_none());
     restarted
-        .select_named("main", Some("personal"), &documents)
+        .select_named("main", Some("personal"), &documents, false)
         .unwrap();
     restarted.window_closed("main", true).unwrap();
     let quit_restored = KeptSession::default();
@@ -273,7 +442,9 @@ fn closing_a_secondary_named_window_parks_it_while_quitting_reopens_it() {
 fn crash_reopens_active_contexts_and_leaves_parked_contexts_available() {
     let (directory, session, documents) = setup();
     keep(&session, "main", "personal", "C:/Notes");
-    session.select_named("main", None, &documents).unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
     keep(&session, "window-2", "studies", "C:/Studies");
     let restarted = KeptSession::default();
     restarted.load(directory.path.clone());
@@ -314,7 +485,9 @@ fn unbookmarking_active_work_preserves_ownership_tabs_snapshots_and_document_fil
     session
         .report_context("main", Some("personal"), false, original, vec![])
         .unwrap();
-    session.select_named("main", None, &documents).unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
     let restarted = KeptSession::default();
     restarted.load(directory.path.clone());
     let snapshot = restarted.inner().named_snapshot();
@@ -322,7 +495,7 @@ fn unbookmarking_active_work_preserves_ownership_tabs_snapshots_and_document_fil
     assert!(snapshot.sessions[0].has_unsaved_drafts);
     assert!(snapshot.sessions[0].window_label.is_none());
     let restored = restarted
-        .select_named("main", Some("personal"), &documents)
+        .select_named("main", Some("personal"), &documents, false)
         .unwrap()
         .0
         .unwrap();
@@ -360,7 +533,7 @@ fn adding_another_bookmark_does_not_replace_current_work_and_deduplicates_paths(
     keep(&session, "main", "personal", "C:/Notes");
     session
         .create_named(
-            "main",
+            Some("main"),
             "writing".into(),
             "Writing".into(),
             "C:/Writing".into(),
@@ -371,7 +544,7 @@ fn adding_another_bookmark_does_not_replace_current_work_and_deduplicates_paths(
     assert_eq!(session.inner().named_snapshot().folders.len(), 2);
     assert!(matches!(
         session.create_named(
-            "other",
+            Some("other"),
             "duplicate".into(),
             "Other".into(),
             r"c:\WRITING".into(),
@@ -515,7 +688,9 @@ fn invalid_context_payloads_and_stale_removal_are_rejected_without_mutation() {
         Err(KeptSessionError::InvalidContext)
     ));
     keep(&session, "main", "personal", "C:/Notes");
-    session.select_named("main", None, &documents).unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
     assert!(matches!(
         session.edit_named(
             "personal",
@@ -535,20 +710,24 @@ fn invalid_context_payloads_and_stale_removal_are_rejected_without_mutation() {
 fn parked_file_ownership_matches_unc_paths_and_preserves_unix_case() {
     let (_directory, session, documents) = setup();
     keep(&session, "main", "personal", r"\\Server\Share");
-    session.select_named("main", None, &documents).unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
     assert_eq!(
         session.with_document_owner("main", "//server/share/NOTE.md", |owner| owner),
         Some("personal".into())
     );
     session
-        .select_named("main", Some("personal"), &documents)
+        .select_named("main", Some("personal"), &documents, false)
         .unwrap();
     let mut state = draft_window(r"\\Server\Share");
     state.state["tabs"][0]["path"] = "/Users/Ada/Note.md".into();
     session
         .report_context("main", Some("personal"), true, state, vec![])
         .unwrap();
-    session.select_named("main", None, &documents).unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
     assert_eq!(
         session.with_document_owner("main", "/Users/Ada/Note.md", |owner| owner),
         Some("personal".into())
@@ -567,11 +746,17 @@ fn file_only_bookmarks_survive_clear_and_restart_without_a_folder_session() {
     let path = path.to_string_lossy().into_owned();
     validate_destination(&path, true).unwrap();
     session
-        .create_named("main", "note".into(), "Read".into(), path.clone(), true)
+        .create_named(
+            Some("main"),
+            "note".into(),
+            "Read".into(),
+            path.clone(),
+            true,
+        )
         .unwrap();
     assert_eq!(
         session.create_named(
-            "second",
+            Some("second"),
             "duplicate".into(),
             "Test".into(),
             path.replace('\\', "/").to_lowercase(),
@@ -623,10 +808,12 @@ fn file_only_bookmarks_survive_clear_and_restart_without_a_folder_session() {
 fn file_and_parent_renames_preserve_labels_and_parked_draft_ownership() {
     let (directory, session, documents) = setup();
     keep(&session, "main", "personal", "C:/Notes");
-    session.select_named("main", None, &documents).unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
     session
         .create_named(
-            "main",
+            Some("main"),
             "file".into(),
             "Custom".into(),
             "C:/Notes/note.md".into(),
@@ -698,7 +885,9 @@ fn refuses_a_move_onto_an_absent_file_with_a_parked_draft() {
     session
         .report_context("main", Some("personal"), true, window, vec![])
         .unwrap();
-    session.select_named("main", None, &documents).unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
     let result = session.rename_documents(&from, &to, &documents, || {
         fs::rename(&from, &to).unwrap();
         Ok(())
@@ -710,7 +899,7 @@ fn refuses_a_move_onto_an_absent_file_with_a_parked_draft() {
     assert!(Path::new(&from).exists());
     assert!(!Path::new(&to).exists());
     let restored = session
-        .select_named("main", Some("personal"), &documents)
+        .select_named("main", Some("personal"), &documents, false)
         .unwrap()
         .0
         .unwrap();
@@ -725,7 +914,7 @@ fn normalizes_equivalent_file_spelling_before_creation_and_edits() {
     let (_directory, session, documents) = setup();
     session
         .create_named(
-            "main",
+            Some("main"),
             "one".into(),
             "One".into(),
             "C:/Notes//./one.md".into(),
@@ -739,7 +928,7 @@ fn normalizes_equivalent_file_spelling_before_creation_and_edits() {
     );
     assert_eq!(
         session.create_named(
-            "main",
+            Some("main"),
             "two".into(),
             "Two".into(),
             "C:/Notes/one.md".into(),
@@ -749,7 +938,7 @@ fn normalizes_equivalent_file_spelling_before_creation_and_edits() {
     );
     session
         .create_named(
-            "main",
+            Some("main"),
             "two".into(),
             "Two".into(),
             "C:/Notes/two.md".into(),

@@ -11,7 +11,10 @@ use crate::{
 
 #[test]
 fn named_folder_boundary_uses_camel_case_payloads_and_stable_error_tags() {
-    use crate::kept_session::{KeptSessionError, named_folders::NamedFolderChanges};
+    use crate::kept_session::{
+        KeptSessionError,
+        named_folders::{NamedFolderChanges, NamedFolderSelection},
+    };
 
     let changes = serde_json::from_value::<NamedFolderChanges>(serde_json::json!({
         "name": "Studies", "path": "C:/Moved", "remove": false,
@@ -25,6 +28,14 @@ fn named_folder_boundary_uses_camel_case_payloads_and_stable_error_tags() {
     assert_eq!(
         serde_json::to_value(KeptSessionError::ContextBusy).unwrap(),
         serde_json::json!({ "kind": "contextBusy" })
+    );
+    assert_eq!(
+        serde_json::to_value(NamedFolderSelection::Focused).unwrap(),
+        serde_json::json!({ "kind": "focused" })
+    );
+    assert_eq!(
+        serde_json::to_value(KeptSessionError::FolderWindowUnavailable).unwrap(),
+        serde_json::json!({ "kind": "folderWindowUnavailable" })
     );
     assert_eq!(
         serde_json::to_value(KeptSessionError::DuplicateBookmark).unwrap(),

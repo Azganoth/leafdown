@@ -1,7 +1,7 @@
 import "@/app.css";
 import { setTheme as tauriSetTheme } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { Shell } from "@/components/layout/shell";
 import { UnexpectedErrorBoundary } from "@/components/layout/unexpected-error-boundary";
@@ -52,6 +52,7 @@ const updateTheme = async (theme: SettingsState["theme"]) => {
 };
 
 export function App() {
+  const [sessionRestored, setSessionRestored] = useState(false);
   const droppedPathIndicator = useDroppedPathListener();
 
   useEffect(() => {
@@ -114,6 +115,7 @@ export function App() {
 
     // Restored tabs come before launched documents, which open after them as they would after
     // tabs opened by hand.
+    let active = true;
     const restoreKeptSession = async () => {
       try {
         await restoreKeptWindowSession();
@@ -126,6 +128,7 @@ export function App() {
         );
       } finally {
         disposables.add(followKeptSession());
+        if (active) setSessionRestored(true);
       }
     };
 
@@ -142,6 +145,7 @@ export function App() {
       .catch((error) => handleUnexpectedError(error, "followLaunchDocuments"));
 
     return () => {
+      active = false;
       disposables.dispose();
     };
   }, []);
@@ -214,7 +218,7 @@ export function App() {
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       <UnexpectedErrorBoundary>
-        <Shell />
+        <Shell sessionRestored={sessionRestored} />
       </UnexpectedErrorBoundary>
       <DroppedPathOverlay indicator={droppedPathIndicator} />
       <Toaster timeout={TOAST_TIMEOUT_MS} />

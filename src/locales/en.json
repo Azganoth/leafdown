@@ -925,6 +925,7 @@
   "session.bookmarks.newWindow": "Open in new window",
   "session.bookmarks.failed": "Could not save the bookmark. Try again.",
   "session.bookmarks.busy": "This folder contains documents already open in another session.",
+  "session.bookmarks.windowUnavailable": "The folder’s window is opening or closing. Try again.",
   "session.bookmarks.cancel": "Cancel",
   "session.bookmarks.search": "Search bookmarks…",
   "session.bookmarks.empty": "No bookmarks found.",

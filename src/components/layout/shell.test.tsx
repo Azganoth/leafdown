@@ -27,6 +27,12 @@ import {
 } from "@/test/utils/appStores";
 import { dispatchKeyDown } from "@/test/utils/events";
 import { act, render, renderWithUser, screen, waitFor, within } from "@/test/utils/react";
+import {
+  countInvokeCalls,
+  getLastInvokeArgs,
+  getWindowListenHandler,
+  mockInvokeCommands,
+} from "@/test/utils/tauri";
 import { mockTauriApi, mockTauriApiCommand } from "@/test/utils/tauriApi";
 import { hoverAndQueryTooltip, hoverTooltip, setCutShort } from "@/test/utils/tooltip";
 
@@ -95,6 +101,66 @@ const emptyFolderContext = createEmptyFolderContext({
 });
 
 describe("Shell", () => {
+  it("offers folder shortcuts on a directory row and reflects changes from other windows", async () => {
+    mockInvokeCommands({
+      list_named_folders: () => ({ revision: 1, folders: [], sessions: [] }),
+      open_folder_session_in_new_window: () => undefined,
+    });
+    setDefaultSession({ folderContext: nestedFolderContext });
+    const { user } = renderWithUser(<Shell />);
+    const row = screen.getByRole("treeitem", { name: "docs" });
+    await user.pointer({ keys: "[MouseRight]", target: row });
+    const menu = await screen.findByRole("menu", { name: "Folder actions" });
+    expect(
+      within(menu)
+        .getAllByRole("group")
+        .map((group) =>
+          within(group)
+            .getAllByRole("menuitem")
+            .map((item) => item.textContent?.trim()),
+        ),
+    ).toEqual([
+      ["New file", "New folder"],
+      ["Open in new window", "Bookmark folder"],
+      ["Find in this folder...", "Replace in this folder..."],
+      ["Open folder location"],
+      ["Copy path", "Copy relative path"],
+      ["RenameF2", "Delete"],
+    ]);
+    await user.click(screen.getByRole("menuitem", { name: "Open in new window" }));
+    expect(getLastInvokeArgs("open_folder_session_in_new_window")).toEqual({
+      path: TEST_NESTED_DIRECTORY_PATH,
+    });
+    await waitFor(() => expect(row).toHaveFocus());
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await screen.findByRole("menuitem", { name: "Bookmark folder" });
+
+    const bookmark = {
+      id: "bookmark-1",
+      name: "Docs",
+      path: TEST_NESTED_DIRECTORY_PATH.toUpperCase().replaceAll("/", "\\"),
+      contextId: "session-1",
+      windowLabel: null,
+      hasUnsavedDrafts: true,
+    };
+    const receive = getWindowListenHandler("leafdown://named-folders-changed");
+    act(() => receive({ payload: { revision: 2, folders: [bookmark], sessions: [] } }));
+    expect(screen.getByRole("menuitem", { name: "Remove bookmark" })).toBeVisible();
+    act(() => receive({ payload: { revision: 3, folders: [], sessions: [] } }));
+    expect(screen.getByRole("menuitem", { name: "Bookmark folder" })).toBeVisible();
+    const openItem = screen.getByRole("menuitem", { name: "Open in new window" });
+    await user.keyboard("{Home}{ArrowDown}{ArrowDown}");
+    expect(openItem).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(countInvokeCalls("open_folder_session_in_new_window")).toBe(2);
+
+    const file = screen.getByRole("treeitem", { name: "readme.md" });
+    await user.pointer({ keys: "[MouseRight]", target: file });
+    await screen.findByRole("menu", { name: "File actions" });
+    expect(screen.queryByRole("menuitem", { name: "Open in new window" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Bookmark folder" })).toBeNull();
+  });
+
   it("enables Reopen closed tab in the File menu after a saved tab closes", async () => {
     setDefaultSession({
       activeDocument: createSavedDocument({ content: "# Old" }),

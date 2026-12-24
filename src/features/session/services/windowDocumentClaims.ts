@@ -7,7 +7,7 @@ import { SignalSource } from "@/lib/signal";
 import { notifyError } from "@/lib/toast";
 
 import { useNamedFoldersStore } from "../stores/namedFolders";
-import { useSessionStore, type SessionState } from "../stores/session";
+import { getSessionFolderPath, useSessionStore, type SessionState } from "../stores/session";
 import { claimWindowDocument, setWindowDocuments, type WindowDocument } from "./windowDocumentsApi";
 
 interface PendingClaim {
@@ -115,7 +115,10 @@ export class WindowDocumentsSync implements Disposable {
     );
     this.subscriptions.add(
       useSessionStore.subscribe((state, previous) => {
-        if (state.tabs !== previous.tabs) {
+        if (
+          state.tabs !== previous.tabs ||
+          getSessionFolderPath(state) !== getSessionFolderPath(previous)
+        ) {
           void this.send();
         }
       }),
@@ -147,15 +150,19 @@ export class WindowDocumentsSync implements Disposable {
         if (useNamedFoldersStore.getState().transitioning) {
           return;
         }
-        const documents = collectWindowDocuments(useSessionStore.getState());
-        const key = JSON.stringify(documents);
+        const session = useSessionStore.getState();
+        const documents = collectWindowDocuments(session);
+        const folderPath = useNamedFoldersStore.getState().activeId
+          ? null
+          : getSessionFolderPath(session);
+        const key = JSON.stringify([documents, folderPath]);
 
         if (key === this.lastSentKey && !this.resendRequested) {
           return;
         }
 
         this.resendRequested = false;
-        await setWindowDocuments(documents);
+        await setWindowDocuments(documents, folderPath);
         this.lastSentKey = key;
       }
     } catch (error) {

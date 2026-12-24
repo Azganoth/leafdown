@@ -19,6 +19,8 @@ Choose the outline bookmark to **Bookmark folder**, or the filled bookmark to **
 
 To bookmark a Markdown file, right-click it in the navigator and choose **Bookmark file**. For the active saved document, use **File > Bookmark file**. Choose **Remove bookmark** in the same menu to undo this.
 
+To bookmark a subfolder, right-click its row or focus it and press `Shift+F10`. Choose **Bookmark folder**. The shortcut uses the folder's name and appears in Bookmarks in every window. Choose **Remove bookmark** on the same row to remove the shortcut while keeping its session and drafts.
+
 To add a shortcut anywhere on your computer, choose **Add bookmark…**, then **File** or **Folder**. Type the path or use the picker. Keep the suggested name or enter your own, then choose **Add bookmark**. The destination stays closed.
 
 Choose a file bookmark to open a regular tab in your current folder. From welcome, Leafdown opens the file’s parent folder. If a window already has that tab, Leafdown brings it forward. If a parked session has it, Leafdown restores the session and selects the tab, including unsaved edits. This also applies to **Open in new window**. Bookmarking a file alone does not keep its drafts.
@@ -26,6 +28,8 @@ Choose a file bookmark to open a regular tab in your current folder. From welcom
 File bookmarks follow renames in Leafdown, including changes to a parent folder. If Leafdown cannot open a file, the shortcut stays in the list. Right-click a row (or press `Shift+F10`) for **Edit**, **Remove**, and, below the separator, **Open in new window**. Editing a bookmark's destination changes only the shortcut; it never moves documents or changes the folder already open.
 
 Choose a folder bookmark to open its session with its own tabs and drafts, including untitled notes and documents outside the root. Switching preserves the current retained session first; a failure leaves that work open. Restoring starts a fresh undo history. Entering from an unnamed session asks about its unsaved changes before replacing its tabs. A session already open elsewhere brings its window forward.
+
+Choose **Open in new window** on a folder row to keep browsing the current folder while opening the subfolder's session. This works without a bookmark. If the subfolder is already open, Leafdown brings its window forward.
 
 Removing a folder bookmark keeps its session available when you reopen the folder path. **Recover drafts…**, below Add bookmark, lists closed sessions with unsaved text, even if they no longer have bookmarks or their folders are missing. Recovered documents remain unsaved until you save them. Bookmarks and retained drafts are independent of recent history. **Restore session** controls which windows reopen automatically at startup; turning it off does not discard retained folder drafts. Only **Save** writes a Markdown file.
 

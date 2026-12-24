@@ -1331,6 +1331,7 @@ describe("opening a file another window holds", () => {
     await vi.waitFor(() =>
       expect(getLastTauriApiArgs("setWindowDocuments")).toEqual({
         documents: [{ path: OTHER_MARKDOWN_PATH, unsaved: false }],
+        folderPath: emptyNotesFolderContext.path,
       }),
     );
   });

@@ -4,6 +4,13 @@ import { access, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import {
+  ACTIVE_EDITOR,
+  NAMED_FOLDERS_DIALOG,
+  appendToNamedDraft,
+  closeNamedFolders,
+  openNamedFolders,
+} from "../support/namedFolders.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
   countDocumentTabs,
@@ -11,6 +18,7 @@ import {
   findMenuItem,
   findTreeItem,
   openRecentPath,
+  selectFileMenuItem,
 } from "../support/ui.js";
 
 const execFileAsync = promisify(execFile);
@@ -58,6 +66,13 @@ const waitForPath = (filePath: string, present: boolean) =>
 
 const activeElementText = () =>
   browser.execute(() => globalThis.document.activeElement?.textContent?.trim() ?? "");
+
+const pressMenuKey = (key: string) =>
+  browser.execute((pressedKey) => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: pressedKey, bubbles: true, cancelable: true }),
+    );
+  }, key);
 
 const readPosition = () =>
   browser.execute(() => {
@@ -337,5 +352,107 @@ describe("desktop article navigator actions", () => {
       expect.stringContaining("readme.md"),
     );
     expect(await readPosition()).toEqual(before);
+  });
+
+  it("opens a nested folder by mouse, focuses its owner by keyboard, and keeps both drafts", async () => {
+    const { folderActions } = await getDesktopE2ERunContext();
+    const source = await browser.getWindowHandle();
+    const draft = "Parent folder draft";
+    const nestedDraft = "Nested folder draft";
+    await openRecentPath(folderActions.path);
+    await selectFileMenuItem("New");
+    await appendToNamedDraft(draft);
+
+    const openNotes = async () => {
+      await openRowMenu("notes");
+      await chooseMenuItem("Open in new window");
+    };
+    const findNewWindow = async () => {
+      await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2);
+      const child = (await browser.getWindowHandles()).find((handle) => handle !== source)!;
+      await browser.switchToWindow(child);
+      return child;
+    };
+
+    await openNotes();
+    const child = await findNewWindow();
+    await expect(await findTreeItem("idea.md")).toBeDisplayed();
+    await openNamedFolders();
+    await expect($(NAMED_FOLDERS_DIALOG).$("aria/Bookmark folder")).toBeDisplayed();
+    await closeNamedFolders();
+    await selectFileMenuItem("New");
+    await appendToNamedDraft(nestedDraft);
+
+    await browser.switchToWindow(source);
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(draft));
+    await openRowMenu("notes");
+    await chooseMenuItem("Bookmark folder");
+
+    await browser.switchToWindow(child);
+    await openNamedFolders();
+    await expect($(NAMED_FOLDERS_DIALOG).$("aria/Remove bookmark")).toBeDisplayed();
+    await closeNamedFolders();
+
+    await browser.switchToWindow(source);
+    await openRowMenu("notes");
+    await chooseMenuItem("Remove bookmark");
+    await browser.tauri.execute(
+      ({ core }, label) => core.invoke("plugin:window|set_focus", { label }),
+      source,
+    );
+    await browser.waitUntil(() => browser.execute(() => document.hasFocus()), {
+      timeoutMsg: "The source window did not receive keyboard focus.",
+    });
+    const notes = await findTreeItem("notes");
+    await notes.execute((row) => {
+      row.focus();
+      row.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "F10",
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    const openItem = await findMenuItem((text) => text === "Open in new window");
+    for (const key of ["Home", "ArrowDown", "ArrowDown"]) {
+      await pressMenuKey(key);
+    }
+    await expect(openItem).toBeFocused();
+    await pressMenuKey("Enter");
+    await browser.waitUntil(
+      async () => {
+        const windows = await browser.tauri.execute(
+          ({ core }) =>
+            core.invoke("plugin:wdio|get_window_states") as Promise<
+              { label: string; is_focused: boolean }[]
+            >,
+        );
+        return windows.some((window) => window.label === child && window.is_focused);
+      },
+      {
+        timeoutMsg: "The folder's owner did not receive native focus.",
+      },
+    );
+    expect(new Set(await browser.getWindowHandles())).toEqual(new Set([source, child]));
+
+    await browser.switchToWindow(child);
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(nestedDraft));
+    await openNamedFolders();
+    await expect($(NAMED_FOLDERS_DIALOG).$("aria/Bookmark folder")).toBeDisplayed();
+    await closeNamedFolders();
+    await selectFileMenuItem("Close window");
+    await browser.switchToWindow(source);
+    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1);
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(draft));
+
+    await openNotes();
+    const restored = await findNewWindow();
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(nestedDraft));
+    expect(restored).not.toBe(child);
+    await selectFileMenuItem("Close window");
+    await browser.switchToWindow(source);
+    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1);
   });
 });

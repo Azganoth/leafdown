@@ -760,7 +760,7 @@ describe("article-navigator default listing", () => {
 describe("article-navigator with all files shown", () => {
   beforeEach(() => useArticleNavigatorStore.getState().reset());
 
-  it("shows unsupported files as rows that say Leafdown cannot open them", async () => {
+  it("describes external opening in the asset tooltip and accessible description", async () => {
     const { user } = renderWithUser(
       <ArticleNavigator
         activeArticlePath={null}
@@ -772,10 +772,13 @@ describe("article-navigator with all files shown", () => {
 
     const row = screen.getByRole("treeitem", { name: "manual.pdf" });
 
-    expect(row).toHaveAttribute("aria-description", "Leafdown can only open Markdown files.");
+    expect(row).toHaveAttribute(
+      "aria-description",
+      "Double-click or press Enter to open in the default app.",
+    );
     expect(row).not.toHaveAttribute("title");
     expect((await hoverTooltip(user, row)).textContent).toBe(
-      "manual.pdf\nLeafdown can only open Markdown files.",
+      "manual.pdf\nDouble-click or press Enter to open in the default app.",
     );
     expect(row).toHaveAttribute("aria-selected", "false");
     expect(screen.getByRole("treeitem", { name: "readme.md" })).not.toHaveAttribute(
@@ -808,28 +811,141 @@ describe("article-navigator with all files shown", () => {
     expect(await hoverAndQueryTooltip(user, row)).toBeNull();
   });
 
-  it("focuses an unsupported file without opening it from a click, Enter, or Space", async () => {
+  it("selects an asset separately from focus and sends only deliberate external opens", async () => {
+    const actions = createEntryActions();
     const onOpenArticle = vi.fn();
+    const onOpenBackgroundArticle = vi.fn();
     const { user } = renderWithUser(
       <ArticleNavigator
-        activeArticlePath={null}
+        actions={actions}
+        activeArticlePath={TEST_MARKDOWN_FILE_PATH}
         folderContext={mixedFolderContext}
         onOpenArticle={onOpenArticle}
+        onOpenBackgroundArticle={onOpenBackgroundArticle}
         showAllFiles
       />,
     );
-
     const row = screen.getByRole("treeitem", { name: "manual.pdf" });
+    const article = screen.getByRole("treeitem", { name: "readme.md" });
+    await user.pointer({ keys: "[MouseMiddle]", target: row });
+    expect(article).toHaveAttribute("aria-selected", "true");
     await user.click(row);
-
     expect(row).toHaveFocus();
-    expect(row).toHaveAttribute("tabindex", "0");
-
+    expect(row).toHaveAttribute("aria-selected", "true");
+    expect(article).toHaveAttribute("aria-selected", "false");
+    await user.keyboard("{ArrowDown}");
+    expect(article).toHaveFocus();
+    expect(row).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowUp} ");
+    expect(actions.openExternally).not.toHaveBeenCalled();
     await user.keyboard("{Enter}");
-    await user.keyboard(" ");
-
+    await user.dblClick(row);
+    await user.keyboard("{ContextMenu}");
+    await user.click(await screen.findByRole("menuitem", { name: "Open externally" }));
+    expect(actions.openExternally).toHaveBeenCalledTimes(3);
+    expect(actions.openExternally).toHaveBeenCalledWith(
+      TEST_NOTES_FOLDER_PATH,
+      TEST_NOTES_FOLDER_PATH + "/manual.pdf",
+    );
     expect(onOpenArticle).not.toHaveBeenCalled();
-    expect(row).toHaveFocus();
+    expect(onOpenBackgroundArticle).not.toHaveBeenCalled();
+    await user.click(article);
+    expect(article).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("selects the asset stem with F2 and scopes Delete to the row", async () => {
+    const actions = createEntryActions();
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        actions={actions}
+        activeArticlePath={null}
+        folderContext={mixedFolderContext}
+        onOpenArticle={vi.fn()}
+        showAllFiles
+      />,
+    );
+    const row = screen.getByRole("treeitem", { name: "manual.pdf" });
+    row.focus();
+    await user.keyboard("{F2}");
+    const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "File name" });
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 6]);
+    await user.keyboard("{Delete}book{Enter}");
+    expect(actions.renameEntry).toHaveBeenCalledWith(
+      TEST_NOTES_FOLDER_PATH + "/manual.pdf",
+      "book.pdf",
+      "file",
+    );
+    expect(actions.deleteEntry).not.toHaveBeenCalled();
+    await waitFor(() => expect(row).toHaveFocus());
+    await user.keyboard("{Delete}");
+    expect(actions.deleteEntry).toHaveBeenCalledWith(
+      TEST_NOTES_FOLDER_PATH + "/manual.pdf",
+      "file",
+    );
+  });
+
+  it("leaves only recovery and path actions on a possible drawing", async () => {
+    const actions = createEntryActions();
+    const name = "lost.md.drawing.json";
+    const tree = createArticleTree({
+      children: [
+        {
+          kind: "unsupportedFile",
+          name,
+          path: TEST_NOTES_FOLDER_PATH + "/" + name,
+          restriction: "possibleDrawing",
+        },
+      ],
+    });
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        actions={actions}
+        activeArticlePath={null}
+        folderContext={createEmptyFolderContext({ tree })}
+        onOpenArticle={vi.fn()}
+        showAllFiles
+      />,
+    );
+    const row = screen.getByRole("treeitem", { name });
+    expect(row).toHaveAccessibleDescription(/Possible drawing file/u);
+    await user.dblClick(row);
+    await user.keyboard("{Enter}{F2}{Delete}{ContextMenu}");
+    expect(actions.openExternally).not.toHaveBeenCalled();
+    expect(actions.deleteEntry).not.toHaveBeenCalled();
+    expect(await screen.findByRole("menu")).toBeInTheDocument();
+    expectMenuGroups([["Open file location"], ["Copy path", "Copy relative path"]]);
+  });
+
+  it("selects and focuses a newly created asset after refresh without opening it", async () => {
+    const actions = createEntryActions();
+    const path = TEST_NOTES_FOLDER_PATH + "/manual.pdf";
+    vi.mocked(actions.createEntry).mockResolvedValue({ outcome: "applied", path });
+    const props = {
+      actions,
+      activeArticlePath: TEST_MARKDOWN_FILE_PATH,
+      onOpenArticle: vi.fn(),
+      showAllFiles: true,
+    };
+    const { user, rerender } = renderWithUser(
+      <ArticleNavigator {...props} folderContext={folderContext} />,
+    );
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("tree") });
+    await user.click(await screen.findByRole("menuitem", { name: "New file" }));
+    await screen.findByRole("textbox", { name: "File name" });
+    await user.keyboard("manual.pdf{Enter}");
+    await waitFor(() =>
+      expect(actions.createEntry).toHaveBeenCalledWith(
+        TEST_NOTES_FOLDER_PATH,
+        "file",
+        "manual.pdf",
+      ),
+    );
+    rerender(<ArticleNavigator {...props} folderContext={mixedFolderContext} />);
+    const row = screen.getByRole("treeitem", { name: "manual.pdf" });
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(row).toHaveAttribute("aria-selected", "true");
+    expect(actions.openExternally).not.toHaveBeenCalled();
+    expect(props.onOpenArticle).not.toHaveBeenCalled();
   });
 
   it("tells a folder of unsupported files from an empty folder", async () => {
@@ -902,6 +1018,7 @@ const createEntryActions = (): ArticleNavigatorEntryActions => ({
     outcome: "cancelled",
   })),
   deleteEntry: vi.fn(),
+  openExternally: vi.fn(),
   renameEntry: vi.fn(async (): Promise<ArticleNavigatorEntryActionResult> => ({
     outcome: "cancelled",
   })),
@@ -953,7 +1070,7 @@ describe("article-navigator entry actions", () => {
       ["Open", "Open in background tab"],
       ["Open file location"],
       ["Copy path", "Copy relative path"],
-      ["Rename", "Delete"],
+      ["RenameF2", "Delete"],
     ]);
   });
 
@@ -1025,7 +1142,7 @@ describe("article-navigator entry actions", () => {
       ["Find in this folder...", "Replace in this folder..."],
       ["Open folder location"],
       ["Copy path", "Copy relative path"],
-      ["Rename", "Delete"],
+      ["RenameF2", "Delete"],
     ]);
 
     await user.click(screen.getByRole("menuitem", { name: "Find in this folder..." }));
@@ -1039,7 +1156,7 @@ describe("article-navigator entry actions", () => {
     expect(actions.searchFolder).toHaveBeenCalledWith(TEST_NESTED_DIRECTORY_PATH, "replace");
   });
 
-  it("offers location and path actions, but no open, rename, or delete, on an unsupported file", async () => {
+  it("offers external opening, location, path, rename and delete on assets", async () => {
     const actions = createEntryActions();
     const { user } = renderWithUser(
       <ArticleNavigator
@@ -1058,7 +1175,12 @@ describe("article-navigator entry actions", () => {
     });
 
     expect(await screen.findByRole("menu", { name: "File actions" })).toBeInTheDocument();
-    expectMenuGroups([["Open file location"], ["Copy path", "Copy relative path"]]);
+    expectMenuGroups([
+      ["Open externally"],
+      ["Open file location"],
+      ["Copy path", "Copy relative path"],
+      ["RenameF2", "Delete"],
+    ]);
 
     await user.click(screen.getByRole("menuitem", { name: "Open file location" }));
 
@@ -1222,7 +1344,7 @@ describe("article-navigator entry actions", () => {
 
     await user.keyboard("intro{Enter}");
 
-    expect(actions.renameEntry).toHaveBeenCalledWith("C:/Notes/readme.md", "intro.md");
+    expect(actions.renameEntry).toHaveBeenCalledWith("C:/Notes/readme.md", "intro.md", "file");
     await waitFor(() =>
       expect(screen.queryByRole("textbox", { name: "File name" })).not.toBeInTheDocument(),
     );

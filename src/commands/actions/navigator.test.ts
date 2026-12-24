@@ -71,6 +71,18 @@ describe("navigator actions", () => {
     );
   });
 
+  it.each([
+    ["openFailed", "Could not open the file. Check that a default app is available."],
+    ["unsafeTarget", "Leafdown blocked external opening for this file."],
+  ])("reports %s on an external open", async (kind, title) => {
+    const path = TEST_NOTES_FOLDER_PATH + "/manual.pdf";
+    mockTauriApi({ openFolderAsset: () => Promise.reject({ kind, path }) });
+    ARTICLE_NAVIGATOR_ENTRY_ACTIONS.openExternally(TEST_NOTES_FOLDER_PATH, path);
+    await vi.waitFor(() =>
+      expect(toastManager.add).toHaveBeenCalledWith({ type: "error", title, description: path }),
+    );
+  });
+
   it("reveals the invoked entry through the system file manager", async () => {
     ARTICLE_NAVIGATOR_ENTRY_ACTIONS.revealEntry(TEST_NOTES_FOLDER_PATH);
 

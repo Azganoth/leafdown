@@ -10,7 +10,7 @@ use notify::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, Window};
 
-use super::{ScanDepth, defaults, scan};
+use super::{ScanDepth, assets, defaults, scan};
 use crate::{
     document::is_supported_markdown_path,
     file_utils::is_staging_path,
@@ -274,6 +274,10 @@ fn event_path_relevance(
         return EventPathRelevance::Irrelevant;
     }
 
+    if assets::possible_owner(path).is_some() {
+        return EventPathRelevance::Relevant;
+    }
+
     if let Ok(metadata) = fs::metadata(path) {
         if metadata.is_file() && is_supported_markdown_path(path) {
             return EventPathRelevance::Relevant;
@@ -459,6 +463,18 @@ mod tests {
 
             assert!(paths.is_empty(), "{kind:?} should not be relevant");
         }
+    }
+
+    #[test]
+    fn rechecks_drawing_ownership_after_an_in_place_edit() {
+        let root = TestDirectory::new("watch-drawing-modify");
+        let path = root.write_file("draft.md.drawing.json");
+        let paths = relevant_event_paths(
+            &event(EventKind::Modify(ModifyKind::Data(DataChange::Any)), &path),
+            &root.path,
+            &[],
+        );
+        assert_eq!(paths, relevant(vec![path.to_string_lossy()]));
     }
 
     #[test]

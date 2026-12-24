@@ -2,6 +2,7 @@ import { isSamePath, PathMap, PathSet } from "@/lib/path";
 import { findTreeNodeAncestors, flattenTree, type TreeTraversalEntry } from "@/lib/tree";
 
 import type { ArticleTree, ArticleTreeNode } from "../services/folderContext";
+import type { UnsupportedFileNode } from "../services/folderContextApi";
 
 interface ArticleNavigatorRowBase {
   depth: number;
@@ -24,9 +25,8 @@ export interface ArticleNavigatorFileRow extends ArticleNavigatorRowBase {
   isDirty: boolean;
 }
 
-export interface ArticleNavigatorUnsupportedFileRow extends ArticleNavigatorRowBase {
-  kind: "unsupportedFile";
-}
+export interface ArticleNavigatorUnsupportedFileRow
+  extends ArticleNavigatorRowBase, UnsupportedFileNode {}
 
 export type ArticleNavigatorEntryKind = "directory" | "file";
 
@@ -103,7 +103,7 @@ export const buildArticleNavigatorRows = ({
           isDirty: unsavedPaths.has(node.path),
         };
       case "unsupportedFile":
-        return { ...base, kind: "unsupportedFile" };
+        return { ...base, ...node };
       case "directory":
         return {
           ...base,

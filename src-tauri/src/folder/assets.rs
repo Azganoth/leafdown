@@ -115,45 +115,6 @@ pub(super) fn check_destination(path: &Path) -> Result<(), FolderEntryError> {
     Ok(())
 }
 
-#[cfg(windows)]
-pub(super) fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-
-    use windows_sys::Win32::Storage::FileSystem::MoveFileW;
-
-    let wide = |path: &Path| {
-        path.as_os_str()
-            .encode_wide()
-            .chain([0])
-            .collect::<Vec<_>>()
-    };
-    let source = wide(from);
-    let target = wide(to);
-    // MoveFileW refuses a destination created after the navigator's collision check.
-    if unsafe { MoveFileW(source.as_ptr(), target.as_ptr()) } == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
-
-#[cfg(any(target_os = "linux", target_vendor = "apple", target_os = "android"))]
-pub(super) fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
-    use rustix::fs::{CWD, RenameFlags, renameat_with};
-
-    renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE)?;
-    Ok(())
-}
-
-#[cfg(not(any(
-    windows,
-    target_os = "linux",
-    target_vendor = "apple",
-    target_os = "android"
-)))]
-pub(super) fn rename_without_replacing(_: &Path, _: &Path) -> io::Result<()> {
-    Err(io::ErrorKind::Unsupported.into())
-}
-
 pub(super) fn open(folder: &Path, path: &Path) -> Result<(), FolderEntryError> {
     open_with(folder, path, launch)
 }

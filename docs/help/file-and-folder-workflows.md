@@ -96,6 +96,14 @@ Drawings stay with their Markdown documents. If Leafdown cannot verify a pairing
 
 Empty folders remain visible, including one you just created. **File > Reveal in sidebar** locates the active document when it belongs to this folder.
 
+### Duplicate a file or folder
+
+Right-click an entry and choose **Duplicate**, or press `Mod+D` in the tree. Leafdown puts the copy beside the original and selects the name for editing. Type a name and press `Enter`, or press `Escape` to keep a name like `Chapter - Copy.md` or `Chapter - Copy (2).md`. Select several entries first to make copies together. The copies stay selected and your current tab stays open.
+
+Choose **Save first** to include unsaved text and drawing edits, or **Copy saved contents** to leave those edits in the original tabs. For changes in another window, save there and choose **Continue** here. Leafdown opens any closed folder sessions that need your attention. The copy has its own drawing and revision history.
+
+Folders include hidden files and assets, even with **Show all files** off. Leafdown skips symbolic links. Choose **Exclude ignored folders** to leave out folders such as `.git` and `node_modules`. If you cancel during a large copy, completed copies stay in place.
+
 ### Select several entries
 
 Hold `Mod` and click each file or folder you want to select without opening it. Hold `Shift` and click the other end of a range. Use `Mod+Shift` to add a range. The short bar on the left still marks the open article.

@@ -1086,6 +1086,7 @@ const createEntryActions = (): ArticleNavigatorEntryActions => ({
   createEntry: vi.fn(async (): Promise<ArticleNavigatorEntryActionResult> => ({
     outcome: "cancelled",
   })),
+  duplicateEntries: vi.fn(async () => []),
   deleteEntries: vi.fn(async () => []),
   prepareMarkdownLink: prepareMarkdownFileLink,
   formatWikiLinks: formatWikiFileLinks,
@@ -1255,7 +1256,7 @@ describe("article-navigator entry actions", () => {
     first.focus();
     await user.keyboard("{Shift>}{ArrowDown}{F10}{/Shift}");
     await screen.findByRole("menu", { name: "Selection actions" });
-    expectMenuGroups([["Copy as"], ["Delete"]], ["Deselect", "Selection"]);
+    expectMenuGroups([["Copy as"], ["Duplicate"], ["Delete"]], ["Deselect", "Selection"]);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(second).toHaveFocus());
     await user.keyboard("{ContextMenu}");
@@ -1277,6 +1278,99 @@ describe("article-navigator entry actions", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(directory).toHaveFocus());
     expect(screen.getAllByRole("treeitem", { selected: true })).toEqual([first, second]);
+  });
+
+  it("waits for the duplicate result before returning focus to the source when nothing was copied", async () => {
+    const actions = createEntryActions();
+    const pending = Promise.withResolvers<string[]>();
+    vi.mocked(actions.duplicateEntries).mockReturnValue(pending.promise);
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        activeArticlePath={null}
+        actions={actions}
+        folderContext={folderContext}
+        onOpenArticle={vi.fn()}
+      />,
+    );
+    const original = screen.getByRole("treeitem", { name: "readme.md" });
+    await user.pointer({ keys: "[MouseRight]", target: original });
+    await user.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(original).not.toHaveFocus();
+    pending.resolve([]);
+    await waitFor(() => expect(original).toHaveFocus());
+  });
+
+  it("selects a single duplicate after refresh and starts stem rename without opening it", async () => {
+    const actions = createEntryActions();
+    const onOpenArticle = vi.fn();
+    const path = "C:/Notes/readme - Copy.md";
+    vi.mocked(actions.duplicateEntries).mockResolvedValue([path]);
+    const props = { actions, onOpenArticle, activeArticlePath: TEST_MARKDOWN_FILE_PATH };
+    const { user, rerender } = renderWithUser(
+      <ArticleNavigator {...props} folderContext={folderContext} />,
+    );
+    const original = screen.getByRole("treeitem", { name: "readme.md" });
+    await user.pointer({ keys: "[MouseRight]", target: original });
+    await user.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    expect(actions.duplicateEntries).toHaveBeenCalledWith(
+      [{ kind: "file", path: TEST_MARKDOWN_FILE_PATH }],
+      expect.anything(),
+    );
+    const refreshed = createFolderContext({
+      tree: createArticleTree({
+        children: [
+          ...folderContext.tree.children,
+          { kind: "file", name: "readme - Copy.md", path },
+        ],
+      }),
+    });
+    rerender(<ArticleNavigator {...props} folderContext={refreshed} />);
+    const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "File name" });
+    expect(input).toHaveFocus();
+    expect(input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0)).toBe(
+      "readme - Copy",
+    );
+    await user.keyboard("{Control>}d{/Control}{Escape}");
+    expect(actions.duplicateEntries).toHaveBeenCalledOnce();
+    expect(
+      screen.getByRole("treeitem", { name: "readme - Copy.md", selected: true }),
+    ).toHaveFocus();
+    expect(original).toHaveAttribute("aria-current", "page");
+    expect(onOpenArticle).not.toHaveBeenCalled();
+  });
+
+  it("scopes Ctrl+D to the tree and keeps a selected subtree a batch even with one result", async () => {
+    const { actions, user, rerender } = renderNavigatorWithActions();
+    const path = "C:/Notes/docs - Copy";
+    vi.mocked(actions.duplicateEntries).mockResolvedValue([path]);
+    await user.click(screen.getByRole("textbox"));
+    await user.keyboard("{Control>}d{/Control}");
+    expect(actions.duplicateEntries).not.toHaveBeenCalled();
+    screen.getByRole("treeitem", { name: "docs" }).focus();
+    await user.keyboard("{ArrowRight}{Shift>}{ArrowDown}{/Shift}{Control>}d{/Control}");
+    expect(actions.duplicateEntries).toHaveBeenCalledWith(
+      [{ kind: "directory", path: TEST_NESTED_DIRECTORY_PATH }],
+      expect.anything(),
+    );
+    const refreshed = createFolderContext({
+      tree: createArticleTree({
+        children: [
+          ...nestedFolderContext.tree.children,
+          { kind: "directory", name: "docs - Copy", path, children: [] },
+        ],
+      }),
+    });
+    rerender(
+      <ArticleNavigator
+        actions={actions}
+        activeArticlePath={null}
+        folderContext={refreshed}
+        onOpenArticle={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("treeitem", { name: "docs - Copy", selected: true })).toHaveFocus();
+    expect(screen.queryByRole("textbox", { name: "Folder name" })).toBeNull();
   });
 
   it("drops hidden paths on collapse and filtering and sends a selected subtree once", async () => {
@@ -1412,6 +1506,7 @@ describe("article-navigator entry actions", () => {
     expectMenuGroups([
       ["Open", "Open in background tab"],
       ["Copy as"],
+      ["Duplicate"],
       ["Open file location"],
       ["Rename", "Delete"],
     ]);
@@ -1484,6 +1579,7 @@ describe("article-navigator entry actions", () => {
       ["New file", "New folder"],
       ["Find in this folder...", "Replace in this folder..."],
       ["Copy as"],
+      ["Duplicate"],
       ["Open folder location"],
       ["Rename", "Delete"],
     ]);
@@ -1521,6 +1617,7 @@ describe("article-navigator entry actions", () => {
     expectMenuGroups([
       ["Open externally"],
       ["Copy as"],
+      ["Duplicate"],
       ["Open file location"],
       ["Rename", "Delete"],
     ]);

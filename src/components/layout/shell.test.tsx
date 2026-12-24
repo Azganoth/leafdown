@@ -155,6 +155,7 @@ describe("Shell", () => {
       ["Open in new window", "Bookmark folder"],
       ["Find in this folder...", "Replace in this folder..."],
       ["Copy as"],
+      ["DuplicateCtrl+D"],
       ["Open folder location"],
       ["RenameF2", "DeleteDelete"],
     ]);
@@ -586,6 +587,67 @@ describe("Shell", () => {
       screen.getByText("Select a Markdown file from the sidebar or create a new document."),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("active-document-host")).not.toBeInTheDocument();
+  });
+
+  it("duplicates two selected rows through Ctrl+D and leaves the preview active", async () => {
+    setDefaultSession({
+      folderContext: nestedFolderContext,
+      documents: [createSavedDocument()],
+      previewIndex: 0,
+    });
+    const before = useSessionStore.getState();
+    const copies = ["readme - Copy.md", "draft - Copy.markdown"].map((name) => ({
+      kind: "file" as const,
+      name,
+      path: TEST_NOTES_FOLDER_PATH + "/" + name,
+    }));
+    let index = 0;
+    mockTauriApi({
+      duplicateFolderEntry: () => ({ kind: "copied", path: copies[index++].path }),
+      scanMarkdownFolder: () =>
+        createFolderContext({
+          tree: createArticleTree({ children: [...nestedFolderContext.tree.children, ...copies] }),
+        }),
+    });
+    const { user } = renderWithUser(<Shell />);
+    screen.getByRole("treeitem", { name: "readme.md" }).focus();
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}{Control>}d{/Control}");
+    await waitFor(() =>
+      expect(screen.getByRole("treeitem", { name: copies[0].name, selected: true })).toHaveFocus(),
+    );
+    expect(screen.getAllByRole("treeitem", { selected: true })).toHaveLength(2);
+    expect(
+      screen.getByRole("treeitem", { name: copies[1].name, selected: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "File name" })).toBeNull();
+    expect(useSessionStore.getState().tabs).toEqual(before.tabs);
+    expect(useSessionStore.getState().activeTabId).toBe(before.activeTabId);
+  });
+
+  it("cancels a long duplicate from the progress dialog and restores tree focus", async () => {
+    setDefaultSession({ folderContext: nestedFolderContext });
+    const pending = Promise.withResolvers<{ kind: "cancelled" }>();
+    let id = "";
+    mockTauriApi({
+      duplicateFolderEntry: ({ operationId, request }) => {
+        id = operationId;
+        getWindowListenHandler("leafdown://copy-" + id)({
+          payload: { path: request.path, bytes: 2048, files: 0 },
+        });
+        return pending.promise;
+      },
+    });
+    const { user } = renderWithUser(<Shell />);
+    const first = screen.getByRole("treeitem", { name: "readme.md" });
+    first.focus();
+    await user.keyboard("{Control>}d{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "Duplicating (1 of 1)" });
+    expect(dialog).toHaveTextContent("2 KB copied");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(getCurrentWindow().emit).toHaveBeenCalledWith("leafdown://cancel-copy-" + id);
+    await act(async () => pending.resolve({ kind: "cancelled" }));
+    await waitFor(() => expect(first).toHaveFocus());
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("returns focus after cancelling batch Trash and reports a failed path after retry", async () => {

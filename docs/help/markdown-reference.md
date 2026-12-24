@@ -88,6 +88,8 @@ Next topic.
 
 ## Links and images
 
+To write a link to a project file or folder, right-click it in the article navigator and choose **Copy as > Markdown link**, then paste it into the editor. The active document supplies the base for a relative link.
+
 Write a label in square brackets followed by a destination in parentheses. An image adds `!` before the label; its label describes the image. Save your document before using relative paths.
 
 ```text example=commonmark
@@ -176,6 +178,8 @@ Another term
 ## Wiki links
 
 Wiki links target Markdown files relative to the saved document. Add a heading fragment to jump to the first exact matching heading, and a pipe to change the displayed label. Missing targets stay unresolved; they do not create files.
+
+To copy a wiki link to a compatible file, choose **Copy as > Wiki link** in the article navigator. Leafdown includes the relative path and file extension so the link points to the chosen file when names repeat.
 
 ```text example=leafdown
 [[notes/meeting]]

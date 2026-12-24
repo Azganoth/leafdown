@@ -64,12 +64,17 @@ export const getRenderedLinkAtTarget = (
 
   // Milkdown clears file URLs and drive paths from browser hrefs. Keep them inert
   // there and let Leafdown's native resolver validate the authored destination.
-  const range = getRenderedLinkTextRange(view, link);
-  const node = range && view.state.doc.nodeAt(range.from);
-  const destination: unknown = node && view.state.schema.marks.link.isInSet(node.marks)?.attrs.href;
-  return typeof destination === "string" && /^(?:file:\/\/\/|[a-z]:[\\/])/iu.test(destination)
-    ? { element: link, target: destination }
-    : null;
+  try {
+    const node = view.state.doc.nodeAt(view.posAtDOM(link, 0));
+    const destination: unknown =
+      node && view.state.schema.marks.link.isInSet(node.marks)?.attrs.href;
+    const localTarget = typeof destination === "string" ? destination.trim() : "";
+    return /^(?:file:\/\/\/|[a-z]:[\\/])/iu.test(localTarget)
+      ? { element: link, target: localTarget }
+      : null;
+  } catch {
+    return null;
+  }
 };
 
 export const getRenderedLinkTextRange = (

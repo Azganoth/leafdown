@@ -86,7 +86,7 @@ import {
   isPrimaryModifierEvent,
   hasNonPrimaryModifierEvent,
 } from "@/lib/input";
-import { getRelativePath, isSameOrParentPath, isSamePath, PathMap, PathSet } from "@/lib/path";
+import { isSameOrParentPath, isSamePath, PathMap, PathSet } from "@/lib/path";
 import { isMacPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
@@ -128,6 +128,7 @@ import {
 import { getFileIconKind, type FileIconStyle } from "../utils/fileIcons";
 import { EmptyFolderArt, NoMatchesArt, NoVisibleEntriesArt } from "./article-navigator-art";
 import { FileEntryIcon, FolderEntryIcon } from "./entry-icons";
+import { NavigatorCopyMenu, type NavigatorCopyActions } from "./navigator-copy-menu";
 
 const PATH_SIGNATURE_SEPARATOR = "\u0000";
 const ARTICLE_NAVIGATOR_ROW_HEIGHT = 32;
@@ -142,7 +143,7 @@ export type ArticleNavigatorEntryActionResult =
   | { outcome: "cancelled" }
   | { outcome: "failed" };
 
-export interface ArticleNavigatorEntryActions {
+export interface ArticleNavigatorEntryActions extends NavigatorCopyActions {
   prepareLinkDrop?: PrepareLinkDrop;
   copyPath: (path: string) => void;
   createEntry: (
@@ -303,6 +304,22 @@ export function ArticleNavigator({
     menuTarget.kind === "root"
       ? []
       : getEntryTargets(rows, multiple ? selection.paths : new PathSet([menuTarget.path]));
+  const copyEntries = multiple
+    ? rows.filter(
+        (row): row is Exclude<ArticleNavigatorRow, { kind: "draft" }> =>
+          row.kind !== "draft" && selection.paths.has(row.path),
+      )
+    : menuTarget.kind === "root"
+      ? []
+      : [menuTarget];
+  const copyMenu = actions && copyEntries.length > 0 && (
+    <NavigatorCopyMenu
+      actions={actions}
+      documentPath={activeArticlePath}
+      entries={copyEntries}
+      folderPath={folderContext.path}
+    />
+  );
   const copying = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<DuplicateProgress | null>(null);
   const [duplicates, setDuplicates] = useState<{ paths: string[]; batch: boolean } | null>(null);
@@ -517,14 +534,6 @@ export function ArticleNavigator({
     if (originPath) {
       requestFocus(originPath);
     }
-  };
-
-  const copyRelativePath = (path: string) => {
-    const relativePath = getRelativePath(folderContext.path, path) ?? path;
-
-    actions?.copyPath(
-      folderContext.path.includes("\\") ? relativePath.replaceAll("/", "\\") : relativePath,
-    );
   };
 
   // Focus returns to the row the menu was opened on, or stays with the name editor it opened.
@@ -786,19 +795,22 @@ export function ArticleNavigator({
           </ContextMenuSub>
         </ContextMenuGroup>
         <ContextMenuSeparator />
-        {multiple && duplicateMenu}
         {multiple ? (
-          <ContextMenuGroup>
-            <ContextMenuItem
-              variant="destructive"
-              disabled={!menuEntries.length}
-              onClick={() => void deleteEntries(menuEntries)}
-            >
-              <Trash2Icon />
-              {t("articleNavigator.menu.delete")}
-              <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
-            </ContextMenuItem>
-          </ContextMenuGroup>
+          <>
+            {copyMenu}
+            {duplicateMenu}
+            <ContextMenuGroup>
+              <ContextMenuItem
+                variant="destructive"
+                disabled={!menuEntries.length}
+                onClick={() => void deleteEntries(menuEntries)}
+              >
+                <Trash2Icon />
+                {t("articleNavigator.menu.delete")}
+                <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
+              </ContextMenuItem>
+            </ContextMenuGroup>
+          </>
         ) : (
           <>
             {menuTarget.kind === "unsupportedFile" &&
@@ -875,21 +887,7 @@ export function ArticleNavigator({
                 {root && viewMenu}
               </>
             )}
-            {!root && (
-              <>
-                <ContextMenuGroup>
-                  <ContextMenuItem onClick={() => actions.copyPath(menuTarget.path)}>
-                    <CopyIcon />
-                    {t("articleNavigator.menu.copyPath")}
-                  </ContextMenuItem>
-                  <ContextMenuItem onClick={() => copyRelativePath(menuTarget.path)}>
-                    <CopyIcon />
-                    {t("articleNavigator.menu.copyRelativePath")}
-                  </ContextMenuItem>
-                </ContextMenuGroup>
-                <ContextMenuSeparator />
-              </>
-            )}
+            {copyMenu}
             {duplicateMenu}
             <ContextMenuGroup>
               <ContextMenuItem onClick={() => actions.revealEntry(menuTarget.path)}>

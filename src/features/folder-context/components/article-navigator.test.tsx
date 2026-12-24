@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { prepareMarkdownFileLink, formatWikiFileLinks } from "@/features/editor";
 import type { FolderContextState } from "@/features/folder-context";
 import {
   createArticleTree,
@@ -974,10 +975,13 @@ describe("article-navigator with all files shown", () => {
     expect(actions.openExternally).not.toHaveBeenCalled();
     expect(actions.deleteEntries).not.toHaveBeenCalled();
     expect(await screen.findByRole("menu")).toBeInTheDocument();
-    expectMenuGroups(
-      [["Copy path", "Copy relative path"], ["Open file location"]],
-      ["Deselect", "Selection"],
-    );
+    expectMenuGroups([["Copy as"], ["Open file location"]], ["Deselect", "Selection"]);
+    await user.hover(screen.getByRole("menuitem", { name: "Copy as" }));
+    expect(copyMenuItems(await screen.findByRole("menu", { name: "Copy as" }))).toEqual([
+      "Filename",
+      "Path",
+      "Relative path",
+    ]);
   });
 
   it("selects and focuses a newly created asset after refresh without opening it", async () => {
@@ -1078,11 +1082,14 @@ describe("article-navigator with all files shown", () => {
 
 const createEntryActions = (): ArticleNavigatorEntryActions => ({
   copyPath: vi.fn(),
+  copyText: vi.fn(),
   createEntry: vi.fn(async (): Promise<ArticleNavigatorEntryActionResult> => ({
     outcome: "cancelled",
   })),
   duplicateEntries: vi.fn(async () => []),
   deleteEntries: vi.fn(async () => []),
+  prepareMarkdownLink: prepareMarkdownFileLink,
+  formatWikiLinks: formatWikiFileLinks,
   openExternally: vi.fn(),
   renameEntry: vi.fn(async (): Promise<ArticleNavigatorEntryActionResult> => ({
     outcome: "cancelled",
@@ -1090,6 +1097,11 @@ const createEntryActions = (): ArticleNavigatorEntryActions => ({
   revealEntry: vi.fn(),
   searchFolder: vi.fn(),
 });
+
+const copyMenuItems = (menu: HTMLElement) =>
+  [...menu.children].map((child) =>
+    child.getAttribute("role") === "separator" ? "separator" : child.textContent,
+  );
 
 const renderNavigatorWithActions = (actions = createEntryActions()) => ({
   actions,
@@ -1244,7 +1256,7 @@ describe("article-navigator entry actions", () => {
     first.focus();
     await user.keyboard("{Shift>}{ArrowDown}{F10}{/Shift}");
     await screen.findByRole("menu", { name: "Selection actions" });
-    expectMenuGroups([["Duplicate"], ["Delete"]], ["Deselect", "Selection"]);
+    expectMenuGroups([["Copy as"], ["Duplicate"], ["Delete"]], ["Deselect", "Selection"]);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(second).toHaveFocus());
     await user.keyboard("{ContextMenu}");
@@ -1493,7 +1505,7 @@ describe("article-navigator entry actions", () => {
     expect(await screen.findByRole("menu", { name: "File actions" })).toBeInTheDocument();
     expectMenuGroups([
       ["Open", "Open in background tab"],
-      ["Copy path", "Copy relative path"],
+      ["Copy as"],
       ["Duplicate"],
       ["Open file location"],
       ["Rename", "Delete"],
@@ -1566,7 +1578,7 @@ describe("article-navigator entry actions", () => {
     expectMenuGroups([
       ["New file", "New folder"],
       ["Find in this folder...", "Replace in this folder..."],
-      ["Copy path", "Copy relative path"],
+      ["Copy as"],
       ["Duplicate"],
       ["Open folder location"],
       ["Rename", "Delete"],
@@ -1604,7 +1616,7 @@ describe("article-navigator entry actions", () => {
     expect(await screen.findByRole("menu", { name: "File actions" })).toBeInTheDocument();
     expectMenuGroups([
       ["Open externally"],
-      ["Copy path", "Copy relative path"],
+      ["Copy as"],
       ["Duplicate"],
       ["Open file location"],
       ["Rename", "Delete"],
@@ -1739,20 +1751,109 @@ describe("article-navigator entry actions", () => {
 
     await user.click(screen.getByRole("treeitem", { name: "docs" }));
     await openMenuOn("spec.md");
-    await user.click(screen.getByRole("menuitem", { name: "Copy relative path" }));
+    screen.getByRole("menuitem", { name: "Copy as" }).focus();
+    await user.keyboard("{ArrowRight}{End}{ArrowUp}{Enter}");
     await openMenuOn("spec.md");
-    await user.click(screen.getByRole("menuitem", { name: "Copy path" }));
+    screen.getByRole("menuitem", { name: "Copy as" }).focus();
+    await user.keyboard("{ArrowRight}{Home}{ArrowDown}{Enter}");
     await openMenuOn("docs");
     await user.click(screen.getByRole("menuitem", { name: "Open folder location" }));
     await openMenuOn("empty");
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
 
-    expect(actions.copyPath).toHaveBeenNthCalledWith(1, "docs/spec.md");
-    expect(actions.copyPath).toHaveBeenNthCalledWith(2, `${TEST_NESTED_DIRECTORY_PATH}/spec.md`);
+    expect(actions.copyText).toHaveBeenNthCalledWith(1, "docs\\spec.md");
+    expect(actions.copyText).toHaveBeenNthCalledWith(2, `${TEST_NESTED_DIRECTORY_PATH}/spec.md`);
     expect(actions.revealEntry).toHaveBeenCalledWith(TEST_NESTED_DIRECTORY_PATH);
     expect(actions.deleteEntries).toHaveBeenCalledWith([
       { path: "C:/Notes/empty", kind: "directory" },
     ]);
+  });
+
+  it("copies a link with the keyboard and returns focus without opening the target", async () => {
+    const actions = createEntryActions();
+    const renderMarkdown = vi.fn(() => "[readme.md](../readme.md)");
+    const prepareMarkdownLink = vi
+      .spyOn(actions, "prepareMarkdownLink")
+      .mockReturnValue(renderMarkdown);
+    const onOpenArticle = vi.fn();
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        actions={actions}
+        activeArticlePath={`${TEST_NESTED_DIRECTORY_PATH}/spec.md`}
+        folderContext={nestedFolderContext}
+        onOpenArticle={onOpenArticle}
+      />,
+    );
+    const row = screen.getByRole("treeitem", { name: "readme.md" });
+    row.focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await screen.findByRole("menu", { name: "File actions" });
+    expect(prepareMarkdownLink).not.toHaveBeenCalled();
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Copy as" })).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    const submenu = await screen.findByRole("menu", { name: "Copy as" });
+    expect(copyMenuItems(submenu)).toEqual([
+      "Filename",
+      "Path",
+      "Relative path",
+      "separator",
+      "Markdown link",
+      "Wiki link",
+    ]);
+    await user.keyboard("{End}{Enter}");
+    expect(actions.copyText).toHaveBeenCalledExactlyOnceWith("[[../readme.md]]");
+    expect(renderMarkdown).not.toHaveBeenCalled();
+    expect(onOpenArticle).not.toHaveBeenCalled();
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(screen.getByRole("treeitem", { name: "spec.md" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("copies every selected row in tree order, including a selected folder and its child", async () => {
+    const actions = createEntryActions();
+    const onOpenArticle = vi.fn();
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        actions={actions}
+        activeArticlePath={TEST_MARKDOWN_FILE_PATH}
+        folderContext={nestedFolderContext}
+        onOpenArticle={onOpenArticle}
+      />,
+    );
+    const folder = screen.getByRole("treeitem", { name: "docs" });
+    folder.focus();
+    await user.keyboard("{ArrowRight}");
+    const child = screen.getByRole("treeitem", { name: "spec.md" });
+    await user.keyboard("{Control>}");
+    await user.click(child);
+    await user.click(folder);
+    await user.keyboard("{/Control}");
+
+    for (const [key, output] of [
+      ["Home", "docs\nspec.md"],
+      ["End", "[docs](docs)\n[spec.md](docs/spec.md)"],
+    ]) {
+      await user.pointer({ keys: "[MouseRight]", target: child });
+      await screen.findByRole("menu", { name: "Selection actions" });
+      screen.getByRole("menuitem", { name: "Copy as" }).focus();
+      await user.keyboard("{ArrowRight}");
+      const submenu = await screen.findByRole("menu", { name: "Copy as" });
+      expect(copyMenuItems(submenu)).toEqual([
+        "Name",
+        "Path",
+        "Relative path",
+        "separator",
+        "Markdown link",
+      ]);
+      await user.keyboard(`{${key}}{Enter}`);
+      expect(actions.copyText).toHaveBeenLastCalledWith(output);
+    }
+    expect(folder).toHaveAttribute("aria-selected", "true");
+    expect(child).toHaveAttribute("aria-selected", "true");
+    expect(onOpenArticle).not.toHaveBeenCalled();
   });
 
   it("renames a row inline and commits on Enter", async () => {

@@ -86,13 +86,13 @@ Right-click a row or press `Shift+F10` or `Menu` on it for more actions.
 - **Rename** (`F2`) selects the name before the extension. Changing an asset’s extension asks for confirmation and leaves its contents unchanged. Other files' links are not rewritten.
 - **Delete:** Confirm before moving an entry to the system Recycle Bin or Trash. Leafdown does not permanently delete it on its own.
 - **Open file location / Open folder location:** Reveal it in the system file manager.
-- **Copy path / Copy relative path:** Copy an absolute path or one relative to the open folder.
+- **Copy as:** Copy the filename or folder name, **Path** for the absolute path, or **Relative path** for a path from the open folder. The root menu has **Copy path**.
 
 Turn on **View > Show all files** to work with images, PDFs, and other project files. Click once to select a file without disturbing your preview. Double-click, press `Enter`, or choose **Open externally** to use the default app. If Leafdown blocks the file type or no app is available, choose **Open file location** to inspect it. Press `Delete` on an asset to review the Trash prompt.
 
 With this setting on, **New file** keeps names like `notes.txt` and `.gitignore`. These files start empty and selected. A plain name still creates a Markdown document. The article filter and folder search only match Markdown.
 
-Drawings stay with their Markdown documents. If Leafdown cannot verify a pairing, use **Open file location** or **Copy path** on the possible drawing to locate it for recovery.
+Drawings stay with their Markdown documents. If Leafdown cannot verify a pairing, use **Open file location** or **Copy as > Path** on the possible drawing to locate it for recovery.
 
 Empty folders remain visible, including one you just created. **File > Reveal in sidebar** locates the active document when it belongs to this folder.
 
@@ -115,6 +115,12 @@ Right-click a selected row or press `Shift+F10` or `Menu` on it. Choose **Select
 To move the selection to the Recycle Bin or Trash, press `Delete` and review the paths. A folder includes everything inside it, even hidden files. A Markdown file includes its verified drawing. If **Delete** is unavailable, deselect any possible drawing companions outside selected folders.
 
 Leafdown asks once about all affected unsaved tabs. Cancel either prompt to keep everything. If a move fails, check the paths in the report before retrying. Other entries may already have moved.
+
+### Copy a link to paste into your writing
+
+Right-click a file, folder, or selected row and choose **Copy as > Markdown link**. Paste the link into the document you were working in. Leafdown uses that document's folder to write a relative link when possible. An untitled document gets an absolute link.
+
+Choose **Copy as > Wiki link** for compatible Markdown files when the active document is saved. For several selected entries, Leafdown offers the formats that work for all of them and copies one entry per line in tree order. See [Markdown reference](markdown-reference.md) for using the copied links.
 
 ## Search the folder
 

@@ -1,3 +1,4 @@
+import type { Extension as FromMarkdownExtension } from "mdast-util-from-markdown";
 import type {
   Code,
   Construct,
@@ -19,6 +20,21 @@ declare module "micromark-util-types" {
 }
 
 export const CITATION_MARKDOWN_TYPE = "leafdownCitation";
+
+export const citationFromMarkdown: FromMarkdownExtension = {
+  enter: {
+    [CITATION_MARKDOWN_TYPE](token) {
+      this.enter({ type: CITATION_MARKDOWN_TYPE, value: "" } as never, token);
+    },
+  },
+  exit: {
+    [CITATION_MARKDOWN_TYPE](token) {
+      const node = this.stack.at(-1) as { value?: string } | undefined;
+      if (node) node.value = this.sliceSerialize(token);
+      this.exit(token);
+    },
+  },
+};
 
 export interface CitationSourceRange {
   from: number;

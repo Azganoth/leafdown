@@ -7,7 +7,12 @@ import { $nodeSchema, $remark, $view } from "@milkdown/kit/utils";
 import { localizer } from "@/lib/i18n";
 
 import { describeMathError, isInTableCell, renderMath } from "../utils/mathRender";
-import { isDisplayMathSource, MATH_MARKDOWN_TYPE, mathSyntax } from "../utils/mathSyntax";
+import {
+  isDisplayMathSource,
+  MATH_MARKDOWN_TYPE,
+  mathFromMarkdown,
+  mathSyntax,
+} from "../utils/mathSyntax";
 import { SOURCE_PROJECTION_HTML_POINTER_SOURCE_OFFSET_META } from "./sourceProjection";
 
 export const MATH_NODE_NAME = "math_inline";
@@ -19,20 +24,7 @@ export const createLeafdownMathRemarkPlugin = () =>
       function (this: ThisParameterType<RemarkPluginRaw<unknown>>) {
         const data = this.data();
         (data.micromarkExtensions ??= []).push(mathSyntax);
-        (data.fromMarkdownExtensions ??= []).push({
-          enter: {
-            [MATH_MARKDOWN_TYPE](token) {
-              this.enter({ type: MATH_MARKDOWN_TYPE, value: "" } as never, token);
-            },
-          },
-          exit: {
-            [MATH_MARKDOWN_TYPE](token) {
-              const node = this.stack.at(-1) as { value?: string } | undefined;
-              if (node) node.value = this.sliceSerialize(token);
-              this.exit(token);
-            },
-          },
-        });
+        (data.fromMarkdownExtensions ??= []).push(mathFromMarkdown);
       },
   );
 

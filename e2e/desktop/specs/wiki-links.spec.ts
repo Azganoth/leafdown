@@ -7,6 +7,7 @@ import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
   countDocumentTabs,
   ctrlClickElement,
+  findDocumentTab,
   findMenuItem,
   findTreeItem,
   getSaveMenuItem,
@@ -68,18 +69,21 @@ const pasteIntoParagraph = async (text: string) => {
 
 const saveAndReopenPastedLink = async (path: string, text: string, source: string) => {
   await pasteIntoParagraph(text);
+  const name = basename(path);
+  const tab = await findDocumentTab(name);
   await (await getSaveMenuItem()).click();
   await browser.waitUntil(
     async () => (await readFile(path, "utf8")).split(/\r?\n/u).includes(text + source),
     { timeoutMsg: `The intended paragraph did not save the copied link ${source}.` },
   );
+  await expect(tab.$('[data-testid="document-tab-close"]')).not.toHaveAttribute("data-unsaved");
 
   const tabs = await countDocumentTabs();
   await selectFileMenuItem("Close document");
   await browser.waitUntil(async () => (await countDocumentTabs()) === tabs - 1, {
     timeoutMsg: "The saved link document did not close.",
   });
-  await (await findTreeItem(basename(path))).click();
+  await (await findTreeItem(name)).click();
 };
 
 describe("desktop wiki links", () => {

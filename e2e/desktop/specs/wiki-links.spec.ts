@@ -19,6 +19,18 @@ const EDITOR = "[data-testid=active-document-host] .ProseMirror";
 const link = (source: string) =>
   $(`[data-testid=active-document-host] [data-type="wiki-link"][data-source="${source}"]`);
 
+const waitForActiveEditorText = (text: string) =>
+  browser.waitUntil(
+    () =>
+      browser.execute(
+        (selector, expected) =>
+          document.querySelector(selector)?.textContent?.includes(expected) ?? false,
+        EDITOR,
+        text,
+      ),
+    { timeoutMsg: `The active editor did not show "${text}".` },
+  );
+
 const caretIsInHeading = () =>
   browser.execute(() =>
     Boolean(globalThis.document.getSelection()?.anchorNode?.parentElement?.closest("h1")),
@@ -104,8 +116,7 @@ describe("desktop wiki links", () => {
     await openRecentPath(wikiLinks.folderPath);
     await (await findTreeItem("index.md")).click();
 
-    const editor = $('[data-testid=active-document-host] [contenteditable="true"]');
-    await expect(editor).toBeDisplayed();
+    await expect($(EDITOR)).toBeDisplayed();
     await expect(link("[[target|Target alias]]")).toHaveAttribute("data-wiki-status", "resolved");
     await expect(link("[[missing|Missing]]")).toHaveAttribute("data-wiki-status", "unresolved");
 
@@ -117,7 +128,7 @@ describe("desktop wiki links", () => {
       timeoutMsg: "The same-document wiki link did not select its heading.",
     });
 
-    await editor.addValue(" [[ta");
+    await $(EDITOR).addValue(" [[ta");
     const suggestion = $(".leafdown-wiki-completion__option");
     await expect(suggestion).toHaveText("target.md");
     await suggestion.click();
@@ -130,9 +141,7 @@ describe("desktop wiki links", () => {
     );
 
     await ctrlClickElement(await link("[[target#Target heading|Target section]]").getElement());
-    await expect($('[data-testid=active-document-host] [contenteditable="true"]')).toHaveText(
-      expect.stringContaining("Target heading"),
-    );
+    await waitForActiveEditorText("Target heading");
     await browser.waitUntil(caretIsInHeading, {
       timeoutMsg: "The cross-document wiki link did not select its heading.",
     });
@@ -141,9 +150,7 @@ describe("desktop wiki links", () => {
     await ctrlClickElement(await link("[[../outside.md|Outside]]").getElement());
     await expect($("aria/Open outside folder?")).toBeDisplayed();
     await $("aria/Open file").click();
-    await expect($('[data-testid=active-document-host] [contenteditable="true"]')).toHaveText(
-      expect.stringContaining("Outside heading"),
-    );
+    await waitForActiveEditorText("Outside heading");
     await expect(await findTreeItem("index.md")).toBeDisplayed();
 
     await browser.execute(() => {
@@ -161,7 +168,7 @@ describe("desktop wiki links", () => {
     const copiedWikiLink = $(`${EDITOR} p [data-type="wiki-link"][data-source="${wikiSource}"]`);
     await expect(copiedWikiLink).toHaveAttribute("data-wiki-status", "resolved");
     await ctrlClickElement(await copiedWikiLink.getElement());
-    await expect(editor).toHaveText(expect.stringContaining("Copied wiki target"));
+    await waitForActiveEditorText("Copied wiki target");
 
     await (await findTreeItem(receivingName)).click();
     const slashFolder = wikiLinks.folderPath.replaceAll("\\", "/");
@@ -169,9 +176,9 @@ describe("desktop wiki links", () => {
     const markdownSource = `[${specialName}](${specialUrl})`;
     await copyFromNavigator(specialName, "Markdown link", markdownSource);
     await saveAndReopenPastedLink(receivingPath, markdownDestination, markdownSource);
-    const copiedLink = editor.$(`p a[data-leafdown-local-link-target="${specialUrl}"]`);
+    const copiedLink = $(`${EDITOR} p a[data-leafdown-local-link-target="${specialUrl}"]`);
     await expect(copiedLink).toBeDisplayed();
     await ctrlClickElement(await copiedLink.getElement());
-    await expect(editor).toHaveText(expect.stringContaining("Special copied target"));
+    await waitForActiveEditorText("Special copied target");
   });
 });

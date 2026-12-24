@@ -28,8 +28,10 @@ import {
   createFileBookmark,
   keepNamedFolder,
   locateNamedFolder,
+  openFolderInNewWindow,
   removeNamedFolder,
   renameNamedFolder,
+  toggleFolderBookmark,
 } from "./namedFolderWorkflows";
 import {
   openBookmark,
@@ -82,6 +84,85 @@ const file = {
   path: TEST_MARKDOWN_FILE_PATH,
 };
 describe("named folder workflows", () => {
+  it("adds and removes a nested shortcut without claiming or replacing either session", async () => {
+    const nested = { ...folder, id: "nested-bookmark", path: `${folder.path}/docs` };
+    useNamedFoldersStore.setState({ activeId: "source", sessions: [nested] });
+    setDefaultSession({
+      folderContext: createFolderContext(),
+      activeDocument: createUntitledDocument({ isDirty: true }),
+    });
+    const original = useSessionStore.getState();
+    mocks({ list_named_folders: () => ({ revision: 1, folders: [nested], sessions: [nested] }) });
+    await toggleFolderBookmark(nested.path);
+    expect(getLastInvokeArgs("create_named_folder")).toEqual({
+      id: expect.any(String),
+      name: "docs",
+      path: nested.path,
+      adoptCurrent: false,
+    });
+    mocks({ list_named_folders: () => ({ revision: 2, folders: [], sessions: [nested] }) });
+    await toggleFolderBookmark(nested.path, nested);
+    expect(getLastInvokeArgs("edit_named_folder")).toEqual({
+      id: nested.id,
+      changes: { remove: true },
+    });
+    expect(useNamedFoldersStore.getState()).toMatchObject({
+      activeId: "source",
+      folders: [],
+      sessions: [nested],
+    });
+    expect(useSessionStore.getState()).toBe(original);
+    expect(countInvokeCalls("select_named_folder")).toBe(0);
+  });
+
+  it.each([
+    [{ kind: "folderUnavailable", message: "Folder not found." }, "Folder not found."],
+    [{ kind: "contextBusy" }, "This folder contains documents already open in another session."],
+    [{ kind: "folderWindowUnavailable" }, "The folder’s window is opening or closing. Try again."],
+  ])("surfaces a failed folder window without replacing the current work", async (error, title) => {
+    setDefaultSession({ activeDocument: createUntitledDocument({ isDirty: true }) });
+    const original = useSessionStore.getState();
+    mocks({
+      open_folder_session_in_new_window: () => {
+        throw error;
+      },
+    });
+    await openFolderInNewWindow(`${folder.path}/docs`);
+    expect(toastManager.add).toHaveBeenCalledWith(expect.objectContaining({ title }));
+    expect(useSessionStore.getState()).toBe(original);
+    expect(countInvokeCalls("create_named_folder")).toBe(0);
+    expect(requestConfirmation).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "focuses an ordinary bookmark owner with newWindow %s",
+    async (newWindow) => {
+      setDefaultSession({ activeDocument: createUntitledDocument({ isDirty: true }) });
+      useNamedFoldersStore.setState({ folders: [folder], sessions: [folder] });
+      const original = useSessionStore.getState();
+      mocks({ focus_folder_session: () => true });
+
+      expect(await openBookmark(folder, newWindow)).toBe(true);
+      expect(getLastInvokeArgs("focus_folder_session")).toEqual({ path: folder.path });
+      expect(countInvokeCalls("select_named_folder")).toBe(0);
+      expect(requestConfirmation).not.toHaveBeenCalled();
+      expect(useSessionStore.getState()).toBe(original);
+    },
+  );
+
+  it("protects current drafts when a bookmark's cached owner has already closed", async () => {
+    const stale = { ...folder, windowLabel: "another-window" };
+    setDefaultSession({ activeDocument: createUntitledDocument({ isDirty: true }) });
+    useNamedFoldersStore.setState({ folders: [stale], sessions: [stale] });
+    const original = useSessionStore.getState();
+    mocks({ focus_folder_session: () => false });
+
+    expect(await openBookmark(stale)).toBe(false);
+    expect(requestConfirmation).toHaveBeenCalledOnce();
+    expect(countInvokeCalls("select_named_folder")).toBe(0);
+    expect(useSessionStore.getState()).toBe(original);
+  });
+
   it("adds a file without claiming or replacing the current session", async () => {
     useNamedFoldersStore.setState({ activeId: "other" });
     await createFileBookmark(" Draft ", file.path);
@@ -280,8 +361,9 @@ describe("named folder workflows", () => {
     useNamedFoldersStore.setState({ folders: [{ ...folder, windowLabel: "window-2" }] });
     setDefaultSession({ activeDocument: createUntitledDocument({ isDirty: true }) });
     const tabs = useSessionStore.getState().tabs;
-    mocks({ select_named_folder: () => ({ kind: "focused" }) });
+    mocks({ focus_folder_session: () => true });
     expect(await activateNamedFolder(folder.id)).toBe(true);
+    expect(getLastInvokeArgs("focus_folder_session")).toEqual({ path: folder.path });
     expect(useSessionStore.getState().tabs).toBe(tabs);
     expect(requestConfirmation).not.toHaveBeenCalled();
   });

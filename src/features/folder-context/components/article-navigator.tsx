@@ -121,6 +121,7 @@ export interface ArticleNavigatorEntryActions {
 
 interface ArticleNavigatorProps {
   fileBookmarkItem?: (path: string) => ReactNode;
+  folderShortcutItems?: (path: string) => ReactNode;
   folderSelector?: ReactNode;
   viewMenu?: ReactNode;
   onOpenBackgroundArticle?: (path: string) => void;
@@ -147,6 +148,7 @@ type ArticleNavigatorEdit =
 
 export function ArticleNavigator({
   fileBookmarkItem,
+  folderShortcutItems,
   folderSelector,
   viewMenu,
   onOpenBackgroundArticle,
@@ -534,6 +536,12 @@ export function ArticleNavigator({
               </ContextMenuItem>
             </ContextMenuGroup>
             <ContextMenuSeparator />
+            {menuTarget.kind === "directory" && folderShortcutItems && (
+              <>
+                <ContextMenuGroup>{folderShortcutItems(menuTarget.path)}</ContextMenuGroup>
+                <ContextMenuSeparator />
+              </>
+            )}
             <ContextMenuGroup>
               <ContextMenuItem onClick={() => search("find")}>
                 <SearchIcon />

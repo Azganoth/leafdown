@@ -75,6 +75,14 @@ pub(crate) struct NamedFolderChanges {
     expected_revision: Option<u64>,
 }
 
+enum FolderSessionTarget<'a> {
+    Empty,
+    Retained { index: usize, focus_browsing: bool },
+    New(&'a str),
+}
+
+type FolderSessionSelection = (Option<RestoredWindow>, Option<String>);
+
 impl Inner {
     fn parked_documents(&self) -> impl Iterator<Item = (&str, &str)> {
         self.entries
@@ -153,16 +161,21 @@ impl Inner {
         }
     }
 
-    fn ensure_folder_session(&mut self, label: &str, id: &str, path: &str) {
+    fn folder_session_index(&self, path: &str) -> Option<usize> {
         let key = path_identity_key(path);
-        if self.entries.iter().any(|entry| {
+        self.entries.iter().position(|entry| {
             entry
                 .named
                 .as_ref()
                 .is_some_and(|folder| path_identity_key(&folder.path) == key)
-        }) {
-            return;
+        })
+    }
+
+    fn ensure_folder_session(&mut self, label: Option<&str>, id: &str, path: &str) -> usize {
+        if let Some(index) = self.folder_session_index(path) {
+            return index;
         }
+        let key = path_identity_key(path);
         let mut context_id = id.to_owned();
         let mut suffix = self.entries.len();
         while self.entries.iter().any(|entry| {
@@ -183,18 +196,22 @@ impl Inner {
                 .unwrap_or_else(|| path.to_owned()),
             path: path.to_owned(),
         };
-        if let Some(entry) = self.entries.iter_mut().find(|entry| {
-            entry.owner == Owner::Window(label.to_owned())
-                && entry.named.is_none()
-                && entry.window.state["folderPath"]
-                    .as_str()
-                    .is_some_and(|root| path_identity_key(root) == key)
+        if let Some(index) = label.and_then(|label| {
+            self.entries.iter().position(|entry| {
+                matches!(&entry.owner, Owner::Window(holder) if holder == label)
+                    && entry.named.is_none()
+                    && entry.window.state["folderPath"]
+                        .as_str()
+                        .is_some_and(|root| path_identity_key(root) == key)
+            })
         }) {
-            entry.named = Some(folder);
+            self.entries[index].named = Some(folder);
+            index
         } else {
             self.entries.push(Entry { owner: Owner::Parked, named: Some(folder), window: KeptWindow {
                 state: serde_json::json!({ "version": 1, "folderPath": path, "activeTabIndex": null, "tabs": [] }), snapshot_ids: vec![],
             }});
+            self.entries.len() - 1
         }
     }
 
@@ -213,6 +230,76 @@ impl Inner {
             return Err(error);
         }
         Ok(())
+    }
+
+    fn claim_folder_session(
+        &mut self,
+        label: &str,
+        target: FolderSessionTarget<'_>,
+        documents: &WindowDocuments,
+    ) -> Result<FolderSessionSelection, KeptSessionError> {
+        let paths = match target {
+            FolderSessionTarget::Retained {
+                index,
+                focus_browsing,
+            } => {
+                let entry = &self.entries[index];
+                if let Owner::Window(holder) = &entry.owner {
+                    return Ok((None, Some(holder.clone())));
+                }
+                if focus_browsing
+                    && let Some(holder) = entry
+                        .named
+                        .as_ref()
+                        .and_then(|folder| documents.window_browsing_folder(&folder.path))
+                {
+                    return Ok((None, Some(holder)));
+                }
+                saved_paths(&entry.window)
+            }
+            FolderSessionTarget::New(path) => {
+                if let Some(holder) = documents.window_browsing_folder(path) {
+                    return Ok((None, Some(holder)));
+                }
+                Vec::new()
+            }
+            FolderSessionTarget::Empty => Vec::new(),
+        };
+        if !documents.can_assign(label, &paths) {
+            return Err(KeptSessionError::ContextBusy);
+        }
+        let previous = self.clone();
+        let target = match target {
+            FolderSessionTarget::Retained { index, .. } => Some(index),
+            FolderSessionTarget::New(path) => Some(self.ensure_folder_session(None, label, path)),
+            FolderSessionTarget::Empty => None,
+        };
+        for entry in &mut self.entries {
+            if matches!(&entry.owner, Owner::Window(holder) if holder == label) {
+                entry.owner = Owner::Parked;
+            }
+        }
+        if let Some(index) = target {
+            self.entries[index].owner = Owner::Window(label.to_owned());
+        }
+        self.entries
+            .retain(|entry| entry.owner != Owner::Parked || entry.named.is_some());
+        self.commit(previous)?;
+        documents.assign_context(label, paths);
+        let restored = self
+            .entries
+            .iter()
+            .find(|entry| matches!(&entry.owner, Owner::Window(holder) if holder == label))
+            .map(|entry| RestoredWindow {
+                state: entry.window.state.clone(),
+                context_id: entry.named.as_ref().map(|folder| folder.id.clone()),
+                snapshots: self
+                    .directory
+                    .as_deref()
+                    .map(|directory| read_snapshots(directory, &entry.window.snapshot_ids))
+                    .unwrap_or_default(),
+            });
+        Ok((restored, None))
     }
 }
 
@@ -342,7 +429,7 @@ impl KeptSession {
 
     fn create_named(
         &self,
-        label: &str,
+        label: Option<&str>,
         id: String,
         name: String,
         path: String,
@@ -420,7 +507,7 @@ impl KeptSession {
         } else {
             if let Some(path) = path {
                 if !inner.bookmarks[index].is_file {
-                    inner.ensure_folder_session("", id, &path);
+                    inner.ensure_folder_session(None, id, &path);
                 }
                 inner.bookmarks[index].path = path;
             }
@@ -436,7 +523,8 @@ impl KeptSession {
         label: &str,
         id: Option<&str>,
         documents: &WindowDocuments,
-    ) -> Result<(Option<RestoredWindow>, Option<String>), KeptSessionError> {
+        focus_browsing: bool,
+    ) -> Result<FolderSessionSelection, KeptSessionError> {
         let mut inner = self.inner();
         let target = if let Some(id) = id {
             let index = inner
@@ -444,47 +532,34 @@ impl KeptSession {
                 .iter()
                 .position(|entry| entry.named.as_ref().is_some_and(|folder| folder.id == id))
                 .ok_or(KeptSessionError::InvalidContext)?;
-            if let Owner::Window(holder) = &inner.entries[index].owner {
-                return Ok((None, Some(holder.clone())));
+            FolderSessionTarget::Retained {
+                index,
+                focus_browsing,
             }
-            Some(index)
         } else {
-            None
+            FolderSessionTarget::Empty
         };
-        let paths = target
-            .map(|index| saved_paths(&inner.entries[index].window))
-            .unwrap_or_default();
-        if !documents.can_assign(label, &paths) {
-            return Err(KeptSessionError::ContextBusy);
-        }
-        let previous = inner.clone();
-        for entry in &mut inner.entries {
-            if entry.owner == Owner::Window(label.to_owned()) {
-                entry.owner = Owner::Parked;
-            }
-        }
-        if let Some(index) = target {
-            inner.entries[index].owner = Owner::Window(label.to_owned());
-        }
-        inner
-            .entries
-            .retain(|entry| entry.owner != Owner::Parked || entry.named.is_some());
-        inner.commit(previous)?;
-        documents.assign_context(label, paths);
-        let restored = inner
-            .entries
-            .iter()
-            .find(|entry| entry.owner == Owner::Window(label.to_owned()))
-            .map(|entry| RestoredWindow {
-                state: entry.window.state.clone(),
-                context_id: entry.named.as_ref().map(|folder| folder.id.clone()),
-                snapshots: inner
-                    .directory
-                    .as_deref()
-                    .map(|directory| read_snapshots(directory, &entry.window.snapshot_ids))
-                    .unwrap_or_default(),
-            });
-        Ok((restored, None))
+        inner.claim_folder_session(label, target, documents)
+    }
+
+    fn select_folder_path(
+        &self,
+        label: &str,
+        path: &str,
+        documents: &WindowDocuments,
+    ) -> Result<FolderSessionSelection, KeptSessionError> {
+        validate_bookmark_directory(path)?;
+        let mut inner = self.inner();
+        let target =
+            inner
+                .folder_session_index(path)
+                .map_or(FolderSessionTarget::New(path), |index| {
+                    FolderSessionTarget::Retained {
+                        index,
+                        focus_browsing: true,
+                    }
+                });
+        inner.claim_folder_session(label, target, documents)
     }
 }
 
@@ -583,13 +658,15 @@ pub(crate) async fn create_named_folder(
     name: String,
     path: String,
     is_file: Option<bool>,
+    adopt_current: Option<bool>,
 ) -> Result<Option<String>, KeptSessionError> {
     let blocking = app.clone();
     let context_id = tauri::async_runtime::spawn_blocking(move || {
         let is_file = is_file.unwrap_or_default();
         validate_destination(&path, is_file)?;
         let state = blocking.state::<KeptSession>();
-        state.create_named(window.label(), id, name, path, is_file)?;
+        let label = adopt_current.unwrap_or(true).then(|| window.label());
+        state.create_named(label, id, name, path, is_file)?;
         Ok::<_, KeptSessionError>(
             KeptSession::inner(&state)
                 .context_id(window.label())
@@ -638,6 +715,7 @@ pub(crate) async fn select_named_folder(
     id: Option<String>,
     new_window: bool,
     document_path: Option<String>,
+    recover_drafts: Option<bool>,
 ) -> Result<NamedFolderSelection, KeptSessionError> {
     if new_window && id.is_none() {
         return Err(KeptSessionError::InvalidContext);
@@ -649,37 +727,114 @@ pub(crate) async fn select_named_folder(
     };
     let blocking = app.clone();
     let destination = label.clone();
+    let focus_browsing = document_path.is_none() && !recover_drafts.unwrap_or_default();
     let (session, focus) = tauri::async_runtime::spawn_blocking(move || {
         blocking.state::<KeptSession>().select_named(
             &destination,
             id.as_deref(),
             &blocking.state::<WindowDocuments>(),
+            focus_browsing,
         )
     })
     .await
     .map_err(super::join_failed)??;
+    finish_folder_selection(
+        &app,
+        &window,
+        label,
+        new_window,
+        session,
+        focus,
+        document_path,
+    )
+}
+
+#[tauri::command]
+pub(crate) fn focus_folder_session(app: AppHandle, path: String) -> Result<bool, KeptSessionError> {
+    validate_root(&path)?;
+    let state = app.state::<KeptSession>();
+    let inner = KeptSession::inner(&state);
+    let holder = inner
+        .folder_session_index(&path)
+        .and_then(|index| match &inner.entries[index].owner {
+            Owner::Window(label) => Some(label.clone()),
+            _ => None,
+        })
+        .or_else(|| app.state::<WindowDocuments>().window_browsing_folder(&path));
+    drop(inner);
+    if let Some(holder) = holder {
+        focus_session_window(&app, &holder, None)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+#[tauri::command]
+pub(crate) async fn open_folder_session_in_new_window(
+    app: AppHandle,
+    window: Window,
+    path: String,
+) -> Result<(), KeptSessionError> {
+    let label = app.state::<WindowNumbering>().next_label();
+    let blocking = app.clone();
+    let destination = label.clone();
+    let (session, focus) = tauri::async_runtime::spawn_blocking(move || {
+        blocking.state::<KeptSession>().select_folder_path(
+            &destination,
+            &path,
+            &blocking.state::<WindowDocuments>(),
+        )
+    })
+    .await
+    .map_err(super::join_failed)??;
+    finish_folder_selection(&app, &window, label, true, session, focus, None)?;
+    Ok(())
+}
+
+fn finish_folder_selection(
+    app: &AppHandle,
+    source: &Window,
+    label: String,
+    new_window: bool,
+    session: Option<RestoredWindow>,
+    focus: Option<String>,
+    document_path: Option<String>,
+) -> Result<NamedFolderSelection, KeptSessionError> {
     if let Some(holder) = focus {
-        if let Some(path) = document_path {
-            let _ = app.emit_to(
-                &holder,
-                "leafdown://activate-document",
-                serde_json::json!({ "path": path }),
-            );
-        }
-        if let Some(window) = app.get_webview_window(&holder) {
-            window::bring_forward(&window);
-        }
+        focus_session_window(app, &holder, document_path)?;
         return Ok(NamedFolderSelection::Focused);
     }
-    if new_window && let Err(error) = window::create_window(&app, label.clone(), Some(&window)) {
+    if new_window && let Err(error) = window::create_window(app, label.clone(), Some(source)) {
         let parked = app.state::<KeptSession>().window_closed(&label, false);
-        crate::window_documents::abandon_context(&app, &label);
-        publish(&app);
+        crate::window_documents::abandon_context(app, &label);
+        publish(app);
         parked?;
         return Err(KeptSessionError::WriteFailed {
             message: format!("{error:?}"),
         });
     }
-    publish(&app);
+    publish(app);
     Ok(NamedFolderSelection::Selected { session })
+}
+
+fn focus_session_window(
+    app: &AppHandle,
+    holder: &str,
+    document_path: Option<String>,
+) -> Result<(), KeptSessionError> {
+    let window = app
+        .get_webview_window(holder)
+        .ok_or(KeptSessionError::FolderWindowUnavailable)?;
+    if let Some(path) = document_path {
+        let _ = app.emit_to(
+            holder,
+            "leafdown://activate-document",
+            serde_json::json!({ "path": path }),
+        );
+    }
+    if window::bring_forward(&window) {
+        Ok(())
+    } else {
+        Err(KeptSessionError::FolderWindowUnavailable)
+    }
 }

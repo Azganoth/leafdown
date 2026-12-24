@@ -4,6 +4,13 @@ import { access, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import {
+  ACTIVE_EDITOR,
+  NAMED_FOLDERS_DIALOG,
+  appendToNamedDraft,
+  closeNamedFolders,
+  openNamedFolders,
+} from "../support/namedFolders.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
   countDocumentTabs,
@@ -11,6 +18,7 @@ import {
   findMenuItem,
   findTreeItem,
   openRecentPath,
+  selectFileMenuItem,
 } from "../support/ui.js";
 
 const execFileAsync = promisify(execFile);
@@ -333,5 +341,89 @@ describe("desktop article navigator actions", () => {
       expect.stringContaining("readme.md"),
     );
     expect(await readPosition()).toEqual(before);
+  });
+
+  it("opens a nested folder by mouse, focuses its owner by keyboard, and keeps both drafts", async () => {
+    const { folderActions } = await getDesktopE2ERunContext();
+    const source = await browser.getWindowHandle();
+    const draft = "Parent folder draft";
+    const nestedDraft = "Nested folder draft";
+    await openRecentPath(folderActions.path);
+    await selectFileMenuItem("New");
+    await appendToNamedDraft(draft);
+
+    const openNotes = async () => {
+      await (await findTreeItem("notes")).click({ button: "right" });
+      await chooseMenuItem("Open in new window");
+    };
+    const findNewWindow = async () => {
+      await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2);
+      const child = (await browser.getWindowHandles()).find((handle) => handle !== source)!;
+      await browser.switchToWindow(child);
+      return child;
+    };
+
+    await openNotes();
+    const child = await findNewWindow();
+    await expect(await findTreeItem("idea.md")).toBeDisplayed();
+    await openNamedFolders();
+    await expect($(NAMED_FOLDERS_DIALOG).$("aria/Bookmark folder")).toBeDisplayed();
+    await closeNamedFolders();
+    await selectFileMenuItem("New");
+    await appendToNamedDraft(nestedDraft);
+
+    await browser.switchToWindow(source);
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(draft));
+    await openRowMenu("notes");
+    await chooseMenuItem("Bookmark folder");
+
+    await browser.switchToWindow(child);
+    await openNamedFolders();
+    await expect($(NAMED_FOLDERS_DIALOG).$("aria/Remove bookmark")).toBeDisplayed();
+    await closeNamedFolders();
+
+    await browser.switchToWindow(source);
+    await openRowMenu("notes");
+    await chooseMenuItem("Remove bookmark");
+    const notes = await findTreeItem("notes");
+    await notes.execute((row) => {
+      row.focus();
+      row.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "F10",
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    const openItem = await findMenuItem((text) => text === "Open in new window");
+    await browser.keys("Home");
+    await browser.keys("ArrowDown");
+    await browser.keys("ArrowDown");
+    await expect(openItem).toBeFocused();
+    await browser.keys("Enter");
+    await browser.waitUntil(() => browser.execute(() => !document.hasFocus()), {
+      timeoutMsg: "The source window did not yield focus to the folder's owner.",
+    });
+    expect(new Set(await browser.getWindowHandles())).toEqual(new Set([source, child]));
+
+    await browser.switchToWindow(child);
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(nestedDraft));
+    await openNamedFolders();
+    await expect($(NAMED_FOLDERS_DIALOG).$("aria/Bookmark folder")).toBeDisplayed();
+    await closeNamedFolders();
+    await selectFileMenuItem("Close window");
+    await browser.switchToWindow(source);
+    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1);
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(draft));
+
+    await openNotes();
+    const restored = await findNewWindow();
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(nestedDraft));
+    expect(restored).not.toBe(child);
+    await selectFileMenuItem("Close window");
+    await browser.switchToWindow(source);
+    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1);
   });
 });

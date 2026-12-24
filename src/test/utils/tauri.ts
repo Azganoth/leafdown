@@ -74,6 +74,7 @@ export const getWindowDragDropHandler = () => {
 // before it, unless it replaces these.
 const ONLY_WINDOW_HANDLERS: Record<string, InvokeCommandHandler> = {
   list_named_folders: () => ({ revision: 0, folders: [], sessions: [] }),
+  focus_folder_session: () => false,
   enable_kept_session: () => undefined,
   [SET_WINDOW_DOCUMENTS_COMMAND]: () => undefined,
   [CLAIM_WINDOW_DOCUMENT_COMMAND]: () => ({ kind: "claimed" }),

@@ -37,6 +37,8 @@ export const getBookmarkError = (error: unknown): BookmarkFormError => {
         return { message: t("session.bookmarks.failed") };
       case "contextBusy":
         return { message: t("session.bookmarks.busy") };
+      case "folderWindowUnavailable":
+        return { message: t("session.bookmarks.windowUnavailable") };
     }
   }
   handleUnexpectedError(error, "bookmarkAction");

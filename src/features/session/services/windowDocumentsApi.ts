@@ -31,6 +31,7 @@ export type ClaimWindowDocumentResult =
 export interface SetWindowDocumentsArgs {
   documents: WindowDocument[];
   contextId?: string | null;
+  folderPath?: string;
 }
 
 export interface ClaimWindowDocumentArgs {
@@ -48,9 +49,10 @@ export interface DocumentPathPayload {
   path: string;
 }
 
-export const setWindowDocuments = (documents: WindowDocument[]) =>
+export const setWindowDocuments = (documents: WindowDocument[], folderPath: string | null) =>
   invoke<void>(SET_WINDOW_DOCUMENTS_COMMAND, {
     documents,
+    ...(folderPath && { folderPath }),
     ...(useNamedFoldersStore.getState().activeId && {
       contextId: useNamedFoldersStore.getState().activeId,
     }),

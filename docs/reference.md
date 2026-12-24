@@ -354,12 +354,12 @@ A callout in context also adds a `Callout type` submenu before Block type. It li
 
 Right-click a row, the folder name, or empty space. Press `Shift+F10` or `Menu` on a focused row or the folder name for the same actions. Each group after the first starts with a separator. See [Article Navigator Actions](./specification.md#article-navigator-actions).
 
-| Target | Group 1 | Group 2 | Group 3 | Group 4 | Group 5 |
-| --- | --- | --- | --- | --- | --- |
-| Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Open file location | Copy path, Copy relative path | Rename, Delete |  |
-| Folder | New file, New folder | Find in this folder..., Replace in this folder... | Open folder location | Copy path, Copy relative path | Rename, Delete |
-| Unsupported file | Open file location | Copy path, Copy relative path |  |  |  |
-| Empty space or folder name | New file, New folder | Find in folder..., Replace in folder... | Sort articles by, Show all files, Collapse all folders, Expand all folders | Open folder location, Copy path |  |
+| Target | Group 1 | Group 2 | Group 3 | Group 4 | Group 5 | Group 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Open file location | Copy path, Copy relative path | Rename, Delete |  |  |
+| Folder | New file, New folder | Open in new window, Bookmark folder or Remove bookmark | Find in this folder..., Replace in this folder... | Open folder location | Copy path, Copy relative path | Rename, Delete |
+| Unsupported file | Open file location | Copy path, Copy relative path |  |  |  |  |
+| Empty space or folder name | New file, New folder | Find in folder..., Replace in folder... | Sort articles by, Show all files, Collapse all folders, Expand all folders | Open folder location, Copy path |  |  |
 
 The **Sort articles by** submenu selects Name, Modified date, or Type. **Show all files** reflects the current setting with a checkmark.
 

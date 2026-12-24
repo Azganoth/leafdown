@@ -72,6 +72,7 @@ pub(crate) enum KeptSessionError {
     WriteFailed { message: String },
     InvalidContext,
     ContextBusy,
+    FolderWindowUnavailable,
     FolderUnavailable { path: String, message: String },
     FileUnavailable,
     DuplicateBookmark,
@@ -250,6 +251,11 @@ impl KeptSession {
                         continue;
                     }
                     documents.assign_context(&label, paths);
+                    if entry.named.is_none() {
+                        let folder_path =
+                            entry.window.state["folderPath"].as_str().map(str::to_owned);
+                        documents.set_folder_path(&label, folder_path);
+                    }
                 }
                 if main_has_entry {
                     new_window_labels.push(label.clone());
@@ -710,6 +716,8 @@ fn open_restored_windows<R: Runtime>(app: &AppHandle<R>, first: &Window<R>, labe
                     let _ = app
                         .state::<KeptSession>()
                         .window_closed(label.as_str(), true);
+                    crate::window_documents::abandon_context(&app, &label);
+                    named_folders::publish(&app);
                 }
             }
         }

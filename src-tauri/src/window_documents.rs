@@ -29,6 +29,8 @@ struct WindowDocumentsEntry {
     documents: Vec<WindowDocument>,
     #[serde(skip)]
     pending_moves: Vec<(String, String)>,
+    #[serde(skip)]
+    folder_path: Option<String>,
 }
 
 /// Every window's documents. The revision orders snapshots that reach a window out of order.
@@ -179,6 +181,7 @@ impl WindowDocuments {
     }
 
     pub(crate) fn assign_context(&self, label: &str, paths: Vec<(String, bool)>) {
+        self.set_folder_path(label, None);
         self.set_documents(
             label,
             paths
@@ -187,6 +190,28 @@ impl WindowDocuments {
                 .collect(),
         );
     }
+
+    pub(crate) fn set_folder_path(&self, label: &str, path: Option<String>) {
+        let mut registry = self.registry();
+        if !registry.closed_windows.contains(label) {
+            registry.entry(label).folder_path = path;
+        }
+    }
+
+    pub(crate) fn window_browsing_folder(&self, path: &str) -> Option<String> {
+        let key = path_identity_key(path);
+        self.registry()
+            .windows
+            .iter()
+            .find(|entry| {
+                entry
+                    .folder_path
+                    .as_deref()
+                    .is_some_and(|folder| path_identity_key(folder) == key)
+            })
+            .map(|entry| entry.window_label.clone())
+    }
+
     /// Replaces a window's documents, returning the snapshot to publish when they changed.
     fn set_documents(
         &self,
@@ -339,6 +364,7 @@ impl Registry {
                     window_label: window_label.to_owned(),
                     documents: Vec::new(),
                     pending_moves: Vec::new(),
+                    folder_path: None,
                 });
                 self.windows.len() - 1
             }
@@ -397,14 +423,19 @@ pub(crate) fn set_window_documents(
     state: State<'_, WindowDocuments>,
     documents: Vec<WindowDocument>,
     context_id: Option<String>,
+    folder_path: Option<String>,
 ) -> Result<(), WindowDocumentsError> {
     for document in &documents {
         validate_path(document.path.as_str())?;
+    }
+    if let Some(path) = &folder_path {
+        validate_path(path)?;
     }
 
     let snapshot = app
         .state::<KeptSession>()
         .with_current_context(window.label(), context_id.as_deref(), || {
+            state.set_folder_path(window.label(), folder_path);
             state.set_documents(window.label(), documents)
         })
         .flatten();

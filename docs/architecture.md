@@ -340,6 +340,8 @@ File bookmarks have no context ID or session of their own. Old records without `
 
 Folder bookmark selection validates the folder, waits for pending saves, takes a final snapshot, claims the destination, and only then replaces the frontend tabs. Explicit draft recovery may restore without a readable root. Editing and application command dispatch pause during that transition. The backend checks and reserves the destination's saved paths while holding the context lock; document claims consult parked retained folder sessions before the active-window registry. The lock order is kept-session state followed by window-document state. Low-level document open, folder options, and session task queues remain separate from context orchestration to preserve dependency direction. A context restored in the same window shares the existing kept-tab recovery path and never runs ordinary folder index opening.
 
+The navigator's new-window action resolves a folder path under the same context lock. It focuses an active retained session or a window already browsing the path. Otherwise it claims the parked session or creates one without a bookmark. Ordinary windows report their live roots with their document claims independently of restart snapshots.
+
 Each report rewrites the session record from the process's active and parked contexts and removes snapshots they no longer refer to, so the record assumes one process. Development runs therefore keep their session in a directory of their own: they share the installed application's identifier and can run beside it, since they leave out the single-instance plugin.
 
 ### Drop Workflow

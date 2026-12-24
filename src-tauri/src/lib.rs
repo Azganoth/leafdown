@@ -180,6 +180,8 @@ pub fn run() {
             kept_session::named_folders::create_named_folder,
             kept_session::named_folders::edit_named_folder,
             kept_session::named_folders::select_named_folder,
+            kept_session::named_folders::focus_folder_session,
+            kept_session::named_folders::open_folder_session_in_new_window,
             launch::take_launch_document_paths,
             remote_image::fetch_remote_image,
             update_check::check_for_updates,

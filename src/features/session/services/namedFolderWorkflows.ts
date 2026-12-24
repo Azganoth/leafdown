@@ -14,7 +14,9 @@ import { flushContextSession, forgetContextSnapshots, restoreContextSession } fr
 import {
   createNamedFolder,
   editNamedFolder,
+  focusFolderSession,
   listNamedFolders,
+  openFolderSessionInNewWindow,
   selectNamedFolder,
   type Bookmark,
 } from "./namedFoldersApi";
@@ -60,7 +62,7 @@ export const createBookmark = (name: string, path: string) =>
 
 export const createFileBookmark = async (name: string, path: string) => {
   if (!name.trim() || !path.trim()) return false;
-  await createNamedFolder(crypto.randomUUID(), name.trim(), path.trim(), true);
+  await createNamedFolder(crypto.randomUUID(), name.trim(), path.trim(), { isFile: true });
   await refreshNamedFolders();
   return true;
 };
@@ -69,6 +71,18 @@ export const toggleFileBookmark = (path: string, bookmark?: Bookmark) =>
   runNamedFolderAction(() =>
     bookmark ? removeNamedFolder(bookmark) : createFileBookmark(getPathParts(path).name, path),
   );
+
+export const toggleFolderBookmark = (path: string, bookmark?: Bookmark) =>
+  runNamedFolderAction(async () => {
+    if (bookmark) return removeNamedFolder(bookmark);
+    await createNamedFolder(crypto.randomUUID(), getPathParts(path).name, path, {
+      adoptCurrent: false,
+    });
+    await refreshNamedFolders();
+  });
+
+export const openFolderInNewWindow = (path: string) =>
+  runNamedFolderAction(() => openFolderSessionInNewWindow(path));
 
 export const keepNamedFolder = (name: string) => {
   const path = getSessionFolderPath(useSessionStore.getState());
@@ -90,7 +104,12 @@ export const activateNamedFolder = (
       activateOwnedTab(documentPath);
       return true;
     }
-    const elsewhere = target?.windowLabel && target.windowLabel !== getCurrentWindow().label;
+    const checkByPath = !documentPath && !recoverDrafts;
+    if (target && checkByPath && (await focusFolderSession(target.path))) {
+      return true;
+    }
+    const elsewhere =
+      !checkByPath && target?.windowLabel && target.windowLabel !== getCurrentWindow().label;
     if (
       !newWindow &&
       !elsewhere &&
@@ -110,7 +129,7 @@ export const activateNamedFolder = (
         if (!newWindow && !elsewhere && !(await flushContextSession())) {
           return false;
         }
-        const selected = await selectNamedFolder(id, newWindow, documentPath);
+        const selected = await selectNamedFolder(id, newWindow, documentPath, recoverDrafts);
         if (selected.kind === "focused" || newWindow) {
           return true;
         }

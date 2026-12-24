@@ -1,13 +1,14 @@
 import {
   getFolderEntryErrorMessage,
   isFolderEntryError,
+  openFolderContextAsset,
   type ArticleNavigatorEntryActionResult,
   type ArticleNavigatorEntryActions,
   type NavigatorEntry,
   type ArticleNavigatorEntryKind,
 } from "@/features/folder-context";
 import {
-  createArticleInFolder,
+  createFileInFolder,
   createDirectoryInFolder,
   deleteFolderEntries,
   openFolderSearchInDirectory,
@@ -40,7 +41,7 @@ export const createNavigatorEntry = async (
   try {
     return toActionResult(
       entryKind === "file"
-        ? await createArticleInFolder(parentPath, name)
+        ? await createFileInFolder(parentPath, name)
         : await createDirectoryInFolder(parentPath, name),
     );
   } catch (error) {
@@ -57,9 +58,10 @@ export const createNavigatorEntry = async (
 export const renameNavigatorEntry = async (
   path: string,
   name: string,
+  kind: ArticleNavigatorEntryKind = "file",
 ): Promise<ArticleNavigatorEntryActionResult> => {
   try {
-    return toActionResult(await renameFolderEntry(path, name));
+    return toActionResult(await renameFolderEntry(path, name, kind));
   } catch (error) {
     notifyFolderEntryFailure(t("commands.navigator.renameFailed"), error, "renameNavigatorEntry");
 
@@ -117,6 +119,11 @@ export const ARTICLE_NAVIGATOR_ENTRY_ACTIONS: ArticleNavigatorEntryActions = {
   copyPath: (path) => void copyFilePath(path),
   createEntry: createNavigatorEntry,
   deleteEntries: deleteNavigatorEntries,
+  openExternally: (folderPath, path) => {
+    void openFolderContextAsset(folderPath, path).catch((error) =>
+      notifyFolderEntryFailure(t("folderContext.entryError.openFailed"), error, "openFolderAsset"),
+    );
+  },
   renameEntry: renameNavigatorEntry,
   searchFolder: openFolderSearchInDirectory,
   revealEntry: (path) =>

@@ -28,7 +28,8 @@ export {
   type FolderContextWatchErrorEventPayload,
 } from "./services/folderContextApi";
 export {
-  createFolderArticle,
+  createFolderContextFile,
+  openFolderContextAsset,
   createFolderDirectory,
   getTrashKind,
   renameFolderContextEntry,

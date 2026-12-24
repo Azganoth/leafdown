@@ -212,7 +212,9 @@ describe("desktop article navigator actions", () => {
     });
 
     const archive = await findTreeItem("archive");
-    await archive.click();
+    await openRowMenu("archive");
+    await chooseMenuItem("Select");
+    await browser.waitUntil(() => archive.isFocused());
     const roadmap = await findTreeItem("roadmap.md");
     await roadmap.execute((row) =>
       row.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true })),
@@ -278,7 +280,7 @@ describe("desktop article navigator actions", () => {
     await $('[role="menu"][aria-label="File actions"]').waitForDisplayed();
     await browser.keys("Escape");
     await browser.waitUntil(() => idea.isFocused());
-    await expect(idea).toHaveAttribute("aria-selected", "true");
+    await expect(idea).toHaveAttribute("aria-selected", "false");
     await expect(idea).not.toHaveAttribute("aria-current");
     expect(await treeItemNames()).not.toContain("zz-219.md");
     await browser.keys([Key.Ctrl, "a", Key.NULL]);

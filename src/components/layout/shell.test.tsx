@@ -412,6 +412,8 @@ describe("Shell", () => {
       "group",
       "separator",
       "group",
+      "separator",
+      "group",
     ]);
     expect(
       within(menu)
@@ -420,6 +422,7 @@ describe("Shell", () => {
           [...group.querySelectorAll('[role^="menuitem"]')].map((item) => item.textContent?.trim()),
         ),
     ).toEqual([
+      ["Selection"],
       ["New file", "New folder"],
       ["Find in folder...", "Replace in folder..."],
       ["Sort articles by", "Show all files", "Collapse all folders", "Expand all folders"],

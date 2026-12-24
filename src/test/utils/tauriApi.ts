@@ -38,7 +38,8 @@ import {
 } from "@/features/editor/services/markdownLinkApi";
 import {
   CREATE_ARTICLE_DIRECTORY_COMMAND,
-  CREATE_MARKDOWN_ARTICLE_COMMAND,
+  CREATE_FOLDER_FILE_COMMAND,
+  OPEN_FOLDER_ASSET_COMMAND,
   OPEN_MARKDOWN_FOLDER_COMMAND,
   RENAME_FOLDER_ENTRY_COMMAND,
   SCAN_MARKDOWN_FOLDER_COMMAND,
@@ -46,7 +47,7 @@ import {
   UNWATCH_MARKDOWN_FOLDER_COMMAND,
   WATCH_MARKDOWN_FOLDER_COMMAND,
   type CreateArticleDirectoryArgs,
-  type CreateMarkdownArticleArgs,
+  type CreateFolderFileArgs,
   type FolderEntryResult,
   type OpenMarkdownFolderArgs,
   type OpenMarkdownFolderResult,
@@ -106,7 +107,8 @@ interface TauriApiCommandArgs {
   openMarkdownFolder: OpenMarkdownFolderArgs;
   watchMarkdownFolder: WatchMarkdownFolderArgs;
   unwatchMarkdownFolder: UnwatchMarkdownFolderArgs;
-  createMarkdownArticle: CreateMarkdownArticleArgs;
+  openFolderAsset: { folderPath: string; path: string };
+  createFolderFile: CreateFolderFileArgs;
   createArticleDirectory: CreateArticleDirectoryArgs;
   renameFolderEntry: RenameFolderEntryArgs;
   trashFolderEntry: TrashFolderEntryArgs;
@@ -145,7 +147,8 @@ interface TauriApiCommandResults {
   openMarkdownFolder: OpenMarkdownFolderResult;
   watchMarkdownFolder: void;
   unwatchMarkdownFolder: void;
-  createMarkdownArticle: FolderEntryResult;
+  openFolderAsset: void;
+  createFolderFile: FolderEntryResult;
   createArticleDirectory: FolderEntryResult;
   renameFolderEntry: FolderEntryResult;
   trashFolderEntry: void;
@@ -194,7 +197,8 @@ const TAURI_API_COMMANDS = {
   openMarkdownFolder: OPEN_MARKDOWN_FOLDER_COMMAND,
   watchMarkdownFolder: WATCH_MARKDOWN_FOLDER_COMMAND,
   unwatchMarkdownFolder: UNWATCH_MARKDOWN_FOLDER_COMMAND,
-  createMarkdownArticle: CREATE_MARKDOWN_ARTICLE_COMMAND,
+  openFolderAsset: OPEN_FOLDER_ASSET_COMMAND,
+  createFolderFile: CREATE_FOLDER_FILE_COMMAND,
   createArticleDirectory: CREATE_ARTICLE_DIRECTORY_COMMAND,
   renameFolderEntry: RENAME_FOLDER_ENTRY_COMMAND,
   trashFolderEntry: TRASH_FOLDER_ENTRY_COMMAND,

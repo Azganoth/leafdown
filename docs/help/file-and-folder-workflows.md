@@ -73,18 +73,24 @@ To read a file later, middle-click it or choose **Open in background tab**. Open
 
 A dot at the right edge marks any article with unsaved changes in this window. Expand folders to reach nested notes. Move with the arrow keys and press `Enter` to open the focused article. **View > Collapse all folders** and **Expand all folders** change the tree at once.
 
-Right-click a folder and choose **New file** or **New folder** to create inside it. To create at the top level, right-click the folder name above the tree or the blank space below the last row. Scroll past the last row if needed. Enter a name and press `Enter`. A new file opens in an ordinary tab.
+Right-click a folder and choose **New file** or **New folder** to create inside it. To create at the top level, right-click the folder name above the tree or the blank space below the last row. Scroll past the last row if needed. Enter a name and press `Enter`. A new Markdown file opens in an ordinary tab.
 
 The top-level menu also lets you search, replace, sort articles, show all files, and collapse or expand all folders. Left-click the folder name for **Bookmarks**.
 
 Right-click a row or press `Shift+F10` or `Menu` on it for more actions.
 
-- **Rename:** Change the name while keeping open edits. Other files' links are not rewritten.
+- **Rename** (`F2`) selects the name before the extension. Changing an asset’s extension asks for confirmation and leaves its contents unchanged. Other files' links are not rewritten.
 - **Delete:** Confirm before moving an entry to the system Recycle Bin or Trash. Leafdown does not permanently delete it on its own.
 - **Open file location / Open folder location:** Reveal it in the system file manager.
 - **Copy path / Copy relative path:** Copy an absolute path or one relative to the open folder.
 
-**View > Show all files** includes images, PDFs, and other unsupported files as dimmed rows. Their menus let you reveal the file or copy its path. Empty folders remain visible, including one you just created. **File > Reveal in sidebar** locates the active document when it belongs to this folder.
+Turn on **View > Show all files** to work with images, PDFs, and other project files. Click once to select a file without disturbing your preview. Double-click, press `Enter`, or choose **Open externally** to use the default app. If Leafdown blocks the file type or no app is available, choose **Open file location** to inspect it. Press `Delete` on an asset to review the Trash prompt.
+
+With this setting on, **New file** keeps names like `notes.txt` and `.gitignore`. These files start empty and selected. A plain name still creates a Markdown document. The article filter and folder search only match Markdown.
+
+Drawings stay with their Markdown documents. If Leafdown cannot verify a pairing, use **Open file location** or **Copy path** on the possible drawing to locate it for recovery.
+
+Empty folders remain visible, including one you just created. **File > Reveal in sidebar** locates the active document when it belongs to this folder.
 
 ### Select several entries
 
@@ -92,9 +98,9 @@ Hold `Mod` and click each file or folder you want to select without opening it. 
 
 With focus in the tree, press `Mod+A` to select all visible rows, even those off screen. Hold `Shift` while moving with the arrow keys to select a range. In a multi-selection, press `Space` to toggle the focused row or `Escape` to clear the selection. Filtering and collapsing folders remove hidden rows from the selection.
 
-Right-click a selected row or press `Shift+F10` or `Menu` on it. Choosing another row replaces the selection. Press `F2` to rename one entry.
+Right-click a selected row or press `Shift+F10` or `Menu` on it. Choose **Select** or **Deselect** to add or remove that row. On any row or the folder name, open **Selection** to choose **Select all**, **Select none**, or **Invert selection**. Inverting selects previously unselected visible entries and clears the rest. A plain click on an article or folder clears the selection and starts a new range there. Press `F2` to rename one entry.
 
-To move the selection to the Recycle Bin or Trash, press `Delete` and review the paths. A folder includes everything inside it, even hidden files. A Markdown file includes its verified drawing. If **Delete** is unavailable, deselect any unsupported files outside selected folders.
+To move the selection to the Recycle Bin or Trash, press `Delete` and review the paths. A folder includes everything inside it, even hidden files. A Markdown file includes its verified drawing. If **Delete** is unavailable, deselect any possible drawing companions outside selected folders.
 
 Leafdown asks once about all affected unsaved tabs. Cancel either prompt to keep everything. If a move fails, check the paths in the report before retrying. Other entries may already have moved.
 

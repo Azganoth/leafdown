@@ -1,5 +1,6 @@
+import { MARKDOWN_FILE_EXTENSIONS } from "@/features/document";
 import {
-  createFolderArticle,
+  createFolderContextFile,
   createFolderDirectory,
   getScanFolderContextErrorMessage,
   getTrashKind,
@@ -36,21 +37,32 @@ interface DeleteFailure {
   error: unknown;
 }
 
-export const createArticleInFolder = async (parentPath: string, name: string) => {
+const extensionOf = (name: string) => {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+};
+
+const isArticle = (path: string) =>
+  MARKDOWN_FILE_EXTENSIONS.includes(extensionOf(getPathParts(path).name));
+
+export const createFileInFolder = async (parentPath: string, name: string) => {
   const folderPath = getFolderContextPath();
 
   if (!folderPath) {
     return null;
   }
 
-  const path = await createFolderArticle({
+  const path = await createFolderContextFile({
     defaultExtension: useSettingsStore.getState().defaultNewDocumentExtension,
+    showAllFiles: useSettingsStore.getState().showAllFiles,
     folderPath,
     name,
     parentPath,
   });
 
   await refreshAfterFolderEntryChange();
+
+  if (!isArticle(path)) return path;
 
   try {
     await openMarkdownFileAtPath(path);
@@ -75,8 +87,23 @@ export const createDirectoryInFolder = async (parentPath: string, name: string) 
   return path;
 };
 
-export const renameFolderEntry = (path: string, name: string) =>
-  runAfterPendingSaves(async () => {
+export const renameFolderEntry = async (
+  path: string,
+  name: string,
+  kind: NavigatorEntry["kind"] = "file",
+) => {
+  const previous = getPathParts(path).name;
+  if (kind === "file" && !isArticle(path) && extensionOf(previous) !== extensionOf(name)) {
+    const confirmed = await requestConfirmation({
+      title: t("session.renameAsset.title"),
+      message: t("session.renameAsset.message", { previous, name }),
+      detail: t("session.renameAsset.detail"),
+      confirmLabel: t("articleNavigator.menu.rename"),
+      cancelLabel: t("session.deleteEntry.cancel"),
+    });
+    if (!confirmed) return null;
+  }
+  return runAfterPendingSaves(async () => {
     const folderPath = getFolderContextPath();
 
     if (!folderPath) {
@@ -84,6 +111,7 @@ export const renameFolderEntry = (path: string, name: string) =>
     }
 
     const { path: nextPath, drawingVersions } = await renameFolderContextEntry({
+      directory: kind === "directory",
       folderPath,
       name,
       path,
@@ -101,6 +129,7 @@ export const renameFolderEntry = (path: string, name: string) =>
 
     return nextPath;
   });
+};
 
 const confirmDelete = (entries: NavigatorEntry[]) => {
   const trash = getTrashKind();
@@ -121,7 +150,7 @@ const confirmDelete = (entries: NavigatorEntry[]) => {
         ),
     detail: multiple
       ? entries.map((entry) => entry.path).join("\n")
-      : kind === "file"
+      : kind === "file" && isArticle(path)
         ? t("drawing.trash", { path })
         : path,
     confirmLabel: t("session.deleteEntry.confirm", { trash }),
@@ -159,7 +188,11 @@ export const deleteFolderEntries = async (entries: NavigatorEntry[]) => {
           continue;
         }
         try {
-          await trashFolderContextEntry({ folderPath, path });
+          await trashFolderContextEntry({
+            directory: entry.kind === "directory",
+            folderPath,
+            path,
+          });
         } catch (error) {
           failures.push({ entry, error });
           if (!isFolderEntryError(error) || error.kind !== "partialTrash") continue;

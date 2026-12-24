@@ -36,7 +36,7 @@ export const toggleSelection = (
 ): NavigatorSelection => {
   const paths = new PathSet(selection.paths);
   if (!paths.delete(path)) paths.add(path);
-  return { anchor: path, paths, multiple: true };
+  return { anchor: path, paths, multiple: paths.size > 0 };
 };
 
 export const rangeSelection = (
@@ -66,8 +66,8 @@ export const getDeletionTargets = (
     if (row.depth > coveredDepth) continue;
     coveredDepth = Infinity;
     if (!paths.has(row.path) || row.kind === "draft") continue;
-    if (row.kind === "unsupportedFile") return [];
-    targets.push({ kind: row.kind, path: row.path });
+    if (row.kind === "unsupportedFile" && row.restriction === "possibleDrawing") return [];
+    targets.push({ kind: row.kind === "directory" ? "directory" : "file", path: row.path });
     if (row.kind === "directory") coveredDepth = row.depth;
   }
   return targets;

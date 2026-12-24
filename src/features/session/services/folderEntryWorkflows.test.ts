@@ -21,7 +21,7 @@ import { countTauriApiCalls, getLastTauriApiArgs, mockTauriApi } from "@/test/ut
 import { useSessionStore } from "../stores/session";
 import { documentEditorBridge } from "./documentEditorBridge";
 import {
-  createArticleInFolder,
+  createFileInFolder,
   createDirectoryInFolder,
   deleteFolderEntries,
   renameFolderEntry,
@@ -57,18 +57,19 @@ describe("folder entry workflows", () => {
     const activeDocument = createSavedDocument({ isDirty: true });
     setDefaultSession({ activeDocument, folderContext });
     mockFolderEntryCommands({
-      createMarkdownArticle: () => ({ path: CREATED_ARTICLE_PATH }),
+      createFolderFile: () => ({ path: CREATED_ARTICLE_PATH }),
       openMarkdownFile: () =>
         createOpenedMarkdownDocument({ path: CREATED_ARTICLE_PATH, content: "" }),
     });
 
-    await expect(createArticleInFolder(TEST_NOTES_FOLDER_PATH, "plan")).resolves.toBe(
+    await expect(createFileInFolder(TEST_NOTES_FOLDER_PATH, "plan")).resolves.toBe(
       CREATED_ARTICLE_PATH,
     );
 
     expect(requestConfirmation).not.toHaveBeenCalled();
-    expect(getLastTauriApiArgs("createMarkdownArticle")).toEqual({
+    expect(getLastTauriApiArgs("createFolderFile")).toEqual({
       defaultExtension: ".markdown",
+      showAllFiles: false,
       folderPath: TEST_NOTES_FOLDER_PATH,
       name: "plan",
       parentPath: TEST_NOTES_FOLDER_PATH,
@@ -80,6 +81,65 @@ describe("folder entry workflows", () => {
     ]);
     expect(useSessionStore.getState().activeDocument).toMatchObject({
       path: CREATED_ARTICLE_PATH,
+    });
+  });
+
+  it.each([".gitignore", ".md", "cover.png"])(
+    "creates %s without touching the active tab or launching it",
+    async (name) => {
+      const activeDocument = createSavedDocument({ isDirty: true });
+      setDefaultSession({ activeDocument, folderContext });
+      setDefaultSettings({ showAllFiles: true });
+      const path = TEST_NOTES_FOLDER_PATH + "/" + name;
+      mockFolderEntryCommands({ createFolderFile: () => ({ path }) });
+      await expect(createFileInFolder(TEST_NOTES_FOLDER_PATH, name)).resolves.toBe(path);
+      expect(getLastTauriApiArgs("createFolderFile")).toMatchObject({ name, showAllFiles: true });
+      expect(countTauriApiCalls("openMarkdownFile")).toBe(0);
+      expect(countTauriApiCalls("openFolderAsset")).toBe(0);
+      expect(useSessionStore.getState().activeDocument).toEqual(activeDocument);
+    },
+  );
+
+  it.each(["book", "book.md", "book.png"])(
+    "confirms a change of extension to %s before renaming",
+    async (name) => {
+      setDefaultSession({ folderContext });
+      const path = TEST_NOTES_FOLDER_PATH + "/book.pdf";
+      const destination = TEST_NOTES_FOLDER_PATH + "/" + name;
+      mockFolderEntryCommands({ renameFolderEntry: () => ({ path: destination }) });
+      await expect(renameFolderEntry(path, name)).resolves.toBeNull();
+      expect(countTauriApiCalls("renameFolderEntry")).toBe(0);
+      vi.mocked(requestConfirmation).mockResolvedValueOnce(true);
+      await expect(renameFolderEntry(path, name)).resolves.toBe(destination);
+      expect(countTauriApiCalls("renameFolderEntry")).toBe(1);
+      expect(getLastTauriApiArgs("renameFolderEntry")).toEqual({
+        folderPath: TEST_NOTES_FOLDER_PATH,
+        name,
+        path,
+        directory: false,
+      });
+      expect(countTauriApiCalls("openMarkdownFile")).toBe(0);
+    },
+  );
+
+  it("keeps a case-only extension and confirms asset deletion without a drawing warning", async () => {
+    setDefaultSession({ folderContext });
+    const path = TEST_NOTES_FOLDER_PATH + "/book.PDF";
+    mockFolderEntryCommands({
+      renameFolderEntry: () => ({ path }),
+      trashFolderEntry: () => undefined,
+    });
+    await renameFolderEntry(TEST_NOTES_FOLDER_PATH + "/book.pdf", "book.PDF");
+    expect(requestConfirmation).not.toHaveBeenCalled();
+    expect((await deleteFolderEntries([{ path, kind: "file" }])).removed).toEqual([]);
+    expect(requestConfirmation).toHaveBeenCalledWith(expect.objectContaining({ detail: path }));
+    expect(countTauriApiCalls("trashFolderEntry")).toBe(0);
+    vi.mocked(requestConfirmation).mockResolvedValueOnce(true);
+    expect((await deleteFolderEntries([{ path, kind: "file" }])).removed).toEqual([path]);
+    expect(getLastTauriApiArgs("trashFolderEntry")).toEqual({
+      folderPath: TEST_NOTES_FOLDER_PATH,
+      path,
+      directory: false,
     });
   });
 
@@ -151,7 +211,8 @@ describe("folder entry workflows", () => {
     useArticleNavigatorStore.getState().expandDirectories([TEST_NESTED_DIRECTORY_PATH]);
     mockFolderEntryCommands({ renameFolderEntry: () => ({ path: RENAMED_DIRECTORY_PATH }) });
 
-    await renameFolderEntry(TEST_NESTED_DIRECTORY_PATH, "guides");
+    await renameFolderEntry(TEST_NESTED_DIRECTORY_PATH, "guides", "directory");
+    expect(getLastTauriApiArgs("renameFolderEntry")?.directory).toBe(true);
 
     expect(useSessionStore.getState().activeDocument).toMatchObject({
       path: `${RENAMED_DIRECTORY_PATH}/readme.md`,
@@ -178,7 +239,8 @@ describe("folder entry workflows", () => {
     attachEditorMarkdown(TEST_NESTED_MARKDOWN_FILE_PATH, "# Unsaved");
     mockFolderEntryCommands({ renameFolderEntry: () => ({ path: RENAMED_DIRECTORY_PATH }) });
 
-    await renameFolderEntry(TEST_NESTED_DIRECTORY_PATH, "guides");
+    await renameFolderEntry(TEST_NESTED_DIRECTORY_PATH, "guides", "directory");
+    expect(getLastTauriApiArgs("renameFolderEntry")?.directory).toBe(true);
 
     expect(useSessionStore.getState().tabs.map(({ document }) => document)).toMatchObject([
       { path: `${RENAMED_DIRECTORY_PATH}/readme.md`, content: "# Unsaved", isDirty: true },
@@ -371,6 +433,7 @@ describe("folder entry workflows", () => {
     ).resolves.toEqual({ removed: [TEST_NESTED_DIRECTORY_PATH], failures: [] });
 
     expect(getLastTauriApiArgs("trashFolderEntry")).toEqual({
+      directory: true,
       folderPath: TEST_NOTES_FOLDER_PATH,
       path: TEST_NESTED_DIRECTORY_PATH,
     });

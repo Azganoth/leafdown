@@ -53,7 +53,7 @@ export {
   type HtmlExportOutcome,
 } from "./services/htmlExportWorkflow";
 export {
-  createArticleInFolder,
+  createFileInFolder,
   createDirectoryInFolder,
   deleteFolderEntries,
   renameFolderEntry,

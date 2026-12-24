@@ -8,7 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
-- Select several files and folders in the article navigator without opening them. Review the selection and move it to the Recycle Bin or Trash together.
+- Select several files and folders with the article navigator’s context menus or keyboard without opening them. Review the selection and move it to the Recycle Bin or Trash together.
 - Bookmark individual Markdown files and open them from Bookmarks or the command palette, even outside the current folder.
 - Middle-click a Markdown file or choose Open in background tab to read it later without leaving your current document. Right-click the folder name or the space below the last row for creation, search, and view controls.
 - Choose Save a copy… from File or a document tab to write the current text and full drawing under a different name while you keep editing the original.
@@ -17,7 +17,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Changed
 
-- Create files and folders from the destination folder’s menu. Open on a Markdown file now keeps it in a regular tab. Unsupported files offer only location and path actions.
+- Create files and folders from the destination folder’s menu. Open on a Markdown file now keeps it in a regular tab. Turn on **Show all files** to create, rename, and trash project assets. Double-click an image or PDF to open it in your default app while keeping your Markdown preview.
 
 ## [0.1.0-alpha.6] - 2026-12-23
 

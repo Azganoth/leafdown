@@ -4,17 +4,19 @@ import { isWindowsPlatform } from "@/lib/platform";
 import { isFolderEntryError } from "../utils/folderContextErrors";
 import {
   createArticleDirectory,
-  createMarkdownArticle,
+  createFolderFile,
+  openFolderAsset,
   renameFolderEntry,
   trashFolderEntry,
   type CreateArticleDirectoryArgs,
-  type CreateMarkdownArticleArgs,
+  type CreateFolderFileArgs,
   type RenameFolderEntryArgs,
   type TrashFolderEntryArgs,
 } from "./folderContextApi";
 
 type FolderEntryOperation =
-  | "createFolderArticle"
+  | "openFolderAsset"
+  | "createFolderContextFile"
   | "createFolderDirectory"
   | "renameFolderContextEntry"
   | "trashFolderContextEntry";
@@ -23,8 +25,11 @@ export type TrashKind = "recycleBin" | "trash";
 
 export const getTrashKind = (): TrashKind => (isWindowsPlatform() ? "recycleBin" : "trash");
 
-export const createFolderArticle = async (args: CreateMarkdownArticleArgs) =>
-  (await withFailureDiagnostic("createFolderArticle", () => createMarkdownArticle(args))).path;
+export const openFolderContextAsset = (folderPath: string, path: string) =>
+  withFailureDiagnostic("openFolderAsset", () => openFolderAsset(folderPath, path));
+
+export const createFolderContextFile = async (args: CreateFolderFileArgs) =>
+  (await withFailureDiagnostic("createFolderContextFile", () => createFolderFile(args))).path;
 
 export const createFolderDirectory = async (args: CreateArticleDirectoryArgs) =>
   (await withFailureDiagnostic("createFolderDirectory", () => createArticleDirectory(args))).path;

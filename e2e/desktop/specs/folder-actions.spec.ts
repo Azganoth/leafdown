@@ -353,7 +353,7 @@ describe("desktop article navigator actions", () => {
     await appendToNamedDraft(draft);
 
     const openNotes = async () => {
-      await (await findTreeItem("notes")).click({ button: "right" });
+      await openRowMenu("notes");
       await chooseMenuItem("Open in new window");
     };
     const findNewWindow = async () => {

@@ -6,6 +6,7 @@ import { Key } from "webdriverio";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import { ctrlClickElement, findMenuItem, findTreeItem, openRecentPath } from "../support/ui.js";
 
+const EDITOR = "[data-testid=active-document-host] .ProseMirror";
 const link = (source: string) =>
   $(`[data-testid=active-document-host] [data-type="wiki-link"][data-source="${source}"]`);
 
@@ -33,15 +34,22 @@ const copyFromNavigator = async (name: string, format: string, source: string) =
     { timeoutMsg: `The navigator did not copy ${source}.` },
   );
   await expect(row).toBeFocused();
-  await browser.execute(() => {
+};
+
+const pasteIntoParagraph = async (text: string) => {
+  const paragraph = $(EDITOR).$(`p=${text}`);
+  await paragraph.click();
+  await browser.keys(Key.End);
+  await paragraph.execute((node) => {
+    const editor = node.closest(".ProseMirror");
+    if (!editor) throw new Error("The paste destination is outside the editor.");
     const clipboardData = new DataTransfer();
     clipboardData.setData("text/plain", document.body.dataset.navigatorCopy ?? "");
-    document
-      .querySelector<HTMLElement>("[data-testid=active-document-host] .ProseMirror")
-      ?.dispatchEvent(
-        new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
-      );
+    editor.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+    );
   });
+  await $(`${EDITOR} h1`).click();
 };
 
 describe("desktop wiki links", () => {
@@ -49,8 +57,15 @@ describe("desktop wiki links", () => {
     const { wikiLinks } = await getDesktopE2ERunContext();
     const specialName = "Plan #2.md";
     const wikiName = "Copied Plan.markdown";
+    const receivingName = "paste-links.md";
+    const wikiDestination = "Wiki link goes here.";
+    const markdownDestination = "Markdown link goes here.";
     await writeFile(join(wikiLinks.folderPath, specialName), "# Special copied target\n");
     await writeFile(join(wikiLinks.folderPath, wikiName), "# Copied wiki target\n");
+    await writeFile(
+      join(wikiLinks.folderPath, receivingName),
+      `# Paste copied links\n\n${wikiDestination}\n\n${markdownDestination}\n`,
+    );
     await openRecentPath(wikiLinks.folderPath);
     await (await findTreeItem("index.md")).click();
 
@@ -104,17 +119,21 @@ describe("desktop wiki links", () => {
         },
       });
     });
-    await (await findTreeItem("index.md")).click();
+    await (await findTreeItem(receivingName)).click();
     const wikiSource = `[[${wikiName}]]`;
     await copyFromNavigator(wikiName, "Wiki link", wikiSource);
+    await pasteIntoParagraph(wikiDestination);
+    await expect(link(wikiSource)).toHaveAttribute("data-wiki-status", "resolved");
     await ctrlClickElement(await link(wikiSource).getElement());
     await expect(editor).toHaveText(expect.stringContaining("Copied wiki target"));
 
-    await (await findTreeItem("index.md")).click();
+    await (await findTreeItem(receivingName)).click();
     const slashFolder = wikiLinks.folderPath.replaceAll("\\", "/");
     const specialUrl = `file:///${encodeURI(slashFolder)}/Plan%20%232.md`;
     await copyFromNavigator(specialName, "Markdown link", `[${specialName}](${specialUrl})`);
+    await pasteIntoParagraph(markdownDestination);
     const copiedLink = editor.$(`a[data-leafdown-local-link-target="${specialUrl}"]`);
+    await expect(copiedLink).toBeDisplayed();
     await ctrlClickElement(await copiedLink.getElement());
     await expect(editor).toHaveText(expect.stringContaining("Special copied target"));
   });

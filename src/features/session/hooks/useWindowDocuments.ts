@@ -24,14 +24,15 @@ import { useOtherWindowDocumentsStore } from "../stores/otherWindowDocuments";
  * Shares this window's saved documents with the other windows, and follows what they report: a
  * document opened elsewhere, a rename, a deletion, and their unsaved changes.
  */
-export const useWindowDocuments = () => {
+export const useWindowDocuments = (sessionRestored = true) => {
   useEffect(() => {
+    if (!sessionRestored) return;
     const sync = new WindowDocumentsSync();
 
     return () => {
       sync.dispose();
     };
-  }, []);
+  }, [sessionRestored]);
 
   useTauriEvent<WindowDocumentsSnapshot>(
     WINDOW_DOCUMENTS_CHANGED_EVENT,

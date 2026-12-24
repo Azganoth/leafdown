@@ -46,6 +46,7 @@ import {
   applyFolderReplacement,
   cancelFolderSearch,
   closeFolderSearch,
+  FolderShortcutMenuItems,
   getDocumentName,
   getSessionMode,
   notifyOpenMarkdownFileError,
@@ -114,13 +115,17 @@ const handleApplyFolderReplacement = () => {
   );
 };
 
-export function Shell() {
+interface ShellProps {
+  sessionRestored?: boolean;
+}
+
+export function Shell({ sessionRestored = true }: ShellProps) {
   useNamedFolders();
   const contextTransitioning = useNamedFoldersStore((state) => state.transitioning);
   useFolderContextWatcher();
   useDocumentWatchers();
   useDocumentNotices();
-  useWindowDocuments();
+  useWindowDocuments(sessionRestored);
   useFolderSearchSession();
 
   const localization = useLocalization();
@@ -272,6 +277,7 @@ export function Shell() {
                       ) : (
                         <ArticleNavigator
                           fileBookmarkItem={renderFileBookmarkItem}
+                          folderShortcutItems={renderFolderShortcutItems}
                           folderSelector={<NamedFolderSelector />}
                           actions={ARTICLE_NAVIGATOR_ENTRY_ACTIONS}
                           activeArticlePath={activeArticlePath}
@@ -436,6 +442,7 @@ function NavigatorViewMenu({ commands }: { commands: ReturnType<typeof useAppCom
 }
 
 const renderFileBookmarkItem = (path: string) => <FileBookmarkItem path={path} />;
+const renderFolderShortcutItems = (path: string) => <FolderShortcutMenuItems path={path} />;
 
 interface FileBookmarkItemProps {
   path: string;

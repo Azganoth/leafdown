@@ -1,5 +1,6 @@
 export { DroppedPathOverlay } from "./components/dropped-path-overlay";
 export {
+  FolderShortcutMenuItems,
   NamedFolderSelector,
   NamedFoldersDialog,
   NamedFoldersList,

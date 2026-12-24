@@ -5,6 +5,7 @@ import {
   FolderIcon,
   FolderPlusIcon,
   SearchIcon,
+  SquareArrowOutUpRightIcon,
 } from "lucide-react";
 import { useRef, useState, type ComponentProps, type ReactElement } from "react";
 
@@ -30,14 +31,40 @@ import type { Bookmark } from "../services/namedFoldersApi";
 import {
   activateNamedFolder,
   keepNamedFolder,
+  openFolderInNewWindow,
   removeNamedFolder,
   runNamedFolderAction,
   showNamedFolders,
+  toggleFolderBookmark,
 } from "../services/namedFolderWorkflows";
 import { openBookmark } from "../services/openSession";
 import { useNamedFoldersStore } from "../stores/namedFolders";
 import { getSessionFolderPath, useSessionStore } from "../stores/session";
 import { NamedFolderDialog } from "./named-folder-dialog";
+
+interface FolderShortcutMenuItemsProps {
+  path: string;
+}
+
+export function FolderShortcutMenuItems({ path }: FolderShortcutMenuItemsProps) {
+  const { t } = useLocalization();
+  const bookmark = useNamedFoldersStore((state) =>
+    state.folders.find((entry) => !entry.isFile && isSamePath(entry.path, path)),
+  );
+  const busy = useNamedFoldersStore((state) => state.transitioning);
+  return (
+    <>
+      <ContextMenuItem disabled={busy} onClick={() => void openFolderInNewWindow(path)}>
+        <SquareArrowOutUpRightIcon />
+        {t("session.bookmarks.newWindow")}
+      </ContextMenuItem>
+      <ContextMenuItem disabled={busy} onClick={() => void toggleFolderBookmark(path, bookmark)}>
+        <BookmarkIcon />
+        {t(bookmark ? "session.bookmarks.remove" : "session.bookmarks.keep")}
+      </ContextMenuItem>
+    </>
+  );
+}
 
 export function NamedFolderSelector() {
   const { t } = useLocalization();

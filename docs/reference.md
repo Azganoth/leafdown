@@ -354,14 +354,14 @@ A callout in context also adds a `Callout type` submenu before Block type. It li
 
 Right-click a row, the folder name, or empty space. Press `Shift+F10` or `Menu` on a focused row or the folder name for the same actions. Each group after the first starts with a separator. See [Article Navigator Actions](./specification.md#article-navigator-actions).
 
-| Target | Group 1 | Group 2 | Group 3 | Group 4 | Group 5 |
-| --- | --- | --- | --- | --- | --- |
-| Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Open file location | Copy path, Copy relative path | Rename, Delete |  |
-| Folder | New file, New folder | Find in this folder..., Replace in this folder... | Open folder location | Copy path, Copy relative path | Rename, Delete |
-| Other file | Open externally | Open file location | Copy path, Copy relative path | Rename, Delete |  |
-| Possible drawing without verified ownership | Open file location | Copy path, Copy relative path |  |  |  |
-| Multiple entries | Delete |  |  |  |  |
-| Empty space or folder name | New file, New folder | Find in folder..., Replace in folder... | Sort articles by, Show all files, Collapse all folders, Expand all folders | Open folder location, Copy path |  |
+| Target | Group 1 | Group 2 | Group 3 | Group 4 | Group 5 | Group 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Open file location | Copy path, Copy relative path | Rename, Delete |  |  |
+| Folder | New file, New folder | Open in new window, Bookmark folder or Remove bookmark | Find in this folder..., Replace in this folder... | Open folder location | Copy path, Copy relative path | Rename, Delete |
+| Other file | Open externally | Open file location | Copy path, Copy relative path | Rename, Delete |  |  |
+| Possible drawing without verified ownership | Open file location | Copy path, Copy relative path |  |  |  |  |
+| Multiple entries | Delete |  |  |  |  |  |
+| Empty space or folder name | New file, New folder | Find in folder..., Replace in folder... | Sort articles by, Show all files, Collapse all folders, Expand all folders | Open folder location, Copy path |  |  |
 
 Before these groups, every row offers **Select** or **Deselect**. Row and root menus offer **Selection** with **Select all** (`Mod+A`), **Select none** (`Escape`) and **Invert selection**. These commands include off-screen rows and exclude filtered and collapsed children. A selected row targets the selection, while another row targets only itself.
 

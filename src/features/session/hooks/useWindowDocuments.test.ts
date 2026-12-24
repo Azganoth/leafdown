@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createSavedDocument } from "@/test/factories/document";
+import { createFolderContext } from "@/test/factories/folderContext";
 import { TEST_MARKDOWN_FILE_PATH, TEST_NOTES_FOLDER_PATH } from "@/test/fixtures/paths";
 import { setDefaultSession } from "@/test/utils/appStores";
 import { act, renderHook } from "@/test/utils/react";
@@ -40,6 +41,42 @@ describe("useWindowDocuments", () => {
     useSessionStore.getState().openTab(createSavedDocument({ path: OTHER_MARKDOWN_PATH }));
     await Promise.resolve();
 
+    expect(countTauriApiCalls("setWindowDocuments")).toBe(1);
+  });
+
+  it("reports a folder change even with no tabs and clears the root when it closes", async () => {
+    renderHook(() => useWindowDocuments());
+    act(() => useSessionStore.getState().setFolderContext(createFolderContext()));
+    await vi.waitFor(() =>
+      expect(getLastTauriApiArgs("setWindowDocuments")).toEqual({
+        documents: [],
+        folderPath: TEST_NOTES_FOLDER_PATH,
+      }),
+    );
+    act(() => useSessionStore.getState().clearWorkspace());
+    await vi.waitFor(() =>
+      expect(getLastTauriApiArgs("setWindowDocuments")).toEqual({ documents: [] }),
+    );
+  });
+
+  it("keeps backend startup claims until restoring the folder and tabs finishes", async () => {
+    const { rerender } = renderHook(({ ready }) => useWindowDocuments(ready), {
+      initialProps: { ready: false },
+    });
+    expect(countTauriApiCalls("setWindowDocuments")).toBe(0);
+    act(() => {
+      useSessionStore.getState().setFolderContext(createFolderContext());
+      useSessionStore.getState().openTab(createSavedDocument({ isDirty: true }));
+    });
+    expect(countTauriApiCalls("setWindowDocuments")).toBe(0);
+
+    rerender({ ready: true });
+    await vi.waitFor(() =>
+      expect(getLastTauriApiArgs("setWindowDocuments")).toEqual({
+        documents: [{ path: TEST_MARKDOWN_FILE_PATH, unsaved: true }],
+        folderPath: TEST_NOTES_FOLDER_PATH,
+      }),
+    );
     expect(countTauriApiCalls("setWindowDocuments")).toBe(1);
   });
 

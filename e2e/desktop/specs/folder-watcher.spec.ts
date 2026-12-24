@@ -42,7 +42,8 @@ describe("desktop folder context watcher", () => {
     const addedArticle = await findTreeItem(folder.addedFileName);
     await expect(addedArticle).toBeDisplayed();
     await addedArticle.click();
-    await expect(addedArticle).toHaveAttribute("aria-selected", "true");
+    await expect(addedArticle).toHaveAttribute("aria-current", "page");
+    await expect(addedArticle).toHaveAttribute("aria-selected", "false");
     await expect($('[data-testid=active-document-host] [contenteditable="true"]')).toHaveText(
       expect.stringContaining(folder.addedMarker),
     );

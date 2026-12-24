@@ -31,8 +31,16 @@ export interface NamedFoldersSnapshot {
 }
 
 export const listNamedFolders = () => invoke<NamedFoldersSnapshot>("list_named_folders");
-export const createNamedFolder = (id: string, name: string, path: string, isFile = false) =>
-  invoke<string | null>("create_named_folder", { id, name, path, ...(isFile && { isFile }) });
+export const focusFolderSession = (path: string) =>
+  invoke<boolean>("focus_folder_session", { path });
+export const openFolderSessionInNewWindow = (path: string) =>
+  invoke<void>("open_folder_session_in_new_window", { path });
+export const createNamedFolder = (
+  id: string,
+  name: string,
+  path: string,
+  options?: { isFile?: boolean; adoptCurrent?: boolean },
+) => invoke<string | null>("create_named_folder", { id, name, path, ...options });
 export const editNamedFolder = (
   id: string,
   changes: {
@@ -46,8 +54,13 @@ export const editNamedFolder = (
     id,
     changes: { ...changes },
   });
-export const selectNamedFolder = (id: string | null, newWindow = false, documentPath?: string) =>
+export const selectNamedFolder = (
+  id: string | null,
+  newWindow = false,
+  documentPath?: string,
+  recoverDrafts = false,
+) =>
   invoke<{ kind: "focused" } | { kind: "selected"; session: RestoredWindowSession | null }>(
     "select_named_folder",
-    { id, newWindow, documentPath: documentPath ?? null },
+    { id, newWindow, documentPath: documentPath ?? null, ...(recoverDrafts && { recoverDrafts }) },
   );

@@ -283,16 +283,17 @@ pub(crate) fn forget_window_focus<R: Runtime>(window: &Window<R>) {
 }
 
 /// Restores, shows, and focuses a window, asking Windows to let it take the foreground.
-pub(crate) fn bring_forward<R: Runtime>(window: &WebviewWindow<R>) {
-    for (step, result) in [
-        ("unminimize", window.unminimize()),
-        ("show", window.show()),
-        ("focus", window.set_focus()),
-    ] {
+pub(crate) fn bring_forward<R: Runtime>(window: &WebviewWindow<R>) -> bool {
+    let unminimize = window.unminimize();
+    let show = window.show();
+    let focus = window.set_focus();
+    let focused = focus.is_ok();
+    for (step, result) in [("unminimize", unminimize), ("show", show), ("focus", focus)] {
         if let Err(error) = result {
             log::warn!("failed to {step} window {}: {error}", window.label());
         }
     }
+    focused
 }
 
 pub(crate) fn forget_close_request<R: Runtime>(window: &Window<R>) {

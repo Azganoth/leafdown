@@ -1,3 +1,4 @@
+import { prepareMarkdownFileLink, formatWikiFileLinks } from "@/features/editor";
 import {
   getFolderEntryErrorMessage,
   isFolderEntryError,
@@ -100,7 +101,9 @@ const deleteNavigatorEntries = async (entries: NavigatorEntry[]) => {
   }
 };
 
-export const copyFilePath = async (path: string) => {
+export const copyFilePath = (path: string) => copyNavigatorText(path, "path");
+
+const copyNavigatorText = async (text: string, format: "path" | "text") => {
   try {
     const clipboard = navigator.clipboard;
 
@@ -108,17 +111,30 @@ export const copyFilePath = async (path: string) => {
       throw new Error("Clipboard is unavailable.");
     }
 
-    await clipboard.writeText(path);
-    notifySuccess(t("commands.navigator.pathCopied"));
+    await clipboard.writeText(text);
+    notifySuccess(
+      t(format === "path" ? "commands.navigator.pathCopied" : "commands.navigator.textCopied"),
+    );
   } catch (error) {
-    notifyOperationFailure(t("commands.navigator.copyPathFailed"), error, "copyFilePath");
+    notifyOperationFailure(
+      t(
+        format === "path"
+          ? "commands.navigator.copyPathFailed"
+          : "commands.navigator.copyTextFailed",
+      ),
+      error,
+      "copyNavigatorText",
+    );
   }
 };
 
 export const ARTICLE_NAVIGATOR_ENTRY_ACTIONS: ArticleNavigatorEntryActions = {
   copyPath: (path) => void copyFilePath(path),
+  copyText: (text) => void copyNavigatorText(text, "text"),
   createEntry: createNavigatorEntry,
   deleteEntries: deleteNavigatorEntries,
+  prepareMarkdownLink: prepareMarkdownFileLink,
+  formatWikiLinks: formatWikiFileLinks,
   openExternally: (folderPath, path) => {
     void openFolderContextAsset(folderPath, path).catch((error) =>
       notifyFolderEntryFailure(t("folderContext.entryError.openFailed"), error, "openFolderAsset"),

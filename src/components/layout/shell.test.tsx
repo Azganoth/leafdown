@@ -99,8 +99,38 @@ const emptyFolderContext = createEmptyFolderContext({
     children: [{ kind: "directory", name: "nested", path: "C:/Empty/nested", children: [] }],
   }),
 });
-
 describe("Shell", () => {
+  it("reports a text clipboard failure while preserving the active document and tree selection", async () => {
+    const activeDocument = createSavedDocument({
+      path: SPEC_MARKDOWN_PATH,
+      content: "# Current draft",
+      isDirty: true,
+    });
+    setDefaultSession({ activeDocument, folderContext: nestedFolderContext });
+    const { user } = renderWithUser(<Shell />);
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new Error("Clipboard write denied."));
+    const row = screen.getByRole("treeitem", { name: "readme.md" });
+    await user.keyboard("{Control>}");
+    await user.click(row);
+    await user.keyboard("{/Control}{ContextMenu}");
+    await screen.findByRole("menu", { name: "File actions" });
+    screen.getByRole("menuitem", { name: "Copy as" }).focus();
+    await user.keyboard("{ArrowRight}{Home}{Enter}");
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("readme.md");
+    expect(toastManager.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "error",
+        title: "Could not copy text.",
+        description: "Clipboard write denied.",
+      }),
+    );
+    expect(row).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("active-document-host")).toHaveTextContent("# Current draft");
+    expect(useSessionStore.getState().activeDocument).toEqual(activeDocument);
+    await waitFor(() => expect(row).toHaveFocus());
+  });
   it("offers folder shortcuts on a directory row and reflects changes from other windows", async () => {
     mockInvokeCommands({
       list_named_folders: () => ({ revision: 1, folders: [], sessions: [] }),
@@ -124,8 +154,8 @@ describe("Shell", () => {
       ["New file", "New folder"],
       ["Open in new window", "Bookmark folder"],
       ["Find in this folder...", "Replace in this folder..."],
+      ["Copy as"],
       ["Open folder location"],
-      ["Copy path", "Copy relative path"],
       ["RenameF2", "DeleteDelete"],
     ]);
     await user.click(screen.getByRole("menuitem", { name: "Open in new window" }));

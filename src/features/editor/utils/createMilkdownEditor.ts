@@ -271,6 +271,7 @@ import {
   withListItemForm,
   withOrderedListMarker,
 } from "./listMarkdown";
+import { withLocalLinkTargets } from "./localLinkMarkdown";
 import {
   serializeMarkdownDefinition,
   serializeMarkdownImage,
@@ -633,8 +634,10 @@ export const createMilkdownEditor = async ({
         linebreakReplacement: true,
       }));
       ctx.update(linkSchema.key, (getSchema) => (schemaCtx) => ({
-        ...withLinkLabelWhitespace(
-          withLinkReferenceForm(withBareAutolinkForm(getSchema(schemaCtx))),
+        ...withLocalLinkTargets(
+          withLinkLabelWhitespace(
+            withLinkReferenceForm(withBareAutolinkForm(getSchema(schemaCtx))),
+          ),
         ),
         priority: LINK_MARK_PRIORITY,
       }));

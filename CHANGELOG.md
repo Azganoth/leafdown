@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Copy names, paths, Markdown links or wiki links from the article navigator's **Copy as** submenu. Copy a selection as one line per entry without opening any of the targets.
 - Select several files and folders with the article navigator’s context menus or keyboard without opening them. Review the selection and move it to the Recycle Bin or Trash together.
 - Bookmark a subfolder from its navigator menu, or open its session in a new window while keeping your current tabs and drafts.
 - Bookmark individual Markdown files and open them from Bookmarks or the command palette, even outside the current folder.

@@ -1,3 +1,4 @@
+import type { Extension as FromMarkdownExtension } from "mdast-util-from-markdown";
 import type {
   Code,
   Construct,
@@ -17,6 +18,21 @@ declare module "micromark-util-types" {
 }
 
 export const MATH_MARKDOWN_TYPE = "leafdownMath";
+
+export const mathFromMarkdown: FromMarkdownExtension = {
+  enter: {
+    [MATH_MARKDOWN_TYPE](token) {
+      this.enter({ type: MATH_MARKDOWN_TYPE, value: "" } as never, token);
+    },
+  },
+  exit: {
+    [MATH_MARKDOWN_TYPE](token) {
+      const node = this.stack.at(-1) as { value?: string } | undefined;
+      if (node) node.value = this.sliceSerialize(token);
+      this.exit(token);
+    },
+  },
+};
 
 const DOLLAR = 36;
 const BACKSLASH = 92;

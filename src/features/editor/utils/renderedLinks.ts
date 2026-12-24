@@ -1,5 +1,7 @@
 import type { EditorView } from "@milkdown/kit/prose/view";
 
+import { readLocalLinkTarget } from "./localLinkMarkdown";
+
 export interface RenderedLink {
   element: HTMLAnchorElement;
   target: string;
@@ -58,7 +60,7 @@ export const getRenderedLinkAtTarget = (
     return null;
   }
 
-  const href = link.getAttribute("href")?.trim();
+  const href = link.getAttribute("href")?.trim() || readLocalLinkTarget(link);
 
   return href ? { element: link, target: href } : null;
 };

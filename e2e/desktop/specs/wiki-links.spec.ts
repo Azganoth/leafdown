@@ -1,9 +1,10 @@
 import { $, browser, expect } from "@wdio/globals";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { Key } from "webdriverio";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { ctrlClickElement, findTreeItem, openRecentPath } from "../support/ui.js";
+import { ctrlClickElement, findMenuItem, findTreeItem, openRecentPath } from "../support/ui.js";
 
 const link = (source: string) =>
   $(`[data-testid=active-document-host] [data-type="wiki-link"][data-source="${source}"]`);
@@ -13,9 +14,43 @@ const caretIsInHeading = () =>
     Boolean(globalThis.document.getSelection()?.anchorNode?.parentElement?.closest("h1")),
   );
 
+const copyFromNavigator = async (name: string, format: string, source: string) => {
+  const row = await findTreeItem(name);
+  await row.execute((element) => {
+    element.focus();
+    element.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }),
+    );
+  });
+  const copyAs = await findMenuItem((label) => label === "Copy as");
+  await copyAs.execute((element) => element.focus());
+  await browser.keys(Key.ArrowRight);
+  const submenu = $('[role="menu"][aria-label="Copy as"]');
+  await expect(submenu).toBeDisplayed();
+  await (await findMenuItem((label) => label === format)).click();
+  await browser.waitUntil(
+    () => browser.execute((expected) => document.body.dataset.navigatorCopy === expected, source),
+    { timeoutMsg: `The navigator did not copy ${source}.` },
+  );
+  await expect(row).toBeFocused();
+  await browser.execute(() => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", document.body.dataset.navigatorCopy ?? "");
+    document
+      .querySelector<HTMLElement>("[data-testid=active-document-host] .ProseMirror")
+      ?.dispatchEvent(
+        new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+      );
+  });
+};
+
 describe("desktop wiki links", () => {
   it("completes, resolves, and navigates links through real filesystem IPC", async () => {
     const { wikiLinks } = await getDesktopE2ERunContext();
+    const specialName = "Plan #2.md";
+    const wikiName = "Copied Plan.markdown";
+    await writeFile(join(wikiLinks.folderPath, specialName), "# Special copied target\n");
+    await writeFile(join(wikiLinks.folderPath, wikiName), "# Copied wiki target\n");
     await openRecentPath(wikiLinks.folderPath);
     await (await findTreeItem("index.md")).click();
 
@@ -60,5 +95,27 @@ describe("desktop wiki links", () => {
       expect.stringContaining("Outside heading"),
     );
     await expect(await findTreeItem("index.md")).toBeDisplayed();
+
+    await browser.execute(() => {
+      Object.defineProperty(navigator.clipboard, "writeText", {
+        configurable: true,
+        value: async (text: string) => {
+          document.body.dataset.navigatorCopy = text;
+        },
+      });
+    });
+    await (await findTreeItem("index.md")).click();
+    const wikiSource = `[[${wikiName}]]`;
+    await copyFromNavigator(wikiName, "Wiki link", wikiSource);
+    await ctrlClickElement(await link(wikiSource).getElement());
+    await expect(editor).toHaveText(expect.stringContaining("Copied wiki target"));
+
+    await (await findTreeItem("index.md")).click();
+    const slashFolder = wikiLinks.folderPath.replaceAll("\\", "/");
+    const specialUrl = `file:///${encodeURI(slashFolder)}/Plan%20%232.md`;
+    await copyFromNavigator(specialName, "Markdown link", `[${specialName}](${specialUrl})`);
+    const copiedLink = editor.$(`a[data-leafdown-local-link-target="${specialUrl}"]`);
+    await ctrlClickElement(await copiedLink.getElement());
+    await expect(editor).toHaveText(expect.stringContaining("Special copied target"));
   });
 });

@@ -51,6 +51,19 @@ describe("path utilities", () => {
     expect(isSamePath("/Users/Ada/Notes", "/users/ada/notes")).toBe(false);
   });
 
+  it("keeps literal backslashes in absolute POSIX paths and their relative forms", () => {
+    const path = String.raw`/project/dir\name/plan.md`;
+    expect(getPathParts(path).parent).toBe(String.raw`/project/dir\name`);
+    expect(getRelativePath("/project", path)).toBe(String.raw`dir\name/plan.md`);
+    expect(isSamePath(path, "/project/dir/name/plan.md")).toBe(false);
+    expect(getDocumentLinkTarget(String.raw`/project/intro\name.md`, path)).toBe(
+      String.raw`dir\name/plan.md`,
+    );
+    expect(rebasePath(path, "/project", String.raw`/archive\project`)).toBe(
+      String.raw`/archive\project/dir\name/plan.md`,
+    );
+  });
+
   it("compares paths by identity", () => {
     expect(isSamePath("C:/Notes/Readme.md", "c:\\notes\\readme.md")).toBe(true);
     expect(isSamePath("C:/Notes/docs", "C:/Notes/docs/")).toBe(true);

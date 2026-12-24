@@ -59,6 +59,7 @@ export {
   type MilkdownEditorInstance,
 } from "./utils/createMilkdownEditor";
 export type { MarkdownReferenceContext } from "./utils/markdownReferences";
+export { prepareMarkdownFileLink, formatWikiFileLinks } from "./utils/fileLinkMarkdown";
 export type { DocumentReplacementPlan } from "./utils/textReplacement";
 export {
   createMarkdownSearchTextParser,

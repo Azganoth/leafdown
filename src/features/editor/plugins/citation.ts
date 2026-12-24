@@ -6,7 +6,11 @@ import { $nodeSchema, $remark, $view } from "@milkdown/kit/utils";
 
 import { localizer, t } from "@/lib/i18n";
 
-import { CITATION_MARKDOWN_TYPE, citationSyntax } from "../utils/citationSyntax";
+import {
+  CITATION_MARKDOWN_TYPE,
+  citationFromMarkdown,
+  citationSyntax,
+} from "../utils/citationSyntax";
 import { getCaretAtPoint } from "./htmlView";
 import { SOURCE_PROJECTION_HTML_POINTER_SOURCE_OFFSET_META } from "./sourceProjection";
 
@@ -19,20 +23,7 @@ export const createLeafdownCitationRemarkPlugin = () =>
       function (this: ThisParameterType<RemarkPluginRaw<unknown>>) {
         const data = this.data();
         (data.micromarkExtensions ??= []).push(citationSyntax);
-        (data.fromMarkdownExtensions ??= []).push({
-          enter: {
-            [CITATION_MARKDOWN_TYPE](token) {
-              this.enter({ type: CITATION_MARKDOWN_TYPE, value: "" } as never, token);
-            },
-          },
-          exit: {
-            [CITATION_MARKDOWN_TYPE](token) {
-              const node = this.stack.at(-1) as { value?: string } | undefined;
-              if (node) node.value = this.sliceSerialize(token);
-              this.exit(token);
-            },
-          },
-        });
+        (data.fromMarkdownExtensions ??= []).push(citationFromMarkdown);
       },
   );
 

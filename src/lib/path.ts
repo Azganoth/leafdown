@@ -1,5 +1,15 @@
 export const toSlashPath = (path: string) => path.replaceAll("\\", "/");
 
+export const isPosixPath = (path: string) => path.startsWith("/") && !path.startsWith("//");
+
+const normalizePathSeparators = (path: string) => (isPosixPath(path) ? path : toSlashPath(path));
+
+export const encodeHrefPath = (path: string) =>
+  encodeURI(path).replaceAll("#", "%23").replaceAll("?", "%3F");
+
+export const toFileUrl = (slashPath: string) =>
+  `file://${slashPath.startsWith("/") ? "" : "/"}${encodeHrefPath(slashPath)}`;
+
 const WINDOWS_DRIVE_PATH_PATTERN = /^[a-z]:($|\/)/iu;
 const SLASH_ONLY_PATH_PATTERN = /^\/+$/u;
 const WINDOWS_DRIVE_ROOT_PATTERN = /^([a-z]:)\/+$/iu;
@@ -35,7 +45,7 @@ export interface PathParts {
 }
 
 export const getPathParts = (path: string): PathParts => {
-  const normalizedPath = trimTrailingPathSeparators(toSlashPath(path));
+  const normalizedPath = trimTrailingPathSeparators(normalizePathSeparators(path));
   const separatorIndex = normalizedPath.lastIndexOf("/");
 
   // A root keeps its separator through trimming, and a bare name never had one.
@@ -50,7 +60,7 @@ export const getPathParts = (path: string): PathParts => {
 };
 
 export const getPathIdentityKey = (path: string) => {
-  const normalizedPath = trimTrailingPathSeparators(toSlashPath(path));
+  const normalizedPath = trimTrailingPathSeparators(normalizePathSeparators(path));
 
   return isWindowsPath(normalizedPath) ? normalizedPath.toLowerCase() : normalizedPath;
 };
@@ -93,14 +103,17 @@ export const rebasePath = (path: string, fromPath: string, toPath: string) => {
     return null;
   }
 
-  const fromPrefixLength = trimTrailingPathSeparators(toSlashPath(fromPath)).replace(
+  const fromPrefixLength = trimTrailingPathSeparators(normalizePathSeparators(fromPath)).replace(
     /\/$/u,
     "",
   ).length;
-  const childSuffix = path.slice(fromPrefixLength).replace(/^[\\/]+/u, "");
-  const separator = toPath.includes("\\") ? "\\" : "/";
+  const childSuffix = path
+    .slice(fromPrefixLength)
+    .replace(isPosixPath(fromPath) ? /^\/+/u : /^[\\/]+/u, "");
+  const separator = !isPosixPath(toPath) && toPath.includes("\\") ? "\\" : "/";
+  const trailingSeparators = isPosixPath(toPath) ? /\/+$/u : /[\\/]+$/u;
 
-  return `${toPath.replace(/[\\/]+$/u, "")}${separator}${childSuffix}`;
+  return `${toPath.replace(trailingSeparators, "")}${separator}${childSuffix}`;
 };
 
 export const getRelativePath = (fromFolderPath: string, targetPath: string) => {
@@ -137,10 +150,10 @@ export const getRelativePath = (fromFolderPath: string, targetPath: string) => {
  */
 export const getDocumentLinkTarget = (documentPath: string | null, targetPath: string) =>
   (documentPath === null ? null : getRelativePath(getPathParts(documentPath).parent, targetPath)) ??
-  toSlashPath(targetPath);
+  normalizePathSeparators(targetPath);
 
 const splitPathRoot = (path: string): PathRoot => {
-  const slashPath = toSlashPath(path);
+  const slashPath = normalizePathSeparators(path);
   const driveMatch = slashPath.match(WINDOWS_DRIVE_RELATIVE_ROOT_PATTERN);
 
   if (driveMatch) {

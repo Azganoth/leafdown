@@ -180,6 +180,21 @@ impl WindowDocuments {
             })
     }
 
+    pub(crate) fn unsaved_elsewhere(&self, label: &str) -> Vec<String> {
+        self.registry()
+            .windows
+            .iter()
+            .filter(|entry| entry.window_label != label)
+            .flat_map(|entry| {
+                entry
+                    .documents
+                    .iter()
+                    .filter(|doc| doc.unsaved)
+                    .map(|doc| entry.destination(&doc.path).to_owned())
+            })
+            .collect()
+    }
+
     pub(crate) fn assign_context(&self, label: &str, paths: Vec<(String, bool)>) {
         self.set_folder_path(label, None);
         self.set_documents(

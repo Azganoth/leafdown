@@ -1091,6 +1091,39 @@ fn tree_contains_path(tree: &Value, expected_path: &str) -> bool {
 }
 
 #[test]
+fn duplicate_request_and_outcomes_use_navigator_paths() {
+    use folder::duplicate::{Outcome, Request};
+    let request = serde_json::json!({
+        "folderPath": "C:/Notes", "path": "C:/Notes/drafts", "directory": true,
+        "ignoredDirectories": [".git"], "mode": "inspect"
+    });
+    assert!(serde_json::from_value::<Request>(request).is_ok());
+    assert_eq!(
+        serialized(folder::FolderEntryError::CopyRecoveryRequired {
+            path: "a.md".into(),
+            recovery_path: "kept".into()
+        }),
+        serde_json::json!({"kind":"copyRecoveryRequired","path":"a.md","recoveryPath":"kept"})
+    );
+    assert_eq!(
+        serialized(Outcome::Ignored {
+            path: "drafts/.git".into()
+        }),
+        serde_json::json!({"kind":"ignored","path":"drafts/.git"})
+    );
+    assert_eq!(
+        serialized(Outcome::Copied {
+            path: "drafts - Copy".into()
+        }),
+        serde_json::json!({"kind":"copied","path":"drafts - Copy"})
+    );
+    assert_eq!(
+        serialized(Outcome::Cancelled),
+        serde_json::json!({"kind":"cancelled"})
+    );
+}
+
+#[test]
 fn copy_reopens_with_independent_history_and_the_whole_drawing() {
     use crate::revision_history::list_revisions;
     use ::image::{GrayImage, ImageFormat};

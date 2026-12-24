@@ -14,6 +14,7 @@ import {
 } from "@/features/session/services/keptSessionApi";
 import {
   CLAIM_WINDOW_DOCUMENT_COMMAND,
+  LIST_OTHER_DRAFTS_COMMAND,
   NOTIFY_DOCUMENTS_MOVED_COMMAND,
   NOTIFY_DOCUMENTS_REMOVED_COMMAND,
   SET_WINDOW_DOCUMENTS_COMMAND,
@@ -77,6 +78,7 @@ const ONLY_WINDOW_HANDLERS: Record<string, InvokeCommandHandler> = {
   focus_folder_session: () => false,
   enable_kept_session: () => undefined,
   [SET_WINDOW_DOCUMENTS_COMMAND]: () => undefined,
+  [LIST_OTHER_DRAFTS_COMMAND]: () => [],
   [CLAIM_WINDOW_DOCUMENT_COMMAND]: () => ({ kind: "claimed" }),
   [NOTIFY_DOCUMENTS_MOVED_COMMAND]: () => undefined,
   [NOTIFY_DOCUMENTS_REMOVED_COMMAND]: () => undefined,

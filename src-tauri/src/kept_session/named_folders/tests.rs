@@ -349,6 +349,28 @@ fn parked_document_rejects_a_copy_even_when_its_file_is_missing() {
 }
 
 #[test]
+fn duplicate_sees_the_same_dirty_draft_before_and_after_opening_its_session() {
+    let (_directory, session, windows) = setup();
+    keep(&session, "main", "personal", "C:/Notes");
+    session.select_named("main", None, &windows, false).unwrap();
+    let drafts = || serde_json::to_value(session.unsaved_elsewhere(&windows, "main")).unwrap();
+    assert_eq!(
+        drafts(),
+        json!([{"path":"C:/Notes/note.md","contextId":"personal"}])
+    );
+    session
+        .select_named("window-2", Some("personal"), &windows, false)
+        .unwrap();
+    assert_eq!(
+        drafts(),
+        json!([{"path":"C:/Notes/note.md","contextId":null}])
+    );
+    assert!(session.unsaved_elsewhere(&windows, "window-2").is_empty());
+    windows.assign_context("window-2", vec![("C:/Notes/note.md".into(), false)]);
+    assert_eq!(drafts(), json!([]));
+}
+
+#[test]
 fn parked_and_active_files_route_to_their_context_under_platform_path_identity() {
     let (_directory, session, documents) = setup();
     keep(&session, "main", "personal", "C:/Notes");

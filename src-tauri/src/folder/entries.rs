@@ -81,6 +81,10 @@ pub(crate) enum FolderEntryError {
     OpenFailed {
         path: String,
     },
+    CopyRecoveryRequired {
+        path: String,
+        recovery_path: String,
+    },
     PartialTrash {
         path: String,
     },
@@ -202,7 +206,7 @@ pub(super) fn rename_with_recovery(
         let drawing_versions = if article {
             drawing::rename_document(path, &next_path, root)
         } else if !case_only && !directory {
-            assets::rename_without_replacing(path, &next_path).map(|()| None)
+            crate::file_utils::rename_without_replacing(path, &next_path).map(|()| None)
         } else {
             fs::rename(path, &next_path).map(|()| None)
         }
@@ -860,7 +864,7 @@ mod tests {
         assert!(!super::check_rename_destination(&source, &target).unwrap());
         fs::write(&target, b"late").unwrap();
         assert_eq!(
-            super::assets::rename_without_replacing(&source, &target)
+            crate::file_utils::rename_without_replacing(&source, &target)
                 .unwrap_err()
                 .kind(),
             std::io::ErrorKind::AlreadyExists

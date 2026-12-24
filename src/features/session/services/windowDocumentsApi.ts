@@ -2,6 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { useNamedFoldersStore } from "../stores/namedFolders";
 
+export interface OtherDraft {
+  path: string;
+  contextId: string | null;
+}
+
+export const LIST_OTHER_DRAFTS_COMMAND = "list_other_drafts";
+export const listOtherDrafts = () => invoke<OtherDraft[]>(LIST_OTHER_DRAFTS_COMMAND);
+
 export const SET_WINDOW_DOCUMENTS_COMMAND = "set_window_documents";
 export const CLAIM_WINDOW_DOCUMENT_COMMAND = "claim_window_document";
 export const NOTIFY_DOCUMENTS_MOVED_COMMAND = "notify_documents_moved";

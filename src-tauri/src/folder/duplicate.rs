@@ -1,0 +1,733 @@
+use std::{
+    fs::{self, File},
+    io::{self, Read, Write},
+    path::{Component, Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, Listener, Manager, Window};
+use uuid::Uuid;
+
+use super::{
+    assets,
+    entries::{FolderEntryError as Error, entry_io_error, split_folder_entry_path},
+    run_folder_entry_operation,
+    scan::is_ignored_directory,
+};
+use crate::{
+    document::{drawing, is_supported_markdown_path},
+    file_utils::{is_staging_path, rename_without_replacing},
+    kept_session::KeptSession,
+    path_utils::{path_identity_key, path_to_string},
+    revision_history::{History, is_link},
+    window_documents::WindowDocuments,
+};
+
+const BUFFER_SIZE: usize = 256 * 1024;
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
+const STAGING_PREFIX: &str = ".leafdown-copy-";
+
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Mode {
+    Inspect,
+    Include,
+    Exclude,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Request {
+    folder_path: PathBuf,
+    path: PathBuf,
+    directory: bool,
+    ignored_directories: Vec<String>,
+    mode: Mode,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+    path: String,
+    bytes: u64,
+    files: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum Outcome {
+    Ready,
+    Ignored { path: String },
+    Copied { path: String },
+    Cancelled,
+}
+
+#[tauri::command]
+pub(crate) async fn duplicate_folder_entry(
+    window: Window,
+    request: Request,
+    operation_id: Uuid,
+) -> Result<Outcome, Error> {
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let flag = cancelled.clone();
+    let listener = window.listen(
+        format!("leafdown://cancel-copy-{operation_id}"),
+        move |_| {
+            flag.store(true, Ordering::Relaxed);
+        },
+    );
+    let sender = window.clone();
+    let event = format!("leafdown://copy-{operation_id}");
+    let result = run_folder_entry_operation(path_to_string(&request.path), move || {
+        let mut last = None;
+        let mut copy = CopyJob::new(
+            sender.state::<History>().inner().clone(),
+            |path, bytes, files| {
+                if last.is_none_or(|time: Instant| time.elapsed() >= PROGRESS_INTERVAL) {
+                    let progress = Progress {
+                        path: path_to_string(path),
+                        bytes,
+                        files,
+                    };
+                    if sender.emit_to(sender.label(), &event, progress).is_err() {
+                        return false;
+                    }
+                    last = Some(Instant::now());
+                }
+                !cancelled.load(Ordering::Relaxed)
+            },
+        );
+        copy.run(
+            &request,
+            &sender.state::<KeptSession>(),
+            &sender.state::<WindowDocuments>(),
+        )
+    })
+    .await;
+    window.unlisten(listener);
+    result
+}
+
+pub(super) fn is_staging_directory(path: &Path) -> bool {
+    is_staging_path(path)
+        && path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.strip_prefix(STAGING_PREFIX))
+            .is_some_and(|id| Uuid::parse_str(id).is_ok())
+}
+
+fn exists(path: &Path) -> Result<bool, Error> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(entry_io_error(e, path)),
+    }
+}
+
+fn recover_pair(history: &History, path: &Path) -> Result<(), Error> {
+    if let Some(recovery) = history
+        .recover_pair(path)
+        .map_err(|error| entry_io_error(error, path))?
+    {
+        return Err(Error::CopyRecoveryRequired {
+            path: path_to_string(path),
+            recovery_path: path_to_string(&recovery),
+        });
+    }
+    Ok(())
+}
+
+fn destination(
+    history: &History,
+    path: &Path,
+    name: &str,
+    directory: bool,
+    ignored: &[String],
+) -> Result<PathBuf, Error> {
+    let stem = if directory {
+        name
+    } else {
+        path.file_stem().and_then(|s| s.to_str()).unwrap_or(name)
+    };
+    let extension = &name[stem.len()..];
+    let mut number = 1;
+    loop {
+        let suffix = if number == 1 {
+            String::new()
+        } else {
+            format!(" ({number})")
+        };
+        let candidate = format!("{stem} - Copy{suffix}{extension}");
+        if directory && is_ignored_directory(&candidate, ignored) {
+            number += 1;
+            continue;
+        }
+        let next = path.with_file_name(candidate);
+        if !directory && is_supported_markdown_path(&next) && !exists(&next)? {
+            recover_pair(history, &next)?;
+        }
+        if !exists(&next)?
+            && (directory
+                || !is_supported_markdown_path(&next)
+                || !exists(&drawing::sibling(&next))?)
+        {
+            if !directory {
+                assets::check_destination(&next)?;
+            }
+            return Ok(next);
+        }
+        number += 1;
+    }
+}
+
+struct CopyJob<F> {
+    history: History,
+    report: F,
+    bytes: u64,
+    files: u64,
+    buffer: Vec<u8>,
+}
+
+impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
+    fn new(history: History, report: F) -> Self {
+        Self {
+            history,
+            report,
+            bytes: 0,
+            files: 0,
+            buffer: vec![0; BUFFER_SIZE],
+        }
+    }
+
+    fn proceed(&mut self, path: &Path) -> bool {
+        (self.report)(path, self.bytes, self.files)
+    }
+
+    fn run(
+        &mut self,
+        request: &Request,
+        sessions: &KeptSession,
+        windows: &WindowDocuments,
+    ) -> Result<Outcome, Error> {
+        let Request {
+            folder_path,
+            path,
+            directory,
+            mode,
+            ..
+        } = request;
+        let (parent, name) = split_folder_entry_path(folder_path, path)?;
+        if !folder_path.is_absolute()
+            || !path.starts_with(folder_path)
+            || path.components().any(|c| c == Component::ParentDir)
+            || is_staging_directory(path)
+        {
+            return Err(Error::InvalidPath {
+                path: path_to_string(path),
+            });
+        }
+        let metadata = fs::symlink_metadata(path).map_err(|e| entry_io_error(e, path))?;
+        assets::check_entry(path, &metadata, *directory)?;
+        if !self.proceed(path) {
+            return Ok(Outcome::Cancelled);
+        }
+        if *mode == Mode::Inspect {
+            return if *directory {
+                self.walk(request, None)
+            } else {
+                Ok(Outcome::Ready)
+            };
+        }
+
+        if !directory && is_supported_markdown_path(path) {
+            recover_pair(&self.history, path)?;
+        }
+        let target = destination(
+            &self.history,
+            path,
+            &name,
+            *directory,
+            &request.ignored_directories,
+        )?;
+        let key = path_identity_key(&path_to_string(&target));
+        let conflict = || Error::AlreadyExists {
+            path: path_to_string(&target),
+        };
+        let reservation = sessions
+            .reserve_copy(windows, &path_to_string(&target))
+            .ok_or_else(conflict)?;
+        if reservation
+            .held_paths
+            .iter()
+            .any(|held| Path::new(&path_identity_key(held)).starts_with(&key))
+        {
+            return Err(conflict());
+        }
+        if !directory && is_supported_markdown_path(path) {
+            let history = self.history.clone();
+            let paired = history.with_document_copy(|root| -> Result<_, Error> {
+                let Some(pair) = drawing::independent_pair(path, &target)
+                    .map_err(|e| entry_io_error(e, &drawing::sibling(path)))?
+                else {
+                    return Ok(None);
+                };
+                self.bytes += (pair.text.len() + pair.drawing.len()) as u64;
+                if !self.proceed(path) {
+                    return Ok(Some(Outcome::Cancelled));
+                }
+                let root =
+                    root.ok_or_else(|| entry_io_error(io::ErrorKind::NotFound.into(), &target))?;
+                drawing::publish_copy(&root, &target, &pair)
+                    .map_err(|e| entry_io_error(e, &target))?;
+                Ok(Some(Outcome::Copied {
+                    path: path_to_string(&target),
+                }))
+            })?;
+            if let Some(outcome) = paired {
+                return Ok(outcome);
+            }
+        }
+        let stage = parent.join(format!("{STAGING_PREFIX}{}.leafdown-tmp", Uuid::new_v4()));
+        fs::create_dir(&stage).map_err(|e| entry_io_error(e, &target))?;
+        let result = if *directory {
+            self.walk(request, Some(&stage)).and_then(|outcome| {
+                if !matches!(outcome, Outcome::Ready) {
+                    return Ok(outcome);
+                }
+                if !self.proceed(path) {
+                    return Ok(Outcome::Cancelled);
+                }
+                rename_without_replacing(&stage, &target)
+                    .map_err(|e| entry_io_error(e, &target))?;
+                Ok(Outcome::Copied {
+                    path: path_to_string(&target),
+                })
+            })
+        } else {
+            self.single(path, &target, &stage)
+        };
+        if !(*directory && matches!(result, Ok(Outcome::Copied { .. }))) {
+            fs::remove_dir_all(&stage).map_err(|e| entry_io_error(e, &stage))?;
+        }
+        result
+    }
+
+    fn single(&mut self, source: &Path, target: &Path, stage: &Path) -> Result<Outcome, Error> {
+        let staged = stage.join("file");
+        if !self.file(source, &staged)? {
+            return Ok(Outcome::Cancelled);
+        }
+        if !self.proceed(source) {
+            return Ok(Outcome::Cancelled);
+        }
+        assets::check_destination(target)?;
+        rename_without_replacing(&staged, target).map_err(|e| entry_io_error(e, target))?;
+        Ok(Outcome::Copied {
+            path: path_to_string(target),
+        })
+    }
+
+    fn walk(&mut self, request: &Request, stage: Option<&Path>) -> Result<Outcome, Error> {
+        let mut pending = vec![request.path.clone()];
+        while let Some(directory) = pending.pop() {
+            let meta =
+                fs::symlink_metadata(&directory).map_err(|e| entry_io_error(e, &directory))?;
+            assets::check_entry(&directory, &meta, true)?;
+            for entry in fs::read_dir(&directory).map_err(|e| entry_io_error(e, &directory))? {
+                let entry = entry.map_err(|e| entry_io_error(e, &directory))?;
+                let path = entry.path();
+                if !self.proceed(&path) {
+                    return Ok(Outcome::Cancelled);
+                }
+                let meta = fs::symlink_metadata(&path).map_err(|e| entry_io_error(e, &path))?;
+                if is_link(&meta) || is_staging_directory(&path) {
+                    continue;
+                }
+                if meta.is_dir() {
+                    if is_ignored_directory(
+                        &entry.file_name().to_string_lossy(),
+                        &request.ignored_directories,
+                    ) {
+                        match request.mode {
+                            Mode::Inspect => {
+                                return Ok(Outcome::Ignored {
+                                    path: path_to_string(&path),
+                                });
+                            }
+                            Mode::Exclude => continue,
+                            Mode::Include => {}
+                        }
+                    }
+                    pending.push(path.clone());
+                } else if !meta.is_file() || is_staging_path(&path) {
+                    continue;
+                }
+                let Some(stage) = stage else { continue };
+                let relative =
+                    path.strip_prefix(&request.path)
+                        .map_err(|_| Error::InvalidPath {
+                            path: path_to_string(&path),
+                        })?;
+                let to = stage.join(relative);
+                if meta.is_dir() {
+                    fs::create_dir(&to).map_err(|e| entry_io_error(e, &path))?;
+                } else if assets::possible_owner(&path).is_some()
+                    && assets::restriction(&path) == Some(assets::Restriction::OwnedDrawing)
+                {
+                    continue;
+                } else if is_supported_markdown_path(&path) {
+                    let pair = self.history.with_document_copy(|_| {
+                        let sibling = drawing::sibling(&path);
+                        if assets::restriction(&sibling) != Some(assets::Restriction::OwnedDrawing)
+                        {
+                            return Ok(None);
+                        }
+                        drawing::independent_pair(&path, &to)
+                            .map_err(|e| entry_io_error(e, &sibling))
+                    })?;
+                    if let Some(pair) = pair {
+                        write_new(&to, &pair.text).map_err(|e| entry_io_error(e, &path))?;
+                        write_new(&drawing::sibling(&to), &pair.drawing)
+                            .map_err(|e| entry_io_error(e, &drawing::sibling(&path)))?;
+                        self.files += 2;
+                        self.bytes += (pair.text.len() + pair.drawing.len()) as u64;
+                    } else if !self.file(&path, &to)? {
+                        return Ok(Outcome::Cancelled);
+                    }
+                } else if !self.file(&path, &to)? {
+                    return Ok(Outcome::Cancelled);
+                }
+            }
+        }
+        Ok(Outcome::Ready)
+    }
+
+    fn file(&mut self, source: &Path, target: &Path) -> Result<bool, Error> {
+        let failure = |e| entry_io_error(e, source);
+        let mut input = File::open(source).map_err(failure)?;
+        let mut output = File::create_new(target).map_err(failure)?;
+        loop {
+            if !self.proceed(source) {
+                return Ok(false);
+            }
+            let count = input.read(&mut self.buffer).map_err(failure)?;
+            if count == 0 {
+                break;
+            }
+            output.write_all(&self.buffer[..count]).map_err(failure)?;
+            self.bytes += count as u64;
+        }
+        output.sync_all().map_err(failure)?;
+        self.files += 1;
+        Ok(true)
+    }
+}
+
+fn write_new(path: &Path, data: &[u8]) -> io::Result<()> {
+    let mut file = File::create_new(path)?;
+    file.write_all(data)?;
+    file.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        document,
+        revision_history::{History, list_revisions},
+        test_utils::{TestDirectory, create_directory_symlink},
+        text_encoding::DocumentEncoding,
+    };
+
+    fn request(root: &TestDirectory, name: &str, mode: Mode) -> Request {
+        let path = root.path(name);
+        Request {
+            folder_path: root.path.clone(),
+            directory: path.is_dir(),
+            path,
+            ignored_directories: vec![".git".into(), "node_modules".into()],
+            mode,
+        }
+    }
+
+    fn run(request: &Request) -> Result<Outcome, Error> {
+        CopyJob::new(
+            History::new(Some(request.folder_path.join("history"))),
+            |_, _, _| true,
+        )
+        .run(request, &Default::default(), &Default::default())
+    }
+
+    fn copy(root: &TestDirectory, name: &str) -> PathBuf {
+        let Outcome::Copied { path } = run(&request(root, name, Mode::Exclude)).unwrap() else {
+            panic!()
+        };
+        PathBuf::from(path)
+    }
+
+    fn scene(root: &TestDirectory, name: &str) -> serde_json::Value {
+        let scene = serde_json::json!({
+            "format":"leafdown-drawing","owner":"notes.md","id":"source","version":1,
+            "objects":[], "assets":[], "frames":[
+                {"id":"a","bounds":[0.0,0.0,40.0,50.0],"title":"Visible","scale":1.0,"order":0},
+                {"id":"b","bounds":[0.0,0.0,40.0,50.0],"title":"Unused","scale":1.0,"order":1}
+            ]
+        });
+        root.write_file_with_content(name, serde_json::to_vec(&scene).unwrap());
+        scene
+    }
+
+    fn read_scene(owner: &Path) -> serde_json::Value {
+        serde_json::from_slice(&drawing::verified(owner).unwrap().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn duplicates_saved_bytes_and_independent_drawing_and_history() {
+        let root = TestDirectory::new("duplicate-document");
+        let source = root.path("notes.md");
+        let history = History::new(Some(root.path("history")));
+        let save = |path: &Path, text: &str| {
+            tauri::async_runtime::block_on(document::save_with_history(
+                history.clone(),
+                path_to_string(path),
+                text.into(),
+                DocumentEncoding::UTF8,
+                None,
+                None,
+                None,
+            ))
+            .unwrap();
+        };
+        let revisions = |path: &Path| {
+            tauri::async_runtime::block_on(list_revisions(history.clone(), path_to_string(path)))
+                .unwrap()
+        };
+        save(
+            &source,
+            "---\r\ntitle: Notes\r\n---\r\n![frame](leafdown-frame:a)\r\n",
+        );
+        let original = scene(&root, "notes.md.drawing.json");
+        root.write_file_with_content("notes - Copy.md.drawing.json", "orphan");
+        let target = copy(&root, "notes.md");
+        assert_eq!(target, root.path("notes - Copy (2).md"));
+        assert_eq!(fs::read(&target).unwrap(), fs::read(&source).unwrap());
+        let duplicate = read_scene(&target);
+        assert_eq!(duplicate["owner"], "notes - Copy (2).md");
+        assert_ne!(duplicate["id"], original["id"]);
+        assert_eq!(duplicate["frames"], original["frames"]);
+        assert_eq!(read_scene(&source), original);
+        assert_eq!(revisions(&source).len(), 1);
+        assert!(revisions(&target).is_empty());
+        assert_eq!(
+            fs::read(root.path("notes - Copy.md.drawing.json")).unwrap(),
+            b"orphan"
+        );
+        assert_eq!(copy(&root, "notes.md"), root.path("notes - Copy (3).md"));
+    }
+
+    #[test]
+    fn preserves_extensions_dotfiles_and_binary_content() {
+        let root = TestDirectory::new("duplicate-assets");
+        for (name, expected) in [
+            ("a.b.tar", "a.b - Copy.tar"),
+            (".env", ".env - Copy"),
+            ("LICENSE", "LICENSE - Copy"),
+            ("story.MD", "story - Copy.MD"),
+        ] {
+            let data = [255, 254, 65, 0, 13, 0, 10, 0];
+            root.write_file_with_content(name, data);
+            let target = copy(&root, name);
+            assert_eq!(target, root.path(expected));
+            assert_eq!(fs::read(target).unwrap(), data);
+        }
+    }
+
+    #[test]
+    fn walks_real_tree_and_only_excludes_ignored_directories_on_request() {
+        let root = TestDirectory::new("duplicate-tree");
+        root.write_file("draft.v1/.git/config");
+        root.write_file("draft.v1/sub/node_modules/package/index.js");
+        root.write_file("draft.v1/.hidden/cover.jpg");
+        root.write_file("draft.v1/sub/notes.md");
+        let original = scene(&root, "draft.v1/sub/notes.md.drawing.json");
+        root.write_file("draft.v1/transient.leafdown-tmp");
+        root.create_directory("draft.v1/empty");
+        assert!(matches!(
+            run(&request(&root, "draft.v1", Mode::Inspect)).unwrap(),
+            Outcome::Ignored { .. }
+        ));
+        let target = copy(&root, "draft.v1");
+        assert_eq!(target, root.path("draft.v1 - Copy"));
+        assert!(target.join("empty").is_dir());
+        assert!(target.join(".hidden/cover.jpg").is_file());
+        assert!(!target.join(".git").exists());
+        assert!(!target.join("sub/node_modules").exists());
+        assert!(!target.join("transient.leafdown-tmp").exists());
+        let nested = read_scene(&target.join("sub/notes.md"));
+        assert_ne!(nested["id"], original["id"]);
+        assert_eq!(nested["frames"], original["frames"]);
+        assert!(matches!(
+            run(&request(&root, "draft.v1", Mode::Include)).unwrap(),
+            Outcome::Copied { .. }
+        ));
+        assert!(root.path("draft.v1 - Copy (2)/.git/config").is_file());
+        assert!(
+            root.path("draft.v1 - Copy (2)/sub/node_modules/package/index.js")
+                .is_file()
+        );
+    }
+
+    #[test]
+    fn skips_link_cycles_and_refuses_direct_links_and_outside_paths() {
+        let root = TestDirectory::new("duplicate-link");
+        let dir = root.create_directory("book");
+        let outside = TestDirectory::new("duplicate-outside");
+        let mut invalid = request(&root, "book", Mode::Exclude);
+        invalid.path = outside.write_file("asset.txt");
+        assert!(matches!(run(&invalid), Err(Error::OutsideFolder { .. })));
+        if create_directory_symlink(&dir, &dir.join("cycle")).is_err() {
+            return;
+        }
+        assert!(run(&request(&root, "book/cycle", Mode::Include)).is_err());
+        assert!(!copy(&root, "book").join("cycle").exists());
+    }
+
+    #[test]
+    fn retry_reconciles_interrupted_publication_before_choosing_a_name() {
+        for companion in [false, true] {
+            let root = TestDirectory::new("duplicate-retry");
+            root.write_file_with_content("a.md", "current");
+            let target = root.path("a - Copy.md");
+            drawing::interrupt_copy(&root.path("history.drawings"), &target, companion);
+            if companion {
+                assert_eq!(copy(&root, "a.md"), root.path("a - Copy (2).md"));
+                assert_eq!(fs::read_to_string(&target).unwrap(), "saved");
+                assert!(drawing::verified(&target).unwrap().is_some());
+            } else {
+                let result = run(&request(&root, "a.md", Mode::Exclude));
+                assert!(
+                    matches!(result,Err(Error::CopyRecoveryRequired{recovery_path,..}) if Path::new(&recovery_path).is_file())
+                );
+                assert_eq!(copy(&root, "a.md"), target);
+            }
+        }
+    }
+
+    #[test]
+    fn avoids_ignored_destination_names() {
+        let root = TestDirectory::new("duplicate-ignored");
+        root.create_directory("Book");
+        let mut request = request(&root, "Book", Mode::Include);
+        request.ignored_directories.push("Book - Copy".into());
+        assert!(
+            matches!(run(&request).unwrap(),Outcome::Copied{path} if Path::new(&path)==root.path("Book - Copy (2)"))
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn nested_pair_uses_the_markdown_spelling() {
+        let root = TestDirectory::new("duplicate-owner-case");
+        root.write_file("book/notes.md");
+        scene(&root, "book/NOTES.md.drawing.json");
+        let target = copy(&root, "book");
+        assert_eq!(read_scene(&target.join("notes.md"))["owner"], "notes.md");
+    }
+
+    #[test]
+    fn publishes_the_captured_pair_if_the_source_changes_before_publication() {
+        let root = TestDirectory::new("duplicate-pair-snapshot");
+        root.write_file_with_content("notes.md", b"![a](leafdown-frame:a)");
+        scene(&root, "notes.md.drawing.json");
+        let mut job = CopyJob::new(History::new(Some(root.path("history"))), |_, bytes, _| {
+            if bytes > 0 {
+                root.write_file_with_content("notes.md", "replacement");
+                fs::remove_file(root.path("notes.md.drawing.json")).unwrap();
+            }
+            true
+        });
+        job.run(
+            &request(&root, "notes.md", Mode::Exclude),
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
+        let target = root.path("notes - Copy.md");
+        assert_eq!(fs::read(&target).unwrap(), b"![a](leafdown-frame:a)");
+        assert_eq!(read_scene(&target)["frames"][0]["id"], "a");
+    }
+
+    #[test]
+    fn cancels_mid_file_without_publishing_or_leaving_staged_data() {
+        let root = TestDirectory::new("duplicate-cancel");
+        root.write_file_with_content("project/image", vec![1; BUFFER_SIZE * 2]);
+        let mut seen = 0;
+        let result = CopyJob::new(History::new(None), |_, bytes, _| {
+            seen = bytes;
+            bytes == 0
+        })
+        .run(
+            &request(&root, "project", Mode::Include),
+            &Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
+        assert!(matches!(result, Outcome::Cancelled));
+        assert_eq!(seen, BUFFER_SIZE as u64);
+        assert_eq!(fs::read_dir(&root.path).unwrap().count(), 1);
+        assert!(root.path("project/image").exists());
+    }
+
+    #[test]
+    fn late_collision_never_replaces_an_existing_file() {
+        let root = TestDirectory::new("duplicate-race");
+        root.write_file("a.md");
+        let target = root.path("a - Copy.md");
+        let result = CopyJob::new(History::new(None), |_, _, files| {
+            if files == 1 {
+                fs::write(&target, b"other").unwrap();
+            }
+            true
+        })
+        .run(
+            &request(&root, "a.md", Mode::Include),
+            &Default::default(),
+            &Default::default(),
+        );
+        assert!(matches!(result, Err(Error::AlreadyExists { .. })));
+        assert_eq!(fs::read(&target).unwrap(), b"other");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reports_the_denied_child_and_discards_the_unfinished_tree() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = TestDirectory::new("duplicate-denied");
+        let denied = root.write_file("book/locked.bin");
+        let _held = File::options()
+            .read(true)
+            .share_mode(0)
+            .open(&denied)
+            .unwrap();
+        let error = run(&request(&root, "book", Mode::Include)).unwrap_err();
+        assert_eq!(
+            Path::new(
+                serde_json::to_value(error).unwrap()["path"]
+                    .as_str()
+                    .unwrap()
+            ),
+            denied
+        );
+        assert_eq!(fs::read_dir(&root.path).unwrap().count(), 1);
+    }
+}

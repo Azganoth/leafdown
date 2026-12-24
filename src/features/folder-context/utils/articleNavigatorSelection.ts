@@ -56,10 +56,7 @@ export const rangeSelection = (
 };
 
 // The flattened tree is in preorder. A selected folder covers every deeper row until its next sibling.
-export const getDeletionTargets = (
-  rows: ArticleNavigatorRow[],
-  paths: PathSet,
-): NavigatorEntry[] => {
+export const getEntryTargets = (rows: ArticleNavigatorRow[], paths: PathSet): NavigatorEntry[] => {
   const targets: NavigatorEntry[] = [];
   let coveredDepth = Infinity;
   for (const row of rows) {

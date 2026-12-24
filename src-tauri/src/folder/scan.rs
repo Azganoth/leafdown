@@ -136,7 +136,9 @@ fn scan_directory_entries(
             }
         };
 
-        if file_type.is_symlink() {
+        if file_type.is_symlink()
+            || (file_type.is_dir() && super::duplicate::is_staging_directory(&entry_path))
+        {
             continue;
         }
 

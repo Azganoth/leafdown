@@ -14,6 +14,7 @@ use crate::{
 
 mod assets;
 mod defaults;
+pub(crate) mod duplicate;
 mod entries;
 mod index;
 mod replace;

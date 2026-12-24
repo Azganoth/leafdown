@@ -3,6 +3,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CopyIcon,
+  CopyPlusIcon,
   ExternalLinkIcon,
   FilePlusIcon,
   PanelTopOpenIcon,
@@ -30,7 +31,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ContextMenu,
@@ -44,6 +45,14 @@ import {
   ContextMenuSubContent,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogFooter,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   InputGroup,
@@ -67,6 +76,7 @@ import {
   type VirtualListHandle,
 } from "@/components/ui/virtual-list";
 import { isContextMenuKey, openContextMenuAtElement } from "@/lib/contextMenu";
+import { formatFileSize } from "@/lib/formatFileSize";
 import { useLocalization } from "@/lib/i18n";
 import {
   hasNoShortcutModifier,
@@ -78,6 +88,7 @@ import { isMacPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
 import type { FolderContextState } from "../services/folderContext";
+import type { DuplicateControl, DuplicateProgress } from "../services/folderContextApi";
 import { useArticleNavigatorStore } from "../stores/articleNavigator";
 import {
   buildArticleNavigatorRows,
@@ -94,7 +105,7 @@ import {
   type ArticleNavigatorUnsupportedFileRow,
 } from "../utils/articleNavigatorRows";
 import {
-  getDeletionTargets,
+  getEntryTargets,
   rangeSelection,
   singleSelection,
   toggleSelection,
@@ -117,6 +128,7 @@ import { FileEntryIcon, FolderEntryIcon } from "./entry-icons";
 const PATH_SIGNATURE_SEPARATOR = "\u0000";
 const ARTICLE_NAVIGATOR_ROW_HEIGHT = 32;
 const MIDDLE_MOUSE_BUTTON = 1;
+const PROGRESS_DELAY_MS = 350;
 const ROW_PATH_ATTRIBUTE = "data-navigator-path";
 
 export type { ArticleNavigatorEntryKind } from "../utils/articleNavigatorRows";
@@ -133,6 +145,7 @@ export interface ArticleNavigatorEntryActions {
     entryKind: ArticleNavigatorEntryKind,
     name: string,
   ) => Promise<ArticleNavigatorEntryActionResult>;
+  duplicateEntries: (entries: NavigatorEntry[], control: DuplicateControl) => Promise<string[]>;
   deleteEntries: (entries: NavigatorEntry[]) => Promise<string[]>;
   openExternally: (folderPath: string, path: string) => void;
   renameEntry: (
@@ -281,7 +294,95 @@ export function ArticleNavigator({
   };
   const multiple =
     menuTarget.kind !== "root" && selection.paths.has(menuTarget.path) && selection.paths.size > 1;
-  const menuEntries = multiple ? getDeletionTargets(rows, selection.paths) : [];
+  const menuEntries =
+    menuTarget.kind === "root"
+      ? []
+      : getEntryTargets(rows, multiple ? selection.paths : new PathSet([menuTarget.path]));
+  const copying = useRef<AbortController | null>(null);
+  const [progress, setProgress] = useState<DuplicateProgress | null>(null);
+  const [duplicates, setDuplicates] = useState<{ paths: string[]; batch: boolean } | null>(null);
+  useEffect(
+    () => () => {
+      copying.current?.abort();
+      copying.current = null;
+    },
+    [folderContext.path],
+  );
+
+  const duplicateEntries = async (entries: NavigatorEntry[], batch: boolean) => {
+    if (!actions || !entries.length || copying.current) return;
+    const controller = new AbortController();
+    copying.current = controller;
+    let latest: DuplicateProgress | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onProgress: DuplicateControl["onProgress"] = (value) => {
+      if (!value) {
+        clearTimeout(timer);
+        timer = undefined;
+        setProgress(null);
+      } else if (!latest) {
+        timer = setTimeout(() => {
+          timer = undefined;
+          setProgress(latest);
+        }, PROGRESS_DELAY_MS);
+      } else if (!timer) setProgress(value);
+      latest = value;
+    };
+    try {
+      const paths = await actions.duplicateEntries(entries, {
+        signal: controller.signal,
+        onProgress,
+      });
+      if (copying.current !== controller) return;
+      if (!paths.length) {
+        if (controller.signal.aborted) requestFocus(entries[0].path);
+        return;
+      }
+      setFilterQuery("");
+      if (isFiltering) expandDirectories(expandedPaths);
+      if (batch) requestFocus(paths[0]);
+      setDuplicates({ paths, batch });
+    } finally {
+      if (copying.current === controller) copying.current = null;
+      onProgress(null);
+    }
+  };
+
+  const duplicated = duplicates && rows[getRowIndex(rowIndexes, duplicates.paths[0])];
+  if (duplicated && duplicates) {
+    setDuplicates(null);
+    setSelection({
+      paths: new PathSet(duplicates.paths),
+      anchor: duplicated.path,
+      multiple: duplicates.batch,
+    });
+    if (!duplicates.batch) {
+      setEdit({
+        kind: "rename",
+        entryKind: duplicated.kind === "directory" ? "directory" : "file",
+        path: duplicated.path,
+        name: duplicated.name,
+      });
+    }
+  }
+
+  const duplicateMenu = (multiple || menuEntries.length > 0) && (
+    <>
+      <ContextMenuGroup>
+        <ContextMenuItem
+          disabled={!menuEntries.length}
+          onClick={() => void duplicateEntries(menuEntries, multiple)}
+        >
+          <CopyPlusIcon />
+          {t("articleNavigator.menu.duplicate")}
+          <ContextMenuShortcut aria-hidden>
+            {isMacPlatform() ? "Command+D" : "Ctrl+D"}
+          </ContextMenuShortcut>
+        </ContextMenuItem>
+      </ContextMenuGroup>
+      <ContextMenuSeparator />
+    </>
+  );
 
   const menuTargetLabelKind = menuTarget.kind === "unsupportedFile" ? "file" : menuTarget.kind;
   const renamingPath = edit?.kind === "rename" ? edit.path : null;
@@ -471,6 +572,7 @@ export function ArticleNavigator({
         onOpenAsset={openAsset}
         onRename={actions ? startRename : undefined}
         onDelete={actions ? deleteEntries : undefined}
+        onDuplicate={actions ? duplicateEntries : undefined}
         rows={rows}
       />
       {!folderContext.isEmpty && !hasRows && (
@@ -584,6 +686,9 @@ export function ArticleNavigator({
   return (
     <ContextMenu disabled={isEditing}>
       {card}
+      {progress && (
+        <DuplicateProgressDialog progress={progress} cancel={() => copying.current?.abort()} />
+      )}
       <ContextMenuContent
         aria-label={t("articleNavigator.menu.label", {
           kind: multiple ? "multiple" : menuTargetLabelKind,
@@ -624,6 +729,7 @@ export function ArticleNavigator({
           </ContextMenuSub>
         </ContextMenuGroup>
         <ContextMenuSeparator />
+        {multiple && duplicateMenu}
         {multiple ? (
           <ContextMenuGroup>
             <ContextMenuItem
@@ -712,6 +818,22 @@ export function ArticleNavigator({
                 {root && viewMenu}
               </>
             )}
+            {!root && (
+              <>
+                <ContextMenuGroup>
+                  <ContextMenuItem onClick={() => actions.copyPath(menuTarget.path)}>
+                    <CopyIcon />
+                    {t("articleNavigator.menu.copyPath")}
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => copyRelativePath(menuTarget.path)}>
+                    <CopyIcon />
+                    {t("articleNavigator.menu.copyRelativePath")}
+                  </ContextMenuItem>
+                </ContextMenuGroup>
+                <ContextMenuSeparator />
+              </>
+            )}
+            {duplicateMenu}
             <ContextMenuGroup>
               <ContextMenuItem onClick={() => actions.revealEntry(menuTarget.path)}>
                 <FolderOpenIcon />
@@ -724,21 +846,6 @@ export function ArticleNavigator({
                 </ContextMenuItem>
               )}
             </ContextMenuGroup>
-            {!root && (
-              <>
-                <ContextMenuSeparator />
-                <ContextMenuGroup>
-                  <ContextMenuItem onClick={() => actions.copyPath(menuTarget.path)}>
-                    <CopyIcon />
-                    {t("articleNavigator.menu.copyPath")}
-                  </ContextMenuItem>
-                  <ContextMenuItem onClick={() => copyRelativePath(menuTarget.path)}>
-                    <CopyIcon />
-                    {t("articleNavigator.menu.copyRelativePath")}
-                  </ContextMenuItem>
-                </ContextMenuGroup>
-              </>
-            )}
             {!root &&
               !(
                 menuTarget.kind === "unsupportedFile" &&
@@ -774,6 +881,52 @@ export function ArticleNavigator({
         )}
       </ContextMenuContent>
     </ContextMenu>
+  );
+}
+
+function DuplicateProgressDialog({
+  progress,
+  cancel,
+}: {
+  progress: DuplicateProgress;
+  cancel: () => void;
+}) {
+  const localization = useLocalization();
+  const { t } = localization;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) cancel();
+      }}
+    >
+      <DialogContent showCloseButton={false} finalFocus={false}>
+        <DialogHeader>
+          <DialogTitle>
+            {t(
+              progress.checking
+                ? "articleNavigator.duplicate.checking"
+                : "articleNavigator.duplicate.copying",
+              { index: progress.index, total: progress.total },
+            )}
+          </DialogTitle>
+          <DialogDescription className="break-all">{progress.path}</DialogDescription>
+        </DialogHeader>
+        {!progress.checking && (
+          <p className="text-sm tabular-nums">
+            {t("articleNavigator.duplicate.progress", {
+              files: progress.files,
+              size: formatFileSize(progress.bytes, localization),
+            })}
+          </p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={cancel}>
+            {t("articleNavigator.duplicate.cancel")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -847,6 +1000,7 @@ interface ArticleNavigatorRowsProps {
   rowIndexes: PathMap<number>;
   selection: NavigatorSelection;
   onSelectRows: (selection: NavigatorSelection) => void;
+  onDuplicate?: (entries: NavigatorEntry[], batch: boolean) => void;
   onDelete?: (entries: NavigatorEntry[]) => void;
 }
 
@@ -871,6 +1025,7 @@ function ArticleNavigatorRows({
   selection,
   onSelectRows,
   onDelete,
+  onDuplicate,
   onRename,
 }: ArticleNavigatorRowsProps) {
   const { t } = useLocalization();
@@ -1022,6 +1177,15 @@ function ArticleNavigatorRows({
   const handleKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
     if (edit || event.altKey || hasNonPrimaryModifierEvent(event.nativeEvent)) return;
     const mod = isPrimaryModifierEvent(event.nativeEvent);
+    if (mod && !event.shiftKey && event.key.toLowerCase() === "d" && onDuplicate) {
+      event.preventDefault();
+      if (!event.repeat) {
+        const paths = selection.paths.size ? selection.paths : new PathSet([focusedRowPath]);
+        const entries = getEntryTargets(rows, paths);
+        if (entries.length) onDuplicate(entries, paths.size > 1);
+      }
+      return;
+    }
     if (mod && !event.shiftKey && event.key.toLowerCase() === "a") {
       event.preventDefault();
       onSelectRows({
@@ -1046,7 +1210,7 @@ function ArticleNavigatorRows({
         event.preventDefault();
         if (event.repeat) return;
         const paths = selection.paths.size ? selection.paths : new PathSet([focusedRowPath]);
-        const entries = getDeletionTargets(rows, paths);
+        const entries = getEntryTargets(rows, paths);
         if (event.key === "F2") {
           if (paths.size === 1 && entries.length)
             onRename?.(rows[getRowIndex(rowIndexes, entries[0].path)]);

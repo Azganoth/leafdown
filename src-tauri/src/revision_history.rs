@@ -138,6 +138,10 @@ impl History {
         operation(guard.as_deref())
     }
 
+    pub(crate) fn with_document_copy<T>(&self, copy: impl FnOnce(Option<PathBuf>) -> T) -> T {
+        self.with_store(|store| copy(store.map(drawing_root)))
+    }
+
     pub(crate) fn recover_pair(&self, path: &Path) -> io::Result<Option<PathBuf>> {
         if !is_supported_markdown_path(path) {
             return Ok(None);

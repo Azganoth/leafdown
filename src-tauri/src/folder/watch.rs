@@ -270,6 +270,7 @@ fn event_path_relevance(
 ) -> EventPathRelevance {
     if path_contains_ignored_directory(path, folder_path, ignored_directories)
         || is_staging_path(path)
+        || path.ancestors().any(super::duplicate::is_staging_directory)
     {
         return EventPathRelevance::Irrelevant;
     }

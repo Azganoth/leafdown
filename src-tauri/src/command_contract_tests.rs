@@ -1111,6 +1111,14 @@ fn duplicate_request_and_outcomes_use_navigator_paths() {
     assert!(serde_json::from_value::<Request>(copy.clone()).is_ok());
     copy["mode"] = "move".into();
     assert!(serde_json::from_value::<Request>(copy).is_ok());
+    let mut import = serde_json::json!({
+        "folderPath": "C:/Notes", "path": "D:/Archive/cover.png", "directory": false,
+        "ignoredDirectories": [], "mode": "exclude", "externalSource": true,
+        "destination": {"parent":"C:/Notes", "protectedPaths":[]}
+    });
+    assert!(serde_json::from_value::<Request>(import.clone()).is_ok());
+    import["externalSource"] = serde_json::json!("true");
+    assert!(serde_json::from_value::<Request>(import).is_err());
     assert_eq!(
         serialized(Outcome::Moved {
             path: "file".into(),
@@ -1157,6 +1165,21 @@ fn duplicate_request_and_outcomes_use_navigator_paths() {
     assert_eq!(
         serialized(Outcome::Cancelled),
         serde_json::json!({"kind":"cancelled"})
+    );
+    assert_eq!(
+        serialized(Outcome::Skipped),
+        serde_json::json!({"kind":"skipped"})
+    );
+    assert_eq!(
+        serialized(crate::drop::DroppedPath::Unsupported {
+            path: "D:/Archive/notes.md.drawing.json".into(),
+            drawing_owner: Some("D:/Archive/notes.md".into()),
+        }),
+        serde_json::json!({
+            "kind": "unsupported",
+            "path": "D:/Archive/notes.md.drawing.json",
+            "drawingOwner": "D:/Archive/notes.md"
+        })
     );
 }
 

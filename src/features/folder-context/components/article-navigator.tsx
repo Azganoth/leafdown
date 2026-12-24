@@ -25,6 +25,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import {
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -32,6 +33,7 @@ import {
   type MouseEvent,
   type SyntheticEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -173,6 +175,11 @@ export interface ArticleNavigatorEntryActions extends NavigatorCopyActions {
     control: DuplicateControl,
     destination: CopyDestination,
   ) => Promise<string[] | void>;
+  importEntries?: (
+    paths: string[],
+    control: DuplicateControl,
+    destination: CopyDestination,
+  ) => Promise<void>;
   duplicateEntries: (entries: NavigatorEntry[], control: DuplicateControl) => Promise<string[]>;
   deleteEntries: (entries: NavigatorEntry[]) => Promise<string[]>;
   openExternally: (folderPath: string, path: string) => void;
@@ -185,6 +192,10 @@ export interface ArticleNavigatorEntryActions extends NavigatorCopyActions {
   searchFolder: (path: string, mode: "find" | "replace") => void;
 }
 
+export interface ArticleNavigatorHandle {
+  importPaths: (paths: string[], parent: string) => boolean;
+}
+
 interface ArticleNavigatorProps {
   fileBookmarkItem?: (path: string) => ReactNode;
   folderShortcutItems?: (path: string) => ReactNode;
@@ -195,6 +206,8 @@ interface ArticleNavigatorProps {
   activeArticlePath: string | null;
   fileIconStyle?: FileIconStyle;
   folderContext: FolderContextState;
+  importTarget?: string;
+  ref?: Ref<ArticleNavigatorHandle>;
   /** Double-clicking an article asks for it to stay open rather than be previewed. */
   onKeepArticle?: (path: string) => void;
   onOpenArticle: (path: string) => void;
@@ -220,6 +233,8 @@ export function ArticleNavigator({
   activeArticlePath,
   fileIconStyle = "neutral",
   folderContext,
+  importTarget,
+  ref,
   onKeepArticle,
   onOpenArticle,
   showAllFiles = false,
@@ -374,12 +389,10 @@ export function ArticleNavigator({
     [folderContext.path],
   );
 
-  const duplicateEntries = async (
-    entries: NavigatorEntry[],
-    batch: boolean,
-    destination?: { parent: string; source: string; move: boolean },
+  const runCopy = async (
+    run: (control: DuplicateControl, resolve: CopyDestination["resolve"]) => Promise<void>,
   ) => {
-    if (!actions || !entries.length || copying.current) return;
+    if (copying.current) return;
     const controller = new AbortController();
     copying.current = controller;
     let latest: DuplicateProgress | null = null;
@@ -397,32 +410,43 @@ export function ArticleNavigator({
       } else if (!timer) setProgress(value);
       latest = value;
     };
+    const { signal } = controller;
+    const resolve: CopyDestination["resolve"] = (source, conflict) =>
+      new Promise((resolveChoice) => {
+        const cancel = () => finish("cancel", false);
+        const finish: ConflictPrompt["finish"] = (choice, applyAll) => {
+          signal.removeEventListener("abort", cancel);
+          setPrompt(null);
+          resolveChoice({ choice, applyAll });
+        };
+        if (signal.aborted) cancel();
+        else {
+          signal.addEventListener("abort", cancel, { once: true });
+          setPrompt({ source, conflict, finish });
+        }
+      });
     try {
-      const { signal } = controller;
+      await run({ signal, onProgress }, resolve);
+    } finally {
+      if (copying.current === controller) copying.current = null;
+      onProgress(null);
+    }
+  };
+
+  const duplicateEntries = async (
+    entries: NavigatorEntry[],
+    batch: boolean,
+    destination?: { parent: string; source: string; move: boolean },
+  ) => {
+    if (!actions || !entries.length) return;
+    await runCopy(async (control, resolve) => {
       if (destination) {
-        const paths = await actions.copyEntries(
-          entries,
-          { signal, onProgress },
-          {
-            parent: destination.parent,
-            move: destination.move,
-            resolve: (source, conflict) =>
-              new Promise((resolve) => {
-                const cancel = () => finish("cancel", false);
-                const finish: ConflictPrompt["finish"] = (choice, applyAll) => {
-                  signal.removeEventListener("abort", cancel);
-                  setPrompt(null);
-                  resolve({ choice, applyAll });
-                };
-                if (signal.aborted) cancel();
-                else {
-                  signal.addEventListener("abort", cancel, { once: true });
-                  setPrompt({ source, conflict, finish });
-                }
-              }),
-          },
-        );
-        if (copying.current !== controller) return;
+        const paths = await actions.copyEntries(entries, control, {
+          parent: destination.parent,
+          move: destination.move,
+          resolve,
+        });
+        if (copying.current?.signal !== control.signal) return;
         if (destination.move && paths?.length) {
           const inside = paths.filter((path) => isSameOrParentPath(folderContext.path, path));
           if (inside.length) {
@@ -451,8 +475,8 @@ export function ArticleNavigator({
         } else requestFocus(destination.source);
         return;
       }
-      const paths = await actions.duplicateEntries(entries, { signal, onProgress });
-      if (copying.current !== controller) return;
+      const paths = await actions.duplicateEntries(entries, control);
+      if (copying.current?.signal !== control.signal) return;
       if (!paths.length) {
         requestFocus(entries[0].path);
         return;
@@ -461,10 +485,7 @@ export function ArticleNavigator({
       if (isFiltering) expandDirectories(expandedPaths);
       if (batch) requestFocus(paths[0]);
       setDuplicates({ paths, batch });
-    } finally {
-      if (copying.current === controller) copying.current = null;
-      onProgress(null);
-    }
+    });
   };
 
   const duplicated = duplicates && rows[getRowIndex(rowIndexes, duplicates.paths[0])];
@@ -529,6 +550,15 @@ export function ArticleNavigator({
   const isEditing =
     edit !== null &&
     (renamingPath === null || rows.some((row) => isSamePath(row.path, renamingPath)));
+  const importEntries = actions?.importEntries;
+  const canImport = Boolean(importEntries && !isEditing && !picker && !prompt && !progress);
+  useImperativeHandle(ref, () => ({
+    importPaths: (paths, parent) => {
+      if (!importEntries || !canImport || copying.current || !paths.length) return false;
+      void runCopy((control, resolve) => importEntries(paths, control, { parent, resolve }));
+      return true;
+    },
+  }));
 
   useEffect(() => {
     if (!activeFileAncestorDirectoryPathSignature) {
@@ -694,6 +724,7 @@ export function ArticleNavigator({
       <ArticleNavigatorRows
         edit={isEditing ? edit : null}
         fileIconStyle={fileIconStyle}
+        importTarget={importTarget}
         onCancelEdit={() => finishEdit({ outcome: "cancelled" })}
         onCommitEdit={commitEdit}
         onFinishEdit={finishEdit}
@@ -742,8 +773,19 @@ export function ArticleNavigator({
   };
 
   const card = (
-    <Card size="sm" className="min-h-0 min-w-0 flex-1">
-      <CardHeader className="shrink-0">
+    <Card
+      size="sm"
+      className="min-h-0 min-w-0 flex-1"
+      data-external-import-root={canImport ? folderContext.path : undefined}
+    >
+      <CardHeader
+        className={cn(
+          "shrink-0 rounded-md",
+          importTarget &&
+            isSamePath(importTarget, folderContext.path) &&
+            "outline-2 -outline-offset-2 outline-primary",
+        )}
+      >
         <CardTitle className="flex min-w-0 items-center gap-2">
           {actions ? (
             <ContextMenuTrigger
@@ -1179,6 +1221,7 @@ interface ArticleNavigatorRowsProps {
 
   edit: ArticleNavigatorEdit | null;
   fileIconStyle: FileIconStyle;
+  importTarget?: string;
   onCancelEdit: () => void;
   onCommitEdit: (name: string) => Promise<ArticleNavigatorEntryActionResult>;
   onOpenBackgroundArticle?: (path: string) => void;
@@ -1203,6 +1246,7 @@ function ArticleNavigatorRows({
   onOpenAsset,
   edit,
   fileIconStyle,
+  importTarget,
   onCancelEdit,
   onCommitEdit,
   onFinishEdit,
@@ -1492,6 +1536,11 @@ function ArticleNavigatorRows({
               <ArticleNavigatorTreeItem
                 key={row.path}
                 fileIconStyle={fileIconStyle}
+                importTarget={
+                  row.kind === "directory" &&
+                  importTarget !== undefined &&
+                  isSamePath(row.path, importTarget)
+                }
                 isTabStop={index === focusedIndex}
                 nameEditor={
                   index === editRowIndex && edit ? (
@@ -1561,6 +1610,7 @@ const registerRowElement = (
 
 interface ArticleNavigatorTreeItemProps {
   fileIconStyle: FileIconStyle;
+  importTarget: boolean;
   isTabStop: boolean;
   nameEditor: ReactNode;
   selected: boolean;
@@ -1576,6 +1626,7 @@ interface ArticleNavigatorTreeItemProps {
 
 function ArticleNavigatorTreeItem({
   fileIconStyle,
+  importTarget,
   isTabStop,
   nameEditor,
   selected,
@@ -1634,9 +1685,11 @@ function ArticleNavigatorTreeItem({
             buttonVariants({ variant: "ghost" }),
             "active-item-marker h-8 w-full justify-start gap-1 rounded-md pr-2 text-[0.8125rem]/5 font-normal [--active-item-font-weight:var(--font-weight-normal)] hover:bg-muted/70 aria-expanded:bg-transparent aria-expanded:text-inherit dark:aria-expanded:bg-transparent",
             isUnsupportedFile && "text-muted-foreground hover:text-muted-foreground",
+            importTarget && "outline-2 -outline-offset-2 outline-primary",
           )}
           data-active={row.kind === "file" ? row.isActive : undefined}
           data-navigator-path={row.kind === "draft" ? undefined : row.path}
+          data-external-import-directory={row.kind === "directory" ? row.path : undefined}
           onMouseDown={(event) => {
             if (
               !nameEditor &&

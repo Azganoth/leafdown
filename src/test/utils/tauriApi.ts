@@ -73,6 +73,11 @@ import {
   type ReadFolderSearchFilesArgs,
 } from "@/features/folder-search/services/folderSearchApi";
 import {
+  INSPECT_DROPPED_PATH_COMMAND,
+  type DroppedPath,
+  type InspectDroppedPathArgs,
+} from "@/features/session/services/dropApi";
+import {
   CLEAR_KEPT_SESSION_COMMAND,
   REPORT_WINDOW_SESSION_COMMAND,
   RESTORE_WINDOW_SESSION_COMMAND,
@@ -104,6 +109,7 @@ import {
 } from "./tauri";
 
 interface TauriApiCommandArgs {
+  inspectDroppedPath: InspectDroppedPathArgs;
   openMarkdownFile: OpenMarkdownFileArgs;
   saveMarkdownCopy: SaveMarkdownCopyArgs;
   saveMarkdownFile: SaveMarkdownFileArgs;
@@ -147,6 +153,7 @@ interface TauriApiCommandArgs {
 }
 
 interface TauriApiCommandResults {
+  inspectDroppedPath: DroppedPath;
   openMarkdownFile: OpenMarkdownFileResult;
   saveMarkdownCopy: SaveMarkdownFileResult;
   saveMarkdownFile: SaveMarkdownFileResult;
@@ -200,6 +207,7 @@ type TauriApiCommandHandlers = Partial<{
 }>;
 
 const TAURI_API_COMMANDS = {
+  inspectDroppedPath: INSPECT_DROPPED_PATH_COMMAND,
   openMarkdownFile: OPEN_MARKDOWN_FILE_COMMAND,
   saveMarkdownCopy: SAVE_MARKDOWN_COPY_COMMAND,
   saveMarkdownFile: SAVE_MARKDOWN_FILE_COMMAND,

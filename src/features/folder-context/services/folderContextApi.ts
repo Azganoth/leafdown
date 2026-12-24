@@ -241,6 +241,7 @@ export interface DuplicateFolderEntryArgs {
     directory: boolean;
     ignoredDirectories: string[];
     mode: "move" | "inspect" | "include" | "exclude";
+    externalSource?: boolean;
     destination?: { parent: string; protectedPaths: string[]; resolution?: CopyResolution };
   };
 }
@@ -256,7 +257,7 @@ export type DuplicateOutcome =
   | { kind: "unchanged" }
   | CopyConflict
   | { kind: "merge"; path: string; children: { kind: "file" | "directory"; path: string }[] }
-  | { kind: "ready" | "cancelled" }
+  | { kind: "ready" | "cancelled" | "skipped" }
   | { kind: "copied" | "ignored"; path: string };
 
 interface CopyProgress {

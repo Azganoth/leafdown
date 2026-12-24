@@ -1,6 +1,7 @@
 import { prepareMarkdownFileLink, formatWikiFileLinks } from "@/features/editor";
 import {
   getFolderEntryErrorMessage,
+  hasNavigatorAssetsAtPaths,
   isFolderEntryError,
   openFolderContextAsset,
   type ArticleNavigatorEntryActionResult,
@@ -10,6 +11,7 @@ import {
   type CopyDestination,
   type ArticleNavigatorEntryKind,
 } from "@/features/folder-context";
+import { useSettingsStore } from "@/features/preferences";
 import {
   createFileInFolder,
   createDirectoryInFolder,
@@ -19,6 +21,7 @@ import {
   openFolderSearchInDirectory,
   prepareNavigatorLinkDrop,
   renameFolderEntry,
+  useSessionStore,
 } from "@/features/session";
 import { requestConfirmation } from "@/lib/confirmation";
 import { handleUnexpectedError, notifyOperationFailure } from "@/lib/errors";
@@ -137,7 +140,7 @@ const duplicateNavigatorEntries = async (entries: NavigatorEntry[], control: Dup
 };
 
 const copyNavigatorEntries = async (
-  entries: NavigatorEntry[],
+  entries: NavigatorEntry[] | { droppedPaths: string[] },
   control: DuplicateControl,
   destination: CopyDestination,
 ) => {
@@ -151,6 +154,15 @@ const copyNavigatorEntries = async (
       cancelled,
       warnings = [],
     } = await copyFolderEntries(entries, control, destination);
+    const tree = useSessionStore.getState().folderContext?.tree;
+    const hiddenAssets =
+      "droppedPaths" in entries &&
+      copied.length > 0 &&
+      tree &&
+      !useSettingsStore.getState().showAllFiles &&
+      hasNavigatorAssetsAtPaths(tree, copied)
+        ? t("articleNavigator.import.hiddenAssets")
+        : null;
     if (!failures.length && !skipped.length && !cancelled && !warnings.length) {
       if (!copied.length) return;
       notifySuccess(
@@ -158,6 +170,7 @@ const copyNavigatorEntries = async (
           count: copied.length,
           path: destination.parent,
         }),
+        hiddenAssets ?? undefined,
       );
       return copied;
     }
@@ -199,7 +212,7 @@ const copyNavigatorEntries = async (
         skipped: skipped.length,
         failed: failures.length,
       }),
-      detail: details.join("\n\n"),
+      detail: [...details, ...(hiddenAssets ? [hiddenAssets] : [])].join("\n\n"),
       confirmLabel: t("ui.dialog.close"),
     });
     return copied;
@@ -243,6 +256,9 @@ export const ARTICLE_NAVIGATOR_ENTRY_ACTIONS: ArticleNavigatorEntryActions = {
   deleteEntries: deleteNavigatorEntries,
   duplicateEntries: duplicateNavigatorEntries,
   copyEntries: copyNavigatorEntries,
+  importEntries: async (droppedPaths, control, destination) => {
+    await copyNavigatorEntries({ droppedPaths }, control, destination);
+  },
   prepareMarkdownLink: prepareMarkdownFileLink,
   formatWikiLinks: formatWikiFileLinks,
   openExternally: (folderPath, path) => {

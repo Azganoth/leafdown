@@ -147,6 +147,7 @@ export function DocumentTabs({
       >
         <ContextMenuTrigger
           className="flex h-9 shrink-0 items-center gap-1.5 pb-1"
+          data-external-drop-tabs=""
           onContextMenu={(event) => {
             if (!prepareMenu(event.target)) {
               event.preventBaseUIHandler();

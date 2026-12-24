@@ -1,12 +1,13 @@
 import "@/app.css";
 import { setTheme as tauriSetTheme } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Shell } from "@/components/layout/shell";
 import { UnexpectedErrorBoundary } from "@/components/layout/unexpected-error-boundary";
 import { Toaster } from "@/components/ui/toast";
 import { writeDiagnosticOperationLifecycle } from "@/features/diagnostics";
+import type { ArticleNavigatorHandle } from "@/features/folder-context";
 import {
   applyPersistedAlwaysOnTop,
   followAlwaysOnTopSetting,
@@ -53,7 +54,10 @@ const updateTheme = async (theme: SettingsState["theme"]) => {
 
 export function App() {
   const [sessionRestored, setSessionRestored] = useState(false);
-  const droppedPathIndicator = useDroppedPathListener();
+  const navigatorRef = useRef<ArticleNavigatorHandle>(null);
+  const droppedPathIndicator = useDroppedPathListener(
+    (paths, parent) => navigatorRef.current?.importPaths(paths, parent) ?? false,
+  );
 
   useEffect(() => {
     const disposables = new DisposableStore();
@@ -218,7 +222,13 @@ export function App() {
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       <UnexpectedErrorBoundary>
-        <Shell sessionRestored={sessionRestored} />
+        <Shell
+          importTarget={
+            droppedPathIndicator?.status === "import" ? droppedPathIndicator.parent : undefined
+          }
+          navigatorRef={navigatorRef}
+          sessionRestored={sessionRestored}
+        />
       </UnexpectedErrorBoundary>
       <DroppedPathOverlay indicator={droppedPathIndicator} />
       <Toaster timeout={TOAST_TIMEOUT_MS} />

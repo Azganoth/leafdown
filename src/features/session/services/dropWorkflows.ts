@@ -31,7 +31,7 @@ export type DroppedPathPreparation =
     }
   | {
       path: string;
-      reason: "unsupported";
+      reason: "unsupported" | "documentOnly";
       status: "rejected";
     }
   | {
@@ -40,21 +40,31 @@ export type DroppedPathPreparation =
       status: "rejected";
     };
 
-export const prepareDroppedPaths = async (paths: string[]): Promise<DroppedPathPreparation> => {
+export type OpenDropMode = "preference" | "open" | "document";
+
+export const prepareDroppedPaths = async (
+  paths: string[],
+  mode: OpenDropMode = "preference",
+): Promise<DroppedPathPreparation> => {
   if (paths.length !== 1) {
     return { count: paths.length, reason: "multipleItems", status: "rejected" };
   }
 
   const droppedPath = await inspectDroppedPath({ path: paths[0] });
 
+  if (mode === "document" && droppedPath.kind !== "markdownFile") {
+    return { path: droppedPath.path, reason: "documentOnly", status: "rejected" };
+  }
   if (droppedPath.kind === "unsupported") {
     return { path: droppedPath.path, reason: "unsupported", status: "rejected" };
   }
 
   const setting =
-    droppedPath.kind === "folder"
-      ? useSettingsStore.getState().whenDroppingFolder
-      : useSettingsStore.getState().whenDroppingMarkdownFile;
+    mode === "preference"
+      ? droppedPath.kind === "folder"
+        ? useSettingsStore.getState().whenDroppingFolder
+        : useSettingsStore.getState().whenDroppingMarkdownFile
+      : "open";
 
   if (setting === "insertLink" && !useSessionStore.getState().activeDocument) {
     return { droppedPath, reason: "missingDocument", status: "rejected" };
@@ -72,8 +82,8 @@ export const prepareDroppedPaths = async (paths: string[]): Promise<DroppedPathP
   return { action, droppedPath, status: "ready" };
 };
 
-export const handleDroppedPaths = async (paths: string[]) => {
-  const preparation = await prepareDroppedPaths(paths);
+export const handleDroppedPaths = async (paths: string[], mode?: OpenDropMode) => {
+  const preparation = await prepareDroppedPaths(paths, mode);
 
   if (preparation.status === "rejected") {
     notifyRejectedDrop(preparation);
@@ -96,7 +106,8 @@ const notifyRejectedDrop = (
       notifyWarning(t("session.drop.multipleItems"));
       break;
     case "unsupported":
-      notifyWarning(t("session.drop.unsupported"), preparation.path);
+    case "documentOnly":
+      notifyWarning(t(`session.drop.${preparation.reason}`), preparation.path);
       break;
   }
 };

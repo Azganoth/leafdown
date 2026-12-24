@@ -44,6 +44,7 @@ pub(super) fn validate_parent(
     folder: &Path,
     parent: &Path,
     protected_paths: &[PathBuf],
+    importing: bool,
 ) -> Result<PathBuf, Error> {
     let invalid = || Error::InvalidPath {
         path: path_to_string(parent),
@@ -51,6 +52,7 @@ pub(super) fn validate_parent(
     if !folder.is_absolute()
         || !parent.is_absolute()
         || parent.components().any(|c| c == Component::ParentDir)
+        || (importing && !parent.starts_with(folder))
     {
         return Err(invalid());
     }
@@ -65,14 +67,22 @@ pub(super) fn validate_parent(
     }
     let parent = canonical(parent)?;
     let key = PathBuf::from(path_identity_key(&path_to_string(&parent)));
+    if importing && !key.starts_with(path_identity_key(&path_to_string(&canonical(folder)?))) {
+        return Err(invalid());
+    }
     for selected in protected_paths {
         if !selected.is_absolute()
-            || !selected.starts_with(folder)
+            || (!importing && !selected.starts_with(folder))
             || selected.components().any(|c| c == Component::ParentDir)
         {
             return Err(invalid());
         }
-        if key.starts_with(path_identity_key(&path_to_string(&canonical(selected)?))) {
+        let selected = match dunce::canonicalize(selected) {
+            Ok(selected) => selected,
+            Err(error) if importing && error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(entry_io_error(error, selected)),
+        };
+        if key.starts_with(path_identity_key(&path_to_string(&selected))) {
             return Err(invalid());
         }
     }

@@ -1,6 +1,6 @@
 import { $, $$, browser, expect } from "@wdio/globals";
 import { execFile } from "node:child_process";
-import { access, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { Key } from "webdriverio";
@@ -581,5 +581,50 @@ describe("desktop article navigator actions", () => {
     expect(await readFile(path.join(folderActions.path, "readme.md"), "utf8")).toBe(
       "Actions fixture marker.\n",
     );
+  });
+
+  it("highlights the folder under a desktop drop and imports a mixed batch there", async () => {
+    const { folderActions, temporaryRoot } = await getDesktopE2ERunContext();
+    const source = path.join(temporaryRoot, "drop-source");
+    const collection = path.join(source, "collection");
+    const asset = path.join(source, "dropped-asset.txt");
+    await mkdir(collection, { recursive: true });
+    await writeFile(path.join(collection, "entry.md"), "# Dropped note\n");
+    await writeFile(asset, "Dropped asset");
+    await openRecentPath(folderActions.path);
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Actions fixture marker."));
+    const tabs = await countDocumentTabs();
+    const target = await findTreeItem("notes");
+    await target.scrollIntoView();
+    // Start at the Tauri event boundary to test hit-testing against the rendered row.
+    const sendDragEvent = (phase: "enter" | "drop") =>
+      target.execute(
+        async (row, type, paths) => {
+          const rect = row.getBoundingClientRect();
+          const position = {
+            x: (rect.left + rect.width / 2) * window.devicePixelRatio,
+            y: (rect.top + rect.height / 2) * window.devicePixelRatio,
+          };
+          const { event } = Reflect.get(window, "__TAURI__") as {
+            event: { emit: (name: string, payload: unknown) => Promise<void> };
+          };
+          await event.emit(`tauri://drag-${type}`, { paths, position });
+        },
+        phase,
+        [asset, collection],
+      );
+
+    await sendDragEvent("enter");
+    await expect($('div[role="status"]*=Import 2 items')).toBeDisplayed();
+    await expect(target).toHaveElementClass("outline-primary");
+    await sendDragEvent("drop");
+
+    const imported = path.join(folderActions.path, "notes");
+    await waitForPath(path.join(imported, "collection", "entry.md"), true);
+    expect(await readFile(path.join(imported, "dropped-asset.txt"), "utf8")).toBe("Dropped asset");
+    expect(await readFile(asset, "utf8")).toBe("Dropped asset");
+    expect(await readFile(path.join(collection, "entry.md"), "utf8")).toBe("# Dropped note\n");
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Actions fixture marker."));
+    expect(await countDocumentTabs()).toBe(tabs);
   });
 });

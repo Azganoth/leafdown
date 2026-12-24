@@ -136,6 +136,32 @@ describe("dropped path workflows", () => {
     });
   });
 
+  it("opens Markdown on the tab strip and reports that a folder needs another destination", async () => {
+    setDefaultSettings({ whenDroppingMarkdownFile: "insertLink" });
+    const path = "C:/Downloads/guide.md";
+    inspectAs({ kind: "markdownFile", path });
+    await expect(handleDroppedPaths([path], "document")).resolves.toBe(true);
+    expect(openSessionMocks.openMarkdownFileAtPath).toHaveBeenCalledWith(path);
+
+    const folder = "C:/Downloads";
+    inspectAs({ kind: "folder", path: folder });
+    await expect(prepareDroppedPaths([folder], "document")).resolves.toEqual({
+      status: "rejected",
+      reason: "documentOnly",
+      path: folder,
+    });
+    await expect(handleDroppedPaths([folder], "document")).resolves.toBe(false);
+    expect(openSessionMocks.openFolderContextAtPath).not.toHaveBeenCalled();
+    expect(toastManager.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Drop a Markdown file onto the tab strip.",
+        type: "warning",
+      }),
+    );
+    await expect(handleDroppedPaths([folder], "open")).resolves.toBe(true);
+    expect(openSessionMocks.openFolderContextAtPath).toHaveBeenCalledWith(folder);
+  });
+
   it("opens dropped Markdown files and folders under the default settings", async () => {
     inspectAs({ kind: "markdownFile", path: "C:/Notes/guide.md" });
 

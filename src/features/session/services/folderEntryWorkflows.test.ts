@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { emptyDrawing } from "@/features/document";
 import { useArticleNavigatorStore } from "@/features/folder-context";
-import { useRecentItemsStore } from "@/features/preferences";
+import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
 import { requestConfirmation, requestDecision } from "@/lib/confirmation";
 import {
   createOpenedMarkdownDocument,
@@ -565,6 +565,93 @@ describe("folder entry workflows", () => {
       TEST_NESTED_MARKDOWN_FILE_PATH,
       expect.objectContaining({ fingerprint: null }),
     );
+    expect(countTauriApiCalls("duplicateFolderEntry")).toBe(3);
+  });
+
+  it.each([false, true])(
+    "imports a mixed drop with Show all files set to %s",
+    async (showAllFiles) => {
+      setDefaultSettings({ showAllFiles, ignoredDirectories: [] });
+      const activeDocument = createSavedDocument({ isDirty: true });
+      setDefaultSession({ activeDocument, folderContext });
+      const parent = TEST_NESTED_DIRECTORY_PATH;
+      const file = "C:/Downloads/cover.png";
+      const directory = "C:/Downloads/bundle";
+      const missing = "C:/Downloads/missing.md";
+      const extra = "C:/Downloads/extra.md";
+      const resolve = vi.fn(async () => ({ choice: "cancel" as const, applyAll: false }));
+      mockFolderEntryCommands({
+        inspectDroppedPath: ({ path }) =>
+          path === missing
+            ? Promise.reject({ kind: "missingPath", path })
+            : { path, kind: path === directory ? "folder" : "unsupported" },
+        duplicateFolderEntry: ({ request }) =>
+          request.path === file
+            ? { kind: "copied", path: parent + "/cover.png" }
+            : { kind: "conflict", path: parent + "/bundle", merge: true, fingerprint: null },
+      });
+
+      await expect(
+        copyFolderEntries({ droppedPaths: [file, missing, directory, extra] }, control(), {
+          parent,
+          resolve,
+        }),
+      ).resolves.toEqual({
+        copied: [parent + "/cover.png"],
+        skipped: [],
+        cancelled: true,
+        failures: [
+          {
+            entry: { kind: "file", path: missing },
+            error: { kind: "missingEntry", path: missing },
+          },
+        ],
+      });
+      expect(resolve).toHaveBeenCalledOnce();
+      expect(countTauriApiCalls("duplicateFolderEntry")).toBe(2);
+      expect(getLastTauriApiArgs("duplicateFolderEntry")).toMatchObject({
+        request: {
+          directory: true,
+          path: directory,
+          externalSource: true,
+          destination: { parent, protectedPaths: [file, directory, extra] },
+        },
+      });
+      expect(countTauriApiCalls("scanMarkdownFolder")).toBe(1);
+      expect(countTauriApiCalls("openMarkdownFile")).toBe(0);
+      expect(useSessionStore.getState().activeDocument).toEqual(activeDocument);
+      expect(useSettingsStore.getState().showAllFiles).toBe(showAllFiles);
+    },
+  );
+
+  it("imports a selected drawing pair once and reports a directly excluded folder", async () => {
+    setDefaultSession({ folderContext });
+    setDefaultSettings({ ignoredDirectories: [".git"] });
+    vi.mocked(requestDecision).mockResolvedValue("confirm");
+    const owner = "C:/Downloads/notes.md";
+    const drawing = owner + ".drawing.json";
+    const ignored = "C:/Downloads/.git";
+    const imported = TEST_NOTES_FOLDER_PATH + "/notes.md";
+    mockFolderEntryCommands({
+      inspectDroppedPath: ({ path }) => {
+        if (path === drawing) return { kind: "unsupported", path, drawingOwner: owner };
+        return { kind: path === ignored ? "folder" : "markdownFile", path };
+      },
+      duplicateFolderEntry: ({ request }) => {
+        expect(request.path).not.toBe(drawing);
+        if (request.mode === "inspect") return { kind: "ignored", path: ignored };
+        if (request.path === ignored) return { kind: "skipped" };
+        return { kind: "copied", path: imported };
+      },
+    });
+
+    await expect(
+      copyFolderEntries({ droppedPaths: [drawing, ignored, owner] }, control(), {
+        parent: TEST_NOTES_FOLDER_PATH,
+        resolve: vi.fn(),
+      }),
+    ).resolves.toEqual({ copied: [imported], skipped: [ignored], failures: [], cancelled: false });
+    expect(requestDecision).toHaveBeenCalledOnce();
     expect(countTauriApiCalls("duplicateFolderEntry")).toBe(3);
   });
 

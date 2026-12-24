@@ -472,6 +472,42 @@ mod tests {
     }
 
     #[test]
+    fn resolves_navigator_links_for_a_folder_article_and_asset() {
+        let root = TestDirectory::new("navigator-links");
+        let document = root.markdown_document_path();
+        let article = root.write_file("docs/Plans #1/Notes [x] (%23).md");
+        let asset = root.write_file("docs/50%.pdf");
+        let folder_url = format!(
+            "file:///{}/docs/Plans%20%231",
+            folder_path_string(&root.path)
+                .replace('\\', "/")
+                .trim_start_matches('/')
+                .replace(' ', "%20")
+        );
+        let article_url = format!("{folder_url}/Notes%20%5Bx%5D%20(%2523).md");
+        for base in [Some(document.as_path()), None] {
+            let resolve = |target| resolve_link_target(base, Some(&root.path), target, false);
+            assert_eq!(
+                local_markdown_path(resolve(&article_url)),
+                folder_path_string(&article)
+            );
+            assert_eq!(
+                local_file_path(resolve(&folder_url)),
+                folder_path_string(article.parent().unwrap())
+            );
+        }
+        assert_eq!(
+            local_file_path(resolve_link_target(
+                Some(&document),
+                Some(&root.path),
+                "50%.pdf",
+                false
+            )),
+            folder_path_string(&asset)
+        );
+    }
+
+    #[test]
     fn ignores_local_fragments_and_queries_when_resolving_files() {
         let root = TestDirectory::new("fragment");
         let document_path = root.markdown_document_path();

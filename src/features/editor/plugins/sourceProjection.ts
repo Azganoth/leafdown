@@ -288,7 +288,9 @@ export const createLeafdownSourceProjectionContinuationPlugin = () =>
         appendTransaction: (transactions, _oldState, state) => {
           if (
             !transactions.some(
-              (transaction) => transaction.getMeta(SOURCE_PROJECTION_APPENDED_META) === true,
+              (transaction) =>
+                transaction.getMeta(SOURCE_PROJECTION_APPENDED_META) === true &&
+                transaction.getMeta(SOURCE_PROJECTION_ENTRY_SUPPRESSION_META) !== true,
             )
           ) {
             return null;
@@ -638,6 +640,17 @@ const appendProjectionTransaction = (
   const match = findSourceProjectionTarget(state, adapters);
   if (!match || !isProjectableTarget(match, projectionState)) {
     return null;
+  }
+
+  // Undoing text typed after an inserted link lands at its end. Replacing that link
+  // with source here remaps the preceding insertion's undo step into its label.
+  if (
+    match.adapter.id === "link" &&
+    state.selection.empty &&
+    state.selection.from === match.target.to &&
+    transactions.some(isHistoryTransaction)
+  ) {
+    return state.tr.setStoredMarks([]).setMeta(SOURCE_PROJECTION_ENTRY_SUPPRESSION_META, true);
   }
 
   return createEnterProjectionTransaction(state, match, {

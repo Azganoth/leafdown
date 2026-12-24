@@ -3,7 +3,7 @@ import type { Mark, Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import { NodeSelection, TextSelection, type EditorState } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
-import { getDocumentLinkTarget } from "@/lib/path";
+import { getMarkdownLinkTarget } from "@/lib/path";
 
 import {
   finalizeSourceProjection,
@@ -300,7 +300,7 @@ export const chooseLinkFile = async (editor: Editor) => {
   }
 
   const { mark } = target;
-  const href = getDocumentLinkTarget(readContext().documentPath, path);
+  const href = getMarkdownLinkTarget(readContext().documentPath, path);
 
   view.dispatch(
     view.state.tr

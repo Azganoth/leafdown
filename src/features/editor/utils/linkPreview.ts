@@ -1,5 +1,6 @@
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import { NodeSelection, type EditorState } from "@milkdown/kit/prose/state";
+import type { EditorView } from "@milkdown/kit/prose/view";
 
 import { getSourceProjectionCanonicalState } from "../plugins/sourceProjection";
 import { FOOTNOTE_DEFINITION_NODE_NAME } from "./footnoteDefinitionLabel";
@@ -93,7 +94,7 @@ export const findLinkPreviewTargetAtSelection = (state: EditorState): LinkPrevie
 };
 
 export const getLinkPreviewTargetAtElement = (
-  root: HTMLElement,
+  view: EditorView,
   eventTarget: EventTarget | null,
 ): LinkPreviewElementTarget | null => {
   if (!(eventTarget instanceof Element)) {
@@ -102,13 +103,13 @@ export const getLinkPreviewTargetAtElement = (
 
   const wikiElement = eventTarget.closest<HTMLElement>(WIKI_LINK_SELECTOR);
 
-  if (wikiElement && root.contains(wikiElement)) {
+  if (wikiElement && view.dom.contains(wikiElement)) {
     const link = parseWikiLink(wikiElement.dataset.source ?? "");
 
     return link ? { element: wikiElement, target: { kind: "wiki", link } } : null;
   }
 
-  const rendered = getRenderedLinkAtTarget(root, eventTarget);
+  const rendered = getRenderedLinkAtTarget(view, eventTarget);
 
   return rendered
     ? { element: rendered.element, target: { kind: "markdown", target: rendered.target } }

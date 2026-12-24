@@ -11,7 +11,14 @@ import type { DrawingScene } from "@/features/document";
 import { TaskLimiter } from "@/lib/async";
 import { encodeBase64 } from "@/lib/base64";
 import { t } from "@/lib/i18n";
-import { getPathParts, getRelativePath, isSamePath, toSlashPath } from "@/lib/path";
+import {
+  encodeHrefPath,
+  getPathParts,
+  getRelativePath,
+  isSamePath,
+  toFileUrl,
+  toSlashPath,
+} from "@/lib/path";
 
 import { mermaidSourceError } from "../plugins/codeBlockView";
 import { isMermaidCodeBlock } from "../plugins/mermaidMode";
@@ -156,9 +163,6 @@ const toImageDataUri = (data: ArrayBuffer) => {
   return `data:${getImageMimeType(bytes)};base64,${encodeBase64(bytes)}`;
 };
 
-const encodeHrefPath = (path: string) =>
-  encodeURI(path).replaceAll("#", "%23").replaceAll("?", "%3F");
-
 /** How the exported page names a local file: relative to its own folder where one path reaches. */
 export const getExportFileHref = (outputPath: string, targetPath: string) => {
   const relativePath = getRelativePath(getPathParts(outputPath).parent, targetPath);
@@ -167,9 +171,7 @@ export const getExportFileHref = (outputPath: string, targetPath: string) => {
     return encodeHrefPath(relativePath);
   }
 
-  const slashPath = toSlashPath(targetPath);
-
-  return `file://${slashPath.startsWith("/") ? "" : "/"}${encodeHrefPath(slashPath)}`;
+  return toFileUrl(toSlashPath(targetPath));
 };
 
 const getTargetFragment = (target: string) => {

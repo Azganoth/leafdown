@@ -1,15 +1,103 @@
 // @vitest-environment happy-dom
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { getMarkdownLinkTarget } from "@/lib/path";
 import { setupMilkdownEditorMount } from "@/test/utils/milkdown";
 import { getEditorTextContent, setTextSelection } from "@/test/utils/prosemirror";
+import { enterProjection } from "@/test/utils/sourceProjection";
 
-import { EMPTY_LINK_MARKER, insertLink, insertLinkTarget, LINK_DESTINATION_MARKER } from "./links";
+import { getRenderedLinkAtTarget } from "../../utils/renderedLinks";
+import { undo, redo } from "../editing/history";
+import {
+  prepareLinkDrop,
+  EMPTY_LINK_MARKER,
+  insertLink,
+  insertLinkTarget,
+  LINK_DESTINATION_MARKER,
+} from "./links";
 
 const mountEditor = setupMilkdownEditorMount();
 
 describe("editor link insertion commands", () => {
+  it("inserts a mixed group at the pointer, round-trips punctuation and undoes only the drop", async () => {
+    const { view, getMarkdown } = await mountEditor("Start end");
+    view.dispatch(view.state.tr.insertText("!", 10));
+    setTextSelection(view, 1, 6);
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(view.dom);
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 7, inside: 0 });
+    vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 20, right: 20, top: 40, bottom: 60 });
+    const drop = prepareLinkDrop(view, 20, 50);
+    expect(view.posAtCoords).toHaveBeenCalledWith({ left: 20, top: 50 });
+    const links = ["Plans #1", "Plans #1/Notes [x] (%23).md", "50%.pdf"].map((path) => ({
+      label: path.split("/").at(-1)!,
+      target: getMarkdownLinkTarget("C:/docs/readme.md", "C:/docs/" + path),
+    }));
+    expect(links.map((link) => link.target)).toEqual([
+      "file:///C:/docs/Plans%20%231",
+      "file:///C:/docs/Plans%20%231/Notes%20%5Bx%5D%20(%2523).md",
+      "50%.pdf",
+    ]);
+    expect(drop?.insert(links)).toBe(true);
+    expect(view.state.doc.textContent).toBe("Start Plans #1 Notes [x] (%23).md 50%.pdfend!");
+    const source = getMarkdown();
+    const reopened = await mountEditor(source);
+    expect(
+      [...reopened.view.dom.querySelectorAll("a")].map((a) => ({
+        label: a.textContent,
+        target: getRenderedLinkAtTarget(reopened.view, a)?.target,
+      })),
+    ).toEqual(links);
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.textContent).toBe("Start end!");
+    expect(redo(view)).toBe(true);
+    expect(getMarkdown()).toBe(source);
+  });
+
+  it("keeps subsequent typing outside the link and undoes it separately", async () => {
+    const { view, getMarkdown } = await mountEditor("");
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(view.dom);
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 1, inside: 0 });
+    vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 1, top: 1, right: 1, bottom: 12 });
+    expect(prepareLinkDrop(view, 1, 4)?.insert([{ label: "Plan", target: "plan.md" }])).toBe(true);
+    view.dispatch(view.state.tr.insertText("X"));
+    expect(getMarkdown()).toBe("[Plan](plan.md)X\n");
+    expect(undo(view)).toBe(true);
+    expect(getMarkdown()).toBe("[Plan](plan.md)\n");
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.textContent).toBe("");
+    expect(redo(view)).toBe(true);
+    view.dispatch(view.state.tr.insertText("Y"));
+    expect(getMarkdown()).toBe("[Plan](plan.md)Y\n");
+    expect(undo(view)).toBe(true);
+    view.dispatch(view.state.tr.insertText("Z"));
+    expect(getMarkdown()).toBe("[Plan](plan.md)Z\n");
+  });
+
+  it("rejects non-editor hits, code, stale positions and projected source", async () => {
+    const editor = await mountEditor("See [link](page.md) below.\n\n~~~\ncode\n~~~");
+    const { view } = editor;
+    const hit = vi.spyOn(document, "elementFromPoint").mockReturnValue(document.body);
+    const point = vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 2, inside: 0 });
+    vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 1, top: 1, right: 1, bottom: 8 });
+    expect(prepareLinkDrop(view, 1, 2)).toBeNull();
+    hit.mockReturnValue(view.dom);
+    const stale = prepareLinkDrop(view, 1, 2);
+    point.mockReturnValue({ pos: view.state.doc.content.size - 2, inside: 0 });
+    expect(prepareLinkDrop(view, 1, 2)).toBeNull();
+    const links = [{ label: "Plan", target: "Plan.md" }];
+    expect(stale?.insert(links)).toBe(false);
+    enterProjection(editor, "a");
+    point.mockReturnValue({ pos: 7, inside: 0 });
+    expect(prepareLinkDrop(view, 1, 2)).toBeNull();
+    expect(stale?.insert(links)).toBe(false);
+    point.mockReturnValue({ pos: view.state.doc.firstChild!.nodeSize - 1, inside: 0 });
+    expect(prepareLinkDrop(view, 1, 2)?.insert(links)).toBe(true);
+    expect(editor.getMarkdown()).toContain("See [link](page.md) below.[Plan](Plan.md)");
+    expect(undo(view)).toBe(true);
+    expect(editor.getMarkdown()).toContain("See [link](page.md) below.\n");
+  });
+
   it("inserts raw link markers around selections and at collapsed carets", async () => {
     const selectedLinkEditor = await mountEditor("Hello");
 

@@ -115,6 +115,9 @@ class DocumentEditorBridgeStore {
   navigateToOutlineHeading = (documentKey: string, position: number) =>
     this.bridges.get(documentKey)?.navigateToOutlineHeading?.(position) ?? false;
 
+  prepareLinkDrop = (documentKey: string, left: number, top: number) =>
+    this.getShownBridge(documentKey)?.prepareLinkDrop?.(left, top) ?? null;
+
   insertLink = (documentKey: string, label: string, target: string) =>
     this.bridges.get(documentKey)?.insertLink?.(label, target) ?? false;
 

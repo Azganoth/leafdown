@@ -106,7 +106,7 @@ const openRootMenu = async () => {
 };
 
 const chooseMenuItem = async (label: string) => {
-  if (label === "Rename" || label === "Delete") {
+  if (label === "Rename" || label === "Delete" || label === "Duplicate") {
     await $(`aria/${label}`).click();
     return;
   }
@@ -285,6 +285,19 @@ describe("desktop article navigator actions", () => {
     await $('[role="dialog"][aria-label="Bookmarks"]').waitForDisplayed();
     await browser.keys("Escape");
     await $('[role="dialog"][aria-label="Bookmarks"]').waitForDisplayed({ reverse: true });
+
+    await openRowMenu("idea.md");
+    await chooseMenuItem("Duplicate");
+    await replaceName("File name", "idea - Copy", "unused");
+    await browser.keys("Escape");
+    const copy = await findTreeItem("idea - Copy.md");
+    await expect(copy).toHaveAttribute("aria-selected", "true");
+    await expect(await findTreeItem("readme.md")).toHaveAttribute("aria-current", "page");
+    expect(await countDocumentTabs()).toBe(1);
+    expect(await readFile(path.join(notesPath, "idea - Copy.md"))).toEqual(
+      await readFile(path.join(notesPath, "idea.md")),
+    );
+    await browser.keys("Escape");
 
     const idea = await findTreeItem("idea.md");
     await idea.execute((element) => {

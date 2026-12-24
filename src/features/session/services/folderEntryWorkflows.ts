@@ -1,7 +1,9 @@
-import { MARKDOWN_FILE_EXTENSIONS } from "@/features/document";
+import { getSaveMarkdownFileErrorMessage, MARKDOWN_FILE_EXTENSIONS } from "@/features/document";
 import {
   createFolderContextFile,
   createFolderDirectory,
+  duplicateFolderEntry,
+  type DuplicateControl,
   getScanFolderContextErrorMessage,
   getTrashKind,
   isFolderEntryError,
@@ -11,28 +13,36 @@ import {
   useArticleNavigatorStore,
 } from "@/features/folder-context";
 import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
-import { requestConfirmation } from "@/lib/confirmation";
+import { requestConfirmation, requestDecision } from "@/lib/confirmation";
 import { handleUnexpectedError } from "@/lib/errors";
 import { t } from "@/lib/i18n";
 import {
   getPathParts,
+  getRelativePath,
+  isSamePath,
   isSameOrParentPath,
   isSameNullablePath,
   PathSet,
   rebasePath,
 } from "@/lib/path";
+import { isWindowsPlatform } from "@/lib/platform";
 import { notifyError } from "@/lib/toast";
 
-import { useSessionStore, type DocumentTab } from "../stores/session";
+import { findTab, useSessionStore, type DocumentTab } from "../stores/session";
 import { documentEditorBridge } from "./documentEditorBridge";
-import { runAfterPendingSaves } from "./documentWorkflows";
+import { runAfterPendingSaves, saveDocumentTab } from "./documentWorkflows";
 import { checkDocumentFile } from "./externalChanges";
 import { refreshFolderContext } from "./folderContextWorkflows";
+import { activateNamedFolder } from "./namedFolderWorkflows";
 import { notifyOpenMarkdownFileError, openMarkdownFileAtPath } from "./openSession";
 import { confirmDiscardTabChanges } from "./unsavedChanges";
-import { notifyDocumentsMoved, notifyDocumentsRemoved } from "./windowDocumentsApi";
+import {
+  listOtherDrafts,
+  notifyDocumentsMoved,
+  notifyDocumentsRemoved,
+} from "./windowDocumentsApi";
 
-interface DeleteFailure {
+interface EntryFailure {
   entry: NavigatorEntry;
   error: unknown;
 }
@@ -131,6 +141,169 @@ export const renameFolderEntry = async (
   });
 };
 
+// The Rust scanner folds only ASCII case on Windows.
+const foldAscii = (name: string) => name.replace(/[A-Z]/gu, (letter) => letter.toLowerCase());
+const sameDirectoryName = (a: string, b: string) =>
+  isWindowsPlatform() ? foldAscii(a) === foldAscii(b) : a === b;
+
+const otherDrafts = async (affected: (path: string) => boolean) => {
+  const paths: string[] = [];
+  const parked = new Map<string, string>();
+  for (const { path, contextId } of await listOtherDrafts()) {
+    if (!affected(path)) continue;
+    paths.push(path);
+    if (contextId) parked.set(contextId, path);
+  }
+  return { paths, parked };
+};
+
+const confirmCopyContents = async (affected: (path: string) => boolean) => {
+  const dirty = useSessionStore
+    .getState()
+    .tabs.filter(
+      ({ document }) => document.status === "saved" && document.isDirty && affected(document.path),
+    );
+  const elsewhere = await otherDrafts(affected);
+  if (!dirty.length && !elsewhere.paths.length) return true;
+  const decision = await requestDecision({
+    title: t("session.duplicate.dirtyTitle"),
+    message: t(
+      elsewhere.paths.length ? "session.duplicate.otherMessage" : "session.duplicate.dirtyMessage",
+    ),
+    detail: [
+      ...dirty.flatMap(({ document }) => (document.status === "saved" ? [document.path] : [])),
+      ...elsewhere.paths,
+    ].join("\n"),
+    confirmLabel: t("session.duplicate.save"),
+    alternateLabel: t("session.duplicate.saved"),
+    cancelLabel: t("session.deleteEntry.cancel"),
+  });
+  if (decision !== "confirm") return decision === "alternate";
+  if (elsewhere.paths.length) {
+    for (const [id, path] of elsewhere.parked) {
+      if (!(await activateNamedFolder(id, true, path))) return false;
+    }
+    if (
+      !(await requestConfirmation({
+        title: t("session.duplicate.otherTitle"),
+        message: t("session.duplicate.otherSave"),
+        detail: elsewhere.paths.join("\n"),
+        confirmLabel: t("session.duplicate.continue"),
+        cancelLabel: t("session.deleteEntry.cancel"),
+      }))
+    )
+      return false;
+    const pending = (await otherDrafts(affected)).paths;
+    if (pending.length) {
+      notifyError({ title: t("session.duplicate.otherDirty"), description: pending.join("\n") });
+      return false;
+    }
+  }
+  for (const { id, document } of dirty) {
+    if (
+      document.status !== "saved" ||
+      findTab(useSessionStore.getState(), id)?.document !== document
+    )
+      return false;
+    try {
+      if (!(await saveDocumentTab(id))) return false;
+    } catch (error) {
+      notifyError(getSaveMarkdownFileErrorMessage(error));
+      return false;
+    }
+    const saved = findTab(useSessionStore.getState(), id)?.document;
+    if (saved?.status !== "saved" || saved.isDirty || !isSamePath(saved.path, document.path))
+      return false;
+  }
+  return true;
+};
+
+export const duplicateFolderEntries = async (
+  entries: NavigatorEntry[],
+  control: DuplicateControl,
+) => {
+  const folderPath = getFolderContextPath();
+  const copied: string[] = [];
+  const failures: EntryFailure[] = [];
+  const result = { copied, failures };
+  if (!folderPath || !entries.length) return result;
+  const { ignoredDirectories } = useSettingsStore.getState();
+  const stopped = () =>
+    control.signal.aborted || !isSameNullablePath(folderPath, getFolderContextPath());
+  const run = (entry: NavigatorEntry, index: number, mode: "include" | "exclude" | "inspect") =>
+    duplicateFolderEntry(
+      {
+        folderPath,
+        path: entry.path,
+        directory: entry.kind === "directory",
+        ignoredDirectories,
+        mode,
+      },
+      control,
+      index + 1,
+      entries.length,
+    );
+
+  let include = false;
+  try {
+    for (const [index, entry] of entries.entries()) {
+      if (stopped()) return result;
+      if (entry.kind !== "directory" || !ignoredDirectories.length) continue;
+      const outcome = await run(entry, index, "inspect").catch((error: unknown) => {
+        failures.push({ entry, error });
+        return null;
+      });
+      if (!outcome) return result;
+      if (stopped() || outcome.kind === "cancelled") return result;
+      if (outcome.kind === "ignored") {
+        control.onProgress(null);
+        const decision = await requestDecision({
+          title: t("session.duplicate.ignoredTitle"),
+          message: t("session.duplicate.ignoredMessage"),
+          detail: outcome.path,
+          confirmLabel: t("session.duplicate.exclude"),
+          alternateLabel: t("session.duplicate.include"),
+          cancelLabel: t("session.deleteEntry.cancel"),
+        });
+        if (decision === "cancel") return result;
+        include = decision === "alternate";
+        break;
+      }
+    }
+  } finally {
+    control.onProgress(null);
+  }
+  const affected = (documentPath: string) =>
+    entries.some(({ path }) => {
+      if (!isSameOrParentPath(path, documentPath)) return false;
+      if (include) return true;
+      const parts = getRelativePath(path, documentPath)?.split("/").slice(0, -1) ?? [];
+      return !parts.some((part) =>
+        ignoredDirectories.some((name) => sameDirectoryName(name, part)),
+      );
+    });
+  if (stopped() || !(await confirmCopyContents(affected))) return result;
+
+  await runAfterPendingSaves(async () => {
+    try {
+      for (const [index, entry] of entries.entries()) {
+        if (stopped()) break;
+        try {
+          const outcome = await run(entry, index, include ? "include" : "exclude");
+          if (outcome.kind === "copied") copied.push(outcome.path);
+          if (outcome.kind === "cancelled") break;
+        } catch (error) {
+          failures.push({ entry, error });
+        }
+      }
+    } finally {
+      control.onProgress(null);
+    }
+    if (copied.length) await refreshAfterFolderEntryChange();
+  });
+  return result;
+};
+
 const confirmDelete = (entries: NavigatorEntry[]) => {
   const trash = getTrashKind();
   const { kind, path } = entries[0];
@@ -161,7 +334,7 @@ const confirmDelete = (entries: NavigatorEntry[]) => {
 export const deleteFolderEntries = async (entries: NavigatorEntry[]) => {
   const folderPath = getFolderContextPath();
   const removed: string[] = [];
-  const failures: DeleteFailure[] = [];
+  const failures: EntryFailure[] = [];
   const result = { removed, failures };
   if (!folderPath || !entries.length || !(await confirmDelete(entries))) return result;
 

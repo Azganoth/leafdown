@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import type {
   DocumentEncoding,
@@ -6,6 +7,7 @@ import type {
   LineEnding,
   OpenMarkdownFileError,
 } from "@/features/document";
+import { handleUnexpectedError } from "@/lib/errors";
 
 export const SCAN_MARKDOWN_FOLDER_COMMAND = "scan_markdown_folder";
 export const OPEN_MARKDOWN_FOLDER_COMMAND = "open_markdown_folder";
@@ -15,6 +17,7 @@ export const OPEN_FOLDER_ASSET_COMMAND = "open_folder_asset";
 export const CREATE_FOLDER_FILE_COMMAND = "create_folder_file";
 export const CREATE_ARTICLE_DIRECTORY_COMMAND = "create_article_directory";
 export const RENAME_FOLDER_ENTRY_COMMAND = "rename_folder_entry";
+export const DUPLICATE_FOLDER_ENTRY_COMMAND = "duplicate_folder_entry";
 export const TRASH_FOLDER_ENTRY_COMMAND = "trash_folder_entry";
 
 export const FOLDER_CONTEXT_CHANGED_EVENT = "leafdown://folder-changed";
@@ -198,6 +201,68 @@ export interface RenameFolderEntryArgs {
   name: string;
 }
 
+export interface DuplicateFolderEntryArgs {
+  operationId: string;
+  request: {
+    folderPath: string;
+    path: string;
+    directory: boolean;
+    ignoredDirectories: string[];
+    mode: "inspect" | "include" | "exclude";
+  };
+}
+
+export type DuplicateOutcome =
+  | { kind: "ready" | "cancelled" }
+  | { kind: "copied" | "ignored"; path: string };
+
+interface CopyProgress {
+  path: string;
+  bytes: number;
+  files: number;
+}
+
+export interface DuplicateProgress extends CopyProgress {
+  checking: boolean;
+  index: number;
+  total: number;
+}
+
+export interface DuplicateControl {
+  signal: AbortSignal;
+  onProgress: (progress: DuplicateProgress | null) => void;
+}
+
+export const duplicateFolderEntry = async (
+  request: DuplicateFolderEntryArgs["request"],
+  { signal, onProgress }: DuplicateControl,
+  index: number,
+  total: number,
+): Promise<DuplicateOutcome> => {
+  const window = getCurrentWindow();
+  const operationId = crypto.randomUUID();
+  const cancel = () => {
+    void window
+      .emit(`leafdown://cancel-copy-${operationId}`)
+      .catch((error) => handleUnexpectedError(error, "cancelDuplicate"));
+  };
+  const unlisten = await window.listen<CopyProgress>(
+    `leafdown://copy-${operationId}`,
+    ({ payload }) => {
+      if (signal.aborted) cancel();
+      else onProgress({ ...payload, index, total, checking: request.mode === "inspect" });
+    },
+  );
+  try {
+    if (signal.aborted) return { kind: "cancelled" };
+    signal.addEventListener("abort", cancel);
+    return await invoke<DuplicateOutcome>(DUPLICATE_FOLDER_ENTRY_COMMAND, { request, operationId });
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    unlisten();
+  }
+};
+
 export interface TrashFolderEntryArgs {
   directory: boolean;
   folderPath: string;
@@ -228,6 +293,7 @@ export type FolderEntryApiError =
   | { kind: "protectedEntry"; path: string }
   | { kind: "unsafeTarget"; path: string }
   | { kind: "openFailed"; path: string }
+  | { kind: "copyRecoveryRequired"; path: string; recoveryPath: string }
   | { kind: "partialTrash"; path: string }
   | { kind: "trashFailed"; path: string; message: string };
 

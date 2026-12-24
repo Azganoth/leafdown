@@ -453,6 +453,51 @@ fn read(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
+pub(crate) struct IndependentPair {
+    pub(crate) text: Vec<u8>,
+    pub(crate) drawing: Vec<u8>,
+}
+
+pub(crate) fn independent_pair(
+    path: &Path,
+    destination: &Path,
+) -> io::Result<Option<IndependentPair>> {
+    let path = target(path)?;
+    let Some(bytes) = read(&sibling(&path), LIMIT)? else {
+        return Ok(None);
+    };
+    let mut scene = parse(&bytes, owner(&path)?)?;
+    let text = read(&path, MAX_MARKDOWN_FILE_SIZE_BYTES)?.ok_or(io::ErrorKind::NotFound)?;
+    check(read(&sibling(&path), LIMIT)?.as_ref() == Some(&bytes))?;
+    scene.id = uuid::Uuid::new_v4().to_string();
+    scene.owner = owner(destination)?.to_owned();
+    let drawing = serde_json::to_vec(&scene)?;
+    parse(&drawing, &scene.owner)?;
+    Ok(Some(IndependentPair { text, drawing }))
+}
+
+pub(crate) fn publish_copy(
+    root: &Path,
+    destination: &Path,
+    pair: &IndependentPair,
+) -> io::Result<()> {
+    let path = target(destination)?;
+    check(
+        read(&path, MAX_MARKDOWN_FILE_SIZE_BYTES)?.is_none()
+            && read(&sibling(&path), LIMIT)?.is_none(),
+    )?;
+    let mut staged = stage_file(&path, |file| file.write_all(&pair.text))?;
+    Journal {
+        path,
+        before_text: None,
+        before_drawing: None,
+        text: STANDARD.encode(&pair.text),
+        drawing: STANDARD.encode(&pair.drawing),
+        checksum: String::new(),
+    }
+    .start(root, &mut staged)
+}
+
 pub(crate) fn verified(path: &Path) -> io::Result<Option<Vec<u8>>> {
     let path = target(path)?;
     let data = read(&sibling(&path), LIMIT)?;
@@ -735,6 +780,15 @@ fn journal_path(root: &Path, path: &Path) -> PathBuf {
 }
 
 impl Journal {
+    fn start(mut self, root: &Path, staged: &mut crate::file_utils::StagingFile) -> io::Result<()> {
+        fs::create_dir_all(root)?;
+        let file = journal_path(root, &self.path);
+        check(read(&file, 24 * MIB)?.is_none())?;
+        self.checksum = self.hash()?;
+        write_file_atomically(&file, &serde_json::to_vec(&self)?)?;
+        self.finish(&file, Some(staged), |_, _, _| {}).map(|_| ())
+    }
+
     fn hash(&self) -> io::Result<String> {
         Ok(fingerprint_bytes(&serde_json::to_vec(&(
             &self.path,
@@ -793,7 +847,7 @@ impl Journal {
                     read(&companion, LIMIT)? == existing
                         && read(path, MAX_MARKDOWN_FILE_SIZE_BYTES)? == current,
                 )?;
-                next.persist(&companion)?;
+                next.publish(&companion, existing.is_some())?;
             }
             if !done {
                 check(
@@ -801,7 +855,7 @@ impl Journal {
                         && read(&companion, LIMIT)?.as_deref() == Some(&drawing),
                 )?;
                 if let Some(staged) = staged {
-                    staged.persist(path)?;
+                    staged.publish(path, current.is_some())?;
                 } else {
                     let mut next = stage_file(path, |f| f.write_all(&text))?;
                     before_replay(path, next.path(), &fingerprint_bytes(&text));
@@ -809,7 +863,7 @@ impl Journal {
                         read(path, MAX_MARKDOWN_FILE_SIZE_BYTES)? == current
                             && read(&companion, LIMIT)?.as_deref() == Some(&drawing),
                     )?;
-                    next.persist(path)?;
+                    next.publish(path, current.is_some())?;
                 }
             }
         }
@@ -874,22 +928,15 @@ pub(crate) fn publish(
         check(parse(existing, &scene.owner)?.id == scene.id)?;
     }
     check(!change.ink_only || current.as_deref() == Some(text))?;
-    fs::create_dir_all(root)?;
-    let file = journal_path(root, &path);
-    check(read(&file, 24 * MIB)?.is_none())?;
-    let mut journal = Journal {
+    Journal {
         path,
         before_text: digest(&current),
         before_drawing: digest(&existing),
         text: STANDARD.encode(text),
         drawing: STANDARD.encode(bytes),
         checksum: String::new(),
-    };
-    journal.checksum = journal.hash()?;
-    write_file_atomically(&file, &serde_json::to_vec(&journal)?)?;
-    journal
-        .finish(&file, Some(staged), |_, _, _| {})
-        .map(|_| ())
+    }
+    .start(root, staged)
 }
 
 #[derive(Debug, Serialize)]
@@ -1069,6 +1116,30 @@ pub(crate) async fn validate_drawing_image(data: String) -> Result<Asset, Drawin
 }
 
 #[cfg(test)]
+pub(crate) fn interrupt_copy(root: &Path, path: &Path, companion: bool) {
+    let path = target(path).unwrap();
+    let data=serde_json::to_vec(&serde_json::json!({"format":"leafdown-drawing","version":1,"id":"s","owner":owner(&path).unwrap(),"frames":[],"objects":[],"assets":[]})).unwrap();
+    let mut journal = Journal {
+        path: path.clone(),
+        before_text: None,
+        before_drawing: None,
+        text: STANDARD.encode("saved"),
+        drawing: STANDARD.encode(&data),
+        checksum: String::new(),
+    };
+    journal.checksum = journal.hash().unwrap();
+    fs::create_dir_all(root).unwrap();
+    fs::write(
+        journal_path(root, &path),
+        serde_json::to_vec(&journal).unwrap(),
+    )
+    .unwrap();
+    if companion {
+        fs::write(sibling(&path), data).unwrap();
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn interrupt_after_companion(root: &Path, path: &Path) {
     let path = target(path).unwrap();
     let drawing=br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"a.md","frames":[],"objects":[],"assets":[]}"#;
@@ -1096,6 +1167,25 @@ mod tests {
     use crate::test_utils::TestDirectory;
 
     const DATA:&[u8]=br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"a.md","frames":[],"objects":[],"assets":[]}"#;
+    #[test]
+    fn recovers_a_duplicate_interrupted_after_the_companion_without_replacing_a_new_file() {
+        for collision in [false, true] {
+            let folder = TestDirectory::new("duplicate-interrupted");
+            let path = target(&folder.path("a.md")).unwrap();
+            let file = journal_path(&folder.path, &path);
+            interrupt_copy(&folder.path, &path, true);
+            if collision {
+                fs::write(&path, "external").unwrap();
+            }
+            assert_eq!(recover(&folder.path, &path).unwrap().is_some(), collision);
+            assert_eq!(
+                fs::read_to_string(&path).unwrap(),
+                if collision { "external" } else { "saved" }
+            );
+            assert!(!file.exists());
+        }
+    }
+
     #[test]
     fn rename_moves_a_verified_pair_without_overwriting_an_unrelated_neighbor() {
         let root = TestDirectory::new("drawing-rename");

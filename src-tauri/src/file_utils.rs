@@ -35,6 +35,45 @@ pub(crate) fn read_file_with_size_limit(
     Ok(content_bytes)
 }
 
+#[cfg(windows)]
+pub(crate) fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+
+    use windows_sys::Win32::Storage::FileSystem::MoveFileW;
+
+    let wide = |path: &Path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect::<Vec<_>>()
+    };
+    let source = wide(from);
+    let target = wide(to);
+    // MoveFileW refuses a destination created after the navigator's collision check.
+    if unsafe { MoveFileW(source.as_ptr(), target.as_ptr()) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "linux", target_vendor = "apple", target_os = "android"))]
+pub(crate) fn rename_without_replacing(from: &Path, to: &Path) -> io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+
+    renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE)?;
+    Ok(())
+}
+
+#[cfg(not(any(
+    windows,
+    target_os = "linux",
+    target_vendor = "apple",
+    target_os = "android"
+)))]
+pub(crate) fn rename_without_replacing(_: &Path, _: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 pub(crate) fn write_file_atomically(path: &Path, content: &[u8]) -> io::Result<()> {
     let target_path = resolve_symlinked_target(path);
     stage_file(&target_path, |file| file.write_all(content))?.persist(&target_path)
@@ -78,6 +117,15 @@ pub(crate) struct StagingFile {
 impl StagingFile {
     pub(crate) fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub(crate) fn publish(&mut self, target: &Path, replace: bool) -> io::Result<()> {
+        if replace {
+            return self.persist(target);
+        }
+        rename_without_replacing(&self.path, target)?;
+        self.persisted = true;
+        Ok(())
     }
 
     pub(crate) fn persist(&mut self, target_path: &Path) -> io::Result<()> {

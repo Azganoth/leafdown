@@ -43,6 +43,7 @@ import {
   OPEN_MARKDOWN_FOLDER_COMMAND,
   RENAME_FOLDER_ENTRY_COMMAND,
   SCAN_MARKDOWN_FOLDER_COMMAND,
+  DUPLICATE_FOLDER_ENTRY_COMMAND,
   TRASH_FOLDER_ENTRY_COMMAND,
   UNWATCH_MARKDOWN_FOLDER_COMMAND,
   WATCH_MARKDOWN_FOLDER_COMMAND,
@@ -54,6 +55,8 @@ import {
   type RenameFolderEntryArgs,
   type ScanMarkdownFolderArgs,
   type ScanMarkdownFolderResult,
+  type DuplicateFolderEntryArgs,
+  type DuplicateOutcome,
   type TrashFolderEntryArgs,
   type UnwatchMarkdownFolderArgs,
   type WatchMarkdownFolderArgs,
@@ -78,6 +81,8 @@ import { TAKE_LAUNCH_DOCUMENT_PATHS_COMMAND } from "@/features/session/services/
 import { DECLINE_WINDOW_CLOSE_COMMAND } from "@/features/session/services/windowCloseApi";
 import {
   CLAIM_WINDOW_DOCUMENT_COMMAND,
+  LIST_OTHER_DRAFTS_COMMAND,
+  type OtherDraft,
   NOTIFY_DOCUMENTS_MOVED_COMMAND,
   NOTIFY_DOCUMENTS_REMOVED_COMMAND,
   SET_WINDOW_DOCUMENTS_COMMAND,
@@ -111,6 +116,7 @@ interface TauriApiCommandArgs {
   createFolderFile: CreateFolderFileArgs;
   createArticleDirectory: CreateArticleDirectoryArgs;
   renameFolderEntry: RenameFolderEntryArgs;
+  duplicateFolderEntry: DuplicateFolderEntryArgs;
   trashFolderEntry: TrashFolderEntryArgs;
   resolveMarkdownImageTarget: ResolveMarkdownImageTargetArgs;
   fetchRemoteImage: FetchRemoteImageArgs;
@@ -128,6 +134,7 @@ interface TauriApiCommandArgs {
   clearKeptSession: undefined;
   declineWindowClose: undefined;
   setWindowDocuments: SetWindowDocumentsArgs;
+  listOtherDrafts: undefined;
   claimWindowDocument: ClaimWindowDocumentArgs;
   notifyDocumentsMoved: DocumentsMovedPayload;
   notifyDocumentsRemoved: DocumentPathPayload;
@@ -151,6 +158,7 @@ interface TauriApiCommandResults {
   createFolderFile: FolderEntryResult;
   createArticleDirectory: FolderEntryResult;
   renameFolderEntry: FolderEntryResult;
+  duplicateFolderEntry: DuplicateOutcome;
   trashFolderEntry: void;
   resolveMarkdownImageTarget: ResolveMarkdownImageTargetResult;
   fetchRemoteImage: ArrayBuffer;
@@ -168,6 +176,7 @@ interface TauriApiCommandResults {
   clearKeptSession: void;
   declineWindowClose: void;
   setWindowDocuments: void;
+  listOtherDrafts: OtherDraft[];
   claimWindowDocument: ClaimWindowDocumentResult;
   notifyDocumentsMoved: void;
   notifyDocumentsRemoved: void;
@@ -201,6 +210,7 @@ const TAURI_API_COMMANDS = {
   createFolderFile: CREATE_FOLDER_FILE_COMMAND,
   createArticleDirectory: CREATE_ARTICLE_DIRECTORY_COMMAND,
   renameFolderEntry: RENAME_FOLDER_ENTRY_COMMAND,
+  duplicateFolderEntry: DUPLICATE_FOLDER_ENTRY_COMMAND,
   trashFolderEntry: TRASH_FOLDER_ENTRY_COMMAND,
   resolveMarkdownImageTarget: RESOLVE_MARKDOWN_IMAGE_TARGET_COMMAND,
   fetchRemoteImage: FETCH_REMOTE_IMAGE_COMMAND,
@@ -218,6 +228,7 @@ const TAURI_API_COMMANDS = {
   clearKeptSession: CLEAR_KEPT_SESSION_COMMAND,
   declineWindowClose: DECLINE_WINDOW_CLOSE_COMMAND,
   setWindowDocuments: SET_WINDOW_DOCUMENTS_COMMAND,
+  listOtherDrafts: LIST_OTHER_DRAFTS_COMMAND,
   claimWindowDocument: CLAIM_WINDOW_DOCUMENT_COMMAND,
   notifyDocumentsMoved: NOTIFY_DOCUMENTS_MOVED_COMMAND,
   notifyDocumentsRemoved: NOTIFY_DOCUMENTS_REMOVED_COMMAND,

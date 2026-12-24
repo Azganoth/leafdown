@@ -5,12 +5,14 @@ import {
   type ArticleNavigatorEntryActionResult,
   type ArticleNavigatorEntryActions,
   type NavigatorEntry,
+  type DuplicateControl,
   type ArticleNavigatorEntryKind,
 } from "@/features/folder-context";
 import {
   createFileInFolder,
   createDirectoryInFolder,
   deleteFolderEntries,
+  duplicateFolderEntries,
   openFolderSearchInDirectory,
   prepareNavigatorLinkDrop,
   renameFolderEntry,
@@ -101,6 +103,36 @@ const deleteNavigatorEntries = async (entries: NavigatorEntry[]) => {
   }
 };
 
+const duplicateNavigatorEntries = async (entries: NavigatorEntry[], control: DuplicateControl) => {
+  const title = t("commands.navigator.duplicateFailed");
+  try {
+    const { copied, failures } = await duplicateFolderEntries(entries, control);
+    if (failures.length) {
+      const details = failures.map(({ entry, error }) => {
+        if (!isFolderEntryError(error)) handleUnexpectedError(error, "duplicateNavigatorEntries");
+        const message = getFolderEntryErrorMessage(error, { title });
+        const path = isFolderEntryError(error) && "path" in error ? error.path : entry.path;
+        return [path, message.title, message.description === path ? null : message.description]
+          .filter(Boolean)
+          .join("\n");
+      });
+      await requestConfirmation({
+        title,
+        message: t("commands.navigator.duplicateFailures", {
+          count: failures.length,
+          copied: copied.length,
+        }),
+        detail: details.join("\n\n"),
+        confirmLabel: t("ui.dialog.close"),
+      });
+    }
+    return copied;
+  } catch (error) {
+    notifyFolderEntryFailure(title, error, "duplicateNavigatorEntries");
+    return [];
+  }
+};
+
 export const copyFilePath = async (path: string) => {
   try {
     const clipboard = navigator.clipboard;
@@ -121,6 +153,7 @@ export const ARTICLE_NAVIGATOR_ENTRY_ACTIONS: ArticleNavigatorEntryActions = {
   copyPath: (path) => void copyFilePath(path),
   createEntry: createNavigatorEntry,
   deleteEntries: deleteNavigatorEntries,
+  duplicateEntries: duplicateNavigatorEntries,
   openExternally: (folderPath, path) => {
     void openFolderContextAsset(folderPath, path).catch((error) =>
       notifyFolderEntryFailure(t("folderContext.entryError.openFailed"), error, "openFolderAsset"),

@@ -164,6 +164,7 @@ const FOLDER_ENTRY_ERROR_KINDS = [
   "unsafeTarget",
   "openFailed",
   "protectedEntry",
+  "copyRecoveryRequired",
   "partialTrash",
   "trashFailed",
 ] as const satisfies readonly FolderEntryError["kind"][];
@@ -232,6 +233,11 @@ export const getFolderEntryErrorMessage = (error: unknown, fallback: MessageData
       return { title: t("folderContext.entryError.openFailed"), description: error.path };
     case "protectedEntry":
       return { title: t("folderContext.entryError.protectedEntry"), description: error.path };
+    case "copyRecoveryRequired":
+      return {
+        title: t("document.saveError.copyRecoveryRequired", { path: error.path }),
+        description: error.recoveryPath,
+      };
     case "partialTrash":
       return { title: t("folderContext.entryError.partialTrash"), description: error.path };
     case "trashFailed":

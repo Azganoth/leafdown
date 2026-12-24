@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { emptyDrawing } from "@/features/document";
 import { useArticleNavigatorStore } from "@/features/folder-context";
 import { useRecentItemsStore } from "@/features/preferences";
-import { requestConfirmation } from "@/lib/confirmation";
-import { createOpenedMarkdownDocument, createSavedDocument } from "@/test/factories/document";
+import { requestConfirmation, requestDecision } from "@/lib/confirmation";
+import {
+  createOpenedMarkdownDocument,
+  createSavedDocument,
+  createSavedMarkdownDocumentResult,
+} from "@/test/factories/document";
 import { createFolderContext } from "@/test/factories/folderContext";
 import {
   TEST_MARKDOWN_FILE_PATH,
@@ -18,16 +23,21 @@ import {
 } from "@/test/utils/appStores";
 import { countTauriApiCalls, getLastTauriApiArgs, mockTauriApi } from "@/test/utils/tauriApi";
 
+import { useNamedFoldersStore } from "../stores/namedFolders";
 import { useSessionStore } from "../stores/session";
 import { documentEditorBridge } from "./documentEditorBridge";
 import {
   createFileInFolder,
   createDirectoryInFolder,
   deleteFolderEntries,
+  duplicateFolderEntries,
   renameFolderEntry,
 } from "./folderEntryWorkflows";
 
-vi.mock("@/lib/confirmation", () => ({ requestConfirmation: vi.fn(async () => false) }));
+vi.mock("@/lib/confirmation", () => ({
+  requestDecision: vi.fn(),
+  requestConfirmation: vi.fn(async () => false),
+}));
 
 const CREATED_ARTICLE_PATH = `${TEST_NOTES_FOLDER_PATH}/plan.md`;
 const RENAMED_DIRECTORY_PATH = `${TEST_NOTES_FOLDER_PATH}/guides`;
@@ -44,6 +54,7 @@ const attachEditorMarkdown = (documentKey: string, markdown: string) => {
 
 describe("folder entry workflows", () => {
   beforeEach(() => {
+    vi.mocked(requestDecision).mockReset().mockResolvedValue("cancel");
     vi.mocked(requestConfirmation).mockReset().mockResolvedValue(false);
     setDefaultSettings({ defaultNewDocumentExtension: ".markdown" });
     mockFolderEntryCommands();
@@ -269,6 +280,199 @@ describe("folder entry workflows", () => {
     { kind: "directory", path: TEST_NESTED_DIRECTORY_PATH },
     { kind: "file", path: TEST_MARKDOWN_FILE_PATH },
   ] as const;
+
+  const control = () => ({ signal: new AbortController().signal, onProgress: vi.fn() });
+
+  it.each(["cancel", "alternate", "confirm"] as const)(
+    "handles %s for a nested drawing and dirty text before copying",
+    async (decision) => {
+      const documents = [
+        createSavedDocument({ path: TEST_NESTED_MARKDOWN_FILE_PATH }),
+        createSavedDocument({ isDirty: true }),
+        createSavedDocument({ path: "C:/other.md", isDirty: true }),
+      ];
+      setDefaultSession({ folderContext, documents, activeIndex: 2 });
+      useSessionStore.getState().setDrawing(TEST_NESTED_MARKDOWN_FILE_PATH, emptyDrawing());
+      const active = useSessionStore.getState().activeTabId;
+      vi.mocked(requestDecision).mockResolvedValue(decision);
+      const calls: string[] = [];
+      mockFolderEntryCommands({
+        duplicateFolderEntry: ({ request }) => {
+          if (request.mode === "inspect") return { kind: "ready" };
+          calls.push("copy");
+          return { kind: "copied", path: request.path + " - Copy" };
+        },
+        saveMarkdownFile: ({ path }) => {
+          calls.push("save");
+          return createSavedMarkdownDocumentResult({ path });
+        },
+      });
+      const result = await duplicateFolderEntries([...entries], control());
+      expect(requestDecision).toHaveBeenCalledOnce();
+      expect(requestDecision).toHaveBeenCalledWith(
+        expect.objectContaining({
+          detail: [TEST_NESTED_MARKDOWN_FILE_PATH, TEST_MARKDOWN_FILE_PATH].join("\n"),
+        }),
+      );
+      expect(calls).toEqual(
+        decision === "confirm"
+          ? ["save", "save", "copy", "copy"]
+          : decision === "alternate"
+            ? ["copy", "copy"]
+            : [],
+      );
+      expect(result.copied).toHaveLength(decision === "cancel" ? 0 : 2);
+      expect(useSessionStore.getState().activeTabId).toBe(active);
+      expect(useSessionStore.getState().tabs.map((tab) => tab.document.isDirty)).toEqual([
+        decision !== "confirm",
+        decision !== "confirm",
+        true,
+      ]);
+      expect(countTauriApiCalls("openMarkdownFile")).toBe(0);
+    },
+  );
+
+  it.each(["writeFailed", "externalModification"])(
+    "stops before copying when Save first encounters %s",
+    async (kind) => {
+      setDefaultSession({ folderContext, activeDocument: createSavedDocument({ isDirty: true }) });
+      vi.mocked(requestDecision).mockResolvedValue("confirm");
+      mockFolderEntryCommands({
+        saveMarkdownFile: () => Promise.reject({ kind, path: TEST_MARKDOWN_FILE_PATH }),
+      });
+      await expect(duplicateFolderEntries([entries[1]], control())).resolves.toEqual({
+        copied: [],
+        failures: [],
+      });
+      expect(countTauriApiCalls("duplicateFolderEntry")).toBe(0);
+      expect(useSessionStore.getState().activeDocument?.isDirty).toBe(true);
+    },
+  );
+
+  it.each(["confirm", "alternate", "cancel"] as const)(
+    "applies the ignored folder decision %s before copying",
+    async (decision) => {
+      setDefaultSession({
+        folderContext,
+        activeDocument: createSavedDocument({
+          isDirty: true,
+          path: TEST_NESTED_DIRECTORY_PATH + "/.git/hidden.md",
+        }),
+      });
+      vi.mocked(requestDecision).mockResolvedValueOnce(decision).mockResolvedValueOnce("alternate");
+      const modes: string[] = [];
+      mockFolderEntryCommands({
+        duplicateFolderEntry: ({ request }) => {
+          modes.push(request.mode);
+          return request.mode === "inspect"
+            ? { kind: "ignored", path: request.path + "/.git" }
+            : { kind: "copied", path: request.path + " - Copy" };
+        },
+      });
+      await duplicateFolderEntries([entries[0]], control());
+      expect(modes).toEqual(
+        decision === "cancel"
+          ? ["inspect"]
+          : ["inspect", decision === "confirm" ? "exclude" : "include"],
+      );
+      expect(requestDecision).toHaveBeenCalledTimes(decision === "alternate" ? 2 : 1);
+    },
+  );
+
+  it("keeps completed copies on cancellation and reports the exact failed path", async () => {
+    setDefaultSession({ folderContext });
+    const failure = {
+      kind: "permissionDenied",
+      path: "C:/Notes/docs/nested.png",
+      message: "denied",
+    };
+    mockFolderEntryCommands({
+      duplicateFolderEntry: ({ request }) => {
+        if (request.mode === "inspect") return { kind: "ready" };
+        if (request.directory) return Promise.reject(failure);
+        return request.path === TEST_MARKDOWN_FILE_PATH
+          ? { kind: "copied", path: CREATED_ARTICLE_PATH }
+          : { kind: "cancelled" };
+      },
+    });
+    await expect(
+      duplicateFolderEntries(
+        [
+          ...entries,
+          { kind: "file", path: "C:/Notes/a.txt" },
+          { kind: "file", path: "C:/Notes/b.txt" },
+        ],
+        control(),
+      ),
+    ).resolves.toEqual({
+      copied: [CREATED_ARTICLE_PATH],
+      failures: [{ entry: entries[0], error: failure }],
+    });
+    expect(countTauriApiCalls("duplicateFolderEntry")).toBe(4);
+    expect(countTauriApiCalls("scanMarkdownFolder")).toBe(1);
+  });
+
+  it.each([true, false])("checks the owning window after Save first (saved %s)", async (saved) => {
+    setDefaultSession({ folderContext });
+    vi.mocked(requestDecision).mockResolvedValue("confirm");
+    vi.mocked(requestConfirmation).mockResolvedValue(true);
+    let checks = 0;
+    mockFolderEntryCommands({
+      listOtherDrafts: () =>
+        ++checks > 1 && saved ? [] : [{ path: TEST_NESTED_MARKDOWN_FILE_PATH, contextId: null }],
+      duplicateFolderEntry: ({ request }) =>
+        request.mode === "inspect"
+          ? { kind: "ready" }
+          : { kind: "copied", path: RENAMED_DIRECTORY_PATH },
+    });
+    const result = await duplicateFolderEntries([entries[0]], control());
+    expect(requestConfirmation).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: TEST_NESTED_MARKDOWN_FILE_PATH }),
+    );
+    expect(result.copied).toHaveLength(saved ? 1 : 0);
+  });
+
+  it("offers saved contents without disturbing a parked draft", async () => {
+    setDefaultSession({ folderContext });
+    const parked = {
+      contextId: "book",
+      id: "book",
+      path: TEST_NESTED_DIRECTORY_PATH,
+      name: "Book",
+      windowLabel: null,
+      hasUnsavedDrafts: true,
+    };
+    useNamedFoldersStore.setState({ sessions: [parked] });
+    vi.mocked(requestDecision).mockResolvedValue("alternate");
+    mockFolderEntryCommands({
+      listOtherDrafts: () => [{ path: TEST_NESTED_MARKDOWN_FILE_PATH, contextId: "book" }],
+      duplicateFolderEntry: () => ({ kind: "copied", path: CREATED_ARTICLE_PATH }),
+    });
+    await duplicateFolderEntries(
+      [{ kind: "file", path: TEST_NESTED_MARKDOWN_FILE_PATH }],
+      control(),
+    );
+    expect(requestDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: TEST_NESTED_MARKDOWN_FILE_PATH }),
+    );
+    expect(useNamedFoldersStore.getState().sessions).toEqual([parked]);
+    expect(countTauriApiCalls("duplicateFolderEntry")).toBe(1);
+  });
+
+  it("prompts for non-ASCII folder names distinct from ignored directory names", async () => {
+    setDefaultSession({
+      folderContext,
+      activeDocument: createSavedDocument({
+        path: TEST_NESTED_DIRECTORY_PATH + "/écriture/a.md",
+        isDirty: true,
+      }),
+    });
+    setDefaultSettings({ ignoredDirectories: ["Écriture"] });
+    mockFolderEntryCommands({ duplicateFolderEntry: () => ({ kind: "ready" }) });
+    await duplicateFolderEntries([entries[0]], control());
+    expect(requestDecision).toHaveBeenCalledOnce();
+    expect(countTauriApiCalls("duplicateFolderEntry")).toBe(1);
+  });
 
   it("confirms the entire batch and all dirty tabs before touching any entry", async () => {
     const documents = [

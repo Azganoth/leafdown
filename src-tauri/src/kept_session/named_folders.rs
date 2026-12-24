@@ -75,6 +75,20 @@ pub(crate) struct NamedFolderChanges {
     expected_revision: Option<u64>,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OtherDraft {
+    path: String,
+    context_id: Option<String>,
+}
+
+#[tauri::command]
+pub(crate) fn list_other_drafts(window: Window) -> Vec<OtherDraft> {
+    window
+        .state::<KeptSession>()
+        .unsaved_elsewhere(&window.state::<WindowDocuments>(), window.label())
+}
+
 enum FolderSessionTarget<'a> {
     Empty,
     Retained { index: usize, focus_browsing: bool },
@@ -84,7 +98,7 @@ enum FolderSessionTarget<'a> {
 type FolderSessionSelection = (Option<RestoredWindow>, Option<String>);
 
 impl Inner {
-    fn parked_documents(&self) -> impl Iterator<Item = (&str, &str)> {
+    fn parked_documents(&self) -> impl Iterator<Item = (&str, &str, bool)> {
         self.entries
             .iter()
             .filter_map(|entry| {
@@ -99,7 +113,9 @@ impl Inner {
             .flat_map(|(id, tabs)| {
                 tabs.iter()
                     .filter(|tab| tab["kind"] == "saved")
-                    .filter_map(move |tab| Some((id, tab["path"].as_str()?)))
+                    .filter_map(move |tab| {
+                        Some((id, tab["path"].as_str()?, tab["isDirty"] == true))
+                    })
             })
     }
 
@@ -324,8 +340,8 @@ impl KeptSession {
         let key = path_identity_key(path);
         let owner = inner
             .parked_documents()
-            .find(|(_, path)| path_identity_key(path) == key)
-            .map(|(id, _)| id.to_owned());
+            .find(|(_, path, _)| path_identity_key(path) == key)
+            .map(|(id, _, _)| id.to_owned());
         operation(owner)
     }
 
@@ -413,6 +429,29 @@ impl KeptSession {
         Ok(result)
     }
 
+    pub(crate) fn unsaved_elsewhere(
+        &self,
+        windows: &WindowDocuments,
+        label: &str,
+    ) -> Vec<OtherDraft> {
+        let inner = self.inner();
+        let mut drafts = windows
+            .unsaved_elsewhere(label)
+            .into_iter()
+            .map(|path| OtherDraft {
+                path,
+                context_id: None,
+            })
+            .collect::<Vec<_>>();
+        drafts.extend(inner.parked_documents().filter(|(_, _, dirty)| *dirty).map(
+            |(id, path, _)| OtherDraft {
+                path: path.into(),
+                context_id: Some(id.into()),
+            },
+        ));
+        drafts
+    }
+
     pub(crate) fn reserve_copy<'a>(
         &self,
         windows: &'a WindowDocuments,
@@ -423,7 +462,7 @@ impl KeptSession {
         let mut reservation = windows.reserve_copy(path)?;
         reservation
             .held_paths
-            .extend(inner.parked_documents().map(|(_, path)| path.to_owned()));
+            .extend(inner.parked_documents().map(|(_, path, _)| path.to_owned()));
         Some(reservation)
     }
 

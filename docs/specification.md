@@ -650,6 +650,12 @@ Workflows execute upon successful completion of dirty-state checks. If a dirty c
 
 ### Drop File Or Folder
 
+Dragging from the article navigator always offers links. A selected row carries the visible selection in tree order, including selected descendants of selected folders. An unselected row carries only itself. Show the link count and insertion caret over editable prose and indicate when a drop is unavailable. Release inserts one link per distinct path at that caret, separated by spaces, with each file or folder name as its label. Leave existing text and the tree selection intact. Keep the document active and focus it after insertion. One Undo removes the group. Escape, an invalid position, an unavailable target or a changed destination cancels the insertion. The gesture never opens, moves or copies an entry.
+
+Navigator and external drops use the same relative and absolute path rules. When a path would be ambiguous as a Markdown destination, for example because `#` or `?` would start a fragment or query, use an absolute, encoded `file:` URL.
+
+For drops from outside Leafdown:
+
 - A drop is accepted anywhere in the application window when it contains exactly one existing folder or supported Markdown file. While an item is over the window, a non-interactive overlay states the action Leafdown will take or why the drop is unavailable. A drop that opens its item shows the article navigator's open folder or article icon in the accent color. A drop containing several items or an unsupported item shows a non-disruptive warning and changes nothing.
 - `When dropping a folder` and `When dropping a Markdown file` independently choose Open or Insert link. Both default to Open.
 - Open follows the corresponding Open Folder or Open File workflow, including tab opening, pinned folder context behavior, index-file opening, and recent-item recording.

@@ -259,7 +259,7 @@ export const createLeafdownLinkPreviewPlugin = (
       // A footnote reference in a link's label previews its own definition instead.
       const found = getFootnoteReferenceElementAtTarget(view.dom, event.target)
         ? null
-        : getLinkPreviewTargetAtElement(view.dom, event.target);
+        : getLinkPreviewTargetAtElement(view, event.target);
 
       if (found && found.element === hoveredLink) {
         return;

@@ -4,12 +4,6 @@ export const isPosixPath = (path: string) => path.startsWith("/") && !path.start
 
 const normalizePathSeparators = (path: string) => (isPosixPath(path) ? path : toSlashPath(path));
 
-export const encodeHrefPath = (path: string) =>
-  encodeURI(path).replaceAll("#", "%23").replaceAll("?", "%3F");
-
-export const toFileUrl = (slashPath: string) =>
-  `file://${slashPath.startsWith("/") ? "" : "/"}${encodeHrefPath(slashPath)}`;
-
 const WINDOWS_DRIVE_PATH_PATTERN = /^[a-z]:($|\/)/iu;
 const SLASH_ONLY_PATH_PATTERN = /^\/+$/u;
 const WINDOWS_DRIVE_ROOT_PATTERN = /^([a-z]:)\/+$/iu;
@@ -151,6 +145,28 @@ export const getRelativePath = (fromFolderPath: string, targetPath: string) => {
 export const getDocumentLinkTarget = (documentPath: string | null, targetPath: string) =>
   (documentPath === null ? null : getRelativePath(getPathParts(documentPath).parent, targetPath)) ??
   normalizePathSeparators(targetPath);
+
+export const encodeHrefPath = (path: string) =>
+  encodeURI(path).replaceAll("#", "%23").replaceAll("?", "%3F");
+
+export const toFileUrl = (slashPath: string) =>
+  "file://" + (slashPath.startsWith("/") ? "" : "/") + encodeHrefPath(slashPath);
+
+const FILE_URL_REQUIRED = /[#?\t\r\n]|^\s|\s$/u;
+const COLON_IN_FIRST_COMPONENT = /^[^/]*:/u;
+
+// Plain local paths keep percent sequences literally. Only file URLs decode escapes
+// that distinguish characters in the filename from a link's query and fragment.
+export const getMarkdownLinkTarget = (documentPath: string | null, targetPath: string) => {
+  const target = getDocumentLinkTarget(documentPath, targetPath);
+  const posix = isPosixPath(targetPath);
+  const posixBackslash = posix && target.includes("\\");
+  if (FILE_URL_REQUIRED.test(target) || posixBackslash) {
+    return toFileUrl(normalizePathSeparators(targetPath));
+  }
+  const windowsAbsolute = !posix && WINDOWS_DRIVE_PATH_PATTERN.test(target);
+  return COLON_IN_FIRST_COMPONENT.test(target) && !windowsAbsolute ? "./" + target : target;
+};
 
 const splitPathRoot = (path: string): PathRoot => {
   const slashPath = normalizePathSeparators(path);

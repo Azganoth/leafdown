@@ -47,6 +47,7 @@ Global settings persist across application launches unless specified otherwise.
   - Automatically reopens windows left at quit or crash, including their assigned retained folder sessions. Turning it off clears automatic restart state and unnamed sessions; bookmarks and retained folder drafts remain available. See [Kept Session](./specification.md#kept-session).
 - **When dropping a folder:** Open or Insert folder link. Default: Open.
 - **When dropping a Markdown file:** Open or Insert file link. Default: Open.
+  - Both drop settings apply to items dragged from outside Leafdown. Dragging from the article navigator always inserts links at the indicated position in editable text.
 - **Clear all history:** Confirm permanent removal of saved Markdown revisions on this computer. See [Local Document History](./specification.md#local-document-history).
 
 ### Editor
@@ -366,6 +367,8 @@ Right-click a row, the folder name, or empty space. Press `Shift+F10` or `Menu` 
 Before these groups, every row offers **Select** or **Deselect**. Row and root menus offer **Selection** with **Select all** (`Mod+A`), **Select none** (`Escape`) and **Invert selection**. These commands include off-screen rows and exclude filtered and collapsed children. A selected row targets the selection, while another row targets only itself.
 
 **Copy as** lists **Filename** for files, **Folder name** for folders or **Name** for a mixed selection, followed by **Path** and **Relative path**. After a separator, it offers **Markdown link** and **Wiki link** when the format applies to every target. Possible drawings offer name and path formats for recovery.
+
+Drag a row onto editable document text to insert links for the same targets in tree order. During the drag, `Escape` cancels it and keeps the selection. After a drop, `Mod+Z` undoes the insertion as a group.
 
 `F2` renames a single editable target. On an ordinary asset, `Delete` asks to move it to Trash and `Enter` requests the system app. Leafdown reports blocked types and unavailable applications.
 

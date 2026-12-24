@@ -986,7 +986,7 @@ export const createLeafdownBlockSelectionPlugin = (insertion: BlockInsertionOpti
 
           // ProseMirror records the modifier on mousedown and selects on mouseup. Links need
           // their rendered target until click; entering their source here would replace it.
-          if (!getRenderedLinkAtTarget(view.dom, event.target)) {
+          if (!getRenderedLinkAtTarget(view, event.target)) {
             view.dispatch(
               view.state.tr
                 .setSelection(TextSelection.near(view.state.doc.resolve(pos)))

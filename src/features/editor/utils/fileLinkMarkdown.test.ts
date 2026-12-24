@@ -3,7 +3,13 @@
 import { DOMParser } from "@milkdown/kit/prose/model";
 import { describe, expect, it } from "vitest";
 
+import { TEXT_PLAIN_MIME_TYPE } from "@/lib/mime";
+import { createMarkdownReferenceContext } from "@/test/factories/editor";
+import { dispatchClipboardEvent } from "@/test/utils/events";
 import { setupMilkdownEditorMount } from "@/test/utils/milkdown";
+import { setSelectionAtDocumentEnd, setTextSelection } from "@/test/utils/prosemirror";
+import { waitFor, within } from "@/test/utils/react";
+import { mockTauriApiCommand } from "@/test/utils/tauriApi";
 
 import { prepareMarkdownFileLink, formatWikiFileLinks } from "./fileLinkMarkdown";
 import { getRenderedLinkAtTarget } from "./renderedLinks";
@@ -76,7 +82,7 @@ describe("file link Markdown", () => {
     const { view } = await mountEditor(test.expected);
     const link = view.dom.querySelector("a");
     expect(link).toHaveTextContent(test.label);
-    expect(getRenderedLinkAtTarget(view.dom, link)?.target).toBe(test.destination);
+    expect(getRenderedLinkAtTarget(view, link)?.target).toBe(test.destination);
   });
 
   it("keeps unsafe browser hrefs empty and exposes only local targets to editor navigation", async () => {
@@ -86,8 +92,47 @@ describe("file link Markdown", () => {
     const [local, script] = view.dom.querySelectorAll("a");
     expect(local).toHaveAttribute("href", "");
     expect(script).toHaveAttribute("href", "");
-    expect(getRenderedLinkAtTarget(view.dom, local)?.target).toBe("file:///C:/Project/plan.md");
-    expect(getRenderedLinkAtTarget(view.dom, script)).toBeNull();
+    expect(getRenderedLinkAtTarget(view, local)?.target).toBe("file:///C:/Project/plan.md");
+    expect(getRenderedLinkAtTarget(view, script)).toBeNull();
+  });
+
+  it("reads a local destination with authored surrounding spaces", async () => {
+    const { view } = await mountEditor("[Guide](< file:///C:/Notes/guide.md >)");
+    expect(getRenderedLinkAtTarget(view, view.dom.querySelector("a"))?.target).toBe(
+      "file:///C:/Notes/guide.md",
+    );
+  });
+
+  it("reads a local destination from a rendered image-only label", async () => {
+    mockTauriApiCommand("resolveMarkdownImageTarget", () => ({
+      kind: "renderable",
+      path: "C:/Notes/badge.png",
+    }));
+    const { view } = await mountEditor(
+      "See [![Badge](badge.png)](file:///C:/Notes/guide.md)",
+      createMarkdownReferenceContext(),
+    );
+    const image = await waitFor(() => within(view.dom).getByRole("img", { name: "Badge" }));
+    expect(image.closest("a")).toHaveTextContent("");
+    expect(getRenderedLinkAtTarget(view, image)?.target).toBe("file:///C:/Notes/guide.md");
+  });
+
+  it("preserves an escaped file destination through plain-text paste and editor navigation", async () => {
+    const source = prepareMarkdownFileLink(
+      "Plan #2.md",
+      "C:/Project/Plan #2.md",
+      "C:/Project/intro.md",
+    )?.();
+    expect(source).toBeDefined();
+    const { view } = await mountEditor("Paste link here ");
+    setSelectionAtDocumentEnd(view);
+    dispatchClipboardEvent(view.dom, "paste", { [TEXT_PLAIN_MIME_TYPE]: source ?? "" });
+    setTextSelection(view, 1);
+
+    const link = view.dom.querySelector("a");
+    expect(link).toHaveTextContent("Plan #2.md");
+    expect(link).toHaveAttribute("href", "");
+    expect(getRenderedLinkAtTarget(view, link)?.target).toBe("file:///C:/Project/Plan%20%232.md");
   });
 
   it.each(["Price $a$.md", "~plan~.md"])("renders the complete literal label %s", async (label) => {
@@ -97,7 +142,7 @@ describe("file link Markdown", () => {
     const link = view.dom.querySelector("a");
     expect(link).toHaveTextContent(label);
     expect(link?.children).toHaveLength(0);
-    expect(getRenderedLinkAtTarget(view.dom, link)?.target).toBe(label);
+    expect(getRenderedLinkAtTarget(view, link)?.target).toBe(label);
   });
 
   it("keeps the original destination when rich clipboard HTML has a normal href", async () => {

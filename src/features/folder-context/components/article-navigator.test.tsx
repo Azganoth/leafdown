@@ -812,6 +812,68 @@ describe("article-navigator with all files shown", () => {
     expect(await hoverAndQueryTooltip(user, row)).toBeNull();
   });
 
+  it("drags a selection in tree order and cancels without opening or deselecting", async () => {
+    const commit = vi.fn(async () => {});
+    const actions = createEntryActions();
+    actions.prepareLinkDrop = (x) =>
+      x > 100 ? { caret: { left: x, top: 1, bottom: 18 }, commit } : null;
+    const onOpenArticle = vi.fn();
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        actions={actions}
+        activeArticlePath={null}
+        folderContext={mixedFolderContext}
+        onOpenArticle={onOpenArticle}
+        showAllFiles
+      />,
+    );
+    const article = screen.getByRole("treeitem", { name: "readme.md" });
+    const folder = screen.getByRole("treeitem", { name: "empty" });
+    const asset = screen.getByRole("treeitem", { name: "manual.pdf" });
+    await user.keyboard("{Control>}");
+    await user.click(article);
+    await user.click(asset);
+    await user.click(folder);
+    await user.keyboard("{/Control}");
+    const drag = async (target: HTMLElement, x: number) => {
+      await user.pointer([
+        { keys: "[MouseLeft>]", target, coords: { clientX: 1, clientY: 1 } },
+        { target, coords: { clientX: x, clientY: 1 } },
+      ]);
+    };
+    await drag(article, 110);
+    expect(screen.getByText("Insert 3 links")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.pointer("[/MouseLeft]");
+    expect(screen.queryByText("Insert 3 links")).toBeNull();
+    expect(article).toHaveAttribute("aria-selected", "true");
+    await drag(article, 30);
+    expect(screen.getByText("Drop on editable text")).toBeInTheDocument();
+    await user.pointer("[/MouseLeft]");
+    expect(commit).not.toHaveBeenCalled();
+    await drag(asset, 150);
+    act(() => {
+      document.dispatchEvent(new Event("scroll"));
+    });
+    await user.pointer("[/MouseLeft]");
+    expect(commit).not.toHaveBeenCalled();
+    await drag(asset, 150);
+    await user.pointer("[/MouseLeft]");
+    expect(commit).toHaveBeenCalledExactlyOnceWith([
+      { kind: "directory", path: "C:/Notes/empty" },
+      { kind: "file", path: "C:/Notes/manual.pdf" },
+      { kind: "file", path: "C:/Notes/readme.md" },
+    ]);
+    await drag(screen.getByRole("treeitem", { name: "assets" }), 170);
+    await user.pointer("[/MouseLeft]");
+    expect(commit).toHaveBeenLastCalledWith([{ kind: "directory", path: "C:/Notes/assets" }]);
+    expect(article).toHaveAttribute("aria-selected", "true");
+    expect(actions.openExternally).not.toHaveBeenCalled();
+    expect(onOpenArticle).not.toHaveBeenCalled();
+    await user.click(article);
+    expect(onOpenArticle).toHaveBeenCalledOnce();
+  });
+
   it("selects an asset separately from focus and sends only deliberate external opens", async () => {
     const actions = createEntryActions();
     const onOpenArticle = vi.fn();

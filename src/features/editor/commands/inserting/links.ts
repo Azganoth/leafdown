@@ -1,5 +1,13 @@
+import { closeHistory } from "@milkdown/kit/prose/history";
+import { Fragment } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
+
+import {
+  finalizeSourceProjection,
+  getActiveSourceProjectionRange,
+  SOURCE_PROJECTION_ENTRY_SUPPRESSION_META,
+} from "../../plugins/sourceProjection";
 
 export const LINK_DESTINATION_MARKER = "()";
 export const EMPTY_LINK_MARKER = `[]${LINK_DESTINATION_MARKER}`;
@@ -49,6 +57,63 @@ export interface InsertLinkTargetOptions {
   label: string;
   target: string;
 }
+
+const getDropPoint = (view: EditorView, left: number, top: number) => {
+  if (view.isDestroyed || !view.editable || view.composing) return null;
+  const hit = view.dom.ownerDocument.elementFromPoint(left, top);
+  if (
+    !hit ||
+    !view.dom.contains(hit) ||
+    hit.closest('[contenteditable="false"], [inert], button, input, textarea')
+  )
+    return null;
+  return view.posAtCoords({ left, top });
+};
+
+export const prepareLinkDrop = (view: EditorView, left: number, top: number) => {
+  const point = getDropPoint(view, left, top);
+  if (!point) return null;
+
+  const { doc, schema } = view.state;
+  const { pos } = point;
+  const $pos = doc.resolve(pos);
+  const projection = getActiveSourceProjectionRange(view.state);
+  if (
+    !$pos.parent.isTextblock ||
+    $pos.parent.type.spec.code ||
+    !$pos.parent.type.allowsMarkType(schema.marks.link) ||
+    $pos.marks().some((mark) => mark.type === schema.marks.link || mark.type.spec.code) ||
+    (projection && pos >= projection.from && pos <= projection.to)
+  )
+    return null;
+
+  return {
+    caret: view.coordsAtPos(pos),
+    insert: (links: InsertLinkTargetOptions[]) => {
+      if (!links.length || view.state.doc !== doc || getDropPoint(view, left, top)?.pos !== pos)
+        return false;
+      let from = pos;
+      if (projection) {
+        if (!finalizeSourceProjection(view)) return false;
+        if (pos > projection.to) from += view.state.doc.content.size - doc.content.size;
+      }
+      const content = Fragment.fromArray(
+        links.flatMap(({ label, target }, index) => {
+          const text = schema.text(label, [schema.marks.link.create({ href: target })]);
+          return index ? [schema.text(" "), text] : [text];
+        }),
+      );
+      const tr = closeHistory(view.state.tr.insert(from, content));
+      tr.setSelection(TextSelection.create(tr.doc, from + content.size)).setStoredMarks([]);
+      view.dispatch(tr.setMeta(SOURCE_PROJECTION_ENTRY_SUPPRESSION_META, true).scrollIntoView());
+      view.dispatch(
+        closeHistory(view.state.tr).setMeta(SOURCE_PROJECTION_ENTRY_SUPPRESSION_META, true),
+      );
+      view.focus();
+      return true;
+    },
+  };
+};
 
 export const insertLinkTarget = (view: EditorView, { label, target }: InsertLinkTargetOptions) => {
   const { selection, schema } = view.state;

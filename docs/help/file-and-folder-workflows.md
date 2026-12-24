@@ -138,9 +138,13 @@ Leafdown writes files in turn and reports results. A file changed since the prev
 
 ## Drop a file or folder
 
-Drop one supported Markdown file or folder onto Leafdown. The drag preview tells you what will happen. Multiple or unsupported items are not opened.
+Drag a file or folder from the navigator into your note. Release where the insertion line appears to add a link with the item's name. Turn on **Show all files** to link to a PDF, image or other project file.
 
-Under **File > Preferences... > Files**, choose whether each drop type opens the item or inserts a link. A saved document gets a relative link when the paths share a filesystem root; an untitled one gets an absolute link.
+To add several links, select the rows first and drag any selected row. The links appear in the order shown in the navigator. Press `Escape` to cancel the drag or `Mod+Z` to undo the whole group. The files stay in place.
+
+From outside Leafdown, drop one supported Markdown file or folder onto the window. The drag preview tells you what will happen. Multiple or unsupported items are not opened.
+
+Under **File > Preferences... > Files**, choose whether external drops open the item or insert a link at the editor selection. Links from either source use a relative path when the saved document and target share a filesystem root. An untitled document or a target on another drive gets an absolute path. Names such as `Plan #2.md` use a full file URL so the `#` stays part of the name.
 
 ## Links and images
 

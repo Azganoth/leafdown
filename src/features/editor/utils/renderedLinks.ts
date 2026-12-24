@@ -1,7 +1,5 @@
 import type { EditorView } from "@milkdown/kit/prose/view";
 
-import { readLocalLinkTarget } from "./localLinkMarkdown";
-
 export interface RenderedLink {
   element: HTMLAnchorElement;
   target: string;
@@ -47,7 +45,7 @@ const findLastTextNode = (node: Node): Text | null => {
 };
 
 export const getRenderedLinkAtTarget = (
-  root: HTMLElement,
+  view: EditorView,
   target: EventTarget | null,
 ): RenderedLink | null => {
   if (!(target instanceof Element)) {
@@ -56,13 +54,27 @@ export const getRenderedLinkAtTarget = (
 
   const link = target.closest<HTMLAnchorElement>("a[href]");
 
-  if (!link || !root.contains(link)) {
+  if (!link || !view.dom.contains(link)) {
     return null;
   }
 
-  const href = link.getAttribute("href")?.trim() || readLocalLinkTarget(link);
+  const href = link.getAttribute("href")?.trim();
 
-  return href ? { element: link, target: href } : null;
+  if (href) return { element: link, target: href };
+
+  // Milkdown clears file URLs and drive paths from browser hrefs. Keep them inert
+  // there and let Leafdown's native resolver validate the authored destination.
+  try {
+    const node = view.state.doc.nodeAt(view.posAtDOM(link, 0));
+    const destination: unknown =
+      node && view.state.schema.marks.link.isInSet(node.marks)?.attrs.href;
+    const localTarget = typeof destination === "string" ? destination.trim() : "";
+    return /^(?:file:\/\/\/|[a-z]:[\\/])/iu.test(localTarget)
+      ? { element: link, target: localTarget }
+      : null;
+  } catch {
+    return null;
+  }
 };
 
 export const getRenderedLinkTextRange = (

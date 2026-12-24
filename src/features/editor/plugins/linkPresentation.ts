@@ -41,7 +41,7 @@ const getLinkMarkAtPosition = (state: EditorState, position: number): Mark | nul
 };
 
 const getRenderedLinkRange = (view: EditorView, target: EventTarget | null): TextRange | null => {
-  const link = getRenderedLinkAtTarget(view.dom, target);
+  const link = getRenderedLinkAtTarget(view, target);
 
   if (!link) {
     return null;

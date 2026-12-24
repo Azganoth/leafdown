@@ -4,7 +4,7 @@ import { gfmFromMarkdown, gfmToMarkdown } from "mdast-util-gfm";
 import { toMarkdown } from "mdast-util-to-markdown";
 import { gfm } from "micromark-extension-gfm";
 
-import { getDocumentLinkTarget, isPosixPath, toFileUrl, toSlashPath } from "@/lib/path";
+import { getDocumentLinkTarget, getMarkdownLinkTarget, isPosixPath, toSlashPath } from "@/lib/path";
 
 import { citationFromMarkdown, citationSyntax } from "./citationSyntax";
 import { serializeMarkdownLink } from "./markdownDestination";
@@ -13,9 +13,6 @@ import { mathFromMarkdown, mathSyntax } from "./mathSyntax";
 import { parseWikiLink, transformWikiLinks, WIKI_LINK_MARKDOWN_TYPE } from "./wikiLinkMarkdown";
 
 const isNetworkPath = (path: string) => !isPosixPath(path) && toSlashPath(path).startsWith("//");
-const COLON_IN_FIRST_COMPONENT = /^[^/]*:/u;
-const WINDOWS_ABSOLUTE_PATH = /^[a-z]:\//iu;
-const FILE_URL_REQUIRED = /[#?\t\r\n]|^\s|\s$/u;
 
 export const prepareMarkdownFileLink = (
   label: string,
@@ -24,15 +21,7 @@ export const prepareMarkdownFileLink = (
 ) => {
   if (isNetworkPath(path) || /[\r\n]/u.test(label)) return null;
 
-  const target = getDocumentLinkTarget(documentPath, path);
-  const posixBackslash = isPosixPath(path) && target.includes("\\");
-  const windowsAbsolute = WINDOWS_ABSOLUTE_PATH.test(target) && !isPosixPath(path);
-  const url =
-    FILE_URL_REQUIRED.test(target) || posixBackslash
-      ? toFileUrl(isPosixPath(path) ? path : toSlashPath(path))
-      : COLON_IN_FIRST_COMPONENT.test(target) && !windowsAbsolute
-        ? `./${target}`
-        : target;
+  const url = getMarkdownLinkTarget(documentPath, path);
   return () =>
     toMarkdown(
       {

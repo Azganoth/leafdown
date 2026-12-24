@@ -154,6 +154,31 @@ describe("Markdown links", () => {
     });
   });
 
+  it.each([
+    [null, "C:/Notes/guide.md"],
+    ["D:/Other/draft.md", "C:/Notes/guide.md"],
+    ["C:/Notes/readme.md", "file:///C:/Notes/guide%20%232.md"],
+  ])(
+    "follows a local link from %s via its mark when the browser href is empty (%s)",
+    async (base, target) => {
+      await withWindowsUserAgent(async () => {
+        const path = target.startsWith("file:") ? "C:/Notes/guide #2.md" : target;
+        mockTauriApiCommand("resolveMarkdownLinkTarget", () => ({ kind: "localMarkdown", path }));
+        const onOpen = vi.fn(() => true);
+        const mounted = await mountLinkEditor("See [Guide](" + target + ")", base, onOpen);
+        const link = within(mounted.view.dom).getByText("Guide");
+        expect(link).toHaveAttribute("href", "");
+        dispatchLinkGesture(mounted, link, { ctrl: true });
+        await waitFor(() => expect(onOpen).toHaveBeenCalledWith(path));
+        expect(getLastTauriApiArgs("resolveMarkdownLinkTarget")).toMatchObject({
+          documentPath: base,
+          target,
+        });
+        expect(openUrl).not.toHaveBeenCalled();
+      });
+    },
+  );
+
   it("opens a local Markdown target on Mod+click through the session", async () => {
     await withWindowsUserAgent(async () => {
       mockTauriApiCommand("resolveMarkdownLinkTarget", () => ({

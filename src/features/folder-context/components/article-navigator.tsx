@@ -1,5 +1,7 @@
 import type { BaseUIEvent } from "@base-ui/react/types";
 import {
+  BanIcon,
+  LinkIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CopyIcon,
@@ -29,6 +31,7 @@ import {
   type SyntheticEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -77,6 +80,7 @@ import { isSameOrParentPath, isSamePath, PathMap, PathSet } from "@/lib/path";
 import { isMacPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
+import { useNavigatorDrag, type PrepareLinkDrop } from "../hooks/useNavigatorDrag";
 import type { FolderContextState } from "../services/folderContext";
 import { useArticleNavigatorStore } from "../stores/articleNavigator";
 import {
@@ -128,6 +132,7 @@ export type ArticleNavigatorEntryActionResult =
   | { outcome: "failed" };
 
 export interface ArticleNavigatorEntryActions extends NavigatorCopyActions {
+  prepareLinkDrop?: PrepareLinkDrop;
   copyPath: (path: string) => void;
   createEntry: (
     parentPath: string,
@@ -313,6 +318,9 @@ export function ArticleNavigator({
 
     expandDirectories(activeFileAncestorDirectoryPathSignature.split(PATH_SIGNATURE_SEPARATOR));
   }, [activeFileAncestorDirectoryPathSignature, expandDirectories]);
+
+  const drag = useNavigatorDrag(rows, selection, isEditing ? undefined : actions?.prepareLinkDrop);
+  const { preview } = drag;
 
   const handleOpenArticle = (path: string) => {
     if (activeArticlePath && isSamePath(path, activeArticlePath)) {
@@ -572,7 +580,17 @@ export function ArticleNavigator({
         {actions ? (
           <ContextMenuTrigger
             className="flex min-h-0 flex-1 flex-col select-auto"
+            onClickCapture={drag.suppressClick}
+            onDoubleClickCapture={drag.suppressClick}
             onMouseDown={(event) => {
+              drag.start(
+                event,
+                event.target instanceof Element
+                  ? (event.target
+                      .closest("[data-navigator-path]")
+                      ?.getAttribute(ROW_PATH_ATTRIBUTE) ?? null)
+                  : null,
+              );
               if (event.button === 2 && !isEditing) event.preventDefault();
             }}
             onContextMenu={prepareRowsMenu}
@@ -593,6 +611,42 @@ export function ArticleNavigator({
   return (
     <ContextMenu disabled={isEditing}>
       {card}
+      {preview &&
+        createPortal(
+          <div className="pointer-events-none fixed inset-0 z-50" aria-hidden>
+            {preview.caret && (
+              <div
+                className="absolute w-0.5 bg-primary"
+                style={{
+                  left: preview.caret.left,
+                  top: preview.caret.top,
+                  height: preview.caret.bottom - preview.caret.top,
+                }}
+              />
+            )}
+            <div
+              className={cn(
+                "absolute flex items-center gap-1.5 rounded-md border bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-md",
+                preview.x > window.innerWidth / 2 && "-translate-x-full",
+                preview.y > window.innerHeight / 2 && "-translate-y-full",
+              )}
+              style={{
+                left: preview.x + (preview.x > window.innerWidth / 2 ? -14 : 14),
+                top: preview.y + (preview.y > window.innerHeight / 2 ? -14 : 14),
+              }}
+            >
+              {preview.caret ? (
+                <LinkIcon className="size-4 text-primary" />
+              ) : (
+                <BanIcon className="size-4 text-muted-foreground" />
+              )}
+              {preview.caret
+                ? t("articleNavigator.drag.insert", { count: preview.count })
+                : t("articleNavigator.drag.invalid")}
+            </div>
+          </div>,
+          document.body,
+        )}
       <ContextMenuContent
         aria-label={t("articleNavigator.menu.label", {
           kind: multiple ? "multiple" : menuTargetLabelKind,

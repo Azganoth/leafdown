@@ -3,6 +3,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CopyIcon,
+  ExternalLinkIcon,
   FilePlusIcon,
   PanelTopOpenIcon,
   FileTextIcon,
@@ -36,6 +37,7 @@ import {
   ContextMenuGroup,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
@@ -114,7 +116,12 @@ export interface ArticleNavigatorEntryActions {
     name: string,
   ) => Promise<ArticleNavigatorEntryActionResult>;
   deleteEntry: (path: string, entryKind: ArticleNavigatorEntryKind) => void;
-  renameEntry: (path: string, name: string) => Promise<ArticleNavigatorEntryActionResult>;
+  openExternally: (folderPath: string, path: string) => void;
+  renameEntry: (
+    path: string,
+    name: string,
+    kind: ArticleNavigatorEntryKind,
+  ) => Promise<ArticleNavigatorEntryActionResult>;
   revealEntry: (path: string) => void;
   searchFolder: (path: string, mode: "find" | "replace") => void;
 }
@@ -132,15 +139,13 @@ interface ArticleNavigatorProps {
   /** Double-clicking an article asks for it to stay open rather than be previewed. */
   onKeepArticle?: (path: string) => void;
   onOpenArticle: (path: string) => void;
-  /** Lists the files Leafdown cannot open, and the directories holding only them, as well. */
   showAllFiles?: boolean;
   unsavedArticlePaths?: readonly string[];
 }
 
 type ArticleNavigatorMenuTarget =
   | { kind: "root"; path: string }
-  | { kind: ArticleNavigatorEntryKind; path: string }
-  | { kind: "unsupportedFile"; path: string };
+  | Exclude<ArticleNavigatorRow, { kind: "draft" }>;
 
 type ArticleNavigatorEdit =
   | (ArticleNavigatorDraft & { kind: "create"; originPath: string | null })
@@ -166,11 +171,13 @@ export function ArticleNavigator({
   const expandDirectories = useArticleNavigatorStore((state) => state.expandDirectories);
   const requestFocus = useArticleNavigatorStore((state) => state.requestFocus);
   const toggleDirectory = useArticleNavigatorStore((state) => state.toggleDirectory);
+  const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState("");
   useEffect(
     () =>
       useArticleNavigatorStore.subscribe((state, previous) => {
         if (state.revealRequestId !== previous.revealRequestId) {
+          setSelectedAsset(null);
           setFilterQuery("");
         }
       }),
@@ -230,6 +237,7 @@ export function ArticleNavigator({
   }, [activeFileAncestorDirectoryPathSignature, expandDirectories]);
 
   const handleOpenArticle = (path: string) => {
+    setSelectedAsset(null);
     if (activeArticlePath && isSamePath(path, activeArticlePath)) {
       return;
     }
@@ -263,7 +271,7 @@ export function ArticleNavigator({
       return;
     }
 
-    setMenuTarget({ kind: row.kind, path: row.path });
+    setMenuTarget(row);
   };
 
   const startCreate = (entryKind: ArticleNavigatorEntryKind) => {
@@ -289,20 +297,24 @@ export function ArticleNavigator({
     });
   };
 
-  const startRename = () => {
-    if (menuTarget.kind === "root" || menuTarget.kind === "unsupportedFile") {
+  const startRename = (row: ArticleNavigatorRow) => {
+    if (
+      row.kind === "draft" ||
+      (row.kind === "unsupportedFile" && row.restriction === "possibleDrawing")
+    )
       return;
-    }
-
-    const row = rows.find((candidate) => candidate.path === menuTarget.path);
-
     menuCloseFocusRef.current = "editor";
     setEdit({
-      entryKind: menuTarget.kind,
+      entryKind: row.kind === "directory" ? "directory" : "file",
       kind: "rename",
-      name: row?.name ?? "",
-      path: menuTarget.path,
+      name: row.name,
+      path: row.path,
     });
+  };
+
+  const openAsset = (path: string) => {
+    setSelectedAsset(path);
+    actions?.openExternally(folderContext.path, path);
   };
 
   const commitEdit = (name: string): Promise<ArticleNavigatorEntryActionResult> => {
@@ -312,7 +324,7 @@ export function ArticleNavigator({
 
     return edit.kind === "create"
       ? actions.createEntry(edit.parentPath, edit.entryKind, name)
-      : actions.renameEntry(edit.path, name);
+      : actions.renameEntry(edit.path, name, edit.entryKind);
   };
 
   const finishEdit = (result: ArticleNavigatorEntryActionResult) => {
@@ -321,6 +333,7 @@ export function ArticleNavigator({
     setEdit(null);
 
     if (result.outcome === "applied") {
+      setSelectedAsset(finishedEdit?.entryKind === "file" ? result.path : null);
       requestFocus(result.path);
       return;
     }
@@ -388,6 +401,11 @@ export function ArticleNavigator({
           onCancelEdit={() => finishEdit({ outcome: "cancelled" })}
           onCommitEdit={commitEdit}
           onFinishEdit={finishEdit}
+          selectedAsset={selectedAsset}
+          onSelectAsset={setSelectedAsset}
+          onOpenAsset={openAsset}
+          onRename={actions && startRename}
+          onDelete={actions?.deleteEntry}
           onOpenBackgroundArticle={onOpenBackgroundArticle}
           onKeepArticle={onKeepArticle}
           onOpenArticle={handleOpenArticle}
@@ -502,10 +520,26 @@ export function ArticleNavigator({
         className="min-w-56"
         finalFocus={getMenuFinalFocus}
       >
+        {menuTarget.kind === "unsupportedFile" && menuTarget.restriction !== "possibleDrawing" && (
+          <>
+            <ContextMenuGroup>
+              <ContextMenuItem onClick={() => openAsset(menuTarget.path)}>
+                <ExternalLinkIcon />
+                {t("articleNavigator.menu.openExternally")}
+              </ContextMenuItem>
+            </ContextMenuGroup>
+            <ContextMenuSeparator />
+          </>
+        )}
         {menuTarget.kind === "file" && (
           <>
             <ContextMenuGroup>
-              <ContextMenuItem onClick={() => onKeepArticle?.(menuTarget.path)}>
+              <ContextMenuItem
+                onClick={() => {
+                  setSelectedAsset(null);
+                  onKeepArticle?.(menuTarget.path);
+                }}
+              >
                 <FileTextIcon />
                 {t("articleNavigator.menu.open")}
               </ContextMenuItem>
@@ -583,24 +617,33 @@ export function ArticleNavigator({
             </ContextMenuGroup>
           </>
         )}
-        {(menuTarget.kind === "file" || menuTarget.kind === "directory") && (
-          <>
-            <ContextMenuSeparator />
-            <ContextMenuGroup>
-              <ContextMenuItem onClick={startRename}>
-                <PencilLineIcon />
-                {t("articleNavigator.menu.rename")}
-              </ContextMenuItem>
-              <ContextMenuItem
-                variant="destructive"
-                onClick={() => actions.deleteEntry(menuTarget.path, menuTarget.kind)}
-              >
-                <Trash2Icon />
-                {t("articleNavigator.menu.delete")}
-              </ContextMenuItem>
-            </ContextMenuGroup>
-          </>
-        )}
+        {!root &&
+          !(
+            menuTarget.kind === "unsupportedFile" && menuTarget.restriction === "possibleDrawing"
+          ) && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuGroup>
+                <ContextMenuItem onClick={() => startRename(menuTarget)}>
+                  <PencilLineIcon />
+                  {t("articleNavigator.menu.rename")}
+                  <ContextMenuShortcut aria-hidden>F2</ContextMenuShortcut>
+                </ContextMenuItem>
+                <ContextMenuItem
+                  variant="destructive"
+                  onClick={() =>
+                    actions.deleteEntry(
+                      menuTarget.path,
+                      menuTarget.kind === "directory" ? "directory" : "file",
+                    )
+                  }
+                >
+                  <Trash2Icon />
+                  {t("articleNavigator.menu.delete")}
+                </ContextMenuItem>
+              </ContextMenuGroup>
+            </>
+          )}
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -660,6 +703,11 @@ function NavigatorNotice({ children, icon: Icon, tone = "info" }: NavigatorNotic
 }
 
 interface ArticleNavigatorRowsProps {
+  selectedAsset: string | null;
+  onSelectAsset: (path: string) => void;
+  onOpenAsset: (path: string) => void;
+  onRename?: (row: ArticleNavigatorRow) => void;
+  onDelete?: ArticleNavigatorEntryActions["deleteEntry"];
   edit: ArticleNavigatorEdit | null;
   fileIconStyle: FileIconStyle;
   onCancelEdit: () => void;
@@ -678,6 +726,11 @@ interface ArticleNavigatorFocus {
 }
 
 function ArticleNavigatorRows({
+  selectedAsset,
+  onSelectAsset,
+  onOpenAsset,
+  onRename,
+  onDelete,
   edit,
   fileIconStyle,
   onCancelEdit,
@@ -714,6 +767,8 @@ function ArticleNavigatorRows({
   const revealRowIndex = getRowIndex(rowIndexes, revealPath);
   const revealRowPath = revealRowIndex < 0 ? null : rows[revealRowIndex].path;
   const focusRequestRowIndex = getRowIndex(rowIndexes, focusRequestPath);
+  const assetIndex = getRowIndex(rowIndexes, selectedAsset);
+  const selectedAssetIndex = rows[assetIndex]?.kind === "unsupportedFile" ? assetIndex : -1;
   const editRowIndex = rows.findIndex((row) =>
     edit?.kind === "rename" ? isSamePath(row.path, edit.path) : row.kind === "draft",
   );
@@ -785,7 +840,7 @@ function ArticleNavigatorRows({
     setFocus((currentFocus) => ({ path, requestId: currentFocus.requestId + 1 }));
   };
 
-  const activateRow = (index: number) => {
+  const activateRow = (index: number, open = false) => {
     const row = rows[index];
 
     if (!row || index === editRowIndex) {
@@ -796,6 +851,9 @@ function ArticleNavigatorRows({
       onToggleDirectory(row.path);
     } else if (row.kind === "file") {
       onOpenArticle(row.path);
+    } else if (row.kind === "unsupportedFile") {
+      if (open && row.restriction !== "possibleDrawing") onOpenAsset(row.path);
+      else onSelectAsset(row.path);
     }
   };
 
@@ -837,6 +895,24 @@ function ArticleNavigatorRows({
       return;
     }
 
+    const row = rows[focusedIndex];
+    if (row && !edit && event.key === "F2" && onRename) {
+      event.preventDefault();
+      onRename(row);
+      return;
+    }
+    if (
+      !edit &&
+      event.key === "Delete" &&
+      row?.kind === "unsupportedFile" &&
+      row.restriction !== "possibleDrawing" &&
+      onDelete
+    ) {
+      event.preventDefault();
+      if (!event.repeat) onDelete(row.path, "file");
+      return;
+    }
+
     if (isArticleNavigatorTypeaheadKey(event.key, readTypeaheadBuffer())) {
       event.preventDefault();
       searchByTypeahead(event.key);
@@ -854,7 +930,8 @@ function ArticleNavigatorRows({
 
     switch (action?.type) {
       case "activateRow":
-        activateRow(action.index);
+        if (!event.repeat || row?.kind !== "unsupportedFile")
+          activateRow(action.index, event.key === "Enter");
         break;
       case "focusRow":
         focusRow(action.index);
@@ -889,6 +966,11 @@ function ArticleNavigatorRows({
               <ArticleNavigatorTreeItem
                 key={row.path}
                 fileIconStyle={fileIconStyle}
+                selected={
+                  selectedAssetIndex >= 0
+                    ? index === selectedAssetIndex
+                    : row.kind === "file" && row.isActive
+                }
                 isTabStop={index === focusedIndex}
                 nameEditor={
                   index === editRowIndex && edit ? (
@@ -908,9 +990,11 @@ function ArticleNavigatorRows({
                     : undefined
                 }
                 onKeep={
-                  row.kind === "file" && onKeepArticle && index !== editRowIndex
-                    ? () => onKeepArticle(row.path)
-                    : undefined
+                  row.kind === "unsupportedFile"
+                    ? () => activateRow(index, true)
+                    : row.kind === "file" && onKeepArticle && index !== editRowIndex
+                      ? () => onKeepArticle(row.path)
+                      : undefined
                 }
                 onFocus={() => {
                   hasRowFocusRef.current = true;
@@ -954,6 +1038,7 @@ const registerRowElement = (
 };
 
 interface ArticleNavigatorTreeItemProps {
+  selected: boolean;
   fileIconStyle: FileIconStyle;
   isTabStop: boolean;
   nameEditor: ReactNode;
@@ -968,6 +1053,7 @@ interface ArticleNavigatorTreeItemProps {
 }
 
 function ArticleNavigatorTreeItem({
+  selected,
   fileIconStyle,
   isTabStop,
   nameEditor,
@@ -985,7 +1071,13 @@ function ArticleNavigatorTreeItem({
   const isFileRow =
     row.kind === "file" || isUnsupportedFile || (row.kind === "draft" && row.entryKind === "file");
   const unsupportedFileDescription = isUnsupportedFile
-    ? t("articleNavigator.unsupportedFile.description")
+    ? t(
+        row.restriction === "possibleDrawing"
+          ? "articleNavigator.unsupportedFile.possibleDrawing"
+          : row.restriction === "unsafe"
+            ? "articleNavigator.unsupportedFile.unsafe"
+            : "articleNavigator.unsupportedFile.description",
+      )
     : undefined;
 
   return (
@@ -1013,14 +1105,14 @@ function ArticleNavigatorTreeItem({
           }
           aria-level={row.depth + 1}
           aria-posinset={row.posInSet}
-          aria-selected={row.kind === "file" && row.isActive}
+          aria-selected={selected}
           aria-setsize={row.setSize}
           className={cn(
             buttonVariants({ variant: "ghost" }),
             "active-item-marker h-8 w-full justify-start gap-1 rounded-md pr-2 text-[0.8125rem]/5 font-normal [--active-item-font-weight:var(--font-weight-normal)] hover:bg-muted/70 aria-expanded:bg-transparent aria-expanded:text-inherit dark:aria-expanded:bg-transparent",
             isUnsupportedFile && "text-muted-foreground hover:text-muted-foreground",
           )}
-          data-active={row.kind === "file" ? row.isActive : undefined}
+          data-active={row.kind === "file" ? row.isActive && selected : undefined}
           data-navigator-path={row.kind === "draft" ? undefined : row.path}
           onMouseDown={(event) => {
             if (!nameEditor && event.button === MIDDLE_MOUSE_BUTTON) event.preventDefault();

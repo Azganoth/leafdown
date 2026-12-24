@@ -104,7 +104,11 @@ const openRootMenu = async () => {
 };
 
 const chooseMenuItem = async (label: string) => {
-  await (await findMenuItem((text) => text === label)).click();
+  await (
+    await findMenuItem((text) =>
+      label === "Rename" ? /^Rename\s*F2$/u.test(text) : text === label,
+    )
+  ).click();
 };
 
 const waitForNameEditor = async (inputLabel: string) => {

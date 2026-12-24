@@ -125,7 +125,7 @@ describe("Shell", () => {
       ["Find in this folder...", "Replace in this folder..."],
       ["Open folder location"],
       ["Copy path", "Copy relative path"],
-      ["Rename", "Delete"],
+      ["RenameF2", "Delete"],
     ]);
     await user.click(screen.getByRole("menuitem", { name: "Open in new window" }));
     expect(getLastInvokeArgs("open_folder_session_in_new_window")).toEqual({

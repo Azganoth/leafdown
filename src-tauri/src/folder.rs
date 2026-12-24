@@ -12,6 +12,7 @@ use crate::{
     revision_history::History,
 };
 
+mod assets;
 mod defaults;
 mod entries;
 mod index;
@@ -67,6 +68,8 @@ pub(crate) enum MarkdownFolderTreeNode {
         path: String,
     },
     UnsupportedFile {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        restriction: Option<assets::Restriction>,
         name: String,
         path: String,
     },
@@ -301,19 +304,32 @@ pub(crate) fn unwatch_markdown_folder(
 }
 
 #[tauri::command]
-pub(crate) async fn create_markdown_article(
+pub(crate) async fn create_folder_file(
     folder_path: String,
     parent_path: String,
     name: String,
     default_extension: String,
+    show_all_files: bool,
 ) -> Result<FolderEntryResult, FolderEntryError> {
     run_folder_entry_operation(parent_path.clone(), move || {
-        entries::create_markdown_article(
+        entries::create_folder_file(
             Path::new(folder_path.as_str()),
             Path::new(parent_path.as_str()),
             name.as_str(),
             default_extension.as_str(),
+            show_all_files,
         )
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn open_folder_asset(
+    folder_path: String,
+    path: String,
+) -> Result<(), FolderEntryError> {
+    run_folder_entry_operation(path.clone(), move || {
+        assets::open(Path::new(&folder_path), Path::new(&path))
     })
     .await
 }
@@ -341,6 +357,7 @@ pub(crate) async fn rename_folder_entry(
     folder_path: String,
     path: String,
     name: String,
+    directory: bool,
 ) -> Result<FolderEntryResult, FolderEntryError> {
     let handle = app.clone();
     let history = history.inner().clone();
@@ -350,6 +367,7 @@ pub(crate) async fn rename_folder_entry(
             &folder_path,
             &path,
             &name,
+            directory,
             &handle.state::<crate::kept_session::KeptSession>(),
             &handle.state::<crate::window_documents::WindowDocuments>(),
         )
@@ -364,6 +382,7 @@ pub(crate) fn rename_entry_with_history(
     folder_path: &str,
     path: &str,
     name: &str,
+    directory: bool,
     sessions: &crate::kept_session::KeptSession,
     documents: &crate::window_documents::WindowDocuments,
 ) -> Result<FolderEntryResult, FolderEntryError> {
@@ -375,6 +394,7 @@ pub(crate) fn rename_entry_with_history(
                 Path::new(folder_path),
                 path,
                 name,
+                directory,
                 root.as_deref(),
                 sessions,
                 documents,
@@ -389,19 +409,21 @@ pub(crate) async fn trash_folder_entry(
     history: State<'_, History>,
     folder_path: String,
     path: String,
+    directory: bool,
 ) -> Result<(), FolderEntryError> {
-    trash_entry_with_history(history.inner().clone(), folder_path, path).await
+    trash_entry_with_history(history.inner().clone(), folder_path, path, directory).await
 }
 
 pub(crate) async fn trash_entry_with_history(
     history: History,
     folder_path: String,
     path: String,
+    directory: bool,
 ) -> Result<(), FolderEntryError> {
     run_folder_entry_operation(path.clone(), move || {
         let path = Path::new(&path);
         history.delete(path, || {
-            entries::trash_folder_entry(Path::new(&folder_path), path)
+            entries::trash_folder_entry(Path::new(&folder_path), path, directory)
         })
     })
     .await

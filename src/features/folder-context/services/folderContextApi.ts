@@ -11,7 +11,8 @@ export const SCAN_MARKDOWN_FOLDER_COMMAND = "scan_markdown_folder";
 export const OPEN_MARKDOWN_FOLDER_COMMAND = "open_markdown_folder";
 export const WATCH_MARKDOWN_FOLDER_COMMAND = "watch_markdown_folder";
 export const UNWATCH_MARKDOWN_FOLDER_COMMAND = "unwatch_markdown_folder";
-export const CREATE_MARKDOWN_ARTICLE_COMMAND = "create_markdown_article";
+export const OPEN_FOLDER_ASSET_COMMAND = "open_folder_asset";
+export const CREATE_FOLDER_FILE_COMMAND = "create_folder_file";
 export const CREATE_ARTICLE_DIRECTORY_COMMAND = "create_article_directory";
 export const RENAME_FOLDER_ENTRY_COMMAND = "rename_folder_entry";
 export const TRASH_FOLDER_ENTRY_COMMAND = "trash_folder_entry";
@@ -43,6 +44,7 @@ export interface ArticleFileNode {
 }
 
 export interface UnsupportedFileNode {
+  restriction?: "unsafe" | "possibleDrawing";
   kind: "unsupportedFile";
   name: string;
   path: string;
@@ -175,7 +177,8 @@ export const unwatchMarkdownFolder = ({ scopeGeneration, scopeId }: UnwatchMarkd
     scopeGeneration,
   });
 
-export interface CreateMarkdownArticleArgs {
+export interface CreateFolderFileArgs {
+  showAllFiles: boolean;
   folderPath: string;
   parentPath: string;
   name: string;
@@ -189,12 +192,14 @@ export interface CreateArticleDirectoryArgs {
 }
 
 export interface RenameFolderEntryArgs {
+  directory: boolean;
   folderPath: string;
   path: string;
   name: string;
 }
 
 export interface TrashFolderEntryArgs {
+  directory: boolean;
   folderPath: string;
   path: string;
 }
@@ -220,16 +225,24 @@ export type FolderEntryApiError =
   | { kind: "notDirectory"; path: string }
   | { kind: "permissionDenied"; path: string; message: string }
   | { kind: "operationFailed"; path: string; message: string }
+  | { kind: "protectedEntry"; path: string }
+  | { kind: "unsafeTarget"; path: string }
+  | { kind: "openFailed"; path: string }
   | { kind: "partialTrash"; path: string }
   | { kind: "trashFailed"; path: string; message: string };
 
-export const createMarkdownArticle = ({
+export const openFolderAsset = (folderPath: string, path: string) =>
+  invoke<void>(OPEN_FOLDER_ASSET_COMMAND, { folderPath, path });
+
+export const createFolderFile = ({
+  showAllFiles,
   defaultExtension,
   folderPath,
   name,
   parentPath,
-}: CreateMarkdownArticleArgs) =>
-  invoke<FolderEntryResult>(CREATE_MARKDOWN_ARTICLE_COMMAND, {
+}: CreateFolderFileArgs) =>
+  invoke<FolderEntryResult>(CREATE_FOLDER_FILE_COMMAND, {
+    showAllFiles,
     folderPath,
     parentPath,
     name,
@@ -247,15 +260,17 @@ export const createArticleDirectory = ({
     name,
   });
 
-export const renameFolderEntry = ({ folderPath, name, path }: RenameFolderEntryArgs) =>
+export const renameFolderEntry = ({ directory, folderPath, name, path }: RenameFolderEntryArgs) =>
   invoke<FolderEntryResult>(RENAME_FOLDER_ENTRY_COMMAND, {
+    directory,
     folderPath,
     path,
     name,
   });
 
-export const trashFolderEntry = ({ folderPath, path }: TrashFolderEntryArgs) =>
+export const trashFolderEntry = ({ directory, folderPath, path }: TrashFolderEntryArgs) =>
   invoke<void>(TRASH_FOLDER_ENTRY_COMMAND, {
+    directory,
     folderPath,
     path,
   });

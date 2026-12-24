@@ -178,6 +178,7 @@ fn leafdown_renames_files_and_folders_with_their_history_and_delete_clears_it() 
             root.path.to_str().unwrap(),
             path.to_str().unwrap(),
             name,
+            path.is_dir(),
             &Default::default(),
             &Default::default(),
         )

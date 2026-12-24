@@ -6,6 +6,7 @@ use std::{
 
 use serde::Serialize;
 
+use super::assets;
 use crate::{
     document::{drawing, is_supported_markdown_extension, is_supported_markdown_path},
     path_utils::{IoErrorClass, classify_io_error, path_to_string},
@@ -71,6 +72,15 @@ pub(crate) enum FolderEntryError {
         path: String,
         message: String,
     },
+    ProtectedEntry {
+        path: String,
+    },
+    UnsafeTarget {
+        path: String,
+    },
+    OpenFailed {
+        path: String,
+    },
     PartialTrash {
         path: String,
     },
@@ -80,19 +90,26 @@ pub(crate) enum FolderEntryError {
     },
 }
 
-pub(super) fn create_markdown_article(
+pub(super) fn create_folder_file(
     folder_path: &Path,
     parent_path: &Path,
     name: &str,
     default_extension: &str,
+    show_all_files: bool,
 ) -> Result<FolderEntryResult, FolderEntryError> {
     let default_extension = parse_markdown_extension(default_extension)?;
-    let file_name = markdown_file_name(name, default_extension)?;
+    let file_name = if show_all_files && name.contains('.') {
+        validate_entry_name(name)?;
+        name.to_owned()
+    } else {
+        markdown_file_name(name, default_extension)?
+    };
 
     ensure_directory_inside_folder(folder_path, parent_path)?;
 
     let path = parent_path.join(file_name.as_str());
 
+    assets::check_destination(&path)?;
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -133,6 +150,7 @@ fn rename_folder_entry(
         folder_path,
         path,
         name,
+        path.is_dir(),
         None,
         &Default::default(),
         &Default::default(),
@@ -143,26 +161,25 @@ pub(super) fn rename_with_recovery(
     folder_path: &Path,
     path: &Path,
     name: &str,
+    directory: bool,
     root: Option<&Path>,
     sessions: &crate::kept_session::KeptSession,
     documents: &crate::window_documents::WindowDocuments,
 ) -> Result<FolderEntryResult, FolderEntryError> {
     let (parent_path, current_name) = split_folder_entry_path(folder_path, path)?;
     let metadata = fs::symlink_metadata(path).map_err(|error| entry_io_error(error, path))?;
-    let next_name = if metadata.is_dir() {
+    assets::check_entry(path, &metadata, directory)?;
+    let article = metadata.is_file() && is_supported_markdown_path(path);
+    let next_name = if article {
+        markdown_file_name(
+            name,
+            path.extension()
+                .and_then(|ext| ext.to_str())
+                .unwrap_or_default(),
+        )?
+    } else {
         validate_entry_name(name)?;
         name.to_owned()
-    } else {
-        let current_extension = Path::new(current_name.as_str())
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .filter(|extension| is_supported_markdown_extension(extension))
-            .ok_or_else(|| FolderEntryError::UnsupportedExtension {
-                name: current_name.clone(),
-            })?
-            .to_owned();
-
-        markdown_file_name(name, current_extension.as_str())?
     };
 
     if next_name == current_name {
@@ -174,20 +191,28 @@ pub(super) fn rename_with_recovery(
 
     let next_path = parent_path.join(next_name.as_str());
 
-    if !is_same_entry_or_missing(path, next_path.as_path()) {
-        return Err(FolderEntryError::AlreadyExists {
-            path: path_to_string(next_path.as_path()),
-        });
+    if metadata.is_file() && !article {
+        assets::check_destination(&next_path)?;
     }
+    let case_only = check_rename_destination(path, &next_path)?;
 
     let rename = || {
-        let drawing_versions =
-            if metadata.is_file() && !crate::revision_history::is_link(&metadata) {
-                drawing::rename_document(path, &next_path, root)
+        let current = fs::symlink_metadata(path).map_err(|error| entry_io_error(error, path))?;
+        assets::check_entry(path, &current, directory)?;
+        let drawing_versions = if article {
+            drawing::rename_document(path, &next_path, root)
+        } else if !case_only && !directory {
+            assets::rename_without_replacing(path, &next_path).map(|()| None)
+        } else {
+            fs::rename(path, &next_path).map(|()| None)
+        }
+        .map_err(|error| {
+            if error.kind() == ErrorKind::AlreadyExists {
+                entry_io_error(error, &next_path)
             } else {
-                fs::rename(path, &next_path).map(|()| None)
+                entry_io_error(error, path)
             }
-            .map_err(|error| entry_io_error(error, path))?;
+        })?;
 
         Ok(FolderEntryResult {
             drawing_versions,
@@ -202,24 +227,21 @@ pub(super) fn rename_with_recovery(
     )
 }
 
-pub(super) fn trash_folder_entry(folder_path: &Path, path: &Path) -> Result<(), FolderEntryError> {
+pub(super) fn trash_folder_entry(
+    folder_path: &Path,
+    path: &Path,
+    directory: bool,
+) -> Result<(), FolderEntryError> {
     split_folder_entry_path(folder_path, path)?;
 
     let metadata = fs::symlink_metadata(path).map_err(|error| entry_io_error(error, path))?;
 
-    if !metadata.is_dir() && !is_supported_markdown_path(path) {
-        return Err(FolderEntryError::UnsupportedExtension {
-            name: path
-                .file_name()
-                .map(|file_name| file_name.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-        });
-    }
+    assets::check_entry(path, &metadata, directory)?;
 
     // `trash` never falls back to deleting permanently; on Windows an item the Recycle Bin
     // cannot hold is refused or confirmed by the shell's own warning.
     if metadata.is_file()
-        && !crate::revision_history::is_link(&metadata)
+        && is_supported_markdown_path(path)
         && let Ok(Some(data)) = drawing::verified(path)
     {
         return trash_pair(path, data, |entry| {
@@ -323,7 +345,7 @@ fn is_invalid_name_character(character: char) -> bool {
 
 /// Returns the entry's parent and name after proving the parent lies inside the folder context,
 /// which also rules out the folder context root itself.
-fn split_folder_entry_path(
+pub(super) fn split_folder_entry_path(
     folder_path: &Path,
     path: &Path,
 ) -> Result<(PathBuf, String), FolderEntryError> {
@@ -365,20 +387,26 @@ fn ensure_directory_inside_folder(
     Ok(())
 }
 
-/// A case-only rename names an entry that already exists on a case-insensitive filesystem, and
-/// `fs::rename` would replace any other existing file instead of refusing.
-fn is_same_entry_or_missing(path: &Path, next_path: &Path) -> bool {
-    if fs::symlink_metadata(next_path).is_err() {
-        return true;
+fn check_rename_destination(path: &Path, next_path: &Path) -> Result<bool, FolderEntryError> {
+    match fs::symlink_metadata(next_path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(entry_io_error(error, next_path)),
+        Ok(metadata)
+            if !crate::revision_history::is_link(&metadata)
+                && fs::canonicalize(path).is_ok_and(|source| {
+                    fs::canonicalize(next_path).is_ok_and(|target| source == target)
+                }) =>
+        {
+            return Ok(true);
+        }
+        _ => {}
     }
-
-    match (fs::canonicalize(path), fs::canonicalize(next_path)) {
-        (Ok(current), Ok(next)) => current == next,
-        _ => false,
-    }
+    Err(FolderEntryError::AlreadyExists {
+        path: path_to_string(next_path),
+    })
 }
 
-fn entry_io_error(error: io::Error, path: &Path) -> FolderEntryError {
+pub(super) fn entry_io_error(error: io::Error, path: &Path) -> FolderEntryError {
     let path = path_to_string(path);
 
     if error.kind() == ErrorKind::AlreadyExists {
@@ -419,8 +447,8 @@ mod tests {
     use std::fs;
 
     use super::{
-        FolderEntryError, InvalidEntryNameReason, create_article_directory,
-        create_markdown_article, rename_folder_entry, trash_folder_entry,
+        FolderEntryError, InvalidEntryNameReason, create_article_directory, create_folder_file,
+        rename_folder_entry, trash_folder_entry,
     };
     use crate::test_utils::TestDirectory;
 
@@ -455,7 +483,7 @@ mod tests {
         let root = TestDirectory::new("entries-create-default-extension");
         let docs = root.create_directory("docs");
 
-        let result = create_markdown_article(&root.path, &docs, "Plan", ".markdown")
+        let result = create_folder_file(&root.path, &docs, "Plan", ".markdown", false)
             .expect("article should be created");
 
         assert_eq!(result.path, docs.join("Plan.markdown").to_string_lossy());
@@ -469,7 +497,7 @@ mod tests {
     fn keeps_explicit_markdown_extensions_when_creating_articles() {
         let root = TestDirectory::new("entries-create-explicit-extension");
 
-        let result = create_markdown_article(&root.path, &root.path, "Notes.MD", ".md")
+        let result = create_folder_file(&root.path, &root.path, "Notes.MD", ".md", false)
             .expect("article should be created");
 
         assert_eq!(result.path, root.path("Notes.MD").to_string_lossy());
@@ -480,7 +508,7 @@ mod tests {
         let root = TestDirectory::new("entries-create-added-extension");
 
         for name in ["Guide.mdown", "Plan.MKD"] {
-            let result = create_markdown_article(&root.path, &root.path, name, ".md")
+            let result = create_folder_file(&root.path, &root.path, name, ".md", false)
                 .expect("article should be created");
 
             assert_eq!(result.path, root.path(name).to_string_lossy());
@@ -491,14 +519,14 @@ mod tests {
     fn rejects_unsupported_explicit_extensions_before_writing() {
         let root = TestDirectory::new("entries-create-unsupported-extension");
 
-        let error = create_markdown_article(&root.path, &root.path, "notes.txt", ".md")
+        let error = create_folder_file(&root.path, &root.path, "notes.txt", ".md", false)
             .expect_err("unsupported extension should be refused");
 
         assert_matches!(error, FolderEntryError::UnsupportedExtension { name } if name == "notes.txt");
         assert!(!root.path("notes.txt").exists());
         assert!(!root.path("notes.txt.md").exists());
 
-        let error = create_markdown_article(&root.path, &root.path, "notes.text", ".md")
+        let error = create_folder_file(&root.path, &root.path, "notes.text", ".md", false)
             .expect_err("generic text extension should be refused");
 
         assert_matches!(error, FolderEntryError::UnsupportedExtension { name } if name == "notes.text");
@@ -510,7 +538,7 @@ mod tests {
         let root = TestDirectory::new("entries-create-collision");
         let existing = root.write_file_with_content("notes.md", "# Keep\n");
 
-        let error = create_markdown_article(&root.path, &root.path, "notes", ".md")
+        let error = create_folder_file(&root.path, &root.path, "notes", ".md", false)
             .expect_err("collision should be refused");
 
         assert_matches!(error, FolderEntryError::AlreadyExists { .. });
@@ -562,7 +590,7 @@ mod tests {
             ("con", InvalidEntryNameReason::ReservedName),
             ("COM1.md", InvalidEntryNameReason::ReservedName),
         ] {
-            let error = create_markdown_article(&root.path, &root.path, name, ".md")
+            let error = create_folder_file(&root.path, &root.path, name, ".md", false)
                 .expect_err("invalid name should be refused");
 
             assert_matches!(
@@ -595,12 +623,12 @@ mod tests {
         let folder = root.create_directory("context");
         let outside = root.create_directory("outside");
 
-        let error = create_markdown_article(&folder, &outside, "escape", ".md")
+        let error = create_folder_file(&folder, &outside, "escape", ".md", false)
             .expect_err("outside parent should be refused");
 
         assert_matches!(error, FolderEntryError::OutsideFolder { .. });
 
-        let error = create_markdown_article(&folder, &folder.join(".."), "escape", ".md")
+        let error = create_folder_file(&folder, &folder.join(".."), "escape", ".md", false)
             .expect_err("parent traversal should be refused");
 
         assert_matches!(error, FolderEntryError::OutsideFolder { .. });
@@ -724,7 +752,8 @@ mod tests {
 
         assert_matches!(error, FolderEntryError::OutsideFolder { .. });
 
-        let error = trash_folder_entry(&folder, &folder).expect_err("root trash should be refused");
+        let error =
+            trash_folder_entry(&folder, &folder, true).expect_err("root trash should be refused");
 
         assert_matches!(error, FolderEntryError::OutsideFolder { .. });
         assert!(folder.is_dir());
@@ -741,22 +770,122 @@ mod tests {
     }
 
     #[test]
-    fn refuses_to_trash_non_markdown_files() {
-        let root = TestDirectory::new("entries-trash-unsupported");
+    fn all_files_creation_preserves_explicit_names_and_defaults_to_markdown() {
+        let root = TestDirectory::new("entries-all-files");
+        for (name, expected) in [
+            ("draft", "draft.mkd"),
+            ("draft.MD", "draft.MD"),
+            (".gitignore", ".gitignore"),
+            (".hidden.png", ".hidden.png"),
+            (".md", ".md"),
+            ("multi.part.PDF", "multi.part.PDF"),
+        ] {
+            let created = create_folder_file(&root.path, &root.path, name, ".mkd", true).unwrap();
+            assert_eq!(created.path, root.path(expected).to_string_lossy());
+            assert!(fs::read(&created.path).unwrap().is_empty());
+            assert_matches!(
+                create_folder_file(&root.path, &root.path, name, ".mkd", true),
+                Err(FolderEntryError::AlreadyExists { .. })
+            );
+        }
+        let article = create_folder_file(&root.path, &root.path, ".config", ".md", false).unwrap();
+        assert!(article.path.ends_with(".config.md"));
+        assert_matches!(
+            create_folder_file(&root.path, &root.path, "../other.pdf", ".md", true),
+            Err(FolderEntryError::InvalidName { .. })
+        );
+    }
+
+    #[test]
+    fn asset_rename_preserves_bytes_and_respects_article_and_companion_boundaries() {
+        let root = TestDirectory::new("entries-asset-rename");
+        let source = root.write_file_with_content(".hidden.txt", b"saved");
+        let taken = root.write_file_with_content("taken.txt", b"keep");
+        let sibling = root.write_file_with_content("note.md.drawing.json", b"unknown");
+        for name in [
+            "note.md",
+            "a.md.drawing.json",
+            "file.leafdown-tmp",
+            "taken.txt",
+        ] {
+            assert!(rename_folder_entry(&root.path, &source, name).is_err());
+            assert!(source.exists());
+        }
+        assert!(create_folder_file(&root.path, &root.path, "note", ".md", true).is_err());
+        assert!(
+            create_folder_file(&root.path, &root.path, "x.md.drawing.json", ".md", true).is_err()
+        );
+        assert_eq!(fs::read(taken).unwrap(), b"keep");
+        assert_eq!(fs::read(sibling).unwrap(), b"unknown");
+        let renamed = rename_folder_entry(&root.path, &source, "README").unwrap();
+        let article =
+            rename_folder_entry(&root.path, std::path::Path::new(&renamed.path), "read.md")
+                .unwrap();
+        assert_eq!(fs::read(&article.path).unwrap(), b"saved");
+        assert_matches!(
+            rename_folder_entry(&root.path, std::path::Path::new(&article.path), "back.txt"),
+            Err(FolderEntryError::UnsupportedExtension { .. })
+        );
+    }
+
+    #[test]
+    fn refuses_stale_rename_kinds_in_both_directions() {
+        let root = TestDirectory::new("stale-rename-kind");
+        let child = root.write_file("notes.txt/keep");
+        let asset = root.write_file("file.txt");
+        for (path, directory) in [(root.path("notes.txt"), false), (asset.clone(), true)] {
+            assert_matches!(
+                super::rename_with_recovery(
+                    &root.path,
+                    &path,
+                    "changed.pdf",
+                    directory,
+                    None,
+                    &Default::default(),
+                    &Default::default()
+                ),
+                Err(FolderEntryError::InvalidPath { .. })
+            );
+        }
+        assert!(child.exists());
+        assert!(asset.exists());
+        assert!(!root.path("changed.pdf").exists());
+    }
+
+    #[test]
+    fn late_asset_collision_preserves_both_files() {
+        let root = TestDirectory::new("asset-late-collision");
+        let source = root.write_file_with_content("first.txt", b"original");
+        let target = root.path("second.txt");
+        assert!(!super::check_rename_destination(&source, &target).unwrap());
+        fs::write(&target, b"late").unwrap();
+        assert_eq!(
+            super::assets::rename_without_replacing(&source, &target)
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read(&source).unwrap(), b"original");
+        assert_eq!(fs::read(&target).unwrap(), b"late");
+    }
+
+    #[test]
+    fn trashes_ordinary_assets() {
+        let root = TestDirectory::new("entries-trash-asset");
         let file = root.write_file("notes.txt");
-
-        let error =
-            trash_folder_entry(&root.path, &file).expect_err("non-Markdown file should be kept");
-
-        assert_matches!(error, FolderEntryError::UnsupportedExtension { .. });
-        assert!(file.is_file());
+        trash_folder_entry(&root.path, &file, false).unwrap();
+        assert!(!file.exists());
+        root.create_directory("notes.txt");
+        root.write_file("notes.txt/keep");
+        assert!(trash_folder_entry(&root.path, &file, false).is_err());
+        assert!(file.join("keep").exists());
     }
 
     #[test]
     fn reports_missing_entries_when_trashing() {
         let root = TestDirectory::new("entries-trash-missing");
 
-        let error = trash_folder_entry(&root.path, &root.path("gone.md"))
+        let error = trash_folder_entry(&root.path, &root.path("gone.md"), false)
             .expect_err("missing entry should fail");
 
         assert_matches!(error, FolderEntryError::MissingEntry { .. });

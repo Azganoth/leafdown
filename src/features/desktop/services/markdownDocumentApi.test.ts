@@ -2,10 +2,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  INSPECT_MARKDOWN_FILE_COMMAND,
-  inspectMarkdownFile,
   MARKDOWN_FILE_EXTENSIONS,
   NEW_DOCUMENT_EXTENSIONS,
+  type OpenMarkdownFileResult,
+  type SaveMarkdownFileResult,
+  type MarkdownFileState,
+} from "@/features/storage";
+
+import {
+  INSPECT_MARKDOWN_FILE_COMMAND,
+  inspectMarkdownFile,
   OPEN_MARKDOWN_FILE_COMMAND,
   openMarkdownFile,
   SAVE_MARKDOWN_FILE_COMMAND,
@@ -14,9 +20,6 @@ import {
   unwatchMarkdownDocument,
   WATCH_MARKDOWN_DOCUMENT_COMMAND,
   watchMarkdownDocument,
-  type MarkdownFileState,
-  type OpenMarkdownFileResult,
-  type SaveMarkdownFileResult,
 } from "./markdownDocumentApi";
 
 describe("markdownDocumentApi", () => {

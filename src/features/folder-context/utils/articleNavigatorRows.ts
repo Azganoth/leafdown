@@ -1,8 +1,8 @@
+import type { UnsupportedFileNode } from "@/features/storage";
 import { isSameOrParentPath, isSamePath, PathMap, PathSet } from "@/lib/path";
 import { findTreeNodeAncestors, flattenTree, type TreeTraversalEntry } from "@/lib/tree";
 
 import type { ArticleTree, ArticleTreeNode } from "../services/folderContext";
-import type { UnsupportedFileNode } from "../services/folderContextApi";
 
 interface ArticleNavigatorRowBase {
   depth: number;

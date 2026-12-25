@@ -744,6 +744,7 @@ describe("Shell", () => {
     await user.click(within(retry).getByRole("button", { name: /Move to/u }));
     const report = await screen.findByRole("dialog", { name: "Could not finish deleting" });
     expect(report).toHaveTextContent(TEST_MARKDOWN_FILE_PATH);
+    expect(report).toHaveTextContent("Deleted " + TEST_NOTES_FOLDER_PATH + "/draft.markdown");
     expect(report).toHaveTextContent("Locked");
     expect(trash).toHaveBeenCalledTimes(2);
     await user.click(within(report).getByRole("button", { name: "Close" }));

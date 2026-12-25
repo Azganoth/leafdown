@@ -25,10 +25,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { Bookmark } from "@/features/storage";
 import { useLocalization } from "@/lib/i18n";
 import { getPathParts, isSamePath } from "@/lib/path";
 
-import type { Bookmark } from "../services/namedFoldersApi";
 import {
   activateNamedFolder,
   keepNamedFolder,

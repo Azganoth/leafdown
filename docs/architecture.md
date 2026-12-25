@@ -38,7 +38,7 @@ The `session` feature owns the window's open documents and their relationship to
 
 `application components -> commands -> session -> domain features -> shared UI/lib`
 
-Arrows define direction, not required intermediate dependencies: a layer may import any layer to its right. Leaf features (`diagnostics`, `document`, `editor`, `folder-context`, `folder-search`, `preferences`, and `release-notes`) do not import session, commands, or application components. Cross-feature imports use feature-root public APIs. When these layers or feature groups change, update the matching boundary lists in `oxlint.config.ts`.
+Arrows define direction, not required intermediate dependencies: a layer may import any layer to its right. Leaf features (`desktop`, `diagnostics`, `document`, `editor`, `folder-context`, `folder-search`, `preferences`, `release-notes`, and `storage`) do not import session, commands, or application components. Cross-feature imports use feature-root public APIs. When these layers or feature groups change, update the matching boundary lists in `oxlint.config.ts`.
 
 Global scope does not make code shared. Domain-owned global behavior stays in its feature; only domain-agnostic reuse belongs in shared UI or `lib`.
 
@@ -68,7 +68,7 @@ The runtime tracks three primary state values:
 
 ## Cross-platform document access
 
-The desktop runtime above is the starting point. The following contracts govern the planned local, browser, and connected providers. The editor still owns live Markdown and undo history. Session owns tabs, unsaved snapshots, and reconciliation. A document provider owns access to saved entries and reports which operations it supports.
+The following contracts apply to the local desktop provider and guide the planned browser and connected providers. The editor still owns live Markdown and undo history. Session owns tabs, unsaved snapshots, and reconciliation. A document provider owns access to saved entries and reports which operations it supports.
 
 ### Embedded desktop host
 
@@ -81,6 +81,10 @@ The server keeps grants, root mappings, and the recovery journal in application 
 When hosting stops or a quit completes, the server stops accepting requests, closes active connections, and finishes accepted writes or leaves them recoverable through the journal. The shared Rust coordinator reconciles interrupted writes before allowing overlapping local edits, even if hosting stays off. A declined quit keeps the server available. A host outage disconnects all remote clients, including assistants. Cached clients follow the [offline recovery rules](#offline-replay-and-recovery).
 
 ### Provider contract and identity
+
+The desktop entry point installs the `storage` contracts before rendering. `DocumentProvider` exposes saved entries, versions, drawings, search, assets and change notifications. `FilePlatform` handles pickers, file clipboard access, external drops, exports and shell actions. `SessionPlatform` handles launches, window ownership, bookmarks and retained sessions. Only the `desktop` implementations of these contracts import Tauri. Shared workflows use the installed contracts and keep native command names and event payload envelopes out of the editor and session.
+
+Duplicate and Copy to transfer saved entries by path. Save a copy sends a separate snapshot of the settled Markdown and current drawing. For a move, session applies each returned path and drawing version to open drafts and notifies other windows. Reconcile retained drafts only for completed moves. Link updates are a separate capability. Plan them only when supported and apply them only to confirmed moves.
 
 - Open or inspect an entry, list or search a directory, read a linked asset, conditionally create or save, rename, move, and remove. Reads return entry identity and revision. Document reads also carry text, encoding, BOM, and line ending. Writes preserve the existing strict encoding and Markdown serialization rules. Changes may be signaled by a watcher or discovered by revalidation on focus or reconnect. A notification prompts inspection and has no authority to replace a buffer.
 - Local desktop references keep native path identity, including standalone files. A connected reference consists of a connection identity, a stable root ID assigned by its service, and the entry's root-relative path segments. The service supplies the canonical spelling and applies its filesystem's name and case rules. Keep native absolute paths and credentials out of these references. A move returns a new reference. Rebind known moves in the session, but treat an unexplained disappearance as missing. Never infer identity from equal names or file content.
@@ -116,7 +120,7 @@ A stale edit, changed asset, occupied destination, or missing source pauses that
 
 ### Migration and verification boundaries
 
-1. Adapt desktop IO behind the provider first. The document, folder-context, and folder-search API modules invoke Rust directly. Editor link and image services resolve native paths and use the Tauri asset protocol. Session watcher hooks consume window events. Keep pickers, drops, launches, window ownership, kept-session storage, and shell actions behind platform adapters so the browser entry can load without Tauri. Read existing persisted paths as local references, preserving bookmarks, recents, tab ownership, and dirty snapshots. Cover these with existing desktop fixtures and shared provider contract tests. [Provider foundation #836](https://github.com/Azganoth/leafdown/issues/836)
+1. Keep the local provider compatible with existing paths, bookmarks, recents, tab ownership and dirty snapshots. Exercise the desktop implementations through native command fixtures and the shared workflows through substitute providers. [Provider foundation #836](https://github.com/Azganoth/leafdown/issues/836)
 2. Prove the browser build can open, edit, serialize, and navigate without Tauri using a fixture or browser provider. In parallel, build local MCP and the embedded server. Verify read-only access on a root with independent writers. On a writable grant, race an MCP edit with a desktop directory rename and with an overwrite confirmed against an older revision. Test root confinement, denied asset reads, and grant revocation before exposing the service beyond loopback.
 3. Verify the packaged browser build against the embedded server. Test hosting off by default, failed startup, multiple windows sharing one listener, closing to the tray, reopening from a file launch, cancelled quit, and shutdown during a write. Exercise the same folder from a second desktop, a browser, and a remote assistant with all host editor windows closed. Also verify stale saves with a dirty host tab.
 4. For offline replay, verify two saves to the same document both with and without an intervening remote edit. Interrupt a rename before publication, after publication but before its outcome is recorded, and after recording but before acknowledgement. Restart and retry the same operation ID at each boundary. Also cover remote moves and deletions during disconnection and recovery on storage failure. Local document revision history is independent of the replay contract.
@@ -246,7 +250,7 @@ The React frontend manages:
 - Applying the shared always-on-top setting to the window whenever another window changes it.
 - Suppressing standard window-level drag-and-drop navigation and routing native file and folder drops through session workflows.
 
-The frontend calls feature-owned Rust commands only through feature-owned Tauri API modules. See [Engineering Patterns](./patterns.md#tauri-api-modules) for the implementation rules for that boundary.
+The `desktop` feature owns the Tauri API modules for storage and session operations. Other native commands stay in the API modules of their owning features. See [Engineering Patterns](./patterns.md#tauri-api-modules) for the implementation rules for that boundary.
 
 ### Localization
 

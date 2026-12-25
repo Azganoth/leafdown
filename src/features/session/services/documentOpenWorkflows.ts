@@ -9,6 +9,7 @@ import {
 } from "@/features/document";
 import { getScanFolderContextErrorMessage, scanFolderContext } from "@/features/folder-context";
 import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
+import { documentProvider } from "@/features/storage";
 import {
   type CancellationToken,
   isCancellationError,
@@ -132,7 +133,11 @@ const openClaimedMarkdownFile = async (
 
   const savedDocument = toSavedDocument(documentFields);
 
-  if (session.folderContext || session.folderContextLoad) {
+  if (
+    !documentProvider.capabilities.directories ||
+    session.folderContext ||
+    session.folderContextLoad
+  ) {
     session.openTab(savedDocument, tabOptions);
     recordRecentFile(documentFields.path);
 

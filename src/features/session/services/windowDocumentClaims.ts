@@ -1,3 +1,4 @@
+import { sessionPlatform, type WindowDocument } from "@/features/storage";
 import { CancellationError } from "@/lib/cancellation";
 import { handleUnexpectedError } from "@/lib/errors";
 import { t } from "@/lib/i18n";
@@ -8,7 +9,6 @@ import { notifyError } from "@/lib/toast";
 
 import { useNamedFoldersStore } from "../stores/namedFolders";
 import { getSessionFolderPath, useSessionStore, type SessionState } from "../stores/session";
-import { claimWindowDocument, setWindowDocuments, type WindowDocument } from "./windowDocumentsApi";
 
 interface PendingClaim {
   path: string;
@@ -36,7 +36,7 @@ export const claimDocumentForWindow = async (
   path: string,
   { activate }: { activate: boolean },
 ): Promise<Disposable | null> => {
-  const result = await claimWindowDocument(path, activate);
+  const result = await sessionPlatform.claimWindowDocument(path, activate);
 
   if (result.kind === "ownedByContext") {
     if (activate) {
@@ -152,9 +152,8 @@ export class WindowDocumentsSync implements Disposable {
         }
         const session = useSessionStore.getState();
         const documents = collectWindowDocuments(session);
-        const folderPath = useNamedFoldersStore.getState().activeId
-          ? null
-          : getSessionFolderPath(session);
+        const contextId = useNamedFoldersStore.getState().activeId;
+        const folderPath = contextId ? null : getSessionFolderPath(session);
         const key = JSON.stringify([documents, folderPath]);
 
         if (key === this.lastSentKey && !this.resendRequested) {
@@ -162,7 +161,11 @@ export class WindowDocumentsSync implements Disposable {
         }
 
         this.resendRequested = false;
-        await setWindowDocuments(documents, folderPath);
+        await sessionPlatform.setWindowDocuments({
+          documents,
+          ...(folderPath && { folderPath }),
+          ...(contextId && { contextId }),
+        });
         this.lastSentKey = key;
       }
     } catch (error) {

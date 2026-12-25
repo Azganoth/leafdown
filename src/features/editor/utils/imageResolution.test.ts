@@ -1,6 +1,12 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { describe, expect, it } from "vitest";
 
+import {
+  documentProvider,
+  filePlatform,
+  installStorage,
+  sessionPlatform,
+} from "@/features/storage";
 import { CancellationError, CancellationToken, CancellationTokenSource } from "@/lib/cancellation";
 import { createMarkdownReferenceContext } from "@/test/factories/editor";
 import {
@@ -15,6 +21,31 @@ type RenderableImageTargetResult = { kind: "renderable"; path: string };
 type MissingImageTargetResult = { kind: "missing"; path: string };
 
 describe("imageResolution", () => {
+  it.each([true, false])(
+    "uses the provider's asset URLs only with read access (%s)",
+    async (assetReads) => {
+      const path = "assets/cover.png";
+      installStorage(
+        {
+          ...documentProvider,
+          capabilities: { ...documentProvider.capabilities, assetReads },
+          resolveMarkdownImageTarget: async () => ({ kind: "renderable", path }),
+          assetUrl: () => "blob:cover",
+        },
+        filePlatform,
+        sessionPlatform,
+      );
+      await expect(
+        resolveMarkdownImage({ ...createMarkdownReferenceContext(), target: path }),
+      ).resolves.toEqual(
+        assetReads
+          ? { kind: "renderable", path, assetUrl: "blob:cover" }
+          : { kind: "unsupportedTarget" },
+      );
+      expect(convertFileSrc).not.toHaveBeenCalled();
+    },
+  );
+
   it("resolves renderable backend paths into encoded asset URLs", async () => {
     const imageResult = {
       kind: "renderable" as const,

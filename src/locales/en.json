@@ -403,7 +403,7 @@
   "commands.navigator.createEntryFailed": "{entryKind, select, file {Could not create file.} other {Could not create folder.}}",
   "commands.navigator.renameFailed": "Could not rename item.",
   "commands.navigator.duplicateFailed": "Could not finish duplicating",
-  "commands.navigator.duplicateFailures": "{copied, plural, one {One copy completed.} other {# copies completed.}} {count, plural, one {Check this entry before trying again.} other {Check these # entries before trying again.}}",
+  "commands.navigator.removedItem": "Deleted {path}",
   "commands.navigator.deleteChanged": "Skipped because you switched folders or edited a document. Review the selection and try again.",
   "commands.navigator.deleteFailures": "Could not finish deleting",
   "commands.navigator.deleteFailureCount": "{count, plural, one {Check this entry before trying again.} other {Check these # entries before trying again.}}",

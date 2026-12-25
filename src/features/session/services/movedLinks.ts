@@ -2,10 +2,9 @@ import { MARKDOWN_FILE_EXTENSIONS } from "@/features/document";
 import {
   type LinkDestination,
   readLinkDestinations,
-  resolveMarkdownLinkTarget,
-  resolveWikiLinkTarget,
   writeLinkDestination,
 } from "@/features/editor";
+import { documentProvider } from "@/features/storage";
 import {
   getMarkdownLinkTarget,
   getPathParts,
@@ -40,13 +39,15 @@ export const resolveDestination = async (
   documentPath: string,
   link: LinkDestination,
 ) => {
-  const resolve = link.wiki ? resolveWikiLinkTarget : resolveMarkdownLinkTarget;
-  return resolve({
+  const args = {
     folderContextPath,
     documentPath,
     target: link.target,
     allowOutsideFolder: false,
-  });
+  };
+  return link.wiki
+    ? documentProvider.resolveWikiLinkTarget(args)
+    : documentProvider.resolveMarkdownLinkTarget(args);
 };
 
 const stem = (path: string) => path.slice(0, path.lastIndexOf("."));

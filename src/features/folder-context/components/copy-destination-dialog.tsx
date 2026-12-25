@@ -17,17 +17,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { documentProvider, type CopyChoice, type CopyConflict } from "@/features/storage";
 import { notifyOperationFailure } from "@/lib/errors";
 import { useLocalization } from "@/lib/i18n";
 import { getPathParts, getRelativePath, isSameOrParentPath, isSamePath, PathSet } from "@/lib/path";
 import { cn } from "@/lib/utils";
 
 import { selectFolderContextPath, type FolderContextState } from "../services/folderContext";
-import {
-  copyDestinationDirectory,
-  type CopyChoice,
-  type CopyConflict,
-} from "../services/folderContextApi";
 import { getArticleDirectoryPaths } from "../utils/articleNavigatorRows";
 import { containsDestination, type NavigatorEntry } from "../utils/articleNavigatorSelection";
 import { getFolderEntryErrorMessage } from "../utils/folderContextErrors";
@@ -85,7 +81,7 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
     select(path);
   };
   const directory = (parentPath: string, newName?: string) =>
-    copyDestinationDirectory({
+    documentProvider.copyDestinationDirectory({
       folderPath: folder.path,
       parentPath,
       name: newName,

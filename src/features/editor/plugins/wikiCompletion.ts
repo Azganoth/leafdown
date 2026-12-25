@@ -3,9 +3,9 @@ import { Plugin, PluginKey, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $proseAsync } from "@milkdown/kit/utils";
 
+import { documentProvider } from "@/features/storage";
 import { t } from "@/lib/i18n";
 
-import { resolveWikiLinkTarget } from "../services/markdownLinkApi";
 import type { MarkdownLinkContext } from "../utils/linkActivation";
 import { getWikiCompletionFiles } from "../utils/wikiCompletion";
 import { getWikiHeadings, getWikiHeadingsFromState } from "../utils/wikiHeadings";
@@ -189,12 +189,13 @@ export const createLeafdownWikiCompletionPlugin = (
           }
           options = [];
           render();
-          void resolveWikiLinkTarget({
-            allowOutsideFolder: true,
-            documentPath: context.documentPath,
-            folderContextPath: context.folderContextPath,
-            target: request.path,
-          })
+          void documentProvider
+            .resolveWikiLinkTarget({
+              allowOutsideFolder: true,
+              documentPath: context.documentPath,
+              folderContextPath: context.folderContextPath,
+              target: request.path,
+            })
             .then(async (result) => {
               if (result.kind !== "localMarkdown" || !context.onReadMarkdownPath) return [];
               const content = await context.onReadMarkdownPath(result.path);

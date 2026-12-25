@@ -82,11 +82,10 @@ export const renameNavigatorEntry = async (
 
 const deleteNavigatorEntries = async (entries: NavigatorEntry[]) => {
   try {
-    const { removed, failures } = await deleteFolderEntries(entries);
-    if (failures.length) {
+    const { removed, failures, skipped, cancelled } = await deleteFolderEntries(entries);
+    if (!cancelled && (failures.length || skipped.length)) {
       const details = failures.map(({ entry, error }) => {
         const title = t("commands.navigator.deleteEntryFailed", { entryKind: entry.kind });
-        if (error === null) return [entry.path, t("commands.navigator.deleteChanged")].join("\n");
         if (!isFolderEntryError(error)) handleUnexpectedError(error, "deleteNavigatorEntries");
         const message = getFolderEntryErrorMessage(error, { title });
         return [
@@ -99,8 +98,14 @@ const deleteNavigatorEntries = async (entries: NavigatorEntry[]) => {
       });
       await requestConfirmation({
         title: t("commands.navigator.deleteFailures"),
-        message: t("commands.navigator.deleteFailureCount", { count: failures.length }),
-        detail: details.join("\n\n"),
+        message: t("commands.navigator.deleteFailureCount", {
+          count: failures.length + skipped.length,
+        }),
+        detail: [
+          ...removed.map((path) => t("commands.navigator.removedItem", { path })),
+          ...skipped.map((path) => [path, t("commands.navigator.deleteChanged")].join("\n")),
+          ...details,
+        ].join("\n\n"),
         confirmLabel: t("ui.dialog.close"),
       });
     }
@@ -114,8 +119,11 @@ const deleteNavigatorEntries = async (entries: NavigatorEntry[]) => {
 const duplicateNavigatorEntries = async (entries: NavigatorEntry[], control: DuplicateControl) => {
   const title = t("commands.navigator.duplicateFailed");
   try {
-    const { copied, failures } = await duplicateFolderEntries(entries, control);
-    if (failures.length) {
+    const { copied, failures, skipped, cancelled, hasResults } = await duplicateFolderEntries(
+      entries,
+      control,
+    );
+    if (hasResults && (failures.length || skipped.length)) {
       const details = failures.map(({ entry, error }) => {
         if (!isFolderEntryError(error)) handleUnexpectedError(error, "duplicateNavigatorEntries");
         const message = getFolderEntryErrorMessage(error, { title });
@@ -125,12 +133,17 @@ const duplicateNavigatorEntries = async (entries: NavigatorEntry[], control: Dup
           .join("\n");
       });
       await requestConfirmation({
-        title,
-        message: t("commands.navigator.duplicateFailures", {
-          count: failures.length,
+        title: cancelled && !failures.length ? t("commands.navigator.copyStopped") : title,
+        message: t("commands.navigator.copySummary", {
           copied: copied.length,
+          skipped: skipped.length,
+          failed: failures.length,
         }),
-        detail: details.join("\n\n"),
+        detail: [
+          ...copied.map((path) => t("commands.navigator.completedItem", { path })),
+          ...skipped.map((path) => t("commands.navigator.skippedItem", { path })),
+          ...details,
+        ].join("\n\n"),
         confirmLabel: t("ui.dialog.close"),
       });
     }
@@ -149,13 +162,11 @@ const copyNavigatorEntries = async (
   const moving = destination.move;
   const title = t(moving ? "commands.navigator.moveFailed" : "commands.navigator.copyFailed");
   try {
-    const {
-      copied,
-      skipped,
-      failures,
-      cancelled,
-      warnings = [],
-    } = await copyFolderEntries(entries, control, destination);
+    const { copied, skipped, failures, cancelled, warnings, hasResults } = await copyFolderEntries(
+      entries,
+      control,
+      destination,
+    );
     const tree = useSessionStore.getState().folderContext?.tree;
     const hiddenAssets =
       "droppedPaths" in entries &&
@@ -176,7 +187,7 @@ const copyNavigatorEntries = async (
       );
       return copied;
     }
-    if (!failures.length && !skipped.length && !copied.length) return;
+    if (!hasResults) return;
     const details = [
       ...warnings,
       ...copied.map((path) =>

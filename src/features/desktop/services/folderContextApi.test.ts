@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { describe, expect, it, vi } from "vitest";
 
+import { type ScanMarkdownFolderResult, type OpenMarkdownFolderResult } from "@/features/storage";
+
 import {
   OPEN_MARKDOWN_FOLDER_COMMAND,
   openMarkdownFolder,
@@ -10,8 +12,6 @@ import {
   unwatchMarkdownFolder,
   WATCH_MARKDOWN_FOLDER_COMMAND,
   watchMarkdownFolder,
-  type OpenMarkdownFolderResult,
-  type ScanMarkdownFolderResult,
 } from "./folderContextApi";
 
 describe("folderContextApi", () => {

@@ -15,6 +15,11 @@ import {
   type SearchMatchContext,
   type TextSearchQuery,
 } from "@/features/editor";
+import {
+  documentProvider,
+  type FolderSearchFileOutcome,
+  type ReadFolderSearchFilesArgs,
+} from "@/features/storage";
 import { AsyncLazy } from "@/lib/async";
 import {
   CancellationError,
@@ -29,11 +34,6 @@ import { MutableDisposable, type Disposable } from "@/lib/lifecycle";
 import { isSamePath, PathMap } from "@/lib/path";
 
 import { planFileReplacement, type FolderReplaceSaveOptions } from "./folderReplacePlan";
-import {
-  readFolderSearchFiles,
-  type FolderSearchFileOutcome,
-  type ReadFolderSearchFilesArgs,
-} from "./folderSearchApi";
 import { FolderSearchTextCache, type CachedSearchText } from "./folderSearchTextCache";
 
 /** How many matches a search keeps before it stops and offers to search further. */
@@ -868,7 +868,9 @@ export class FolderSearchEngine implements Disposable {
   }
 
   private readFiles(args: ReadFolderSearchFilesArgs) {
-    return (this.host.readFiles ?? readFolderSearchFiles)(args);
+    return this.host.readFiles
+      ? this.host.readFiles(args)
+      : documentProvider.readFolderSearchFiles(args);
   }
 
   private async createParser() {

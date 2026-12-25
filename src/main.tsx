@@ -1,11 +1,15 @@
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 
+import { desktopFiles, desktopProvider, desktopSessions } from "@/features/desktop";
+import { installStorage } from "@/features/storage";
+
 import { App } from "./app";
 import { installUnexpectedErrorDiagnostics } from "./features/diagnostics";
 import { installUnexpectedErrorHandlers, invariant } from "./lib/errors";
 import { Providers } from "./providers";
 
+installStorage(desktopProvider, desktopFiles, desktopSessions);
 if (import.meta.env.MODE === "desktop-e2e") {
   await import("@wdio/tauri-plugin");
 }

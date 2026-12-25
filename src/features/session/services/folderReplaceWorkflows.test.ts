@@ -9,12 +9,12 @@ import {
   type TextSearchQuery,
 } from "@/features/editor";
 import type { FolderContextState } from "@/features/folder-context";
+import { useFolderSearchStore } from "@/features/folder-search/stores/folderSearch";
 import type {
   FolderReplacementArgs,
   FolderReplacementOutcome,
   FolderSearchFileOutcome,
-} from "@/features/folder-search/services/folderSearchApi";
-import { useFolderSearchStore } from "@/features/folder-search/stores/folderSearch";
+} from "@/features/storage";
 import { requestDecision, type Decision } from "@/lib/confirmation";
 import type { Disposable } from "@/lib/lifecycle";
 import {

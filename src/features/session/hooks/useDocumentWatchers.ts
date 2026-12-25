@@ -1,17 +1,11 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 
 import {
   writeDiagnosticOperationFailure,
   writeDiagnosticOperationLifecycle,
 } from "@/features/diagnostics";
-import {
-  isWatchMarkdownDocumentError,
-  MARKDOWN_DOCUMENT_CHANGED_EVENT,
-  unwatchMarkdownDocument,
-  watchMarkdownDocument,
-  type MarkdownDocumentChangedEventPayload,
-} from "@/features/document";
+import { isWatchMarkdownDocumentError } from "@/features/document";
+import { documentProvider } from "@/features/storage";
 import { DebouncedTaskRunner } from "@/lib/async";
 import { isCancellationError } from "@/lib/cancellation";
 import { getErrorDescription, handleUnexpectedError } from "@/lib/errors";
@@ -34,6 +28,7 @@ export const resetDocumentWatcherScopeGenerationForTests = () => {
 /** Watches each open saved document on its own, whether or not the folder context contains it. */
 export const useDocumentWatchers = () => {
   useEffect(() => {
+    if (!documentProvider.capabilities.changeNotifications) return;
     const watchers = new DocumentWatchers();
 
     watchers.sync(useSessionStore.getState().tabs);
@@ -95,7 +90,6 @@ const createDocumentWatcherScopeId = () => {
 };
 
 class DocumentWatchSession {
-  private readonly appWindow = getCurrentWindow();
   private readonly nativeWatchScopeId = createDocumentWatcherScopeId();
   private readonly checkRunner = new DebouncedTaskRunner(
     (cancellationToken) => checkDocumentFile(this.documentPath, cancellationToken),
@@ -136,7 +130,8 @@ class DocumentWatchSession {
 
     const wasNativeWatcherStarted = this.isNativeWatcherStarted;
 
-    void unwatchMarkdownDocument({ scopeId: this.nativeWatchScopeId })
+    void documentProvider
+      .unwatchMarkdownDocument({ scopeId: this.nativeWatchScopeId })
       .then(() => {
         if (wasNativeWatcherStarted) {
           this.writeLifecycleDiagnostic("stopped");
@@ -164,21 +159,21 @@ class DocumentWatchSession {
   }
 
   private async listenAndStartWatcher() {
-    this.changedListener.value = await this.appWindow.listen<MarkdownDocumentChangedEventPayload>(
-      MARKDOWN_DOCUMENT_CHANGED_EVENT,
-      (event) => {
-        if (isSamePath(event.payload.path, this.documentPath)) {
-          this.requestCheck();
-        }
-      },
-    );
+    this.changedListener.value = await documentProvider.onDocumentChanged((payload) => {
+      if (isSamePath(payload.path, this.documentPath)) {
+        this.requestCheck();
+      }
+    });
 
     if (this.isDisposed) {
       return;
     }
 
     this.isNativeWatchRequested = true;
-    await watchMarkdownDocument({ path: this.documentPath, scopeId: this.nativeWatchScopeId });
+    await documentProvider.watchMarkdownDocument({
+      path: this.documentPath,
+      scopeId: this.nativeWatchScopeId,
+    });
 
     if (!this.isDisposed) {
       this.isNativeWatcherStarted = true;

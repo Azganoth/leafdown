@@ -35,13 +35,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  clearAllDocumentHistory,
-  type LineEnding,
-  type NewDocumentExtension,
-} from "@/features/document";
+import { type LineEnding, type NewDocumentExtension } from "@/features/document";
 import type { DocumentFont, DocumentLineSpacing, DocumentTypography } from "@/features/editor";
 import type { ArticleSortOrder, FileIconStyle } from "@/features/folder-context";
+import { documentProvider } from "@/features/storage";
 import { notifyOperationFailure } from "@/lib/errors";
 import {
   getAvailableLocales,
@@ -513,7 +510,7 @@ function HistoryPreference() {
   const clearHistory = async () => {
     setClearing(true);
     try {
-      await clearAllDocumentHistory();
+      await documentProvider.clearAllDocumentHistory();
       setOpen(false);
       notifySuccess(t("preferences.history.cleared"));
     } catch {

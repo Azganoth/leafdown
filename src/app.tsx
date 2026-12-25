@@ -1,5 +1,6 @@
-import "@/app.css";
 import { setTheme as tauriSetTheme } from "@tauri-apps/api/app";
+
+import "@/app.css";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 
@@ -19,20 +20,17 @@ import {
 import { initializeReleaseNotes } from "@/features/release-notes";
 import {
   confirmWindowClose,
-  declineWindowClose,
   DroppedPathOverlay,
   followKeptSession,
-  listenForLaunchDocuments,
   openLaunchDocuments,
   restoreKeptWindowSession,
   useDroppedPathListener,
-  WINDOW_CLOSE_REQUESTED_EVENT,
-  type WindowCloseRequest,
 } from "@/features/session";
+import { sessionPlatform } from "@/features/storage";
 import { handleUnexpectedError, notifyOperationFailure } from "@/lib/errors";
 import { localizer } from "@/lib/i18n";
 import { DisposableStore } from "@/lib/lifecycle";
-import { useTauriEvent } from "@/lib/tauriEvent";
+import { usePlatformEvent } from "@/lib/usePlatformEvent";
 
 const TOAST_TIMEOUT_MS = import.meta.env.MODE === "desktop-e2e" ? 0 : undefined;
 
@@ -111,7 +109,9 @@ export function App() {
     // announced to the listener.
     const followLaunchDocuments = async () => {
       try {
-        disposables.add(await listenForLaunchDocuments(() => void openRoutedLaunchDocuments()));
+        disposables.add(
+          await sessionPlatform.listenForLaunchDocuments(() => void openRoutedLaunchDocuments()),
+        );
       } finally {
         await openRoutedLaunchDocuments();
       }
@@ -154,13 +154,13 @@ export function App() {
     };
   }, []);
 
-  useTauriEvent<WindowCloseRequest>(
-    WINDOW_CLOSE_REQUESTED_EVENT,
-    async ({ payload }) => {
+  usePlatformEvent(
+    sessionPlatform.onCloseRequested,
+    async (payload) => {
       // The backend closes on the next request while one is pending, so only a deliberate
       // decision answers it: a handler that keeps failing must stay silent to stay closable.
       if (!(await confirmWindowClose(payload))) {
-        await declineWindowClose();
+        await sessionPlatform.declineWindowClose();
         return;
       }
 

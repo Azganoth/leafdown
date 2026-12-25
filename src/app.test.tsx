@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LAUNCH_DOCUMENTS_EVENT } from "@/features/desktop";
 import * as confirmation from "@/lib/confirmation";
 import { localizer, PSEUDO_LOCALE } from "@/lib/i18n";
 import { toastManager } from "@/lib/toast";
@@ -16,8 +17,8 @@ import {
   useSettingsStore,
 } from "./features/preferences";
 import { releaseNotesStoreTauriHandler } from "./features/release-notes";
-import { useSessionStore, type WindowCloseRequest } from "./features/session";
-import { LAUNCH_DOCUMENTS_EVENT } from "./features/session/services/launchDocumentApi";
+import { useSessionStore } from "./features/session";
+import type { WindowCloseRequest } from "./features/storage";
 import {
   createOpenedMarkdownDocument,
   createSavedDocument,

@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { INSPECT_DROPPED_PATH_COMMAND } from "@/features/desktop";
 import { documentEditorBridge } from "@/features/session";
+import {
+  documentProvider,
+  filePlatform,
+  installStorage,
+  sessionPlatform,
+} from "@/features/storage";
 import { toastManager } from "@/lib/toast";
 import { createSavedDocument, createUntitledDocument } from "@/test/factories/document";
 import { createMilkdownEditorBridge } from "@/test/factories/editor";
@@ -12,7 +19,6 @@ import {
 import { mockInvokeCommands } from "@/test/utils/tauri";
 
 import { useSessionStore } from "../stores/session";
-import { INSPECT_DROPPED_PATH_COMMAND } from "./dropApi";
 import { prepareNavigatorLinkDrop, handleDroppedPaths, prepareDroppedPaths } from "./dropWorkflows";
 
 const openSessionMocks = vi.hoisted(() => ({
@@ -56,6 +62,41 @@ describe("dropped path workflows", () => {
       expect(openSessionMocks.openMarkdownFileAtPath).not.toHaveBeenCalled();
     },
   );
+
+  it("checks internal file and directory links with the provider when native drops are unavailable", async () => {
+    const inspectDroppedPath = vi.fn(async () => {
+      throw new Error("No native filesystem");
+    });
+    const entries = [
+      { kind: "file", path: "C:/Notes/other.md" },
+      { kind: "file", path: "C:/Notes/photo.png" },
+      { kind: "directory", path: "C:/Notes/docs" },
+    ] as const;
+    const inspectEntry = vi.fn(async (path: string) =>
+      path === "C:/Notes/docs" ? ("directory" as const) : ("file" as const),
+    );
+    installStorage(
+      { ...documentProvider, inspectEntry },
+      { ...filePlatform, inspectDroppedPath },
+      sessionPlatform,
+    );
+    const doc = createSavedDocument();
+    setDefaultSession({ activeDocument: doc });
+    const insert = vi.fn(() => true);
+    documentEditorBridge.set(
+      doc.path,
+      createMilkdownEditorBridge({
+        prepareLinkDrop: () => ({ caret: { left: 1, right: 1, top: 0, bottom: 10 }, insert }),
+      }),
+    );
+    documentEditorBridge.show(doc.path);
+    await prepareNavigatorLinkDrop(10, 20)?.commit([...entries]);
+    expect(inspectDroppedPath).not.toHaveBeenCalled();
+    expect(inspectEntry.mock.calls.flat()).toEqual(entries.map(({ path }) => path));
+    expect(insert).toHaveBeenCalledWith(
+      ["other.md", "photo.png", "docs"].map((name) => ({ label: name, target: name })),
+    );
+  });
 
   it("preserves a literal backslash in a POSIX name", async () => {
     const doc = createUntitledDocument();

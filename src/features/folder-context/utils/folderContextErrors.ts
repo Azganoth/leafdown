@@ -1,14 +1,13 @@
-import { t, type MessageId } from "@/lib/i18n";
-import type { MessageData } from "@/lib/messages";
-import { isTaggedPayload } from "@/lib/taggedPayload";
-
 import type {
   FolderEntryApiError,
   InvalidFolderEntryNameReason,
   OpenMarkdownFolderError,
   ScanMarkdownFolderError,
   WatchMarkdownFolderError,
-} from "../services/folderContextApi";
+} from "@/features/storage";
+import { t, type MessageId } from "@/lib/i18n";
+import type { MessageData } from "@/lib/messages";
+import { isTaggedPayload } from "@/lib/taggedPayload";
 
 export type ScanFolderContextError = ScanMarkdownFolderError;
 export type OpenFolderContextError = OpenMarkdownFolderError;

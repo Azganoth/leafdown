@@ -19,15 +19,6 @@ export {
   type WriteMarkdownDocumentOptions,
 } from "./services/markdownDocument";
 export {
-  recoverDrawing,
-  trashDrawing,
-  MARKDOWN_DOCUMENT_CHANGED_EVENT,
-  unwatchMarkdownDocument,
-  watchMarkdownDocument,
-  type MarkdownDocumentChangedEventPayload,
-} from "./services/markdownDocumentApi";
-export { clearAllDocumentHistory } from "./services/revisionHistoryApi";
-export {
   formatUnrepresentableCharacters,
   getOpenMarkdownFileErrorMessage,
   getSaveMarkdownFileErrorMessage,

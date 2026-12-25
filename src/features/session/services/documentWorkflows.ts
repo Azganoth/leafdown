@@ -1,8 +1,4 @@
-import { documentDir, join } from "@tauri-apps/api/path";
-
 import {
-  recoverDrawing,
-  trashDrawing,
   drawingChange,
   hasDrawingFrame,
   ensureMarkdownExtension,
@@ -27,6 +23,7 @@ import {
 } from "@/features/document";
 import { scanFolderContext } from "@/features/folder-context";
 import { useSettingsStore } from "@/features/preferences";
+import { documentProvider, filePlatform } from "@/features/storage";
 
 import { saveTaskQueue } from "./sessionTasks";
 export { runAfterPendingSaves } from "./sessionTasks";
@@ -745,7 +742,7 @@ const getSaveAsDefaultPath = async (document: ActiveDocumentState, mode: "as" | 
     if (mode === "copy") {
       const { name, parent } = getPathParts(document.path);
       const dot = name.lastIndexOf(".");
-      return join(
+      return filePlatform.join(
         parent,
         t("session.copy.fileName", { name: name.slice(0, dot), extension: name.slice(dot) }),
       );
@@ -754,9 +751,10 @@ const getSaveAsDefaultPath = async (document: ActiveDocumentState, mode: "as" | 
   }
 
   const fileName = `${t("session.untitledFileName")}${useSettingsStore.getState().defaultNewDocumentExtension}`;
-  const folderPath = getSessionFolderPath(useSessionStore.getState()) ?? (await documentDir());
+  const folderPath =
+    getSessionFolderPath(useSessionStore.getState()) ?? (await filePlatform.documentDir());
 
-  return join(folderPath, fileName);
+  return filePlatform.join(folderPath, fileName);
 };
 
 const getFolderContextAfterSaveAs = async (
@@ -764,6 +762,7 @@ const getFolderContextAfterSaveAs = async (
   savedParentFolderPath: string,
   existingFolderContext: ReturnType<typeof useSessionStore.getState>["folderContext"],
 ) => {
+  if (!documentProvider.capabilities.directories) return null;
   if (!existingFolderContext) {
     return scanFolderContext(savedParentFolderPath, getSessionFolderScanOptions());
   }
@@ -780,7 +779,12 @@ export const retryDocumentDrawing = (tabId: string, ids: string[], confirmed?: s
     const tab = findTab(useSessionStore.getState(), tabId);
     const doc = tab?.document;
     if (!tab || doc?.status !== "saved" || doc.drawing?.scene) throw new Error("Drawing changed");
-    const recovery = await recoverDrawing(doc.path, doc.fingerprint, ids, confirmed);
+    const recovery = await documentProvider.recoverDrawing(
+      doc.path,
+      doc.fingerprint,
+      ids,
+      confirmed,
+    );
     if (findCurrentTab(useSessionStore.getState(), tab.id, tab.generation)?.document !== doc)
       throw new Error("Document changed");
     if (recovery.drawing?.scene)
@@ -792,7 +796,7 @@ export const retryDocumentDrawing = (tabId: string, ids: string[], confirmed?: s
 
 export const removeDocumentDrawing = async (tabId: string) => {
   const tab = findTab(useSessionStore.getState(), tabId);
-  if (!tab?.document.drawing?.scene) return;
+  if (!documentProvider.capabilities.recoverableRemoval || !tab?.document.drawing?.scene) return;
   const accepted = await requestConfirmation({
     title: t("drawing.remove"),
     message: t("drawing.confirmRemove"),
@@ -817,7 +821,7 @@ export const removeDocumentDrawing = async (tabId: string) => {
       return;
     }
     try {
-      await trashDrawing(doc.path, doc.fingerprint, doc.drawing.fingerprint);
+      await documentProvider.trashDrawing(doc.path, doc.fingerprint, doc.drawing.fingerprint);
       const latest = findCurrentTab(
         useSessionStore.getState(),
         tabId,

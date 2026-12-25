@@ -1581,6 +1581,19 @@ mod tests {
         assert_eq!(duplicate["owner"], "notes - Copy (2).md");
         assert_ne!(duplicate["id"], original["id"]);
         assert_eq!(duplicate["frames"], original["frames"]);
+
+        root.create_directory("archive");
+        let transfer = to(&root, "notes.md", root.path("archive"), None);
+        assert!(matches!(run(&transfer), Ok(Outcome::Copied { .. })));
+        let archived = root.path("archive/notes.md");
+        assert_eq!(fs::read(&archived).unwrap(), fs::read(&source).unwrap());
+        let archived_scene = read_scene(&archived);
+        assert_eq!(archived_scene["owner"], "notes.md");
+        assert_ne!(archived_scene["id"], original["id"]);
+        assert_ne!(archived_scene["id"], duplicate["id"]);
+        assert_eq!(archived_scene["frames"], original["frames"]);
+        assert!(revisions(&archived).is_empty());
+        assert_eq!(read_scene(&target), duplicate);
         assert_eq!(read_scene(&source), original);
         assert_eq!(revisions(&source).len(), 1);
         assert!(revisions(&target).is_empty());

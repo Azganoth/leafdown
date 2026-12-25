@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { prepareMarkdownFileLink, formatWikiFileLinks } from "@/features/editor";
 import type { FolderContextState } from "@/features/folder-context";
+import type { ClipboardFiles, FolderClipboardAction } from "@/features/storage";
 import {
   createArticleTree,
   createEmptyFolderContext,
@@ -28,7 +29,6 @@ import {
 import { mockTauriApi } from "@/test/utils/tauriApi";
 import { hoverAndQueryTooltip, hoverTooltip, setCutShort } from "@/test/utils/tooltip";
 
-import type { ClipboardFiles, FolderClipboardAction } from "../services/folderContextApi";
 import { useArticleNavigatorStore } from "../stores/articleNavigator";
 import { ARTICLE_NAVIGATOR_TYPEAHEAD_RESET_MS } from "../utils/articleNavigatorTraversal";
 import {

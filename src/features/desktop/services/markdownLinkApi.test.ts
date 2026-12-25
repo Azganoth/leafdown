@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { describe, expect, it, vi } from "vitest";
 
+import { type ResolveMarkdownLinkTargetResult } from "@/features/storage";
+
 import {
   OPEN_MARKDOWN_LINK_TARGET_COMMAND,
   RESOLVE_MARKDOWN_LINK_TARGET_COMMAND,
   openMarkdownLinkTarget,
   resolveMarkdownLinkTarget,
-  type ResolveMarkdownLinkTargetResult,
 } from "./markdownLinkApi";
 
 describe("markdownLinkApi", () => {

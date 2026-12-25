@@ -1,5 +1,4 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
-
+import { filePlatform } from "@/features/storage";
 import { getErrorDescription, handleUnexpectedError, notifyOperationFailure } from "@/lib/errors";
 import { t } from "@/lib/i18n";
 import { notifyPending } from "@/lib/toast";
@@ -10,7 +9,7 @@ let checkInFlight: Promise<void> | null = null;
 
 const openReleasePage = async (releaseUrl: string) => {
   try {
-    await openUrl(releaseUrl);
+    await filePlatform.openUrl(releaseUrl);
   } catch (error) {
     notifyOperationFailure(t("updates.openReleaseFailed"), error, "updates.openReleasePage");
   }

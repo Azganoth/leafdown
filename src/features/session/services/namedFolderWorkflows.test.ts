@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ReportWindowSessionArgs, NamedFolder } from "@/features/storage";
 import { requestConfirmation } from "@/lib/confirmation";
 import type { Disposable } from "@/lib/lifecycle";
 import { toastManager } from "@/lib/toast";
@@ -20,8 +21,6 @@ import { toKeptWindowState } from "../utils/keptWindowState";
 import { documentEditorBridge } from "./documentEditorBridge";
 import { closeFolderContext } from "./folderContextWorkflows";
 import { followKeptSession } from "./keptSession";
-import type { ReportWindowSessionArgs } from "./keptSessionApi";
-import type { NamedFolder } from "./namedFoldersApi";
 import {
   activateNamedFolder,
   createBookmark,

@@ -46,6 +46,9 @@ import {
   COPY_DESTINATION_DIRECTORY_COMMAND,
   type CopyDirectoryArgs,
   DUPLICATE_FOLDER_ENTRY_COMMAND,
+  FOLDER_CLIPBOARD_COMMAND,
+  type FolderClipboardAction,
+  type ClipboardFiles,
   TRASH_FOLDER_ENTRY_COMMAND,
   UNWATCH_MARKDOWN_FOLDER_COMMAND,
   WATCH_MARKDOWN_FOLDER_COMMAND,
@@ -125,6 +128,7 @@ interface TauriApiCommandArgs {
   createArticleDirectory: CreateArticleDirectoryArgs;
   renameFolderEntry: RenameFolderEntryArgs;
   copyDestinationDirectory: CopyDirectoryArgs;
+  folderClipboard: { action: FolderClipboardAction };
   duplicateFolderEntry: DuplicateFolderEntryArgs;
   trashFolderEntry: TrashFolderEntryArgs;
   resolveMarkdownImageTarget: ResolveMarkdownImageTargetArgs;
@@ -169,6 +173,7 @@ interface TauriApiCommandResults {
   createArticleDirectory: FolderEntryResult;
   renameFolderEntry: FolderEntryResult;
   copyDestinationDirectory: string;
+  folderClipboard: ClipboardFiles | null;
   duplicateFolderEntry: DuplicateOutcome;
   trashFolderEntry: void;
   resolveMarkdownImageTarget: ResolveMarkdownImageTargetResult;
@@ -223,6 +228,7 @@ const TAURI_API_COMMANDS = {
   createArticleDirectory: CREATE_ARTICLE_DIRECTORY_COMMAND,
   renameFolderEntry: RENAME_FOLDER_ENTRY_COMMAND,
   copyDestinationDirectory: COPY_DESTINATION_DIRECTORY_COMMAND,
+  folderClipboard: FOLDER_CLIPBOARD_COMMAND,
   duplicateFolderEntry: DUPLICATE_FOLDER_ENTRY_COMMAND,
   trashFolderEntry: TRASH_FOLDER_ENTRY_COMMAND,
   resolveMarkdownImageTarget: RESOLVE_MARKDOWN_IMAGE_TARGET_COMMAND,

@@ -56,6 +56,8 @@ pub(crate) struct Request {
     destination: Option<Destination>,
     #[serde(default)]
     external_source: bool,
+    #[cfg(windows)]
+    clipboard_sequence: Option<u32>,
 }
 
 #[derive(Clone, Serialize)]
@@ -323,6 +325,14 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
             path: path_to_string(path),
         };
         if *external_source && *mode == Mode::Move {
+            #[cfg(windows)]
+            if !request
+                .clipboard_sequence
+                .is_some_and(|id| super::clipboard::permits_move(id, path))
+            {
+                return Err(invalid());
+            }
+            #[cfg(not(windows))]
             return Err(invalid());
         }
         if !folder_path.is_absolute()
@@ -393,7 +403,7 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         if moving && sibling {
             return Ok(Outcome::Unchanged);
         }
-        if !external_source && !directory && is_supported_markdown_path(path) {
+        if (!external_source || moving) && !directory && is_supported_markdown_path(path) {
             recover_pair(&self.history, path)?;
         }
         if sibling || matches!(resolution, Some(Resolution::KeepBoth)) {
@@ -806,6 +816,8 @@ mod tests {
             mode,
             destination: None,
             external_source: false,
+            #[cfg(windows)]
+            clipboard_sequence: None,
         }
     }
 

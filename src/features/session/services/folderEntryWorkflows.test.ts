@@ -624,6 +624,66 @@ describe("folder entry workflows", () => {
     },
   );
 
+  it("retires only completed cut sources after a stale path, a failed move and cancellation", async () => {
+    setDefaultSession({ folderContext });
+    const parent = TEST_NESTED_DIRECTORY_PATH;
+    const droppedPaths = ["D:/ok.md", "D:/missing.md", "D:/locked.png", "D:/cancel.md"];
+    mockFolderEntryCommands({
+      inspectDroppedPath: ({ path }) =>
+        path === droppedPaths[1]
+          ? Promise.reject({ kind: "missingPath", path })
+          : { kind: "unsupported", path },
+      duplicateFolderEntry: ({ request }) => {
+        if (request.path === droppedPaths[2])
+          return Promise.reject({ kind: "protectedEntry", path: request.path });
+        if (request.path === droppedPaths[3]) return { kind: "cancelled" };
+        return {
+          kind: "moved",
+          path: parent + "/ok.md",
+          sessionSaved: true,
+          remainingPath: null,
+          drawingVersions: null,
+        };
+      },
+      folderClipboard: () => null,
+    });
+    const result = await copyFolderEntries({ droppedPaths }, control(), {
+      parent,
+      move: true,
+      clipboardSequence: 68,
+      resolve: vi.fn(),
+    });
+    expect(result).toMatchObject({
+      copied: [parent + "/ok.md"],
+      failures: [{ error: { kind: "missingEntry" } }, { error: { kind: "protectedEntry" } }],
+      cancelled: true,
+    });
+    expect(getLastTauriApiArgs("duplicateFolderEntry")?.request).toMatchObject({
+      externalSource: true,
+      mode: "move",
+      clipboardSequence: 68,
+    });
+    expect(getLastTauriApiArgs("folderClipboard")).toEqual({
+      action: { kind: "finish", sequence: 68, completed: [droppedPaths[0]] },
+    });
+  });
+
+  it("checks dirty clipboard sources before copying and honors cancellation", async () => {
+    setDefaultSession({
+      folderContext,
+      activeDocument: createSavedDocument({ isDirty: true, path: TEST_MARKDOWN_FILE_PATH }),
+    });
+    mockFolderEntryCommands({ inspectDroppedPath: ({ path }) => ({ kind: "markdownFile", path }) });
+    const result = await copyFolderEntries({ droppedPaths: [TEST_MARKDOWN_FILE_PATH] }, control(), {
+      parent: TEST_NESTED_DIRECTORY_PATH,
+      clipboardSequence: 2,
+      resolve: vi.fn(),
+    });
+    expect(requestDecision).toHaveBeenCalledOnce();
+    expect(result.cancelled).toBe(true);
+    expect(countTauriApiCalls("duplicateFolderEntry")).toBe(0);
+  });
+
   it("imports a selected drawing pair once and reports a directly excluded folder", async () => {
     setDefaultSession({ folderContext });
     setDefaultSettings({ ignoredDirectories: [".git"] });

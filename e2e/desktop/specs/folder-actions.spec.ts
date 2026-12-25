@@ -113,6 +113,34 @@ const chooseMenuItem = async (label: string) => {
   await (await findMenuItem((text) => text === label)).click();
 };
 
+const publishClipboardFiles = async (paths: string[], effect: number) =>
+  runPowerShell(`
+      Add-Type -AssemblyName System.Windows.Forms
+      $data = [Windows.Forms.DataObject]::new()
+      $data.SetData('FileDrop', [string[]]@(${paths.map(quotePowerShell).join(",")}))
+      $data.SetData('Preferred DropEffect', [IO.MemoryStream]::new([BitConverter]::GetBytes([int]${effect})))
+      [Windows.Forms.Clipboard]::SetDataObject($data, $true)
+    `);
+const checkClipboard = async (paths: string[], effect: number) => {
+  const output = await runPowerShell(`
+        Add-Type -AssemblyName System.Windows.Forms
+        $files = [Windows.Forms.Clipboard]::GetFileDropList()
+        $effect = [Windows.Forms.Clipboard]::GetData('Preferred DropEffect')
+        [BitConverter]::ToUInt32($effect.ToArray(), 0)
+        $files
+      `);
+  expect(output.split(/\r?\n/u)).toEqual([String(effect), ...paths]);
+};
+const pasteAtRoot = async () => {
+  await openRootMenu();
+  const paste = $("aria/Paste");
+  await browser.waitUntil(
+    async () =>
+      (await paste.getAttribute("aria-disabled")) !== "true" && (await paste.isDisplayed()),
+  );
+  await paste.click();
+};
+
 const selectArchiveDestination = async () => {
   const search = $('input[aria-label="Search folders"]');
   await search.waitForDisplayed();
@@ -581,6 +609,69 @@ describe("desktop article navigator actions", () => {
     expect(await readFile(path.join(folderActions.path, "readme.md"), "utf8")).toBe(
       "Actions fixture marker.\n",
     );
+  });
+
+  it("exchanges Windows file lists and preserves incomplete cuts", async () => {
+    const { folderActions, temporaryRoot } = await getDesktopE2ERunContext();
+    const source = path.join(temporaryRoot, "clipboard-source");
+    await mkdir(source);
+    const note = path.join(source, "clipboard.md");
+    const scene = note + ".drawing.json";
+    const asset = path.join(source, "clipboard.txt");
+    await writeFile(note, "# Clipboard");
+    await writeFile(
+      scene,
+      JSON.stringify({
+        format: "leafdown-drawing",
+        version: 1,
+        owner: "clipboard.md",
+        id: "original",
+        objects: [],
+        assets: [],
+        frames: [],
+      }),
+    );
+    await writeFile(asset, "Hidden asset");
+    await openRecentPath(folderActions.path);
+    await publishClipboardFiles([note, scene, asset], 5);
+    await pasteAtRoot();
+    const target = path.join(folderActions.path, "clipboard.md");
+    await waitForPath(path.join(folderActions.path, "clipboard.txt"), true);
+    expect(await readFile(target, "utf8")).toBe("# Clipboard");
+    expect(await readFile(note, "utf8")).toBe("# Clipboard");
+    const copied = JSON.parse(await readFile(target + ".drawing.json", "utf8")) as { id: string };
+    expect(copied.id).not.toBe("original");
+    await openRowMenu("clipboard.md");
+    await $("aria/Copy").click();
+    await browser.waitUntil(async () =>
+      (
+        await runPowerShell(
+          "Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.Clipboard]::GetFileDropList()",
+        )
+      ).startsWith(target),
+    );
+    await checkClipboard([target, target + ".drawing.json"], 1);
+    const row = await findTreeItem("clipboard.md");
+    await row.execute((element) => element.focus());
+    await browser.keys([Key.Ctrl, "x", Key.NULL]);
+    await browser.waitUntil(
+      async () => (await row.getAttribute("aria-description"))?.includes("Paste to move") === true,
+    );
+    await checkClipboard([target, target + ".drawing.json"], 2);
+    await browser.keys("Escape");
+    await browser.waitUntil(async () => !(await row.getAttribute("aria-description")));
+    expect(await exists(target)).toBe(true);
+
+    const missing = path.join(source, "missing.md");
+    await publishClipboardFiles([asset, missing], 2);
+    const folder = await findTreeItem("notes");
+    await folder.execute((element) => element.focus());
+    await browser.keys([Key.Ctrl, "v", Key.NULL]);
+    await waitForPath(path.join(folderActions.path, "notes", "clipboard.txt"), true);
+    await $("aria/Move results").waitForDisplayed();
+    expect(await exists(asset)).toBe(false);
+    await checkClipboard([missing], 2);
+    await browser.keys("Escape");
   });
 
   it("highlights the folder under a desktop drop and imports a mixed batch there", async () => {

@@ -357,14 +357,16 @@ Right-click a row, the folder name, or empty space. Press `Shift+F10` or `Menu` 
 
 | Target | Group 1 | Group 2 | Group 3 | Group 4 | Group 5 | Group 6 | Group 7 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Copy as | Duplicate, Move to…, Copy to… | Open file location | Rename, Delete |  |  |
-| Folder | New file, New folder | Open in new window, Bookmark folder or Remove bookmark | Find in this folder..., Replace in this folder... | Copy as | Duplicate, Move to…, Copy to… | Open folder location | Rename, Delete |
-| Other file | Open externally | Copy as | Duplicate, Move to…, Copy to… | Open file location | Rename, Delete |  |  |
+| Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Cut, Copy, Copy as | Duplicate, Move to…, Copy to… | Open file location | Rename, Delete |  |  |
+| Folder | New file, New folder | Open in new window, Bookmark folder or Remove bookmark | Find in this folder..., Replace in this folder... | Cut, Copy, Paste, Copy as | Duplicate, Move to…, Copy to… | Open folder location | Rename, Delete |
+| Other file | Open externally | Cut, Copy, Copy as | Duplicate, Move to…, Copy to… | Open file location | Rename, Delete |  |  |
 | Possible drawing without verified ownership | Copy as | Open file location |  |  |  |  |  |
-| Multiple entries | Copy as | Duplicate, Move to…, Copy to… | Delete |  |  |  |  |
-| Empty space or folder name | New file, New folder | Find in folder..., Replace in folder... | Sort articles by, Show all files, Collapse all folders, Expand all folders | Open folder location, Copy path |  |  |  |
+| Multiple entries | Cut, Copy, Copy as | Duplicate, Move to…, Copy to… | Delete |  |  |  |  |
+| Empty space or folder name | New file, New folder | Paste | Find in folder..., Replace in folder... | Sort articles by, Show all files, Collapse all folders, Expand all folders | Open folder location, Copy path |  |  |
 
 Before these groups, every row offers **Select** or **Deselect**. Row and root menus offer **Selection** with **Select all** (`Mod+A`), **Select none** (`Escape`) and **Invert selection**. These commands include off-screen rows and exclude filtered and collapsed children. A selected row targets the selection, while another row targets only itself.
+
+On Windows, **Cut** (`Mod+X`) and **Copy** (`Mod+C`) place the selection or focused entry on the system clipboard. **Paste** (`Mod+V`) accepts files at a single folder or the project root. With a cut pending, `Escape` cancels it before clearing a selection.
 
 **Copy as** lists **Filename** for files, **Folder name** for folders or **Name** for a mixed selection, followed by **Path** and **Relative path**. After a separator, it offers **Markdown link** and **Wiki link** when the format applies to every target. Possible drawings offer name and path formats for recovery.
 

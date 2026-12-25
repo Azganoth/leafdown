@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { Bookmark, NamedFolder, NamedFoldersSnapshot } from "../services/namedFoldersApi";
+import type { Bookmark, NamedFolder, NamedFoldersSnapshot } from "@/features/storage";
 
 interface NamedFoldersState {
   folders: Bookmark[];

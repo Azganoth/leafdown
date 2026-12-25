@@ -8,6 +8,11 @@ import {
 import { Transform } from "@milkdown/kit/prose/transform";
 
 import type { DrawingScene } from "@/features/document";
+import {
+  documentProvider,
+  isReadMarkdownImageError,
+  type ResolveMarkdownImageTargetResult,
+} from "@/features/storage";
 import { TaskLimiter } from "@/lib/async";
 import { encodeBase64 } from "@/lib/base64";
 import { t } from "@/lib/i18n";
@@ -40,12 +45,6 @@ import { parseSafeHtml, type SafeHtmlRender } from "../utils/safeHtml";
 import { plainHeadingText } from "../utils/wikiHeadings";
 import { parseWikiLink } from "../utils/wikiLinkMarkdown";
 import { HTML_EXPORT_STYLESHEET } from "./htmlExportStyles";
-import {
-  isReadMarkdownImageError,
-  readMarkdownImage,
-  type ResolveMarkdownImageTargetResult,
-} from "./markdownImageApi";
-import { resolveMarkdownLinkTarget, resolveWikiLinkTarget } from "./markdownLinkApi";
 import type { MermaidTheme } from "./mermaidMessages";
 import { renderMermaid } from "./mermaidRenderer";
 
@@ -292,8 +291,9 @@ export const renderHtmlExport = async (
       return { kind: "embedded", src: toImageDataUri(remoteImage) };
     }
 
+    if (!documentProvider.capabilities.assetReads) return omit("unreadable");
     try {
-      const bytes = await readMarkdownImage({
+      const bytes = await documentProvider.readMarkdownImage({
         ...context,
         allowOutsideFolder: snapshot.imageGrants.outsideFolderTargets.has(target),
         target,
@@ -334,7 +334,7 @@ export const renderHtmlExport = async (
     }
 
     try {
-      const result = await resolveMarkdownLinkTarget({
+      const result = await documentProvider.resolveMarkdownLinkTarget({
         ...context,
         allowOutsideFolder: true,
         target: trimmed,
@@ -373,7 +373,7 @@ export const renderHtmlExport = async (
     }
 
     try {
-      const result = await resolveWikiLinkTarget({
+      const result = await documentProvider.resolveWikiLinkTarget({
         ...context,
         allowOutsideFolder: true,
         target: link.path,

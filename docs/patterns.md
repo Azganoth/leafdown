@@ -387,11 +387,12 @@ vi.mocked(invoke).mockResolvedValue({ kind: "renderable", path: imagePath });
 
 ### Tauri API Modules
 
-Raw Tauri `invoke` calls for Leafdown Rust commands should live in feature-owned API modules. Other feature services, hooks, commands, and plugins should call those typed wrappers instead of repeating command strings. This boundary does not require wrappers for ordinary Tauri plugin APIs, such as window, dialog, or opener behavior.
+Keep raw Tauri `invoke` calls for Leafdown Rust commands in feature-owned API modules. Document, folder, editor and session workflows call the contracts in `src/features/storage`. The desktop entry point installs their Tauri implementations from `src/features/desktop`. Native pickers, file clipboard access, external drops, launches, window events and shell actions used by these workflows belong in the platform adapters.
 
 Use:
 
-- `src/features/<feature>/services/*Api.ts` for command constants, argument DTOs, result DTOs, error DTOs, event names, event payloads, and raw `invoke` wrappers.
+- `src/features/storage/types/` for shared requests, results, event payloads and errors. Keep Tauri event names, command constants and raw `invoke` wrappers in `src/features/desktop/services/*Api.ts` for these contracts.
+- `src/features/<feature>/services/*Api.ts` for commands local to other features.
 - Higher-level service modules for dialogs, cancellation, store updates, user-facing notifications, and mapping backend DTOs into frontend domain shapes.
 - API boundary tests to assert the raw command name and payload shape.
 
@@ -403,7 +404,7 @@ Avoid:
 
 Why:
 
-The Tauri API module is the local source of truth for the frontend side of a Rust command contract. Keeping it feature-owned preserves domain boundaries while avoiding stringly typed command calls across the app.
+This keeps the native command protocol in one place and lets workflow tests supply a different provider without changing editor or session code.
 
 Example:
 

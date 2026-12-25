@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { showChangelog, showWhatsNew } from "@/features/release-notes";
+import { filePlatform } from "@/features/storage";
 import { checkForNewerRelease } from "@/features/updates";
 import { notifyOperationFailure } from "@/lib/errors";
 import { t } from "@/lib/i18n";
@@ -54,7 +54,9 @@ export const checkForUpdates = checkForNewerRelease;
 
 const openFeedbackForm = async (template: "bug.yml" | "feature.yml") => {
   try {
-    await openUrl(`https://github.com/Azganoth/leafdown/issues/new?template=${template}`);
+    await filePlatform.openUrl(
+      `https://github.com/Azganoth/leafdown/issues/new?template=${template}`,
+    );
   } catch (error) {
     notifyOperationFailure(t("commands.help.openLinkFailed"), error, "help.openFeedbackForm");
   }

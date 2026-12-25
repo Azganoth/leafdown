@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { describe, expect, it, vi } from "vitest";
 
+import { OPEN_NEW_WINDOW_COMMAND, QUIT_APPLICATION_COMMAND } from "@/features/desktop";
 import { useArticleNavigatorStore } from "@/features/folder-context";
 import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
 import { exportActiveMarkdownDocumentAsHtml } from "@/features/session";
@@ -23,14 +24,12 @@ import { useCommandUIStore } from "../stores/commandUi";
 import {
   clearRecentItems,
   exportDocumentAsHtml,
-  OPEN_NEW_WINDOW_COMMAND,
   openMarkdownFile,
   openLocation,
   openNewWindow,
   openPreferences,
   openRecentMarkdownFile,
   quit,
-  QUIT_APPLICATION_COMMAND,
   revealInSidebar,
 } from "./file";
 

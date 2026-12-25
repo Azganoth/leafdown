@@ -3,6 +3,7 @@
 import { undoDepth } from "@milkdown/kit/prose/history";
 import { describe, expect, it, vi } from "vitest";
 
+import type { ResolveMarkdownLinkTargetResult } from "@/features/storage";
 import { createMarkdownReferenceContext } from "@/test/factories/editor";
 import { setupMilkdownEditorMount } from "@/test/utils/milkdown";
 import { getEditorTextPosition, setSelectionAtDocumentEnd } from "@/test/utils/prosemirror";
@@ -15,7 +16,6 @@ import {
   renderHtmlExport,
   type HtmlExportOptions,
 } from "../services/htmlExport";
-import type { ResolveMarkdownLinkTargetResult } from "../services/markdownLinkApi";
 import { renderMermaid } from "../services/mermaidRenderer";
 import { getMilkdownEditorHtmlExportSnapshot } from "../utils/createMilkdownEditor";
 import { slugifyHeading } from "../utils/headingAnchors";

@@ -15,12 +15,12 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { selectMarkdownFilePath } from "@/features/document";
 import { selectFolderContextPath } from "@/features/folder-context";
+import type { Bookmark } from "@/features/storage";
 import { useLocalization } from "@/lib/i18n";
 import { getPathParts } from "@/lib/path";
 
 import { getBookmarkError, type BookmarkFormError } from "../services/bookmarkErrors";
 import { addNamedFolder, updateNamedFolder } from "../services/namedFolderForms";
-import type { Bookmark } from "../services/namedFoldersApi";
 import { createFileBookmark } from "../services/namedFolderWorkflows";
 
 interface NamedFolderDialogProps {

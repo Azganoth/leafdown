@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { MARKDOWN_FILE_EXTENSIONS } from "../services/markdownDocumentApi";
+import { MARKDOWN_FILE_EXTENSIONS } from "@/features/storage";
+
 import {
   formatUnrepresentableCharacters,
   getOpenMarkdownFileErrorMessage,

@@ -959,6 +959,67 @@ fn reusing_only_the_original_path_before_the_next_report_keeps_new_drafts() {
 }
 
 #[test]
+fn partial_move_rebinds_only_completed_parked_drafts_after_restart() {
+    let (directory, session, documents) = setup();
+    let root = directory.create_directory("Notes");
+    let root = root.to_str().unwrap();
+    let from = format!("{root}/note.md");
+    let to = format!("{root}/moved.md");
+    let other = format!("{root}/other.md");
+    fs::write(&from, "Saved").unwrap();
+    keep(&session, "main", "personal", root);
+    let mut window = draft_window(root);
+    window.state["tabs"][1] = json!({
+        "kind": "saved", "path": other, "isDirty": true, "snapshotId": "draft"
+    });
+    session
+        .report_context("main", Some("personal"), true, window, vec![])
+        .unwrap();
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
+
+    session
+        .relocate_documents(&from, &to, &documents, false, || {
+            fs::rename(&from, &to).unwrap();
+            Ok(((), None))
+        })
+        .unwrap();
+    let failed = session.relocate_documents(
+        &other,
+        &format!("{root}/next.md"),
+        &documents,
+        false,
+        || {
+            Err::<((), _), _>(crate::folder::FolderEntryError::MissingEntry {
+                path: other.clone(),
+            })
+        },
+    );
+    assert!(matches!(
+        failed,
+        Err(crate::folder::FolderEntryError::MissingEntry { .. })
+    ));
+
+    let restarted = KeptSession::default();
+    restarted.load(directory.path.clone());
+    let restored = restarted
+        .select_named("main", Some("personal"), &documents, false)
+        .unwrap()
+        .0
+        .unwrap();
+    for (tab, path, text) in [(0, to, "Saved edits"), (1, other, "Untitled edits")] {
+        let entry = &restored.state["tabs"][tab];
+        assert_eq!(entry["path"], path);
+        assert_eq!(entry["isDirty"], true);
+        assert_eq!(
+            restored.snapshots[entry["snapshotId"].as_str().unwrap()],
+            text
+        );
+    }
+}
+
+#[test]
 fn move_rebases_a_live_drawing_snapshot_before_parking_and_restart() {
     let (directory, session, documents) = setup();
     keep(&session, "main", "personal", "C:/Notes");

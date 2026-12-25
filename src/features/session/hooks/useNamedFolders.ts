@@ -1,12 +1,9 @@
 import { useEffect } from "react";
 
+import { sessionPlatform } from "@/features/storage";
 import { handleUnexpectedError } from "@/lib/errors";
-import { useTauriEvent } from "@/lib/tauriEvent";
+import { usePlatformEvent } from "@/lib/usePlatformEvent";
 
-import {
-  NAMED_FOLDERS_CHANGED_EVENT,
-  type NamedFoldersSnapshot,
-} from "../services/namedFoldersApi";
 import { refreshNamedFolders } from "../services/namedFolderWorkflows";
 import { useNamedFoldersStore } from "../stores/namedFolders";
 
@@ -14,9 +11,9 @@ export const useNamedFolders = () => {
   useEffect(() => {
     void refreshNamedFolders().catch((error) => handleUnexpectedError(error, "listNamedFolders"));
   }, []);
-  useTauriEvent<NamedFoldersSnapshot>(
-    NAMED_FOLDERS_CHANGED_EVENT,
-    ({ payload }) => {
+  usePlatformEvent(
+    sessionPlatform.onNamedFoldersChanged,
+    (payload) => {
       useNamedFoldersStore.getState().applySnapshot(payload);
     },
     "namedFoldersChanged",

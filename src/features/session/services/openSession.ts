@@ -1,5 +1,6 @@
 import { selectMarkdownFilePath, toSavedDocument } from "@/features/document";
 import { openFolderContext, selectFolderContextPath } from "@/features/folder-context";
+import { sessionPlatform, type Bookmark } from "@/features/storage";
 import { throwIfCancelled } from "@/lib/cancellation";
 import { isSamePath } from "@/lib/path";
 
@@ -13,8 +14,6 @@ import {
   openMarkdownFileAtPath as openDocument,
 } from "./documentOpenWorkflows";
 import { getSessionFolderOpenOptions } from "./folderContextOptions";
-import { openFileInNewWindow, takeLaunchDocumentPaths } from "./launchDocumentApi";
-import type { Bookmark } from "./namedFoldersApi";
 import { activateNamedFolder } from "./namedFolderWorkflows";
 import { claimDocumentForWindow, DocumentOwnedByContext } from "./windowDocumentClaims";
 export {
@@ -45,7 +44,7 @@ export const openLaunchDocuments = () => {
   const opened = launchDocumentsOpened.then(async () => {
     let openedAny = false;
 
-    for (const path of await takeLaunchDocumentPaths()) {
+    for (const path of await sessionPlatform.takeLaunchDocumentPaths()) {
       openedAny = (await openLaunchDocument(path)) || openedAny;
     }
 
@@ -72,7 +71,7 @@ export const openBookmark = async (bookmark: Bookmark, newWindow = false) => {
       ? activateNamedFolder(bookmark.contextId, true)
       : activateNamedFolder(bookmark.contextId);
   if (newWindow && !findTabByPath(useSessionStore.getState(), bookmark.path)) {
-    await openFileInNewWindow(bookmark.path);
+    await sessionPlatform.openFileInNewWindow(bookmark.path);
     return true;
   }
   return openLaunchDocument(bookmark.path);

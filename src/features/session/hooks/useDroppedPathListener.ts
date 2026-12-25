@@ -1,6 +1,6 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useEffectEvent, useState } from "react";
 
+import { filePlatform } from "@/features/storage";
 import { handleUnexpectedError, notifyOperationFailure } from "@/lib/errors";
 import { localizer } from "@/lib/i18n";
 import { DisposableStore } from "@/lib/lifecycle";
@@ -58,8 +58,8 @@ export const useDroppedPathListener = (onImport: (paths: string[], parent: strin
       setIndicator(null);
     };
 
-    void getCurrentWindow()
-      .onDragDropEvent(({ payload }) => {
+    void filePlatform
+      .onFileDrop((payload) => {
         if (payload.type === "enter" || payload.type === "over") {
           if (payload.type === "enter") {
             paths = payload.paths;

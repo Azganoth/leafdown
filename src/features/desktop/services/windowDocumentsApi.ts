@@ -1,11 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import { useNamedFoldersStore } from "../stores/namedFolders";
-
-export interface OtherDraft {
-  path: string;
-  contextId: string | null;
-}
+import type {
+  OtherDraft,
+  ClaimWindowDocumentResult,
+  SetWindowDocumentsArgs,
+  ClaimWindowDocumentArgs,
+  DocumentsMovedPayload,
+  DocumentPathPayload,
+} from "@/features/storage";
 
 export const LIST_OTHER_DRAFTS_COMMAND = "list_other_drafts";
 export const listOtherDrafts = () => invoke<OtherDraft[]>(LIST_OTHER_DRAFTS_COMMAND);
@@ -20,51 +22,8 @@ export const ACTIVATE_DOCUMENT_EVENT = "leafdown://activate-document";
 export const DOCUMENTS_MOVED_EVENT = "leafdown://documents-moved";
 export const DOCUMENTS_REMOVED_EVENT = "leafdown://documents-removed";
 
-export interface WindowDocument {
-  path: string;
-  unsaved: boolean;
-}
-
-export interface WindowDocumentsSnapshot {
-  revision: number;
-  windows: { windowLabel: string; documents: WindowDocument[] }[];
-}
-
-export type ClaimWindowDocumentResult =
-  | { kind: "claimed" }
-  | { kind: "openElsewhere" }
-  | { kind: "copyPending" }
-  | { kind: "ownedByContext"; contextId: string };
-
-export interface SetWindowDocumentsArgs {
-  documents: WindowDocument[];
-  contextId?: string | null;
-  folderPath?: string;
-}
-
-export interface ClaimWindowDocumentArgs {
-  path: string;
-  activate: boolean;
-}
-
-export interface DocumentsMovedPayload {
-  drawingVersions?: [string, string];
-  fromPath: string;
-  toPath: string;
-}
-
-export interface DocumentPathPayload {
-  path: string;
-}
-
-export const setWindowDocuments = (documents: WindowDocument[], folderPath: string | null) =>
-  invoke<void>(SET_WINDOW_DOCUMENTS_COMMAND, {
-    documents,
-    ...(folderPath && { folderPath }),
-    ...(useNamedFoldersStore.getState().activeId && {
-      contextId: useNamedFoldersStore.getState().activeId,
-    }),
-  } satisfies SetWindowDocumentsArgs);
+export const setWindowDocuments = (args: SetWindowDocumentsArgs) =>
+  invoke<void>(SET_WINDOW_DOCUMENTS_COMMAND, { ...args });
 
 export const claimWindowDocument = (path: string, activate: boolean) =>
   invoke<ClaimWindowDocumentResult>(CLAIM_WINDOW_DOCUMENT_COMMAND, {

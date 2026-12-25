@@ -1,5 +1,3 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
-
 import {
   isOpenMarkdownFileError,
   openMarkdownDocument,
@@ -10,6 +8,7 @@ import {
 } from "@/features/document";
 import { getScanFolderContextErrorMessage, scanFolderContext } from "@/features/folder-context";
 import { useSettingsStore } from "@/features/preferences";
+import { sessionPlatform, type SnapshotText } from "@/features/storage";
 import { SequentialTaskQueue } from "@/lib/async";
 import { handleUnexpectedError } from "@/lib/errors";
 import { t } from "@/lib/i18n";
@@ -36,13 +35,6 @@ import { documentEditorBridge } from "./documentEditorBridge";
 import { notifyOpenMarkdownFileError } from "./documentOpenWorkflows";
 import { checkDocumentFile } from "./externalChanges";
 import { getSessionFolderScanOptions } from "./folderContextOptions";
-import {
-  clearKeptSession,
-  enableKeptSession,
-  reportWindowSession,
-  restoreWindowSession,
-  type SnapshotText,
-} from "./keptSessionApi";
 import { claimDocumentForWindow } from "./windowDocumentClaims";
 
 const SNAPSHOT_INTERVAL_MS = 5_000;
@@ -188,7 +180,7 @@ class KeptSessionReporter {
           return { snapshotId, viewState };
         });
 
-        await reportWindowSession({
+        await sessionPlatform.reportWindowSession({
           session: { state, snapshotIds: getKeptSnapshotIds(state) },
           snapshots,
           contextId,
@@ -239,7 +231,9 @@ const applyRestoreSessionSetting = (restoreSession: boolean, clearStored = true)
     reporter.stop();
   }
   if (!restoreSession && clearStored) {
-    clearKeptSession().catch((error) => handleUnexpectedError(error, "clearKeptSession"));
+    sessionPlatform
+      .clearKeptSession()
+      .catch((error) => handleUnexpectedError(error, "clearKeptSession"));
   }
 };
 
@@ -254,7 +248,8 @@ export const followKeptSession = (): Disposable => {
   const unsubscribe = useSettingsStore.subscribe((state, previous) => {
     if (state.restoreSession !== previous.restoreSession) {
       if (state.restoreSession) {
-        void enableKeptSession()
+        void sessionPlatform
+          .enableKeptSession()
           .then(() => {
             if (!disposed && useSettingsStore.getState().restoreSession) {
               reporter.start();
@@ -312,13 +307,13 @@ export const forgetContextSnapshots = () => {
  */
 export const restoreKeptWindowSession = async () => {
   if (!useSettingsStore.getState().restoreSession) {
-    if (getCurrentWindow().label === MAIN_WINDOW_LABEL) {
-      await clearKeptSession();
+    if (sessionPlatform.windowLabel() === MAIN_WINDOW_LABEL) {
+      await sessionPlatform.clearKeptSession();
       return;
     }
   }
 
-  const restored = await restoreWindowSession();
+  const restored = await sessionPlatform.restoreWindowSession();
   if (!useSettingsStore.getState().restoreSession && !restored?.contextId) {
     return;
   }
@@ -328,7 +323,7 @@ export const restoreKeptWindowSession = async () => {
 };
 
 export const restoreContextSession = async (
-  restored: import("./keptSessionApi").RestoredWindowSession,
+  restored: import("@/features/storage").RestoredWindowSession,
   preparedFolder?: Awaited<ReturnType<typeof scanFolderContext>>,
   documentPath?: string,
 ) => {

@@ -2,6 +2,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { describe, expect, it, vi } from "vitest";
 
 import { SLOW_OPERATION_DIAGNOSTIC_THRESHOLD_MS } from "@/features/diagnostics";
+import type { OpenMarkdownFolderResult, ScanMarkdownFolderResult } from "@/features/storage";
 import {
   CancellationToken,
   CancellationTokenSource,
@@ -13,7 +14,6 @@ import { getLastDiagnosticPayload, pollForDiagnosticMessage } from "@/test/utils
 import { countTauriApiCalls, getLastTauriApiArgs, mockTauriApi } from "@/test/utils/tauriApi";
 
 import { openFolderContext, scanFolderContext, selectFolderContextPath } from "./folderContext";
-import type { OpenMarkdownFolderResult, ScanMarkdownFolderResult } from "./folderContextApi";
 
 describe("folder context service", () => {
   it("returns a single selected folder path from the native dialog", async () => {

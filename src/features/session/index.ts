@@ -19,9 +19,7 @@ export { useFolderSearchSession } from "./hooks/useFolderSearchSession";
 export { useDroppedPathListener, type DroppedPathIndicator } from "./hooks/useDroppedPathListener";
 export { useWindowDocuments } from "./hooks/useWindowDocuments";
 export { followKeptSession, restoreKeptWindowSession } from "./services/keptSession";
-export { confirmWindowClose, type WindowCloseRequest } from "./services/windowClose";
-export { declineWindowClose, WINDOW_CLOSE_REQUESTED_EVENT } from "./services/windowCloseApi";
-export { listenForLaunchDocuments } from "./services/launchDocumentApi";
+export { confirmWindowClose } from "./services/windowClose";
 export { prepareNavigatorLinkDrop } from "./services/dropWorkflows";
 export { documentEditorBridge } from "./services/documentEditorBridge";
 export {

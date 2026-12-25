@@ -1,8 +1,7 @@
 import { create } from "zustand";
 
+import type { WindowDocumentsSnapshot } from "@/features/storage";
 import { PathSet } from "@/lib/path";
-
-import type { WindowDocumentsSnapshot } from "../services/windowDocumentsApi";
 
 export interface OtherWindowDocumentsState {
   /** The newest snapshot applied, so an older one arriving late is ignored. */

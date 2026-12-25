@@ -2,8 +2,6 @@ import { getSaveMarkdownFileErrorMessage, MARKDOWN_FILE_EXTENSIONS } from "@/fea
 import {
   createFolderContextFile,
   createFolderDirectory,
-  duplicateFolderEntry,
-  folderClipboard,
   type DuplicateControl,
   type CopyDestination,
   type CopyResolution,
@@ -17,6 +15,12 @@ import {
   useArticleNavigatorStore,
 } from "@/features/folder-context";
 import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
+import {
+  sessionPlatform,
+  documentProvider,
+  filePlatform,
+  type InspectDroppedPathError,
+} from "@/features/storage";
 import { requestConfirmation, requestDecision } from "@/lib/confirmation";
 import { handleUnexpectedError } from "@/lib/errors";
 import { t } from "@/lib/i18n";
@@ -35,7 +39,6 @@ import { notifyError } from "@/lib/toast";
 import { findTab, useSessionStore, type DocumentTab } from "../stores/session";
 import { documentEditorBridge } from "./documentEditorBridge";
 import { runAfterPendingSaves, saveDocumentTab } from "./documentWorkflows";
-import { inspectDroppedPath, type InspectDroppedPathError } from "./dropApi";
 import { checkDocumentFile } from "./externalChanges";
 import { refreshFolderContext } from "./folderContextWorkflows";
 import { prepareLinkUpdates } from "./linkUpdateWorkflows";
@@ -43,11 +46,6 @@ import type { EntryMove } from "./movedLinks";
 import { activateNamedFolder } from "./namedFolderWorkflows";
 import { notifyOpenMarkdownFileError, openMarkdownFileAtPath } from "./openSession";
 import { confirmDiscardTabChanges } from "./unsavedChanges";
-import {
-  listOtherDrafts,
-  notifyDocumentsMoved,
-  notifyDocumentsRemoved,
-} from "./windowDocumentsApi";
 
 interface EntryFailure {
   entry: NavigatorEntry;
@@ -110,9 +108,9 @@ const applyMove = async (path: string, nextPath: string, drawingVersions?: [stri
   useArticleNavigatorStore
     .getState()
     .moveDirectoryPaths(path, nextPath, getFolderContextPath() ?? undefined);
-  await notifyDocumentsMoved(path, nextPath, drawingVersions).catch((error) =>
-    handleUnexpectedError(error, "notifyDocumentsMoved"),
-  );
+  await sessionPlatform
+    .notifyDocumentsMoved(path, nextPath, drawingVersions)
+    .catch((error) => handleUnexpectedError(error, "notifyDocumentsMoved"));
 };
 
 export const renameFolderEntry = async (
@@ -179,7 +177,7 @@ const sameDirectoryName = (a: string, b: string) =>
 const otherDrafts = async (affected: (path: string) => boolean) => {
   const paths: string[] = [];
   const parked = new Map<string, string>();
-  for (const { path, contextId } of await listOtherDrafts()) {
+  for (const { path, contextId } of await sessionPlatform.listOtherDrafts()) {
     if (!affected(path)) continue;
     paths.push(path);
     if (contextId) parked.set(contextId, path);
@@ -253,13 +251,8 @@ export const confirmClipboardCopy = (entries: NavigatorEntry[]) =>
     entries.some(({ path }) => isSameOrParentPath(path, documentPath)),
   );
 
-export const duplicateFolderEntries = async (
-  entries: NavigatorEntry[],
-  control: DuplicateControl,
-) => {
-  const { copied, failures } = await copyFolderEntries(entries, control);
-  return { copied, failures };
-};
+export const duplicateFolderEntries = (entries: NavigatorEntry[], control: DuplicateControl) =>
+  copyFolderEntries(entries, control);
 
 export const copyFolderEntries = async (
   selection: NavigatorEntry[] | { droppedPaths: string[] },
@@ -273,20 +266,38 @@ export const copyFolderEntries = async (
   const moving = destination?.move;
   const clipboardSequence = destination?.clipboardSequence;
   const completed = new PathSet();
+  const moves: EntryMove[] = [];
   const warnings: string[] = [];
-  const result = { copied, failures, skipped, cancelled: true, ...(moving && { warnings }) };
-  if (!folderPath) return result;
+  const unprocessed: string[] = [];
+  const result = (cancelled: boolean) => ({
+    copied,
+    failures,
+    skipped: [...skipped, ...unprocessed],
+    cancelled,
+    hasResults: copied.length > 0 || failures.length > 0 || skipped.length > 0,
+    moves,
+    warnings,
+  });
+  const importing = "droppedPaths" in selection;
+  const sources = importing ? selection.droppedPaths : selection.map(({ path }) => path);
+  const stopBeforeTransfer = (paths: string[]) => {
+    const failed = new PathSet(failures.map(({ entry }) => entry.path));
+    for (const path of new PathSet(paths)) {
+      if (!failed.has(path)) unprocessed.push(path);
+    }
+    return result(true);
+  };
+  if (!folderPath) return stopBeforeTransfer(sources);
   const { ignoredDirectories } = useSettingsStore.getState();
   const stopped = () =>
     control.signal.aborted || !isSameNullablePath(folderPath, getFolderContextPath());
-  const importing = "droppedPaths" in selection;
   const candidates: (NavigatorEntry & { drawingOwner?: string })[] = [];
   if (importing) {
-    if (!destination) return result;
-    for (const path of new PathSet(selection.droppedPaths)) {
-      if (stopped()) return result;
+    if (!destination) return stopBeforeTransfer(sources);
+    for (const path of new PathSet(sources)) {
+      if (stopped()) return stopBeforeTransfer(sources);
       try {
-        const item = await inspectDroppedPath({ path });
+        const item = await filePlatform.inspectDroppedPath({ path });
         candidates.push({
           kind: item.kind === "folder" ? "directory" : "file",
           path: item.path,
@@ -320,14 +331,12 @@ export const copyFolderEntries = async (
           ),
       )
     : selection;
-  if (!entries.length) {
-    result.cancelled = stopped();
-    return result;
-  }
+  if (!entries.length) return result(stopped());
   const selectedDirectories = entries
     .filter((entry) => entry.kind === "directory")
     .map((entry) => entry.path);
   const selectedPaths = (importing ? candidates : entries).map((entry) => entry.path);
+  const cancel = () => stopBeforeTransfer(entries.map(({ path }) => path));
   const run = (
     entry: NavigatorEntry,
     index: number,
@@ -335,7 +344,7 @@ export const copyFolderEntries = async (
     parent?: string,
     resolution?: CopyResolution,
   ) =>
-    duplicateFolderEntry(
+    documentProvider.transferEntry(
       {
         folderPath,
         path: entry.path,
@@ -368,18 +377,18 @@ export const copyFolderEntries = async (
   if (!moving) {
     try {
       for (const [index, entry] of entries.entries()) {
-        if (stopped()) return result;
+        if (stopped()) return cancel();
         if (entry.kind !== "directory" || !ignoredDirectories.length) continue;
         const outcome = await run(entry, index, "inspect").catch((error: unknown) => {
           failures.push({ entry, error });
           return null;
         });
         if (!outcome) {
-          if (!importing) return result;
+          if (!importing) return cancel();
           failedInspection.add(entry.path);
           continue;
         }
-        if (stopped() || outcome.kind === "cancelled") return result;
+        if (stopped() || outcome.kind === "cancelled") return cancel();
         if (outcome.kind === "ignored") {
           control.onProgress(null);
           const decision = await requestDecision({
@@ -390,7 +399,7 @@ export const copyFolderEntries = async (
             alternateLabel: t("session.duplicate.include"),
             cancelLabel: t("session.deleteEntry.cancel"),
           });
-          if (decision === "cancel") return result;
+          if (decision === "cancel") return cancel();
           include = decision === "alternate";
           break;
         }
@@ -414,17 +423,20 @@ export const copyFolderEntries = async (
       (!importing || clipboardSequence !== undefined) &&
       !(await confirmCopyContents(affected)))
   )
-    return result;
+    return cancel();
 
   const decisions = new Map<string, CopyChoice>();
-  const moves: EntryMove[] = [];
   const mode = moving ? "move" : include ? "include" : "exclude";
   const copy = async (entry: NavigatorEntry, index: number, parent?: string): Promise<boolean> => {
-    if (stopped()) return false;
+    const stop = () => {
+      unprocessed.push(entry.path);
+      return false;
+    };
+    if (stopped()) return stop();
     try {
       let outcome = await run(entry, index, mode, parent);
       if (outcome.kind === "conflict" && destination) {
-        if (stopped()) return false;
+        if (stopped()) return stop();
         const target = outcome.path;
         const protectedSource =
           entries.some(({ path }) => isSameOrParentPath(path, target)) ||
@@ -440,7 +452,7 @@ export const copyFolderEntries = async (
           choice = decision.choice;
           if (decision.applyAll) decisions.set(group, choice);
         }
-        if (stopped() || choice === "cancel") return false;
+        if (stopped() || choice === "cancel") return stop();
         if (choice === "skip") {
           skipped.push(entry.path);
           return true;
@@ -455,20 +467,27 @@ export const copyFolderEntries = async (
           outcome = await run(entry, index, mode, parent, { kind: choice });
         }
       }
-      if (outcome.kind === "skipped") skipped.push(entry.path);
       if (outcome.kind === "merge") {
         const before = skipped.length + failures.length;
-        for (const child of outcome.children) {
-          if (!(await copy(child, index, outcome.path))) return false;
+        for (const [position, child] of outcome.children.entries()) {
+          if (!(await copy(child, index, outcome.path))) {
+            for (const sibling of outcome.children.slice(position + 1))
+              unprocessed.push(sibling.path);
+            return false;
+          }
         }
         if (moving && before === skipped.length + failures.length) {
-          if (stopped()) return false;
+          if (stopped()) return stop();
           outcome = await run(entry, index, mode, parent, { kind: "finishMerge" });
         } else if (!outcome.children.length) skipped.push(entry.path);
       }
+      if (outcome.kind === "cancelled") return stop();
+      if (outcome.kind === "skipped") skipped.push(entry.path);
       if (outcome.kind === "copied") copied.push(outcome.path);
-      if (outcome.kind === "unchanged" && clipboardSequence !== undefined)
-        completed.add(entry.path);
+      if (outcome.kind === "unchanged") {
+        skipped.push(entry.path);
+        if (clipboardSequence !== undefined) completed.add(entry.path);
+      }
       if (outcome.kind === "moved") {
         moves.push({ from: entry.path, to: outcome.path });
         completed.add(entry.path);
@@ -487,14 +506,16 @@ export const copyFolderEntries = async (
       if (outcome.kind === "conflict") {
         failures.push({ entry, error: { kind: "alreadyExists", path: outcome.path } });
       }
-      return outcome.kind !== "cancelled";
+      return true;
     } catch (error) {
+      if (isFolderEntryError(error) && error.kind === "partialCopy" && error.completed)
+        copied.push(error.path);
       failures.push({ entry, error });
       return true;
     }
   };
 
-  await runAfterPendingSaves(async () => {
+  return runAfterPendingSaves(async () => {
     const planned =
       moving && destination
         ? entries
@@ -505,30 +526,35 @@ export const copyFolderEntries = async (
             }))
         : [];
     const update = await prepareLinkUpdates(folderPath, planned, false, stopped);
-    if (!update || stopped()) return;
-    result.cancelled = false;
+    if (!update || stopped()) return cancel();
+    let cancelled = false;
     try {
       for (const [index, entry] of entries.entries()) {
         if (failedInspection.has(entry.path)) continue;
         if (!(await copy(entry, index, destination?.parent))) {
-          result.cancelled = true;
+          cancelled = true;
+          for (const remaining of entries.slice(index + 1)) {
+            if (!failedInspection.has(remaining.path)) unprocessed.push(remaining.path);
+          }
           break;
         }
       }
     } finally {
       control.onProgress(null);
       if (moving && clipboardSequence !== undefined && completed.size) {
-        await folderClipboard({
-          kind: "finish",
-          sequence: clipboardSequence,
-          completed: [...completed],
-        }).catch(() => notifyError({ title: t("articleNavigator.clipboard.updateFailed") }));
+        await filePlatform
+          .folderClipboard({
+            kind: "finish",
+            sequence: clipboardSequence,
+            completed: [...completed],
+          })
+          .catch(() => notifyError({ title: t("articleNavigator.clipboard.updateFailed") }));
       }
     }
     await update(moves);
     if (copied.length || (destination && failures.length)) await refreshAfterFolderEntryChange();
+    return result(cancelled);
   });
-  return result;
 };
 
 const confirmDelete = (entries: NavigatorEntry[]) => {
@@ -562,8 +588,15 @@ export const deleteFolderEntries = async (entries: NavigatorEntry[]) => {
   const folderPath = getFolderContextPath();
   const removed: string[] = [];
   const failures: EntryFailure[] = [];
-  const result = { removed, failures };
-  if (!folderPath || !entries.length || !(await confirmDelete(entries))) return result;
+  const skipped = entries.map(({ path }) => path);
+  const result = { removed, failures, skipped, cancelled: true };
+  if (
+    !documentProvider.capabilities.recoverableRemoval ||
+    !folderPath ||
+    !entries.length ||
+    !(await confirmDelete(entries))
+  )
+    return result;
 
   const affected = entries.flatMap(({ path }) => getTabsInside(path));
   const approved = new Map(affected.map((tab) => [tab.id, tab.document]));
@@ -572,6 +605,8 @@ export const deleteFolderEntries = async (entries: NavigatorEntry[]) => {
   try {
     if (!(await confirmDiscardTabChanges(affected.map((tab) => tab.id)))) return result;
 
+    result.cancelled = false;
+    skipped.length = 0;
     const retained: string[] = [];
     const canClose = ({ document, id }: DocumentTab) =>
       document.status === "saved" &&
@@ -584,7 +619,7 @@ export const deleteFolderEntries = async (entries: NavigatorEntry[]) => {
           !isSameNullablePath(folderPath, getFolderContextPath()) ||
           !getTabsInside(path).every(canClose)
         ) {
-          failures.push({ entry, error: null });
+          skipped.push(path);
           continue;
         }
         try {
@@ -604,9 +639,9 @@ export const deleteFolderEntries = async (entries: NavigatorEntry[]) => {
           else if (tab.document.status === "saved") retained.push(tab.document.path);
         }
         useSessionStore.getState().closeTabs(closing);
-        await notifyDocumentsRemoved(path).catch((error) =>
-          handleUnexpectedError(error, "notifyDocumentsRemoved"),
-        );
+        await sessionPlatform
+          .notifyDocumentsRemoved(path)
+          .catch((error) => handleUnexpectedError(error, "notifyDocumentsRemoved"));
       }
 
       if (removed.length) await refreshAfterFolderEntryChange();

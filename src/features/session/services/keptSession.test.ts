@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyDrawing } from "@/features/document";
 import type { MilkdownEditorBridge } from "@/features/editor";
 import { useSettingsStore } from "@/features/preferences";
+import type { ReportWindowSessionArgs, RestoredWindowSession } from "@/features/storage";
 import type { Disposable } from "@/lib/lifecycle";
 import { toastManager } from "@/lib/toast";
 import {
@@ -22,7 +23,6 @@ import { getActiveTab, useSessionStore } from "../stores/session";
 import type { KeptSavedTab, KeptUntitledTab, KeptWindowState } from "../utils/keptWindowState";
 import { documentEditorBridge } from "./documentEditorBridge";
 import { followKeptSession, keepWindowSession, restoreKeptWindowSession } from "./keptSession";
-import type { ReportWindowSessionArgs, RestoredWindowSession } from "./keptSessionApi";
 
 const OTHER_MARKDOWN_PATH = `${TEST_NOTES_FOLDER_PATH}/plan.md`;
 const KEPT_METADATA = createFileMetadata({ sizeBytes: 12 });

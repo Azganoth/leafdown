@@ -3,12 +3,11 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FOLDER_CONTEXT_CHANGED_EVENT, FOLDER_CONTEXT_WATCH_ERROR_EVENT } from "@/features/desktop";
 import {
-  FOLDER_CONTEXT_CHANGED_EVENT,
-  FOLDER_CONTEXT_WATCH_ERROR_EVENT,
   type FolderContextChangedEventPayload,
   type FolderContextWatchErrorEventPayload,
-} from "@/features/folder-context";
+} from "@/features/storage";
 import { toastManager } from "@/lib/toast";
 import { createArticleTree, createFolderContext } from "@/test/factories/folderContext";
 import { setDefaultSession, setDefaultSettings } from "@/test/utils/appStores";

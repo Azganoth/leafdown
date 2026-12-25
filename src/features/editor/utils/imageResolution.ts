@@ -1,11 +1,7 @@
+import { documentProvider, type ResolveMarkdownImageTargetResult } from "@/features/storage";
 import { TaskLimiter } from "@/lib/async";
 import { CancellationToken, raceWithCancellation } from "@/lib/cancellation";
-import { toTauriAssetUrl } from "@/lib/url";
 
-import {
-  resolveMarkdownImageTarget,
-  type ResolveMarkdownImageTargetResult,
-} from "../services/markdownImageApi";
 import type { MarkdownReferenceContext } from "./markdownReferences";
 
 export type MarkdownImageResolution =
@@ -34,7 +30,7 @@ export const resolveMarkdownImage = async (
   const result = await imageResolutionTaskLimiter.run(
     () =>
       raceWithCancellation(cancellationToken, () =>
-        resolveMarkdownImageTarget({
+        documentProvider.resolveMarkdownImageTarget({
           allowOutsideFolder,
           documentPath,
           folderContextPath,
@@ -45,9 +41,10 @@ export const resolveMarkdownImage = async (
   );
 
   if (result.kind === "renderable") {
+    if (!documentProvider.capabilities.assetReads) return { kind: "unsupportedTarget" };
     return {
       ...result,
-      assetUrl: toTauriAssetUrl(result.path),
+      assetUrl: documentProvider.assetUrl(result.path),
     };
   }
 

@@ -7,9 +7,7 @@ import {
 } from "@/features/document";
 import {
   hasCompleteReplacementPlan,
-  preflightFolderReplacement,
   useFolderSearchStore,
-  writeFolderReplacementFiles,
   type FolderReplaceFilePlan,
   type FolderReplacementArgs,
   type FolderReplacementFile,
@@ -18,6 +16,7 @@ import {
   type FolderSearchFileResult,
   type FolderSearchResults,
 } from "@/features/folder-search";
+import { documentProvider } from "@/features/storage";
 import { requestDecision } from "@/lib/confirmation";
 import { handleUnexpectedError } from "@/lib/errors";
 import { t } from "@/lib/i18n";
@@ -182,7 +181,7 @@ const commit = async (
   setProgress("checking");
 
   const preflight = await sendInBatches(
-    preflightFolderReplacement,
+    (args) => documentProvider.preflightFolderReplacement(args),
     results.folderPath,
     planned.filter(isDiskFile).map(toReplacementFile),
   );
@@ -208,7 +207,7 @@ const commit = async (
     } else {
       try {
         const outcomes = await sendInBatches(
-          writeFolderReplacementFiles,
+          (args) => documentProvider.writeFolderReplacementFiles(args),
           results.folderPath,
           batch.map(toReplacementFile),
         );

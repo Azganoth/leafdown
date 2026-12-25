@@ -1,11 +1,8 @@
 import { isSameEncoding } from "@/features/document";
 import { getArticlePaths } from "@/features/folder-context";
-import {
-  readFolderSearchFiles,
-  writeFolderReplacementFiles,
-  type FolderSearchFileOutcome,
-} from "@/features/folder-search";
+import { type FolderSearchFileOutcome } from "@/features/folder-search";
 import { useSettingsStore } from "@/features/preferences";
+import { sessionPlatform, documentProvider } from "@/features/storage";
 import { requestConfirmation, requestDecision } from "@/lib/confirmation";
 import { t } from "@/lib/i18n";
 import { isSameOrParentPath, isSamePath, PathSet } from "@/lib/path";
@@ -23,7 +20,6 @@ import {
   type LinkEdit,
   type ResolvedLink,
 } from "./movedLinks";
-import { listOtherDrafts } from "./windowDocumentsApi";
 
 type Source = Extract<FolderSearchFileOutcome, { kind: "read" }>;
 interface Candidate {
@@ -38,7 +34,8 @@ interface Warning {
   reason: string;
 }
 
-const getDrafts = async () => new PathSet((await listOtherDrafts()).map(({ path }) => path));
+const getDrafts = async () =>
+  new PathSet((await sessionPlatform.listOtherDrafts()).map(({ path }) => path));
 const getTab = (path: string) => findTabByPath(useSessionStore.getState(), path);
 const unsafe = (path: string, file: Source, drafts: PathSet | null) => {
   const doc = getTab(path)?.document;
@@ -57,7 +54,7 @@ const unsafe = (path: string, file: Source, drafts: PathSet | null) => {
 };
 
 const readSources = (folderPath: string, paths: string[]) =>
-  readFolderSearchFiles({
+  documentProvider.readFolderSearchFiles({
     folderPath,
     files: paths.map((path) => ({ path, knownMetadata: null })),
   });
@@ -100,7 +97,7 @@ const writeEdits = async (
   if (unsafe(path, file, drafts) || unsafe(candidate.path, file, drafts))
     return t("session.links.unsafe");
   const tab = getTab(path);
-  const [outcome] = await writeFolderReplacementFiles({
+  const [outcome] = await documentProvider.writeFolderReplacementFiles({
     folderPath,
     files: [
       {
@@ -143,7 +140,13 @@ export const prepareLinkUpdates = async (
 ) => {
   const policy = useSettingsStore.getState().updateLinksOnMove;
   const context = useSessionStore.getState().folderContext;
-  if (!context || policy === "never" || planned.length === 0) return noUpdates;
+  if (
+    !documentProvider.capabilities.linkUpdates ||
+    !context ||
+    policy === "never" ||
+    planned.length === 0
+  )
+    return noUpdates;
   const paths = getArticlePaths(context.tree);
   const articles = new PathSet(paths);
   const projected = new PathSet(paths.map((path) => movedPath(path, planned)));

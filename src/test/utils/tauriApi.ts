@@ -1,41 +1,5 @@
 import { OPEN_WEBVIEW_DEVTOOLS_COMMAND } from "@/commands/actions/help";
-import { GET_DIAGNOSTICS_SUMMARY_COMMAND, type DiagnosticsSummary } from "@/features/diagnostics";
-import {
-  INSPECT_MARKDOWN_FILE_COMMAND,
-  OPEN_MARKDOWN_FILE_COMMAND,
-  SAVE_MARKDOWN_COPY_COMMAND,
-  SAVE_MARKDOWN_FILE_COMMAND,
-  UNWATCH_MARKDOWN_DOCUMENT_COMMAND,
-  WATCH_MARKDOWN_DOCUMENT_COMMAND,
-  WRITE_HTML_EXPORT_COMMAND,
-  type InspectMarkdownFileArgs,
-  type MarkdownFileState,
-  type OpenMarkdownFileArgs,
-  type OpenMarkdownFileResult,
-  type SaveMarkdownCopyArgs,
-  type SaveMarkdownFileArgs,
-  type SaveMarkdownFileResult,
-  type UnwatchMarkdownDocumentArgs,
-  type WatchMarkdownDocumentArgs,
-  type WriteHtmlExportArgs,
-} from "@/features/document/services/markdownDocumentApi";
-import {
-  FETCH_REMOTE_IMAGE_COMMAND,
-  READ_MARKDOWN_IMAGE_COMMAND,
-  RESOLVE_MARKDOWN_IMAGE_TARGET_COMMAND,
-  type FetchRemoteImageArgs,
-  type ReadMarkdownImageArgs,
-  type ResolveMarkdownImageTargetArgs,
-  type ResolveMarkdownImageTargetResult,
-} from "@/features/editor/services/markdownImageApi";
-import {
-  OPEN_MARKDOWN_LINK_TARGET_COMMAND,
-  RESOLVE_MARKDOWN_LINK_TARGET_COMMAND,
-  RESOLVE_WIKI_LINK_TARGET_COMMAND,
-  type OpenMarkdownLinkTargetArgs,
-  type ResolveMarkdownLinkTargetArgs,
-  type ResolveMarkdownLinkTargetResult,
-} from "@/features/editor/services/markdownLinkApi";
+import { INSPECT_DROPPED_PATH_COMMAND } from "@/features/desktop/services/dropApi";
 import {
   CREATE_ARTICLE_DIRECTORY_COMMAND,
   CREATE_FOLDER_FILE_COMMAND,
@@ -44,64 +8,100 @@ import {
   RENAME_FOLDER_ENTRY_COMMAND,
   SCAN_MARKDOWN_FOLDER_COMMAND,
   COPY_DESTINATION_DIRECTORY_COMMAND,
-  type CopyDirectoryArgs,
   DUPLICATE_FOLDER_ENTRY_COMMAND,
   FOLDER_CLIPBOARD_COMMAND,
-  type FolderClipboardAction,
-  type ClipboardFiles,
   TRASH_FOLDER_ENTRY_COMMAND,
   UNWATCH_MARKDOWN_FOLDER_COMMAND,
   WATCH_MARKDOWN_FOLDER_COMMAND,
-  type CreateArticleDirectoryArgs,
-  type CreateFolderFileArgs,
-  type FolderEntryResult,
-  type OpenMarkdownFolderArgs,
-  type OpenMarkdownFolderResult,
-  type RenameFolderEntryArgs,
-  type ScanMarkdownFolderArgs,
-  type ScanMarkdownFolderResult,
-  type DuplicateFolderEntryArgs,
-  type DuplicateOutcome,
-  type TrashFolderEntryArgs,
-  type UnwatchMarkdownFolderArgs,
-  type WatchMarkdownFolderArgs,
-} from "@/features/folder-context/services/folderContextApi";
+} from "@/features/desktop/services/folderContextApi";
 import {
   PREFLIGHT_FOLDER_REPLACEMENT_COMMAND,
   READ_FOLDER_SEARCH_FILES_COMMAND,
   WRITE_FOLDER_REPLACEMENT_FILES_COMMAND,
-  type FolderReplacementArgs,
-  type FolderReplacementOutcome,
-  type FolderSearchFileOutcome,
-  type ReadFolderSearchFilesArgs,
-} from "@/features/folder-search/services/folderSearchApi";
-import {
-  INSPECT_DROPPED_PATH_COMMAND,
-  type DroppedPath,
-  type InspectDroppedPathArgs,
-} from "@/features/session/services/dropApi";
+} from "@/features/desktop/services/folderSearchApi";
 import {
   CLEAR_KEPT_SESSION_COMMAND,
   REPORT_WINDOW_SESSION_COMMAND,
   RESTORE_WINDOW_SESSION_COMMAND,
-  type ReportWindowSessionArgs,
-  type RestoredWindowSession,
-} from "@/features/session/services/keptSessionApi";
-import { TAKE_LAUNCH_DOCUMENT_PATHS_COMMAND } from "@/features/session/services/launchDocumentApi";
-import { DECLINE_WINDOW_CLOSE_COMMAND } from "@/features/session/services/windowCloseApi";
+} from "@/features/desktop/services/keptSessionApi";
+import { TAKE_LAUNCH_DOCUMENT_PATHS_COMMAND } from "@/features/desktop/services/launchDocumentApi";
+import {
+  INSPECT_MARKDOWN_FILE_COMMAND,
+  OPEN_MARKDOWN_FILE_COMMAND,
+  SAVE_MARKDOWN_COPY_COMMAND,
+  SAVE_MARKDOWN_FILE_COMMAND,
+  UNWATCH_MARKDOWN_DOCUMENT_COMMAND,
+  WATCH_MARKDOWN_DOCUMENT_COMMAND,
+  WRITE_HTML_EXPORT_COMMAND,
+} from "@/features/desktop/services/markdownDocumentApi";
+import {
+  FETCH_REMOTE_IMAGE_COMMAND,
+  READ_MARKDOWN_IMAGE_COMMAND,
+  RESOLVE_MARKDOWN_IMAGE_TARGET_COMMAND,
+} from "@/features/desktop/services/markdownImageApi";
+import {
+  OPEN_MARKDOWN_LINK_TARGET_COMMAND,
+  RESOLVE_MARKDOWN_LINK_TARGET_COMMAND,
+  RESOLVE_WIKI_LINK_TARGET_COMMAND,
+} from "@/features/desktop/services/markdownLinkApi";
+import { DECLINE_WINDOW_CLOSE_COMMAND } from "@/features/desktop/services/windowCloseApi";
 import {
   CLAIM_WINDOW_DOCUMENT_COMMAND,
   LIST_OTHER_DRAFTS_COMMAND,
-  type OtherDraft,
   NOTIFY_DOCUMENTS_MOVED_COMMAND,
   NOTIFY_DOCUMENTS_REMOVED_COMMAND,
   SET_WINDOW_DOCUMENTS_COMMAND,
-  type ClaimWindowDocumentArgs,
-  type ClaimWindowDocumentResult,
-  type DocumentPathPayload,
-  type DocumentsMovedPayload,
-  type SetWindowDocumentsArgs,
-} from "@/features/session/services/windowDocumentsApi";
+} from "@/features/desktop/services/windowDocumentsApi";
+import { GET_DIAGNOSTICS_SUMMARY_COMMAND, type DiagnosticsSummary } from "@/features/diagnostics";
+import type {
+  ReportWindowSessionArgs,
+  RestoredWindowSession,
+  OtherDraft,
+  ClaimWindowDocumentArgs,
+  ClaimWindowDocumentResult,
+  DocumentPathPayload,
+  DocumentsMovedPayload,
+  SetWindowDocumentsArgs,
+  InspectMarkdownFileArgs,
+  MarkdownFileState,
+  OpenMarkdownFileArgs,
+  OpenMarkdownFileResult,
+  SaveCopySnapshot,
+  SaveMarkdownFileArgs,
+  SaveMarkdownFileResult,
+  UnwatchMarkdownDocumentArgs,
+  WatchMarkdownDocumentArgs,
+  WriteHtmlExportArgs,
+  FetchRemoteImageArgs,
+  ReadMarkdownImageArgs,
+  ResolveMarkdownImageTargetArgs,
+  ResolveMarkdownImageTargetResult,
+  OpenMarkdownLinkTargetArgs,
+  ResolveMarkdownLinkTargetArgs,
+  ResolveMarkdownLinkTargetResult,
+  CopyDirectoryArgs,
+  FolderClipboardAction,
+  ClipboardFiles,
+  CreateArticleDirectoryArgs,
+  CreateFolderFileArgs,
+  FolderEntryResult,
+  OpenMarkdownFolderArgs,
+  OpenMarkdownFolderResult,
+  RenameFolderEntryArgs,
+  ScanMarkdownFolderArgs,
+  ScanMarkdownFolderResult,
+  TransferRequest,
+  TransferOutcome,
+  TrashFolderEntryArgs,
+  UnwatchMarkdownFolderArgs,
+  WatchMarkdownFolderArgs,
+  FolderReplacementArgs,
+  FolderReplacementOutcome,
+  FolderSearchFileOutcome,
+  ReadFolderSearchFilesArgs,
+  DroppedPath,
+  InspectDroppedPathArgs,
+} from "@/features/storage";
 import { CHECK_FOR_UPDATES_COMMAND, type UpdateCheck } from "@/features/updates";
 
 import {
@@ -114,7 +114,7 @@ import {
 interface TauriApiCommandArgs {
   inspectDroppedPath: InspectDroppedPathArgs;
   openMarkdownFile: OpenMarkdownFileArgs;
-  saveMarkdownCopy: SaveMarkdownCopyArgs;
+  saveMarkdownCopy: { request: SaveCopySnapshot };
   saveMarkdownFile: SaveMarkdownFileArgs;
   inspectMarkdownFile: InspectMarkdownFileArgs;
   watchMarkdownDocument: WatchMarkdownDocumentArgs;
@@ -129,7 +129,7 @@ interface TauriApiCommandArgs {
   renameFolderEntry: RenameFolderEntryArgs;
   copyDestinationDirectory: CopyDirectoryArgs;
   folderClipboard: { action: FolderClipboardAction };
-  duplicateFolderEntry: DuplicateFolderEntryArgs;
+  duplicateFolderEntry: { operationId: string; request: TransferRequest };
   trashFolderEntry: TrashFolderEntryArgs;
   resolveMarkdownImageTarget: ResolveMarkdownImageTargetArgs;
   fetchRemoteImage: FetchRemoteImageArgs;
@@ -174,7 +174,7 @@ interface TauriApiCommandResults {
   renameFolderEntry: FolderEntryResult;
   copyDestinationDirectory: string;
   folderClipboard: ClipboardFiles | null;
-  duplicateFolderEntry: DuplicateOutcome;
+  duplicateFolderEntry: TransferOutcome;
   trashFolderEntry: void;
   resolveMarkdownImageTarget: ResolveMarkdownImageTargetResult;
   fetchRemoteImage: ArrayBuffer;

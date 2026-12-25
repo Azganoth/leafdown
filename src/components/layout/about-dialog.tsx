@@ -1,5 +1,4 @@
 import { getVersion } from "@tauri-apps/api/app";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLinkIcon, ScaleIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -14,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { filePlatform } from "@/features/storage";
 import { notifyOperationFailure } from "@/lib/errors";
 import { localizer, useLocalization } from "@/lib/i18n";
 
@@ -27,7 +27,7 @@ interface AboutDialogProps {
 
 const openExternal = async (url: string) => {
   try {
-    await openUrl(url);
+    await filePlatform.openUrl(url);
   } catch (error) {
     notifyOperationFailure(localizer.current.t("about.openLinkFailed"), error, "about.openUrl");
   }

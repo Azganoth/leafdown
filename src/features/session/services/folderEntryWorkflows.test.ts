@@ -289,6 +289,23 @@ describe("folder entry workflows", () => {
 
   const control = () => ({ signal: new AbortController().signal, onProgress: vi.fn() });
 
+  it.each([true, false])(
+    "counts a recovered copy only when the provider completed publication (%s)",
+    async (completed) => {
+      setDefaultSession({ folderContext });
+      const path = TEST_NOTES_FOLDER_PATH + "/readme - Copy.md";
+      const error = { kind: "partialCopy", path, remainingPath: path + ".backup", completed };
+      mockFolderEntryCommands({ duplicateFolderEntry: () => Promise.reject(error) });
+      const result = await duplicateFolderEntries([entries[1]], control());
+      expect(result).toMatchObject({
+        copied: completed ? [path] : [],
+        failures: [{ entry: entries[1], error }],
+        skipped: [],
+        cancelled: false,
+      });
+    },
+  );
+
   it.each(["cancel", "alternate", "confirm"] as const)(
     "handles %s for a nested drawing and dirty text before copying",
     async (decision) => {
@@ -349,6 +366,11 @@ describe("folder entry workflows", () => {
       await expect(duplicateFolderEntries([entries[1]], control())).resolves.toEqual({
         copied: [],
         failures: [],
+        skipped: [entries[1].path],
+        cancelled: true,
+        hasResults: false,
+        moves: [],
+        warnings: [],
       });
       expect(countTauriApiCalls("duplicateFolderEntry")).toBe(0);
       expect(useSessionStore.getState().activeDocument?.isDirty).toBe(true);
@@ -425,7 +447,13 @@ describe("folder entry workflows", () => {
     expect(
       getLastTauriApiArgs("duplicateFolderEntry")?.request.destination?.protectedPaths,
     ).toEqual([]);
-    expect(result).toMatchObject({ copied: [path], cancelled: true, failures: [] });
+    expect(result).toMatchObject({
+      moves: [{ from: entries[0].path, to: path }],
+      copied: [path],
+      skipped: [entries[1].path],
+      cancelled: true,
+      failures: [],
+    });
     expect(requestDecision).not.toHaveBeenCalled();
     expect(countTauriApiCalls("saveMarkdownFile")).toBe(0);
     expect(countTauriApiCalls("notifyDocumentsMoved")).toBe(1);
@@ -480,6 +508,7 @@ describe("folder entry workflows", () => {
       resolve: vi.fn(),
     });
     expect(result.failures).toEqual([{ entry: entries[1], error }]);
+    expect(result.skipped).toEqual([entries[0].path]);
     expect(result.copied).toEqual([]);
     expect(countTauriApiCalls("notifyDocumentsMoved")).toBe(0);
     expect(useSessionStore.getState().activeDocument).toEqual(doc);
@@ -532,8 +561,11 @@ describe("folder entry workflows", () => {
     expect(progressResets).toEqual([3, 3]);
     expect(resolve).toHaveBeenCalledTimes(3);
     expect(result).toEqual({
+      hasResults: true,
+      moves: [],
+      warnings: [],
       copied: [path + "/a", path + "/b"],
-      skipped: [children[2].path],
+      skipped: [children[2].path, children[4].path, children[5].path, entries[1].path],
       failures: [{ entry: children[3], error: failed }],
       cancelled: true,
     });
@@ -603,7 +635,10 @@ describe("folder entry workflows", () => {
         }),
       ).resolves.toEqual({
         copied: [parent + "/cover.png"],
-        skipped: [],
+        hasResults: true,
+        moves: [],
+        warnings: [],
+        skipped: [directory, extra],
         cancelled: true,
         failures: [
           {
@@ -715,7 +750,15 @@ describe("folder entry workflows", () => {
         parent: TEST_NOTES_FOLDER_PATH,
         resolve: vi.fn(),
       }),
-    ).resolves.toEqual({ copied: [imported], skipped: [ignored], failures: [], cancelled: false });
+    ).resolves.toEqual({
+      hasResults: true,
+      moves: [],
+      warnings: [],
+      copied: [imported],
+      skipped: [ignored],
+      failures: [],
+      cancelled: false,
+    });
     expect(requestDecision).toHaveBeenCalledOnce();
     expect(countTauriApiCalls("duplicateFolderEntry")).toBe(3);
   });
@@ -746,8 +789,13 @@ describe("folder entry workflows", () => {
         control(),
       ),
     ).resolves.toEqual({
+      hasResults: true,
+      moves: [],
+      warnings: [],
       copied: [CREATED_ARTICLE_PATH],
       failures: [{ entry: entries[0], error: failure }],
+      skipped: ["C:/Notes/a.txt", "C:/Notes/b.txt"],
+      cancelled: true,
     });
     expect(countTauriApiCalls("duplicateFolderEntry")).toBe(4);
     expect(countTauriApiCalls("scanMarkdownFolder")).toBe(1);
@@ -822,7 +870,12 @@ describe("folder entry workflows", () => {
     ];
     setDefaultSession({ folderContext, documents, activeIndex: 1 });
     vi.mocked(requestConfirmation).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    await expect(deleteFolderEntries([...entries])).resolves.toEqual({ removed: [], failures: [] });
+    await expect(deleteFolderEntries([...entries])).resolves.toEqual({
+      removed: [],
+      failures: [],
+      skipped: entries.map(({ path }) => path),
+      cancelled: true,
+    });
     expect(requestConfirmation).toHaveBeenCalledTimes(2);
     expect(requestConfirmation).toHaveBeenNthCalledWith(
       1,
@@ -856,6 +909,8 @@ describe("folder entry workflows", () => {
         path === TEST_NESTED_DIRECTORY_PATH ? Promise.reject(error) : undefined,
     });
     await expect(deleteFolderEntries([...entries])).resolves.toEqual({
+      cancelled: false,
+      skipped: [],
       removed: [TEST_MARKDOWN_FILE_PATH],
       failures: [{ entry: entries[0], error }],
     });
@@ -877,6 +932,8 @@ describe("folder entry workflows", () => {
         path === TEST_MARKDOWN_FILE_PATH ? Promise.reject(error) : undefined,
     });
     await expect(deleteFolderEntries([...entries])).resolves.toEqual({
+      cancelled: false,
+      skipped: [],
       removed: entries.map((entry) => entry.path),
       failures: [{ entry: entries[1], error }],
     });
@@ -893,7 +950,9 @@ describe("folder entry workflows", () => {
     });
     await expect(deleteFolderEntries([...entries])).resolves.toMatchObject({
       removed: [TEST_NESTED_DIRECTORY_PATH],
-      failures: [{ entry: entries[1] }],
+      failures: [],
+      skipped: [entries[1].path],
+      cancelled: false,
     });
     expect(countTauriApiCalls("trashFolderEntry")).toBe(1);
     expect(useSessionStore.getState().activeDocument?.isDirty).toBe(true);
@@ -942,7 +1001,12 @@ describe("folder entry workflows", () => {
 
     await expect(
       deleteFolderEntries([{ path: TEST_MARKDOWN_FILE_PATH, kind: "file" }]),
-    ).resolves.toEqual({ removed: [], failures: [] });
+    ).resolves.toEqual({
+      removed: [],
+      failures: [],
+      skipped: [TEST_MARKDOWN_FILE_PATH],
+      cancelled: true,
+    });
 
     expect(countTauriApiCalls("trashFolderEntry")).toBe(0);
     expect(countTauriApiCalls("notifyDocumentsRemoved")).toBe(0);
@@ -958,7 +1022,12 @@ describe("folder entry workflows", () => {
 
     await expect(
       deleteFolderEntries([{ path: TEST_NESTED_DIRECTORY_PATH, kind: "directory" }]),
-    ).resolves.toEqual({ removed: [], failures: [] });
+    ).resolves.toEqual({
+      removed: [],
+      failures: [],
+      skipped: [TEST_NESTED_DIRECTORY_PATH],
+      cancelled: true,
+    });
 
     expect(requestConfirmation).toHaveBeenCalledTimes(2);
     expect(countTauriApiCalls("trashFolderEntry")).toBe(0);
@@ -975,7 +1044,12 @@ describe("folder entry workflows", () => {
 
     await expect(
       deleteFolderEntries([{ path: TEST_NESTED_DIRECTORY_PATH, kind: "directory" }]),
-    ).resolves.toEqual({ removed: [TEST_NESTED_DIRECTORY_PATH], failures: [] });
+    ).resolves.toEqual({
+      cancelled: false,
+      skipped: [],
+      removed: [TEST_NESTED_DIRECTORY_PATH],
+      failures: [],
+    });
 
     expect(getLastTauriApiArgs("trashFolderEntry")).toEqual({
       directory: true,
@@ -1006,7 +1080,12 @@ describe("folder entry workflows", () => {
 
     await expect(
       deleteFolderEntries([{ path: TEST_NESTED_DIRECTORY_PATH, kind: "directory" }]),
-    ).resolves.toEqual({ removed: [TEST_NESTED_DIRECTORY_PATH], failures: [] });
+    ).resolves.toEqual({
+      cancelled: false,
+      skipped: [],
+      removed: [TEST_NESTED_DIRECTORY_PATH],
+      failures: [],
+    });
 
     expect(requestConfirmation).toHaveBeenCalledTimes(2);
     expect(requestConfirmation).toHaveBeenLastCalledWith(
@@ -1028,7 +1107,12 @@ describe("folder entry workflows", () => {
 
     await expect(
       deleteFolderEntries([{ path: TEST_NESTED_MARKDOWN_FILE_PATH, kind: "file" }]),
-    ).resolves.toEqual({ removed: [TEST_NESTED_MARKDOWN_FILE_PATH], failures: [] });
+    ).resolves.toEqual({
+      cancelled: false,
+      skipped: [],
+      removed: [TEST_NESTED_MARKDOWN_FILE_PATH],
+      failures: [],
+    });
 
     expect(requestConfirmation).toHaveBeenCalledOnce();
     expect(useSessionStore.getState().activeDocument).toEqual(activeDocument);

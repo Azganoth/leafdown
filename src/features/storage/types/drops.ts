@@ -1,7 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
-
-export const INSPECT_DROPPED_PATH_COMMAND = "inspect_dropped_path";
-
 export interface InspectDroppedPathArgs {
   path: string;
 }
@@ -16,6 +12,3 @@ export type InspectDroppedPathError =
   | { kind: "missingPath"; path: string }
   | { kind: "permissionDenied"; path: string; message: string }
   | { kind: "metadataFailed"; path: string; message: string };
-
-export const inspectDroppedPath = ({ path }: InspectDroppedPathArgs) =>
-  invoke<DroppedPath>(INSPECT_DROPPED_PATH_COMMAND, { path });

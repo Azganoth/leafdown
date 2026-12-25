@@ -6,14 +6,11 @@ export type {
   FolderReplaceStaleFile,
 } from "./services/folderReplaceReport";
 export {
-  preflightFolderReplacement,
-  readFolderSearchFiles,
   type FolderSearchFileOutcome,
-  writeFolderReplacementFiles,
   type FolderReplacementArgs,
   type FolderReplacementFile,
   type FolderReplacementOutcome,
-} from "./services/folderSearchApi";
+} from "@/features/storage";
 export {
   FOLDER_SEARCH_MATCH_LIMIT,
   FolderSearchEngine,

@@ -22,6 +22,8 @@ function ContextMenuTrigger({ className, ...props }: ContextMenuPrimitive.Trigge
   );
 }
 
+const TITLEBAR_HEIGHT = 32;
+
 function ContextMenuContent({
   className,
   align = "start",
@@ -35,6 +37,7 @@ function ContextMenuContent({
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Positioner
         className="isolate z-50 outline-none"
+        collisionPadding={{ top: TITLEBAR_HEIGHT + 4, right: 4, bottom: 4, left: 4 }}
         align={align}
         alignOffset={alignOffset}
         side={side}

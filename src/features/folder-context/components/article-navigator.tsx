@@ -1831,7 +1831,7 @@ function ArticleNavigatorTreeItem({
             "active-item-marker h-8 w-full justify-start gap-1 rounded-md pr-2 text-[0.8125rem]/5 font-normal [--active-item-font-weight:var(--font-weight-normal)] hover:bg-muted/70 aria-expanded:bg-transparent aria-expanded:text-inherit dark:aria-expanded:bg-transparent",
             cut && "opacity-60",
             isUnsupportedFile && "text-muted-foreground hover:text-muted-foreground",
-            dropTarget && "outline-2 -outline-offset-2 outline-primary",
+            dropTarget && "outline-2 -outline-offset-2 outline-primary outline-solid",
           )}
           data-active={row.kind === "file" ? row.isActive : undefined}
           data-navigator-path={row.kind === "draft" ? undefined : row.path}

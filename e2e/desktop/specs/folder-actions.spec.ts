@@ -168,6 +168,8 @@ describe("desktop article navigator actions", () => {
     const notesPath = path.join(folder, "notes");
     const planPath = path.join(folder, "plan.md");
     const roadmapPath = path.join(folder, "roadmap.md");
+    const incoming = path.join(folder, "notes", "links.md");
+    await writeFile(incoming, "[Plan](../plan.md#start)\r\n");
 
     await openRecentPath(folder);
     await expect($('[data-testid=active-document-host] [contenteditable="true"]')).toHaveText(
@@ -206,6 +208,15 @@ describe("desktop article navigator actions", () => {
     await chooseMenuItem("Rename");
     await replaceName("File name", "plan", "roadmap");
     await browser.keys("Enter");
+    await $('[role="dialog"] summary').click();
+    await expect($('[role="dialog"] pre')).toHaveText(
+      expect.stringContaining("../roadmap.md#start"),
+    );
+    expect(await exists(planPath)).toBe(true);
+    await $("aria/Update links").click();
+    await browser.waitUntil(
+      async () => (await readFile(incoming, "utf8")) === "[Plan](../roadmap.md#start)\r\n",
+    );
 
     await waitForPath(roadmapPath, true);
     await waitForPath(planPath, false);
@@ -264,7 +275,7 @@ describe("desktop article navigator actions", () => {
     );
 
     await browser.pause(WATCHER_SETTLE_MS);
-    expect(await treeItemNames()).toEqual(["notes", "idea.md", "readme.md"]);
+    expect(await treeItemNames()).toEqual(["notes", "idea.md", "links.md", "readme.md"]);
     expect(await restoreFromRecycleBin(path.join(notesPath, "archive"))).toBe("restored");
     await waitForPath(path.join(notesPath, "archive"), true);
 

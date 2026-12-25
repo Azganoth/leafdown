@@ -37,6 +37,8 @@ import { runAfterPendingSaves, saveDocumentTab } from "./documentWorkflows";
 import { inspectDroppedPath, type InspectDroppedPathError } from "./dropApi";
 import { checkDocumentFile } from "./externalChanges";
 import { refreshFolderContext } from "./folderContextWorkflows";
+import { prepareLinkUpdates } from "./linkUpdateWorkflows";
+import type { EntryMove } from "./movedLinks";
 import { activateNamedFolder } from "./namedFolderWorkflows";
 import { notifyOpenMarkdownFileError, openMarkdownFileAtPath } from "./openSession";
 import { confirmDiscardTabChanges } from "./unsavedChanges";
@@ -135,6 +137,19 @@ export const renameFolderEntry = async (
       return null;
     }
 
+    const stopped = () => !isSameNullablePath(folderPath, getFolderContextPath());
+    const filename =
+      kind === "file" && isArticle(path) && !extensionOf(name)
+        ? name + previous.slice(previous.lastIndexOf("."))
+        : name;
+    const target = childPath(getPathParts(path).parent, filename);
+    const update = await prepareLinkUpdates(
+      folderPath,
+      previous === filename ? [] : [{ from: path, to: target }],
+      true,
+      stopped,
+    );
+    if (!update || stopped()) return null;
     const { path: nextPath, drawingVersions } = await renameFolderContextEntry({
       directory: kind === "directory",
       folderPath,
@@ -144,12 +159,16 @@ export const renameFolderEntry = async (
 
     if (nextPath !== path) {
       await applyMove(path, nextPath, drawingVersions);
+      await update([{ from: path, to: nextPath }]);
       await refreshAfterFolderEntryChange();
     }
 
     return nextPath;
   });
 };
+
+const childPath = (parent: string, name: string) =>
+  parent.replace(/[\\/]$/u, "") + (parent.includes("\\") ? "\\" : "/") + name;
 
 // The Rust scanner folds only ASCII case on Windows.
 const foldAscii = (name: string) => name.replace(/[A-Z]/gu, (letter) => letter.toLowerCase());
@@ -384,6 +403,7 @@ export const copyFolderEntries = async (
   if (stopped() || (!moving && !importing && !(await confirmCopyContents(affected)))) return result;
 
   const decisions = new Map<string, CopyChoice>();
+  const moves: EntryMove[] = [];
   const mode = moving ? "move" : include ? "include" : "exclude";
   const copy = async (entry: NavigatorEntry, index: number, parent?: string): Promise<boolean> => {
     if (stopped()) return false;
@@ -434,6 +454,7 @@ export const copyFolderEntries = async (
       }
       if (outcome.kind === "copied") copied.push(outcome.path);
       if (outcome.kind === "moved") {
+        moves.push({ from: entry.path, to: outcome.path });
         completed.add(entry.path);
         copied.push(outcome.path);
         await applyMove(entry.path, outcome.path, outcome.drawingVersions ?? undefined);
@@ -458,6 +479,17 @@ export const copyFolderEntries = async (
   };
 
   await runAfterPendingSaves(async () => {
+    const planned =
+      moving && destination
+        ? entries
+            .filter(({ path }) => !isSamePath(getPathParts(path).parent, destination.parent))
+            .map(({ path }) => ({
+              from: path,
+              to: childPath(destination.parent, getPathParts(path).name),
+            }))
+        : [];
+    const update = await prepareLinkUpdates(folderPath, planned, false, stopped);
+    if (!update || stopped()) return;
     result.cancelled = false;
     try {
       for (const [index, entry] of entries.entries()) {
@@ -470,6 +502,7 @@ export const copyFolderEntries = async (
     } finally {
       control.onProgress(null);
     }
+    await update(moves);
     if (copied.length || (destination && failures.length)) await refreshAfterFolderEntryChange();
   });
   return result;

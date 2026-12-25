@@ -179,6 +179,8 @@ Another term
 
 Wiki links target Markdown files relative to the saved document. Add a heading fragment to jump to the first exact matching heading, and a pipe to change the displayed label. Missing targets stay unresolved; they do not create files.
 
+When you [move or rename files](file-and-folder-workflows.md), Leafdown can update the path while keeping the heading and label. Include the extension to distinguish files such as `Plan.md` and `Plan.markdown`. Leafdown skips ambiguous names during link updates.
+
 To copy a wiki link to a compatible file, choose **Copy as > Wiki link** in the article navigator. Leafdown includes the relative path and file extension so the link points to the chosen file when names repeat.
 
 ```text example=leafdown

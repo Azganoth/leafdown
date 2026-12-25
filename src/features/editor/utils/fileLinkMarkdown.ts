@@ -44,7 +44,7 @@ export const prepareMarkdownFileLink = (
     ).trimEnd();
 };
 
-const WIKI_PARSE_OPTIONS = {
+export const FILE_LINK_PARSE_OPTIONS = {
   extensions: [mathSyntax, citationSyntax, gfm()],
   mdastExtensions: [mathFromMarkdown, citationFromMarkdown, gfmFromMarkdown()],
 };
@@ -73,7 +73,7 @@ export const formatWikiFileLinks = (paths: string[], documentPath: string | null
   const markdown = sources.join("\n");
   if (links.every(({ plain }) => plain)) return markdown;
 
-  const tree = fromMarkdown(markdown, WIKI_PARSE_OPTIONS) as MarkdownNode;
+  const tree = fromMarkdown(markdown, FILE_LINK_PARSE_OPTIONS) as MarkdownNode;
   transformWikiLinks(tree, markdown);
   const nodes =
     tree.children

@@ -60,6 +60,12 @@ export {
 } from "./utils/createMilkdownEditor";
 export type { MarkdownReferenceContext } from "./utils/markdownReferences";
 export { prepareMarkdownFileLink, formatWikiFileLinks } from "./utils/fileLinkMarkdown";
+export {
+  readLinkDestinations,
+  writeLinkDestination,
+  type LinkDestination,
+} from "./utils/linkDestinations";
+export { resolveMarkdownLinkTarget, resolveWikiLinkTarget } from "./services/markdownLinkApi";
 export type { DocumentReplacementPlan } from "./utils/textReplacement";
 export {
   createMarkdownSearchTextParser,

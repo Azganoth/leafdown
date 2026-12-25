@@ -83,7 +83,7 @@ The top-level menu also lets you search, replace, sort articles, show all files,
 
 Right-click a row or press `Shift+F10` or `Menu` on it for more actions.
 
-- **Rename** (`F2`) selects the name before the extension. Changing an asset’s extension asks for confirmation and leaves its contents unchanged. Other files' links are not rewritten.
+- **Rename** (`F2`) selects the name before the extension. Changing an asset’s extension asks for confirmation and leaves its contents unchanged.
 - **Delete:** Confirm before moving an entry to the system Recycle Bin or Trash. Leafdown does not permanently delete it on its own.
 - **Open file location / Open folder location:** Reveal it in the system file manager.
 - **Copy as:** Copy the filename or folder name, **Path** for the absolute path, or **Relative path** for a path from the open folder. The root menu has **Copy path**.
@@ -108,9 +108,17 @@ Folders include hidden files and assets, even with **Show all files** off. Leafd
 
 Right-click one or more entries and choose **Move to…**. Search for the destination, use **Browse…** to go outside the project, or choose **New folder**. Check the destination and choose **Move**. Choosing the original folder leaves the item where it is.
 
-Your open tabs, unsaved text and drawings, bookmarks and saved revisions follow the move. The current project stays open even when you move an item outside it. Folders include hidden and ignored files. Check relative links afterwards because moving files leaves link text unchanged.
+Your open tabs, unsaved text and drawings, bookmarks and saved revisions follow the move. The current project stays open even when you move an item outside it. Folders include hidden and ignored files.
 
 If names collide, choose **Keep both**, **Skip**, or **Merge** for folders. **Replace** is available only for eligible files. **Cancel** stops further moves. Check the results before trying again. If both locations still contain files, compare them before deleting anything.
+
+### Review link changes
+
+Move or rename a file, image or folder in the navigator. Leafdown checks saved Markdown in the current folder for links to the items and for relative paths inside moved articles. For example, moving a note into a subfolder can change `![Map](map.png)` to `![Map](../map.png)`. Moving both together keeps the original link.
+
+Choose **Review changes…** to compare destinations by document. **Cancel** leaves everything in place. Choose **Update links** to proceed with the edits, or **Move without updating** or **Rename without updating** to keep the original text. Change this choice under **File > Preferences... > General > Update links when moving or renaming files**.
+
+Save drafts first if you want their links updated. Leafdown skips documents with unsaved changes, documents open in other windows, files opened with a different encoding and files that changed during review. Check the reported paths if a target was missing, a wiki name matched several extensions, or only part of a move succeeded. Check links outside the project and in ignored folders yourself. Copying files and moving them in another app leave links alone.
 
 ### Copy to another folder
 

@@ -47,6 +47,22 @@ const MVP_SETTINGS_BY_TAB = {
 const POST_MVP_SETTINGS = ["Render/editor theme"];
 
 describe("preferences-dialog", () => {
+  it("offers all three link update policies from General", async () => {
+    setDefaultSettings();
+    const { user } = renderWithUser(<PreferencesDialog open onOpenChange={vi.fn()} />);
+    const control = screen.getByRole("group", {
+      name: "Update links when moving or renaming files",
+    });
+    expect(within(control).getByRole("button", { name: "Ask every time" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    for (const value of ["Always", "Never"]) {
+      await user.click(within(control).getByRole("button", { name: value }));
+      expect(useSettingsStore.getState().updateLinksOnMove).toBe(value.toLowerCase());
+    }
+  });
+
   it("clears local document history only after confirmation", async () => {
     const { user } = renderWithUser(<PreferencesDialog open onOpenChange={vi.fn()} />);
     await user.click(screen.getByRole("tab", { name: "Files" }));

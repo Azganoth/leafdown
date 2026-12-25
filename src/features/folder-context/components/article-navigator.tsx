@@ -4,6 +4,8 @@ import {
   LinkIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  ClipboardPasteIcon,
+  ScissorsIcon,
   CopyIcon,
   CopyPlusIcon,
   ExternalLinkIcon,
@@ -100,6 +102,7 @@ import {
 import { isMacPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
+import { useNavigatorClipboard } from "../hooks/useNavigatorClipboard";
 import { useNavigatorDrag, type PrepareLinkDrop } from "../hooks/useNavigatorDrag";
 import type { FolderContextState } from "../services/folderContext";
 import type {
@@ -175,11 +178,12 @@ export interface ArticleNavigatorEntryActions extends NavigatorCopyActions {
     control: DuplicateControl,
     destination: CopyDestination,
   ) => Promise<string[] | void>;
+  confirmClipboardCopy?: (entries: NavigatorEntry[]) => Promise<boolean>;
   importEntries?: (
     paths: string[],
     control: DuplicateControl,
     destination: CopyDestination,
-  ) => Promise<void>;
+  ) => Promise<string[] | void>;
   duplicateEntries: (entries: NavigatorEntry[], control: DuplicateControl) => Promise<string[]>;
   deleteEntries: (entries: NavigatorEntry[]) => Promise<string[]>;
   openExternally: (folderPath: string, path: string) => void;
@@ -363,14 +367,6 @@ export function ArticleNavigator({
     : menuTarget.kind === "root"
       ? []
       : [menuTarget];
-  const copyMenu = actions && copyEntries.length > 0 && (
-    <NavigatorCopyMenu
-      actions={actions}
-      documentPath={activeArticlePath}
-      entries={copyEntries}
-      folderPath={folderContext.path}
-    />
-  );
   const [picker, setPicker] = useState<{
     entries: NavigatorEntry[];
     move: boolean;
@@ -390,7 +386,7 @@ export function ArticleNavigator({
   );
 
   const runCopy = async (
-    run: (control: DuplicateControl, resolve: CopyDestination["resolve"]) => Promise<void>,
+    run: (control: DuplicateControl, resolve: CopyDestination["resolve"]) => Promise<unknown>,
   ) => {
     if (copying.current) return;
     const controller = new AbortController();
@@ -433,6 +429,30 @@ export function ArticleNavigator({
     }
   };
 
+  const selectMovedPaths = (paths: string[]) => {
+    const inside = paths.filter((path) => isSameOrParentPath(folderContext.path, path));
+    if (inside.length) {
+      setFilterQuery("");
+      const ancestors = new PathSet();
+      for (const path of inside) {
+        let { parent } = getPathParts(path);
+        while (parent && !isSamePath(parent, folderContext.path)) {
+          ancestors.add(parent);
+          parent = getPathParts(parent).parent;
+        }
+      }
+      expandDirectories([...ancestors]);
+      setSelection({
+        paths: new PathSet(inside),
+        anchor: inside[0],
+        multiple: inside.length > 1,
+      });
+      requestFocus(inside[0]);
+      return true;
+    }
+    return false;
+  };
+
   const duplicateEntries = async (
     entries: NavigatorEntry[],
     batch: boolean,
@@ -448,25 +468,7 @@ export function ArticleNavigator({
         });
         if (copying.current?.signal !== control.signal) return;
         if (destination.move && paths?.length) {
-          const inside = paths.filter((path) => isSameOrParentPath(folderContext.path, path));
-          if (inside.length) {
-            setFilterQuery("");
-            const ancestors = new PathSet();
-            for (const path of inside) {
-              let { parent } = getPathParts(path);
-              while (parent && !isSamePath(parent, folderContext.path)) {
-                ancestors.add(parent);
-                parent = getPathParts(parent).parent;
-              }
-            }
-            expandDirectories([...ancestors]);
-            setSelection({
-              paths: new PathSet(inside),
-              anchor: inside[0],
-              multiple: inside.length > 1,
-            });
-            requestFocus(inside[0]);
-          } else {
+          if (!selectMovedPaths(paths)) {
             setDeleted({
               paths: new PathSet(entries.map((entry) => entry.path)),
               index: rowIndexes.get(destination.source) ?? 0,
@@ -552,6 +554,70 @@ export function ArticleNavigator({
     (renamingPath === null || rows.some((row) => isSamePath(row.path, renamingPath)));
   const importEntries = actions?.importEntries;
   const canImport = Boolean(importEntries && !isEditing && !picker && !prompt && !progress);
+  const clipboard = useNavigatorClipboard(
+    folderContext.path,
+    importEntries && actions?.confirmClipboardCopy,
+    async (files, parent) => {
+      if (!importEntries || !canImport) return;
+      await runCopy(async (control, resolve) => {
+        const paths = await importEntries(files.paths, control, {
+          parent,
+          resolve,
+          move: files.cut,
+          clipboardSequence: files.sequence,
+        });
+        if (files.cut && paths?.length && copying.current?.signal === control.signal)
+          selectMovedPaths(paths);
+      });
+    },
+  );
+  const pasteItem = clipboard &&
+    !multiple &&
+    (menuTarget.kind === "root" || menuTarget.kind === "directory") && (
+      <ContextMenuItem
+        disabled={!clipboard.available || !canImport}
+        onClick={() => clipboard.paste(menuTarget.path)}
+      >
+        <ClipboardPasteIcon />
+        {t("command.edit.paste")}
+        <ContextMenuShortcut aria-hidden>Ctrl+V</ContextMenuShortcut>
+      </ContextMenuItem>
+    );
+  const copyMenu = actions && copyEntries.length > 0 && (
+    <>
+      <ContextMenuGroup>
+        {clipboard && (multiple || menuEntries.length > 0) && (
+          <>
+            <ContextMenuItem
+              disabled={!menuEntries.length}
+              onClick={() => void clipboard.write(menuEntries, true)}
+            >
+              <ScissorsIcon />
+              {t("command.edit.cut")}
+              <ContextMenuShortcut aria-hidden>Ctrl+X</ContextMenuShortcut>
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={!menuEntries.length}
+              onClick={() => void clipboard.write(menuEntries, false)}
+            >
+              <CopyIcon />
+              {t("command.edit.copy")}
+              <ContextMenuShortcut aria-hidden>Ctrl+C</ContextMenuShortcut>
+            </ContextMenuItem>
+            {pasteItem}
+          </>
+        )}
+        <NavigatorCopyMenu
+          actions={actions}
+          documentPath={activeArticlePath}
+          entries={copyEntries}
+          folderPath={folderContext.path}
+        />
+      </ContextMenuGroup>
+      <ContextMenuSeparator />
+    </>
+  );
+
   useImperativeHandle(ref, () => ({
     importPaths: (paths, parent) => {
       if (!importEntries || !canImport || copying.current || !paths.length) return false;
@@ -729,6 +795,7 @@ export function ArticleNavigator({
           <NavigatorEmptyState art={<EmptyFolderArt />}>{emptyFolderMessage}</NavigatorEmptyState>
         ))}
       <ArticleNavigatorRows
+        clipboard={clipboard}
         edit={isEditing ? edit : null}
         fileIconStyle={fileIconStyle}
         dropTarget={dropTarget}
@@ -801,6 +868,25 @@ export function ArticleNavigator({
               onContextMenu={prepareHeaderMenu}
               onTouchStart={prepareHeaderMenu}
               onKeyDown={(event) => {
+                if (
+                  clipboard &&
+                  event.target instanceof HTMLButtonElement &&
+                  event.currentTarget.contains(event.target) &&
+                  !event.shiftKey &&
+                  !event.altKey &&
+                  !event.metaKey
+                ) {
+                  if (event.ctrlKey && event.key.toLowerCase() === "v") {
+                    event.preventDefault();
+                    if (!event.repeat) clipboard.paste(folderContext.path);
+                    return;
+                  }
+                  if (!event.ctrlKey && event.key === "Escape" && clipboard.cancel) {
+                    event.preventDefault();
+                    clipboard.cancel();
+                    return;
+                  }
+                }
                 if (
                   isContextMenuKey(event) &&
                   event.target instanceof HTMLButtonElement &&
@@ -878,7 +964,7 @@ export function ArticleNavigator({
   if (!actions) return card;
 
   return (
-    <ContextMenu disabled={isEditing}>
+    <ContextMenu disabled={isEditing} onOpenChange={clipboard?.setMenuOpen}>
       {card}
       {picker && isSamePath(picker.root, folderContext.path) && (
         <CopyDestinationDialog
@@ -1059,6 +1145,12 @@ export function ArticleNavigator({
                   </ContextMenuItem>
                 </ContextMenuGroup>
                 <ContextMenuSeparator />
+                {root && pasteItem && (
+                  <>
+                    <ContextMenuGroup>{pasteItem}</ContextMenuGroup>
+                    <ContextMenuSeparator />
+                  </>
+                )}
                 {menuTarget.kind === "directory" && folderShortcutItems && (
                   <>
                     <ContextMenuGroup>{folderShortcutItems(menuTarget.path)}</ContextMenuGroup>
@@ -1237,6 +1329,7 @@ function NavigatorNotice({ children, icon: Icon, tone = "info" }: NavigatorNotic
 }
 
 interface ArticleNavigatorRowsProps {
+  clipboard?: ReturnType<typeof useNavigatorClipboard>;
   onOpenAsset: (path: string) => void;
   onRename?: (row: ArticleNavigatorRow) => void;
 
@@ -1264,6 +1357,7 @@ interface ArticleNavigatorFocus {
 }
 
 function ArticleNavigatorRows({
+  clipboard,
   onOpenAsset,
   edit,
   fileIconStyle,
@@ -1432,6 +1526,28 @@ function ArticleNavigatorRows({
   const handleKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
     if (edit || event.altKey || hasNonPrimaryModifierEvent(event.nativeEvent)) return;
     const mod = isPrimaryModifierEvent(event.nativeEvent);
+    const key = event.key.toLowerCase();
+    if (clipboard && mod && !event.shiftKey && (key === "x" || key === "c" || key === "v")) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (key === "v") {
+        const target = rows[focusedIndex];
+        if (
+          target?.kind === "directory" &&
+          !(selection.paths.size > 1 && selection.paths.has(target.path))
+        )
+          clipboard.paste(target.path);
+      } else {
+        const paths = selection.paths.size ? selection.paths : new PathSet([focusedRowPath]);
+        void clipboard.write(getEntryTargets(rows, paths), key === "x");
+      }
+      return;
+    }
+    if (!mod && !event.shiftKey && event.key === "Escape" && clipboard?.cancel) {
+      event.preventDefault();
+      clipboard.cancel();
+      return;
+    }
     if (mod && !event.shiftKey && event.key.toLowerCase() === "d" && onDuplicate) {
       event.preventDefault();
       if (!event.repeat) {
@@ -1562,6 +1678,7 @@ function ArticleNavigatorRows({
                   dropTarget !== undefined &&
                   isSamePath(row.path, dropTarget)
                 }
+                cut={clipboard?.cutPaths.has(row.path) ?? false}
                 isTabStop={index === focusedIndex}
                 nameEditor={
                   index === editRowIndex && edit ? (
@@ -1630,6 +1747,7 @@ const registerRowElement = (
 };
 
 interface ArticleNavigatorTreeItemProps {
+  cut: boolean;
   fileIconStyle: FileIconStyle;
   dropTarget: boolean;
   isTabStop: boolean;
@@ -1646,6 +1764,7 @@ interface ArticleNavigatorTreeItemProps {
 }
 
 function ArticleNavigatorTreeItem({
+  cut,
   fileIconStyle,
   dropTarget,
   isTabStop,
@@ -1687,9 +1806,14 @@ function ArticleNavigatorTreeItem({
       render={
         <VirtualListItem
           aria-description={
-            row.kind === "file" && row.isDirty
-              ? t("articleNavigator.unsavedChanges")
-              : unsupportedFileDescription
+            [
+              row.kind === "file" && row.isDirty
+                ? t("articleNavigator.unsavedChanges")
+                : unsupportedFileDescription,
+              cut && t("articleNavigator.clipboard.pending"),
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined
           }
           aria-expanded={row.kind === "directory" && row.hasChildren ? row.isExpanded : undefined}
           aria-label={
@@ -1705,6 +1829,7 @@ function ArticleNavigatorTreeItem({
           className={cn(
             buttonVariants({ variant: "ghost" }),
             "active-item-marker h-8 w-full justify-start gap-1 rounded-md pr-2 text-[0.8125rem]/5 font-normal [--active-item-font-weight:var(--font-weight-normal)] hover:bg-muted/70 aria-expanded:bg-transparent aria-expanded:text-inherit dark:aria-expanded:bg-transparent",
+            cut && "opacity-60",
             isUnsupportedFile && "text-muted-foreground hover:text-muted-foreground",
             dropTarget && "outline-2 -outline-offset-2 outline-primary",
           )}

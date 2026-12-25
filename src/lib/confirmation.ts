@@ -6,6 +6,7 @@ export interface ConfirmationOptions {
   confirmLabel: string;
   cancelLabel?: string;
   detail?: string;
+  review?: { label: string; text: string };
 }
 
 export interface DecisionOptions extends ConfirmationOptions {

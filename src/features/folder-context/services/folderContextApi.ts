@@ -220,7 +220,27 @@ export interface CopyConflict {
 }
 
 export type CopyChoice = "keepBoth" | "skip" | "replace" | "merge" | "cancel";
+export const FOLDER_CLIPBOARD_COMMAND = "folder_clipboard";
+
+export interface ClipboardFiles {
+  sequence: number;
+  paths: string[];
+  cut: boolean;
+  own: boolean;
+}
+
+export type FolderClipboardAction =
+  | { kind: "read" }
+  | { kind: "status"; menuOpen: boolean }
+  | { kind: "write"; folderPath: string; paths: string[]; cut: boolean }
+  | { kind: "cancel"; sequence: number }
+  | { kind: "finish"; sequence: number; completed: string[] };
+
+export const folderClipboard = (action: FolderClipboardAction) =>
+  invoke<ClipboardFiles | null>(FOLDER_CLIPBOARD_COMMAND, { action });
+
 export interface CopyDestination {
+  clipboardSequence?: number;
   move?: boolean;
   parent: string;
   resolve: (
@@ -242,6 +262,7 @@ export interface DuplicateFolderEntryArgs {
     ignoredDirectories: string[];
     mode: "move" | "inspect" | "include" | "exclude";
     externalSource?: boolean;
+    clipboardSequence?: number;
     destination?: { parent: string; protectedPaths: string[]; resolution?: CopyResolution };
   };
 }

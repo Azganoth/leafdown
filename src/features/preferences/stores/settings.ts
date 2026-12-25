@@ -88,6 +88,7 @@ export interface SettingsState {
   recordRecentItems: boolean;
   sidebarVisible: boolean;
   showAllFiles: boolean;
+  updateLinksOnMove: "ask" | "always" | "never";
   statusBarVisible: boolean;
   outlineDepth: OutlineDepth;
   alwaysOnTop: boolean;
@@ -125,6 +126,7 @@ export const createDefaultSettingsState = (): SettingsState => ({
   recordRecentItems: true,
   sidebarVisible: true,
   showAllFiles: false,
+  updateLinksOnMove: "ask",
   statusBarVisible: true,
   outlineDepth: 3,
   alwaysOnTop: false,
@@ -155,6 +157,7 @@ const SETTINGS_CONTRACT = definePersistedState({
   recordRecentItems: booleanValue,
   sidebarVisible: booleanValue,
   showAllFiles: booleanValue,
+  updateLinksOnMove: oneOf(["ask", "always", "never"] as const),
   statusBarVisible: booleanValue,
   outlineDepth: oneOf(OUTLINE_DEPTHS),
   alwaysOnTop: booleanValue,

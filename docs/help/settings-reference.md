@@ -14,6 +14,7 @@ Choose **General**, **Files**, **Editor**, or **Appearance** on the left, then c
 - **Status bar visibility:** Show or hide document status, counts, encoding, and line ending. Also available as **View > Toggle status bar**.
 - **Article sort order:** Choose name, modified date, or type. **View > Sort articles by** offers the same choices.
 - **Show all files:** Show project assets and allow new files with other extensions or dotfile names. Off by default; **View > Show all files** switches it too.
+- **Update links when moving or renaming files** starts at **Ask every time**. Choose **Always** to apply safe changes automatically or **Never** to keep link text as written. See [File and folder workflows](file-and-folder-workflows.md) for how to review changes.
 
 Two related settings live in the workspace itself: **View > Always on top** keeps Leafdown windows above other windows, and the outline's **H1 to H6** control chooses the deepest heading level listed (H1–H3 by default). Both choices are remembered.
 

@@ -1,7 +1,6 @@
 import { CopyIcon } from "lucide-react";
 
 import {
-  ContextMenuGroup,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuSub,
@@ -108,19 +107,14 @@ export function NavigatorCopyMenu(props: NavigatorCopyMenuProps) {
   if (names === null) return null;
 
   return (
-    <>
-      <ContextMenuGroup>
-        <ContextMenuSub>
-          <ContextMenuSubTrigger className="gap-2">
-            <CopyIcon />
-            {t("articleNavigator.menu.copyAs")}
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent aria-label={t("articleNavigator.menu.copyAs")}>
-            <NavigatorCopyOptions {...props} names={names} />
-          </ContextMenuSubContent>
-        </ContextMenuSub>
-      </ContextMenuGroup>
-      <ContextMenuSeparator />
-    </>
+    <ContextMenuSub>
+      <ContextMenuSubTrigger className="gap-2">
+        <CopyIcon />
+        {t("articleNavigator.menu.copyAs")}
+      </ContextMenuSubTrigger>
+      <ContextMenuSubContent aria-label={t("articleNavigator.menu.copyAs")}>
+        <NavigatorCopyOptions {...props} names={names} />
+      </ContextMenuSubContent>
+    </ContextMenuSub>
   );
 }

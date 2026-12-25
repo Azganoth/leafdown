@@ -59,6 +59,7 @@ export {
   createDirectoryInFolder,
   duplicateFolderEntries,
   copyFolderEntries,
+  confirmClipboardCopy,
   deleteFolderEntries,
   renameFolderEntry,
 } from "./services/folderEntryWorkflows";

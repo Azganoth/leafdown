@@ -352,6 +352,8 @@ Tauri reports native paths and a physical pointer position. The session listener
 
 ### Folder Entry Workflow
 
+On Windows the navigator owns file clipboard shortcuts in the tree and Paste on the project header. Rust exchanges local paths through the Windows Shell file list and preferred drop effect, adding verified drawing companions on export. Session inspects pasted paths through the drop classifier and uses the folder transfer workflow. External moves require a matching clipboard sequence, explicit move intent and a source covered by the current list. Only a matching cut can be shortened after a partial move. Escape can clear only a cut written by this Leafdown process.
+
 For Duplicate, the navigator reduces selected rows to independent targets. Session checks for ignored subtrees and resolves dirty tabs before writing. The backend streams each target to a staging directory beside the source, reports progress to the invoking window and checks cancellation between chunks. The scan and watcher ignore staging directories. Single paired copies use the document publication journal. Capture each verified pair under the same lock used by saves. Publish new files and staged directories with no-replace renames. A verified drawing receives a fresh scene ID with its internal references intact. New file identities keep the copies separate from the source revision history. Session refreshes once and the navigator selects completed destinations.
 
 Move shares the destination picker and per-entry conflict loop with Copy. Rust serializes publication with saves and checks live and parked claims before changing the filesystem. Same-volume entries use native rename, while individual drawing pairs use journaled publication with the original scene ID. Cross-volume moves compare staged, source and published contents before cleanup. Verified publications can transfer a revision association to a new native identity. Session follows each completed path change through the rename workflow, including when later entries fail or are cancelled.
@@ -361,6 +363,8 @@ The article navigator tracks selection by path across the visible row model. It 
 A deleted folder's own directory is not what a document watch observes, so a window learns of the documents a deletion removed from the window that made it rather than from its watchers.
 
 Renames and deletions queue behind a pending save, so a save in flight cannot recreate a file at its old path. The editor is keyed by document path, so a renamed open document remounts from the Markdown its editor held, keeping its unsaved changes and its metadata snapshot for the next freshness check.
+
+For navigator link updates, Session reads scanned articles through bounded folder search reads. The editor identifies destination ranges in authored Markdown. Session resolves them through native link commands at the original locations, previews the combined path changes, then recalculates against completed moves. Before each write it rechecks the source fingerprint, destination resolution and draft ownership. The folder replacement command verifies metadata and bytes again and writes in the original encoding. A clean local tab reloads only while it still holds the same document. Each source succeeds or fails independently.
 
 ### Save Workflow
 

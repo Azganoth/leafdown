@@ -21,6 +21,7 @@ export {
 } from "./services/folderContext";
 export {
   duplicateFolderEntry,
+  folderClipboard,
   type DuplicateControl,
   type CopyDestination,
   type CopyResolution,

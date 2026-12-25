@@ -94,6 +94,17 @@ const readPosition = () =>
 const openRowMenu = async (label: string) => {
   await dispatchContextMenu(await findTreeItem(label));
   await $('[role="menu"]').waitForDisplayed();
+  await browser.waitUntil(() =>
+    browser.execute(() => {
+      const menu = document.querySelector('[role="menu"]');
+      const titlebar = document.getElementById("leafdown-titlebar");
+      return (
+        !!menu &&
+        !!titlebar &&
+        menu.getBoundingClientRect().top >= titlebar.getBoundingClientRect().bottom
+      );
+    }),
+  );
 };
 
 const openRootMenu = async () => {
@@ -222,6 +233,7 @@ const dragActiveArticleTo = async (folder: string, copy: boolean) => {
     return end;
   }, copy);
   await expect(target).toHaveElementClass("outline-primary");
+  expect(await target.execute((row) => getComputedStyle(row).outlineStyle)).toBe("solid");
   if (copy) await expect(target).toHaveAttribute("aria-expanded", "true");
   await target.execute((row, options) => {
     row.dispatchEvent(new MouseEvent("mouseup", options));
@@ -758,6 +770,7 @@ describe("desktop article navigator actions", () => {
     await sendDragEvent("enter");
     await expect($('div[role="status"]*=Import 2 items')).toBeDisplayed();
     await expect(target).toHaveElementClass("outline-primary");
+    expect(await target.execute((row) => getComputedStyle(row).outlineStyle)).toBe("solid");
     await sendDragEvent("drop");
 
     const imported = path.join(folderActions.path, "notes");

@@ -96,6 +96,14 @@ Drawings stay with their Markdown documents. If Leafdown cannot verify a pairing
 
 Empty folders remain visible, including one you just created. **File > Reveal in sidebar** locates the active document when it belongs to this folder.
 
+### Paste files into a folder
+
+On Windows, select files or folders in the article navigator or File Explorer. Choose **Copy** (`Mod+C`) to make copies or **Cut** (`Mod+X`) to move them. Leafdown dims cut entries and leaves them in place. Press `Escape` in the tree to cancel a cut you made there.
+
+Right-click one destination folder and choose **Paste**. To paste at the top level, right-click the project name or empty space. You can also focus a folder or the project name and press `Mod+V`. If an imported image or other asset is hidden, turn on **View > Show all files**.
+
+You can paste into File Explorer too. Save edits first and keep a Markdown file and its drawing together. When you paste in Explorer, Windows handles any name conflicts. To keep open tabs and revisions with a move, paste in Leafdown. If only some entries move, check the results before pasting the remaining entries.
+
 ### Duplicate a file or folder
 
 Right-click an entry and choose **Duplicate**, or press `Mod+D` in the tree. Leafdown puts the copy beside the original and selects the name for editing. Type a name and press `Enter`, or press `Escape` to keep a name like `Chapter - Copy.md` or `Chapter - Copy (2).md`. Select several entries first to make copies together. The copies stay selected and your current tab stays open.

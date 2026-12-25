@@ -13,6 +13,8 @@ use crate::{
 };
 
 mod assets;
+#[cfg(windows)]
+pub(crate) mod clipboard;
 mod defaults;
 pub(crate) mod duplicate;
 mod entries;

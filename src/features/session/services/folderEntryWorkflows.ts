@@ -3,6 +3,7 @@ import {
   createFolderContextFile,
   createFolderDirectory,
   duplicateFolderEntry,
+  folderClipboard,
   type DuplicateControl,
   type CopyDestination,
   type CopyResolution,
@@ -247,6 +248,11 @@ const confirmCopyContents = async (affected: (path: string) => boolean) => {
   return true;
 };
 
+export const confirmClipboardCopy = (entries: NavigatorEntry[]) =>
+  confirmCopyContents((documentPath) =>
+    entries.some(({ path }) => isSameOrParentPath(path, documentPath)),
+  );
+
 export const duplicateFolderEntries = async (
   entries: NavigatorEntry[],
   control: DuplicateControl,
@@ -265,6 +271,7 @@ export const copyFolderEntries = async (
   const skipped: string[] = [];
   const failures: EntryFailure[] = [];
   const moving = destination?.move;
+  const clipboardSequence = destination?.clipboardSequence;
   const completed = new PathSet();
   const warnings: string[] = [];
   const result = { copied, failures, skipped, cancelled: true, ...(moving && { warnings }) };
@@ -336,6 +343,7 @@ export const copyFolderEntries = async (
         ignoredDirectories,
         mode,
         ...(importing && { externalSource: true }),
+        ...(clipboardSequence !== undefined && { clipboardSequence }),
         ...(parent && {
           destination: {
             parent,
@@ -400,7 +408,13 @@ export const copyFolderEntries = async (
         ignoredDirectories.some((name) => sameDirectoryName(name, part)),
       );
     });
-  if (stopped() || (!moving && !importing && !(await confirmCopyContents(affected)))) return result;
+  if (
+    stopped() ||
+    (!moving &&
+      (!importing || clipboardSequence !== undefined) &&
+      !(await confirmCopyContents(affected)))
+  )
+    return result;
 
   const decisions = new Map<string, CopyChoice>();
   const moves: EntryMove[] = [];
@@ -453,6 +467,8 @@ export const copyFolderEntries = async (
         } else if (!outcome.children.length) skipped.push(entry.path);
       }
       if (outcome.kind === "copied") copied.push(outcome.path);
+      if (outcome.kind === "unchanged" && clipboardSequence !== undefined)
+        completed.add(entry.path);
       if (outcome.kind === "moved") {
         moves.push({ from: entry.path, to: outcome.path });
         completed.add(entry.path);
@@ -501,6 +517,13 @@ export const copyFolderEntries = async (
       }
     } finally {
       control.onProgress(null);
+      if (moving && clipboardSequence !== undefined && completed.size) {
+        await folderClipboard({
+          kind: "finish",
+          sequence: clipboardSequence,
+          completed: [...completed],
+        }).catch(() => notifyError({ title: t("articleNavigator.clipboard.updateFailed") }));
+      }
     }
     await update(moves);
     if (copied.length || (destination && failures.length)) await refreshAfterFolderEntryChange();

@@ -9,6 +9,33 @@ use crate::{
     text_encoding::{DocumentEncoding, TextEncoding},
 };
 
+#[cfg(windows)]
+#[test]
+fn clipboard_actions_and_file_intent_use_the_navigator_contract() {
+    use folder::clipboard::{Action, Files};
+
+    let write = serde_json::json!({"kind":"write","folderPath":"C:/Notes","paths":["C:/Notes/a.md"],"cut":true});
+    assert!(matches!(
+        serde_json::from_value::<Action>(write),
+        Ok(Action::Write { cut: true, .. })
+    ));
+    let result = serialized(Files {
+        sequence: 42,
+        paths: vec!["C:/Notes/a.md".into()],
+        cut: true,
+        own: true,
+    });
+    assert_eq!(
+        result,
+        serde_json::json!({"paths":["C:/Notes/a.md"],"sequence":42,"cut":true,"own":true})
+    );
+    let finish = serde_json::json!({"kind":"finish","sequence":42,"completed":["C:/Notes/a.md"]});
+    assert!(matches!(
+        serde_json::from_value::<Action>(finish),
+        Ok(Action::Finish { sequence: 42, .. })
+    ));
+}
+
 #[test]
 fn named_folder_boundary_uses_camel_case_payloads_and_stable_error_tags() {
     use crate::kept_session::{

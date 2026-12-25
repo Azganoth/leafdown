@@ -28,6 +28,7 @@ import {
 import { mockTauriApi } from "@/test/utils/tauriApi";
 import { hoverAndQueryTooltip, hoverTooltip, setCutShort } from "@/test/utils/tooltip";
 
+import type { ClipboardFiles, FolderClipboardAction } from "../services/folderContextApi";
 import { useArticleNavigatorStore } from "../stores/articleNavigator";
 import { ARTICLE_NAVIGATOR_TYPEAHEAD_RESET_MS } from "../utils/articleNavigatorTraversal";
 import {
@@ -1439,6 +1440,158 @@ describe("article-navigator entry actions", () => {
     ).toHaveFocus();
     expect(original).toHaveAttribute("aria-current", "page");
     expect(onOpenArticle).not.toHaveBeenCalled();
+  });
+
+  const withClipboard = () => {
+    const actions = createEntryActions();
+    actions.confirmClipboardCopy = vi.fn(async () => true);
+    actions.importEntries = vi.fn(async () => {});
+    let files: ClipboardFiles | null = null;
+    let busy = false;
+    const changes: FolderClipboardAction[] = [];
+    mockTauriApi({
+      folderClipboard: ({ action }) => {
+        if (action.kind === "status" && busy) return Promise.reject(new Error("Busy"));
+        if (action.kind !== "read" && action.kind !== "status") changes.push(action);
+        if (action.kind === "write")
+          files = { paths: action.paths, sequence: 42, cut: action.cut, own: action.cut };
+        if (action.kind === "cancel" && files?.sequence === action.sequence) files = null;
+        return files;
+      },
+    });
+    return {
+      ...renderNavigatorWithActions(actions),
+      changes,
+      setBusy: (value: boolean) => {
+        busy = value;
+      },
+      replace: (value: ClipboardFiles | null) => {
+        files = value;
+      },
+    };
+  };
+
+  it("keeps a cut through a busy clipboard and retries until replacement", async () => {
+    const { user, setBusy, replace } = withClipboard();
+    const [first] = screen.getAllByRole("treeitem");
+    first.focus();
+    await user.keyboard("{Control>}x{/Control}");
+    setBusy(true);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(first).toHaveAccessibleDescription(/Paste to move/u);
+    replace(null);
+    setBusy(false);
+    await waitFor(() => expect(first).not.toHaveAccessibleDescription(/Paste to move/u));
+  });
+
+  it("reveals completed clipboard moves in a collapsed folder", async () => {
+    const { user, actions, replace } = withClipboard();
+    const folder = screen.getByRole("treeitem", { name: "docs" });
+    replace({ paths: ["D:/spec.md"], sequence: 12, cut: true, own: false });
+    vi.mocked(actions.importEntries!).mockResolvedValue([TEST_NESTED_DIRECTORY_PATH + "/spec.md"]);
+    folder.focus();
+    await user.keyboard("{Control>}v{/Control}");
+    expect(await screen.findByRole("treeitem", { name: "spec.md", selected: true })).toHaveFocus();
+  });
+
+  it("cuts multiple rows, cancels before clearing selection and drops stale cut indications", async () => {
+    const { user, changes, replace, actions } = withClipboard();
+    const [first, second, folder] = screen.getAllByRole("treeitem");
+    first.focus();
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}{Control>}x{/Control}");
+    const paths = [TEST_MARKDOWN_FILE_PATH, "C:/Notes/draft.markdown"];
+    expect(changes).toEqual([
+      { kind: "write", folderPath: TEST_NOTES_FOLDER_PATH, cut: true, paths },
+    ]);
+    for (const row of [first, second]) expect(row).toHaveAccessibleDescription(/Paste to move/u);
+    await user.keyboard("{Escape}");
+    expect(changes.at(-1)).toEqual({ kind: "cancel", sequence: 42 });
+    expect(first).not.toHaveAccessibleDescription(/Paste to move/u);
+    expect(screen.getAllByRole("treeitem", { selected: true })).toEqual([first, second]);
+    await user.keyboard("{Control>}x{/Control}");
+    replace({ paths: ["D:/cover.png"], sequence: 43, cut: false, own: false });
+    await waitFor(() => expect(second).not.toHaveAccessibleDescription(/Paste to move/u));
+    folder.focus();
+    await user.keyboard("{Control>}v{/Control}");
+    expect(actions.importEntries).toHaveBeenCalledWith(
+      ["D:/cover.png"],
+      expect.anything(),
+      expect.objectContaining({
+        parent: TEST_NESTED_DIRECTORY_PATH,
+        move: false,
+        clipboardSequence: 43,
+      }),
+    );
+  });
+
+  it("keeps text shortcuts in the filter and inline editor and never pastes onto files or selected groups", async () => {
+    const { user, actions, changes, replace } = withClipboard();
+    const [first, , folder] = screen.getAllByRole("treeitem");
+    replace({ paths: ["D:/note.md"], sequence: 3, cut: true, own: false });
+    await user.click(screen.getByRole("textbox"));
+    await user.keyboard("{Control>}xcv{/Control}");
+    first.focus();
+    await user.keyboard(
+      "{Control>}v{/Control}{Shift>}{ArrowDown}{ArrowDown}{/Shift}{Control>}v{/Control}",
+    );
+    expect(folder).toHaveFocus();
+    await user.keyboard("{Escape}{F2}");
+    expect(screen.getByRole("textbox", { name: "Folder name" })).toHaveFocus();
+    await user.keyboard("{Control>}xcv{/Control}");
+    expect(changes).toEqual([]);
+    expect(actions.importEntries).not.toHaveBeenCalled();
+  });
+
+  it("offers file clipboard actions beside Copy as and pastes into one folder or the root", async () => {
+    const { user, actions, changes, replace } = withClipboard();
+    const [first, , folder] = screen.getAllByRole("treeitem");
+    await user.pointer({ keys: "[MouseRight]", target: folder });
+    await screen.findByRole("menu");
+    expectMenuGroups([
+      ["New file", "New folder"],
+      ["Find in this folder...", "Replace in this folder..."],
+      ["Cut", "Copy", "Paste", "Copy as"],
+      ["Duplicate", "Move to…", "Copy to…"],
+      ["Open folder location"],
+      ["Rename", "Delete"],
+    ]);
+    expect(screen.getByRole("menuitem", { name: "Paste" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+    first.focus();
+    await user.keyboard("{Control>}c{/Control}");
+    expect(changes).toEqual([
+      {
+        kind: "write",
+        cut: false,
+        folderPath: TEST_NOTES_FOLDER_PATH,
+        paths: [TEST_MARKDOWN_FILE_PATH],
+      },
+    ]);
+    expect(actions.copyText).not.toHaveBeenCalled();
+    await user.pointer({ keys: "[MouseRight]", target: first });
+    await screen.findByRole("menu");
+    expect(screen.queryByRole("menuitem", { name: "Paste" })).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: "Cut" }));
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByText("Notes") });
+    await user.click(await screen.findByRole("menuitem", { name: "Paste" }));
+    expect(actions.importEntries).toHaveBeenCalledWith(
+      [TEST_MARKDOWN_FILE_PATH],
+      expect.anything(),
+      expect.objectContaining({
+        parent: TEST_NOTES_FOLDER_PATH,
+        move: true,
+        clipboardSequence: 42,
+      }),
+    );
+    replace(null);
+    folder.focus();
+    await user.keyboard("{Control>}v{/Control}");
+    expect(actions.importEntries).toHaveBeenCalledOnce();
   });
 
   it("scopes Ctrl+D to the tree and keeps a selected subtree a batch even with one result", async () => {

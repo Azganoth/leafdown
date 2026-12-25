@@ -18,6 +18,7 @@ import {
   deleteFolderEntries,
   duplicateFolderEntries,
   copyFolderEntries,
+  confirmClipboardCopy,
   openFolderSearchInDirectory,
   prepareNavigatorLinkDrop,
   renameFolderEntry,
@@ -26,6 +27,7 @@ import {
 import { requestConfirmation } from "@/lib/confirmation";
 import { handleUnexpectedError, notifyOperationFailure } from "@/lib/errors";
 import { t } from "@/lib/i18n";
+import { isWindowsPlatform } from "@/lib/platform";
 import { notifyError, notifySuccess } from "@/lib/toast";
 
 import { revealPathInFileManager } from "./file";
@@ -250,15 +252,15 @@ const copyNavigatorText = async (text: string, format: "path" | "text") => {
 
 export const ARTICLE_NAVIGATOR_ENTRY_ACTIONS: ArticleNavigatorEntryActions = {
   prepareLinkDrop: prepareNavigatorLinkDrop,
+  confirmClipboardCopy: isWindowsPlatform() ? confirmClipboardCopy : undefined,
   copyPath: (path) => void copyFilePath(path),
   copyText: (text) => void copyNavigatorText(text, "text"),
   createEntry: createNavigatorEntry,
   deleteEntries: deleteNavigatorEntries,
   duplicateEntries: duplicateNavigatorEntries,
   copyEntries: copyNavigatorEntries,
-  importEntries: async (droppedPaths, control, destination) => {
-    await copyNavigatorEntries({ droppedPaths }, control, destination);
-  },
+  importEntries: (droppedPaths, control, destination) =>
+    copyNavigatorEntries({ droppedPaths }, control, destination),
   prepareMarkdownLink: prepareMarkdownFileLink,
   formatWikiLinks: formatWikiFileLinks,
   openExternally: (folderPath, path) => {

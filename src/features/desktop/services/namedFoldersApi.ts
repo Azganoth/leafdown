@@ -1,34 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import type { RestoredWindowSession } from "./keptSessionApi";
+import type { RestoredWindowSession, NamedFoldersSnapshot } from "@/features/storage";
 
 export const NAMED_FOLDERS_CHANGED_EVENT = "leafdown://named-folders-changed";
-
-interface BookmarkFields {
-  id: string;
-  name: string;
-  path: string;
-  windowLabel: string | null;
-  hasUnsavedDrafts: boolean;
-}
-
-export interface NamedFolder extends BookmarkFields {
-  isFile?: false;
-  contextId: string;
-}
-
-export interface FileBookmark extends BookmarkFields {
-  isFile: true;
-  contextId: null;
-}
-
-export type Bookmark = NamedFolder | FileBookmark;
-
-export interface NamedFoldersSnapshot {
-  revision: number;
-  folders: Bookmark[];
-  sessions: NamedFolder[];
-}
 
 export const listNamedFolders = () => invoke<NamedFoldersSnapshot>("list_named_folders");
 export const focusFolderSession = (path: string) =>

@@ -11,14 +11,14 @@ import {
   CLEAR_KEPT_SESSION_COMMAND,
   REPORT_WINDOW_SESSION_COMMAND,
   RESTORE_WINDOW_SESSION_COMMAND,
-} from "@/features/session/services/keptSessionApi";
+} from "@/features/desktop/services/keptSessionApi";
 import {
   CLAIM_WINDOW_DOCUMENT_COMMAND,
   LIST_OTHER_DRAFTS_COMMAND,
   NOTIFY_DOCUMENTS_MOVED_COMMAND,
   NOTIFY_DOCUMENTS_REMOVED_COMMAND,
   SET_WINDOW_DOCUMENTS_COMMAND,
-} from "@/features/session/services/windowDocumentsApi";
+} from "@/features/desktop/services/windowDocumentsApi";
 
 import { getMockPathExtension, joinMockPathSegments } from "./path";
 

@@ -1,5 +1,3 @@
-import { documentDir, join } from "@tauri-apps/api/path";
-
 import {
   ensureHtmlExtension,
   getActiveDocumentKey,
@@ -9,6 +7,7 @@ import {
   type ActiveDocumentState,
 } from "@/features/document";
 import { renderHtmlExport, type HtmlExportWarning } from "@/features/editor";
+import { filePlatform } from "@/features/storage";
 import { SequentialTaskQueue } from "@/lib/async";
 import { t } from "@/lib/i18n";
 import { getPathParts } from "@/lib/path";
@@ -50,9 +49,9 @@ const getExportDefaultPath = async (activeDocument: ActiveDocumentState) => {
   const folderPath =
     activeDocument.status === "saved"
       ? getPathParts(activeDocument.path).parent
-      : (getSessionFolderPath(useSessionStore.getState()) ?? (await documentDir()));
+      : (getSessionFolderPath(useSessionStore.getState()) ?? (await filePlatform.documentDir()));
 
-  return join(folderPath, fileName);
+  return filePlatform.join(folderPath, fileName);
 };
 
 export const exportActiveMarkdownDocumentAsHtml = () =>

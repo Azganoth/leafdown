@@ -1,13 +1,13 @@
 import { getActiveDocumentKey } from "@/features/document";
 import type { NavigatorEntry } from "@/features/folder-context";
 import { useSettingsStore } from "@/features/preferences";
+import { documentProvider, filePlatform, type DroppedPath } from "@/features/storage";
 import { t } from "@/lib/i18n";
 import { getMarkdownLinkTarget, getPathParts } from "@/lib/path";
 import { notifyWarning } from "@/lib/toast";
 
 import { getActiveTab, getTabDocumentKey, useSessionStore } from "../stores/session";
 import { documentEditorBridge } from "./documentEditorBridge";
-import { inspectDroppedPath, type DroppedPath } from "./dropApi";
 import { openFolderContextAtPath, openMarkdownFileAtPath } from "./openSession";
 
 type SupportedDroppedPath = Exclude<DroppedPath, { kind: "unsupported" }>;
@@ -50,7 +50,7 @@ export const prepareDroppedPaths = async (
     return { count: paths.length, reason: "multipleItems", status: "rejected" };
   }
 
-  const droppedPath = await inspectDroppedPath({ path: paths[0] });
+  const droppedPath = await filePlatform.inspectDroppedPath({ path: paths[0] });
 
   if (mode === "document" && droppedPath.kind !== "markdownFile") {
     return { path: droppedPath.path, reason: "documentOnly", status: "rejected" };
@@ -123,10 +123,7 @@ const checkLinkTargets = async (entries: NavigatorEntry[]) => {
   for (let start = 0; start < entries.length; start += INSPECTION_BATCH_SIZE) {
     const batch = entries.slice(start, start + INSPECTION_BATCH_SIZE);
     const available = await Promise.all(
-      batch.map(async ({ path, kind }) => {
-        const result = await inspectDroppedPath({ path });
-        return (result.kind === "folder") === (kind === "directory");
-      }),
+      batch.map(async ({ path, kind }) => (await documentProvider.inspectEntry(path)) === kind),
     );
     if (!available.every(Boolean)) return false;
   }

@@ -3,10 +3,8 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  MARKDOWN_DOCUMENT_CHANGED_EVENT,
-  type MarkdownDocumentChangedEventPayload,
-} from "@/features/document";
+import { MARKDOWN_DOCUMENT_CHANGED_EVENT } from "@/features/desktop";
+import { type MarkdownDocumentChangedEventPayload } from "@/features/storage";
 import { toastManager } from "@/lib/toast";
 import { createSavedDocument, createUntitledDocument } from "@/test/factories/document";
 import { createFolderContext } from "@/test/factories/folderContext";

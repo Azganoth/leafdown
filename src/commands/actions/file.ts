@@ -1,7 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
-
 import {
   getOpenMarkdownFileErrorMessage,
   getSaveMarkdownFileErrorMessage,
@@ -33,6 +29,7 @@ import {
   saveMarkdownCopy,
   showNamedFolders,
 } from "@/features/session";
+import { sessionPlatform, filePlatform } from "@/features/storage";
 
 export const openNamedFolders = () => {
   showNamedFolders();
@@ -48,9 +45,6 @@ import {
 } from "../context";
 import { disabled, enabled } from "../statePrimitives";
 import { useCommandUIStore } from "../stores/commandUi";
-
-export const OPEN_NEW_WINDOW_COMMAND = "open_new_window";
-export const QUIT_APPLICATION_COMMAND = "quit_application";
 
 const saveWithFeedback = async (saveFn: () => Promise<boolean>) => {
   try {
@@ -192,7 +186,7 @@ export const revealPathInFileManager = async (
   operation: string,
 ) => {
   try {
-    await revealItemInDir(path);
+    await filePlatform.revealItemInDir(path);
   } catch (error) {
     notifyOperationFailure(failureTitle, error, operation);
   }
@@ -248,7 +242,7 @@ export const closeFolderContext = async () => {
 
 export const closeWindow = async () => {
   try {
-    await getCurrentWindow().close();
+    await sessionPlatform.closeWindow();
   } catch (error) {
     notifyOperationFailure(t("commands.file.closeWindowFailed"), error, "closeWindow");
   }
@@ -256,7 +250,7 @@ export const closeWindow = async () => {
 
 export const openNewWindow = async () => {
   try {
-    await invoke<void>(OPEN_NEW_WINDOW_COMMAND);
+    await sessionPlatform.openNewWindow();
   } catch (error) {
     notifyOperationFailure(t("commands.file.newWindowFailed"), error, "openNewWindow");
   }
@@ -265,7 +259,7 @@ export const openNewWindow = async () => {
 /** Closes every window in turn, each asking about its own unsaved documents. */
 export const quit = async () => {
   try {
-    await invoke<void>(QUIT_APPLICATION_COMMAND);
+    await sessionPlatform.quitApplication();
   } catch (error) {
     notifyOperationFailure(t("commands.file.quitFailed"), error, "quit");
   }

@@ -1,15 +1,13 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
-
+import {
+  documentProvider,
+  filePlatform,
+  type ResolveMarkdownLinkTargetResult,
+} from "@/features/storage";
 import { requestConfirmation } from "@/lib/confirmation";
 import { notifyOperationFailure } from "@/lib/errors";
 import { t } from "@/lib/i18n";
 import { notifyWarning } from "@/lib/toast";
 
-import {
-  openMarkdownLinkTarget,
-  resolveMarkdownLinkTarget,
-  type ResolveMarkdownLinkTargetResult,
-} from "../services/markdownLinkApi";
 import type { MarkdownReferenceContext } from "./markdownReferences";
 
 export interface MarkdownLinkContext extends MarkdownReferenceContext {
@@ -32,7 +30,7 @@ const resolveMarkdownLink = ({
   folderContextPath,
   target,
 }: ResolveMarkdownLinkOptions) =>
-  resolveMarkdownLinkTarget({
+  documentProvider.resolveMarkdownLinkTarget({
     allowOutsideFolder,
     documentPath,
     folderContextPath,
@@ -59,7 +57,7 @@ const confirmOutsideFolderMarkdownLink = (path: string) =>
 
 const openExternalWebTarget = async (url: string) => {
   try {
-    await openUrl(url);
+    await filePlatform.openUrl(url);
     return true;
   } catch (error) {
     notifyOperationFailure(t("editor.link.openWebFailed"), error, "openExternalWebTarget");
@@ -72,7 +70,7 @@ const openLocalFilePath = async (
   allowOutsideFolder: boolean,
 ) => {
   try {
-    await openMarkdownLinkTarget({
+    await filePlatform.openMarkdownLinkTarget({
       allowOutsideFolder,
       documentPath,
       folderContextPath,

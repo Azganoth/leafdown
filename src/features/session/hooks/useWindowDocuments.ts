@@ -1,7 +1,7 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 
-import { useTauriEvent } from "@/lib/tauriEvent";
+import { sessionPlatform } from "@/features/storage";
+import { usePlatformEvent } from "@/lib/usePlatformEvent";
 
 import {
   checkDocumentsRemovedElsewhere,
@@ -9,15 +9,6 @@ import {
   showDocumentOpenedElsewhere,
 } from "../services/crossWindowDocuments";
 import { WindowDocumentsSync } from "../services/windowDocumentClaims";
-import {
-  ACTIVATE_DOCUMENT_EVENT,
-  DOCUMENTS_MOVED_EVENT,
-  DOCUMENTS_REMOVED_EVENT,
-  WINDOW_DOCUMENTS_CHANGED_EVENT,
-  type DocumentPathPayload,
-  type DocumentsMovedPayload,
-  type WindowDocumentsSnapshot,
-} from "../services/windowDocumentsApi";
 import { useOtherWindowDocumentsStore } from "../stores/otherWindowDocuments";
 
 /**
@@ -34,29 +25,29 @@ export const useWindowDocuments = (sessionRestored = true) => {
     };
   }, [sessionRestored]);
 
-  useTauriEvent<WindowDocumentsSnapshot>(
-    WINDOW_DOCUMENTS_CHANGED_EVENT,
-    ({ payload }) => {
-      useOtherWindowDocumentsStore.getState().applySnapshot(payload, getCurrentWindow().label);
+  usePlatformEvent(
+    sessionPlatform.onWindowDocumentsChanged,
+    (payload) => {
+      useOtherWindowDocumentsStore.getState().applySnapshot(payload, sessionPlatform.windowLabel());
     },
     "windowDocumentsChanged",
   );
-  useTauriEvent<DocumentPathPayload>(
-    ACTIVATE_DOCUMENT_EVENT,
-    ({ payload }) => {
+  usePlatformEvent(
+    sessionPlatform.onActivateDocument,
+    (payload) => {
       showDocumentOpenedElsewhere(payload.path);
     },
     "activateDocument",
   );
-  useTauriEvent<DocumentsMovedPayload>(
-    DOCUMENTS_MOVED_EVENT,
-    ({ payload }) =>
+  usePlatformEvent(
+    sessionPlatform.onDocumentsMoved,
+    (payload) =>
       followDocumentsMovedElsewhere(payload.fromPath, payload.toPath, payload.drawingVersions),
     "documentsMoved",
   );
-  useTauriEvent<DocumentPathPayload>(
-    DOCUMENTS_REMOVED_EVENT,
-    ({ payload }) => checkDocumentsRemovedElsewhere(payload.path),
+  usePlatformEvent(
+    sessionPlatform.onDocumentsRemoved,
+    (payload) => checkDocumentsRemovedElsewhere(payload.path),
     "documentsRemoved",
   );
 };

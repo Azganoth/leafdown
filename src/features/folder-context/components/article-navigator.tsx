@@ -83,6 +83,7 @@ import {
   type VirtualItem,
   type VirtualListHandle,
 } from "@/components/ui/virtual-list";
+import type { CopyDestination, DuplicateControl, DuplicateProgress } from "@/features/storage";
 import { isContextMenuKey, openContextMenuAtElement } from "@/lib/contextMenu";
 import { formatFileSize } from "@/lib/formatFileSize";
 import { useLocalization } from "@/lib/i18n";
@@ -105,11 +106,6 @@ import { cn } from "@/lib/utils";
 import { useNavigatorClipboard } from "../hooks/useNavigatorClipboard";
 import { useNavigatorDrag, type PrepareLinkDrop } from "../hooks/useNavigatorDrag";
 import type { FolderContextState } from "../services/folderContext";
-import type {
-  CopyDestination,
-  DuplicateControl,
-  DuplicateProgress,
-} from "../services/folderContextApi";
 import { useArticleNavigatorStore } from "../stores/articleNavigator";
 import {
   buildArticleNavigatorRows,

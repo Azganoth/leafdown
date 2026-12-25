@@ -4,14 +4,10 @@ import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 
+import { documentProvider, type ResolveMarkdownLinkTargetResult } from "@/features/storage";
 import { isPrimaryModifierEvent, normalizeKeyboardKey } from "@/lib/input";
 import { getPathParts, isSamePath } from "@/lib/path";
 
-import {
-  resolveMarkdownLinkTarget,
-  resolveWikiLinkTarget,
-  type ResolveMarkdownLinkTargetResult,
-} from "../services/markdownLinkApi";
 import { createContextPopupAnchor, type ContextPopupAnchor } from "../utils/contextPopupAnchor";
 import { getFootnoteReferenceElementAtTarget } from "../utils/footnoteReferenceElements";
 import type { MarkdownLinkContext } from "../utils/linkActivation";
@@ -119,8 +115,8 @@ const resolveTarget = async (
     target: target.kind === "wiki" ? target.link.path : target.target,
   };
   const result = await (target.kind === "wiki"
-    ? resolveWikiLinkTarget(args)
-    : resolveMarkdownLinkTarget(args));
+    ? documentProvider.resolveWikiLinkTarget(args)
+    : documentProvider.resolveMarkdownLinkTarget(args));
 
   return result.kind === "outsideFolder" && !allowOutsideFolder
     ? resolveTarget(context, target, true)

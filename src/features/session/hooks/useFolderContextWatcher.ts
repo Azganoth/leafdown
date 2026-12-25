@@ -1,4 +1,3 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 
 import {
@@ -7,10 +6,6 @@ import {
   writeDiagnosticOperationWarning,
 } from "@/features/diagnostics";
 import {
-  FOLDER_CONTEXT_CHANGED_EVENT,
-  FOLDER_CONTEXT_WATCH_ERROR_EVENT,
-  type FolderContextChangedEventPayload,
-  type FolderContextWatchErrorEventPayload,
   getArticleTreeEntryPaths,
   getScanFolderContextErrorMessage,
   getWatchFolderContextErrorMessage,
@@ -18,10 +13,9 @@ import {
   isWatchFolderContextError,
   type WatchFolderContextError,
   scanFolderContext,
-  unwatchMarkdownFolder,
-  watchMarkdownFolder,
 } from "@/features/folder-context";
 import { useSettingsStore } from "@/features/preferences";
+import { documentProvider, type FolderContextChangedEventPayload } from "@/features/storage";
 import { DebouncedTaskRunner } from "@/lib/async";
 import { type CancellationToken, isCancellationError } from "@/lib/cancellation";
 import { getErrorDescription, handleUnexpectedError, notifyOperationFailure } from "@/lib/errors";
@@ -51,7 +45,7 @@ export const useFolderContextWatcher = () => {
   );
 
   useEffect(() => {
-    if (!folderPath) {
+    if (!folderPath || !documentProvider.capabilities.changeNotifications) {
       return;
     }
 
@@ -78,7 +72,6 @@ const ignoredDirectoriesFromSignature = (signature: string) =>
   signature ? signature.split(IGNORED_DIRECTORIES_SIGNATURE_SEPARATOR) : [];
 
 class FolderContextWatchSession {
-  private readonly appWindow = getCurrentWindow();
   private readonly nativeWatchScope = createFolderWatcherScope();
   private readonly refreshRunner = new DebouncedTaskRunner(
     (cancellationToken) => this.refreshFolderContext(cancellationToken),
@@ -126,10 +119,11 @@ class FolderContextWatchSession {
       this.writeLifecycleDiagnostic("stopping");
     }
 
-    void unwatchMarkdownFolder({
-      scopeId: this.nativeWatchScope.id,
-      scopeGeneration: this.nativeWatchScope.generation,
-    })
+    void documentProvider
+      .unwatchMarkdownFolder({
+        scopeId: this.nativeWatchScope.id,
+        scopeGeneration: this.nativeWatchScope.generation,
+      })
       .then(() => {
         if (shouldLogNativeStop) {
           this.writeLifecycleDiagnostic("stopped");
@@ -225,20 +219,17 @@ class FolderContextWatchSession {
   private async listenAndStartWatcher() {
     this.listenerDisposables.set(
       "folderChanged",
-      await this.appWindow.listen<FolderContextChangedEventPayload>(
-        FOLDER_CONTEXT_CHANGED_EVENT,
-        (event) => {
-          if (
-            !isSamePath(event.payload.folderPath, this.folderPath) ||
-            !this.isActiveFolderContext() ||
-            !this.affectsShownTree(event.payload)
-          ) {
-            return;
-          }
+      await documentProvider.onFolderChanged((payload) => {
+        if (
+          !isSamePath(payload.folderPath, this.folderPath) ||
+          !this.isActiveFolderContext() ||
+          !this.affectsShownTree(payload)
+        ) {
+          return;
+        }
 
-          this.requestRefresh();
-        },
-      ),
+        this.requestRefresh();
+      }),
     );
 
     if (this.isDisposed) {
@@ -247,30 +238,24 @@ class FolderContextWatchSession {
 
     this.listenerDisposables.set(
       "watchError",
-      await this.appWindow.listen<FolderContextWatchErrorEventPayload>(
-        FOLDER_CONTEXT_WATCH_ERROR_EVENT,
-        (event) => {
-          if (
-            !isSamePath(event.payload.folderPath, this.folderPath) ||
-            !this.isActiveFolderContext()
-          ) {
-            return;
-          }
+      await documentProvider.onFolderWatchError((payload) => {
+        if (!isSamePath(payload.folderPath, this.folderPath) || !this.isActiveFolderContext()) {
+          return;
+        }
 
-          this.writeWarningDiagnostic({
-            ...getWatchErrorDiagnosticContext(event.payload.error),
-            warningKind: "watchError",
-          });
-          notifyError(getWatchFolderContextErrorMessage(event.payload.error));
-        },
-      ),
+        this.writeWarningDiagnostic({
+          ...getWatchErrorDiagnosticContext(payload.error),
+          warningKind: "watchError",
+        });
+        notifyError(getWatchFolderContextErrorMessage(payload.error));
+      }),
     );
 
     if (this.isDisposed) {
       return;
     }
 
-    await watchMarkdownFolder({
+    await documentProvider.watchMarkdownFolder({
       path: this.folderPath,
       ignoredDirectories: this.ignoredDirectories,
       scopeId: this.nativeWatchScope.id,

@@ -65,7 +65,6 @@ export {
   writeLinkDestination,
   type LinkDestination,
 } from "./utils/linkDestinations";
-export { resolveMarkdownLinkTarget, resolveWikiLinkTarget } from "./services/markdownLinkApi";
 export type { DocumentReplacementPlan } from "./utils/textReplacement";
 export {
   createMarkdownSearchTextParser,

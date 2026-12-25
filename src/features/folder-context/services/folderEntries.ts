@@ -1,18 +1,15 @@
 import { writeDiagnosticOperationFailure } from "@/features/diagnostics";
-import { isWindowsPlatform } from "@/lib/platform";
-
-import { isFolderEntryError } from "../utils/folderContextErrors";
 import {
-  createArticleDirectory,
-  createFolderFile,
-  openFolderAsset,
-  renameFolderEntry,
-  trashFolderEntry,
+  documentProvider,
+  filePlatform,
   type CreateArticleDirectoryArgs,
   type CreateFolderFileArgs,
   type RenameFolderEntryArgs,
   type TrashFolderEntryArgs,
-} from "./folderContextApi";
+} from "@/features/storage";
+import { isWindowsPlatform } from "@/lib/platform";
+
+import { isFolderEntryError } from "../utils/folderContextErrors";
 
 type FolderEntryOperation =
   | "openFolderAsset"
@@ -26,19 +23,27 @@ export type TrashKind = "recycleBin" | "trash";
 export const getTrashKind = (): TrashKind => (isWindowsPlatform() ? "recycleBin" : "trash");
 
 export const openFolderContextAsset = (folderPath: string, path: string) =>
-  withFailureDiagnostic("openFolderAsset", () => openFolderAsset(folderPath, path));
+  withFailureDiagnostic("openFolderAsset", () => filePlatform.openFolderAsset(folderPath, path));
 
 export const createFolderContextFile = async (args: CreateFolderFileArgs) =>
-  (await withFailureDiagnostic("createFolderContextFile", () => createFolderFile(args))).path;
+  (
+    await withFailureDiagnostic("createFolderContextFile", () =>
+      documentProvider.createFolderFile(args),
+    )
+  ).path;
 
 export const createFolderDirectory = async (args: CreateArticleDirectoryArgs) =>
-  (await withFailureDiagnostic("createFolderDirectory", () => createArticleDirectory(args))).path;
+  (
+    await withFailureDiagnostic("createFolderDirectory", () =>
+      documentProvider.createArticleDirectory(args),
+    )
+  ).path;
 
 export const renameFolderContextEntry = async (args: RenameFolderEntryArgs) =>
-  withFailureDiagnostic("renameFolderContextEntry", () => renameFolderEntry(args));
+  withFailureDiagnostic("renameFolderContextEntry", () => documentProvider.renameFolderEntry(args));
 
 export const trashFolderContextEntry = (args: TrashFolderEntryArgs) =>
-  withFailureDiagnostic("trashFolderContextEntry", () => trashFolderEntry(args));
+  withFailureDiagnostic("trashFolderContextEntry", () => documentProvider.trashFolderEntry(args));
 
 const withFailureDiagnostic = async <T>(
   operation: FolderEntryOperation,

@@ -1,7 +1,6 @@
+import type { FetchRemoteImageError } from "@/features/storage";
 import { t } from "@/lib/i18n";
 import { isTaggedPayload } from "@/lib/taggedPayload";
-
-import type { FetchRemoteImageError } from "../services/markdownImageApi";
 
 const FETCH_REMOTE_IMAGE_ERROR_KINDS = [
   "invalidTarget",

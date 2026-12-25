@@ -2,6 +2,17 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import {
+  ACTIVATE_DOCUMENT_EVENT,
+  DOCUMENTS_MOVED_EVENT,
+  DOCUMENTS_REMOVED_EVENT,
+  WINDOW_DOCUMENTS_CHANGED_EVENT,
+} from "@/features/desktop";
+import type {
+  DocumentPathPayload,
+  DocumentsMovedPayload,
+  WindowDocumentsSnapshot,
+} from "@/features/storage";
 import { createSavedDocument } from "@/test/factories/document";
 import { createFolderContext } from "@/test/factories/folderContext";
 import { TEST_MARKDOWN_FILE_PATH, TEST_NOTES_FOLDER_PATH } from "@/test/fixtures/paths";
@@ -10,15 +21,6 @@ import { act, renderHook } from "@/test/utils/react";
 import { getWindowListenHandler } from "@/test/utils/tauri";
 import { countTauriApiCalls, getLastTauriApiArgs, mockTauriApi } from "@/test/utils/tauriApi";
 
-import {
-  ACTIVATE_DOCUMENT_EVENT,
-  DOCUMENTS_MOVED_EVENT,
-  DOCUMENTS_REMOVED_EVENT,
-  WINDOW_DOCUMENTS_CHANGED_EVENT,
-  type DocumentPathPayload,
-  type DocumentsMovedPayload,
-  type WindowDocumentsSnapshot,
-} from "../services/windowDocumentsApi";
 import { isUnsavedInOtherWindow } from "../stores/otherWindowDocuments";
 import { useSessionStore } from "../stores/session";
 import { useWindowDocuments } from "./useWindowDocuments";

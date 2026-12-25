@@ -7,9 +7,9 @@ import {
   type MarkdownSearchTextParser,
   type TextSearchQuery,
 } from "@/features/editor";
+import type { FolderSearchFileOutcome, ReadFolderSearchFilesArgs } from "@/features/storage";
 import { isSamePath } from "@/lib/path";
 
-import type { FolderSearchFileOutcome, ReadFolderSearchFilesArgs } from "./folderSearchApi";
 import {
   FOLDER_SEARCH_MATCH_LIMIT,
   FolderSearchEngine,

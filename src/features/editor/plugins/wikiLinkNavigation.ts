@@ -3,13 +3,13 @@ import { NodeSelection, Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $proseAsync } from "@milkdown/kit/utils";
 
+import { documentProvider } from "@/features/storage";
 import { notifyOperationFailure } from "@/lib/errors";
 import { t } from "@/lib/i18n";
 import { isPrimaryModifierEvent } from "@/lib/input";
 import { isSamePath } from "@/lib/path";
 import { notifyWarning } from "@/lib/toast";
 
-import { resolveWikiLinkTarget } from "../services/markdownLinkApi";
 import { activateMarkdownLink, type MarkdownLinkContext } from "../utils/linkActivation";
 import {
   findWikiHeading,
@@ -38,7 +38,7 @@ export const createLeafdownWikiLinkNavigationPlugin = (getContext: () => Markdow
           : { kind: "missingHeading" as const };
       }
       const context = getContext();
-      const result = await resolveWikiLinkTarget({
+      const result = await documentProvider.resolveWikiLinkTarget({
         allowOutsideFolder,
         documentPath: context.documentPath,
         folderContextPath: context.folderContextPath,

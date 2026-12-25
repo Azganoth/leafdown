@@ -1,16 +1,10 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
-
+import { sessionPlatform, type WindowCloseRequest } from "@/features/storage";
 import { handleUnexpectedError } from "@/lib/errors";
 
 import { useNamedFoldersStore } from "../stores/namedFolders";
 import { useSessionStore } from "../stores/session";
 import { keepWindowSession } from "./keptSession";
 import { confirmDiscardAllDocumentChanges } from "./unsavedChanges";
-
-export interface WindowCloseRequest {
-  /** Set when the window closes while quitting or as the last window. */
-  keepsSession: boolean;
-}
 
 /**
  * Asks once about the window's unsaved documents before it closes, unless the window closes for
@@ -36,11 +30,8 @@ export const confirmWindowClose = async ({ keepsSession }: WindowCloseRequest) =
 };
 
 const bringWindowForward = async () => {
-  const appWindow = getCurrentWindow();
-
   try {
-    await appWindow.unminimize();
-    await appWindow.setFocus();
+    await sessionPlatform.bringWindowForward();
   } catch (error) {
     handleUnexpectedError(error, "bringWindowForward");
   }

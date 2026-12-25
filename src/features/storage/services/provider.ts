@@ -1,0 +1,188 @@
+import type { DrawingAsset, DrawingScene } from "@/features/document";
+
+import type * as Documents from "../types/documents";
+import type { DroppedPath, InspectDroppedPathArgs } from "../types/drops";
+import type * as Folders from "../types/folders";
+import type * as Images from "../types/images";
+import type * as Links from "../types/links";
+import type * as Search from "../types/search";
+import type * as Sessions from "../types/sessions";
+
+type Subscribe<T> = (listener: (payload: T) => void) => Promise<() => void>;
+
+export interface DocumentProvider {
+  readonly capabilities: {
+    readonly directories: boolean;
+    readonly changeNotifications: boolean;
+    readonly assetReads: boolean;
+    readonly recoverableRemoval: boolean;
+    readonly linkUpdates: boolean;
+  };
+  openMarkdownFile(args: Documents.OpenMarkdownFileArgs): Promise<Documents.OpenMarkdownFileResult>;
+  saveMarkdownFile(args: Documents.SaveMarkdownFileArgs): Promise<Documents.SaveMarkdownFileResult>;
+  saveSnapshotCopy(snapshot: Documents.SaveCopySnapshot): Promise<Documents.SaveMarkdownFileResult>;
+  inspectMarkdownFile(
+    args: Documents.InspectMarkdownFileArgs,
+  ): Promise<Documents.MarkdownFileState>;
+  trashDrawing(path: string, markdown: string, expected: string): Promise<void>;
+  recoverDrawing(
+    path: string,
+    markdown: string,
+    ids: string[],
+    confirmed?: string,
+  ): Promise<Documents.RecoveredDrawing>;
+  clearAllDocumentHistory(): Promise<void>;
+
+  inspectEntry(path: string): Promise<"file" | "directory">;
+  openMarkdownFolder(
+    args: Folders.OpenMarkdownFolderArgs,
+  ): Promise<Folders.OpenMarkdownFolderResult>;
+  scanMarkdownFolder(
+    args: Folders.ScanMarkdownFolderArgs,
+  ): Promise<Folders.ScanMarkdownFolderResult>;
+  createFolderFile(args: Folders.CreateFolderFileArgs): Promise<Folders.FolderEntryResult>;
+  createArticleDirectory(
+    args: Folders.CreateArticleDirectoryArgs,
+  ): Promise<Folders.FolderEntryResult>;
+  renameFolderEntry(args: Folders.RenameFolderEntryArgs): Promise<Folders.FolderEntryResult>;
+  trashFolderEntry(args: Folders.TrashFolderEntryArgs): Promise<void>;
+  copyDestinationDirectory(args: Folders.CopyDirectoryArgs): Promise<string>;
+  transferEntry(
+    request: Folders.TransferRequest,
+    control: Folders.DuplicateControl,
+    index: number,
+    total: number,
+  ): Promise<Folders.TransferOutcome>;
+
+  readFolderSearchFiles(
+    args: Search.ReadFolderSearchFilesArgs,
+  ): Promise<Search.FolderSearchFileOutcome[]>;
+  preflightFolderReplacement(
+    args: Search.FolderReplacementArgs,
+  ): Promise<Search.FolderReplacementOutcome[]>;
+  writeFolderReplacementFiles(
+    args: Search.FolderReplacementArgs,
+  ): Promise<Search.FolderReplacementOutcome[]>;
+
+  resolveMarkdownLinkTarget(
+    args: Links.ResolveMarkdownLinkTargetArgs,
+  ): Promise<Links.ResolveMarkdownLinkTargetResult>;
+  resolveWikiLinkTarget(
+    args: Links.ResolveMarkdownLinkTargetArgs,
+  ): Promise<Links.ResolveMarkdownLinkTargetResult>;
+  resolveMarkdownImageTarget(
+    args: Images.ResolveMarkdownImageTargetArgs,
+  ): Promise<Images.ResolveMarkdownImageTargetResult>;
+  assetUrl(path: string): string;
+  readMarkdownImage(args: Images.ReadMarkdownImageArgs): Promise<ArrayBuffer>;
+
+  onDocumentChanged: Subscribe<Documents.MarkdownDocumentChangedEventPayload>;
+  watchMarkdownDocument(args: Documents.WatchMarkdownDocumentArgs): Promise<void>;
+  unwatchMarkdownDocument(args: Documents.UnwatchMarkdownDocumentArgs): Promise<void>;
+  onFolderChanged: Subscribe<Folders.FolderContextChangedEventPayload>;
+  onFolderWatchError: Subscribe<Folders.FolderContextWatchErrorEventPayload>;
+  watchMarkdownFolder(args: Folders.WatchMarkdownFolderArgs): Promise<void>;
+  unwatchMarkdownFolder(args: Folders.UnwatchMarkdownFolderArgs): Promise<void>;
+}
+
+interface PickerOptions {
+  title?: string;
+  defaultPath?: string;
+  filters?: { name: string; extensions: string[] }[];
+}
+
+type Position = { x: number; y: number };
+type FileDrop =
+  | { type: "enter" | "drop"; paths: string[]; position: Position }
+  | { type: "over"; position: Position }
+  | { type: "leave" };
+
+export interface FilePlatform {
+  pickPath(options: PickerOptions & { directory: boolean }): Promise<string | null>;
+  savePath(options: PickerOptions): Promise<string | null>;
+  extname(path: string): Promise<string>;
+  documentDir(): Promise<string>;
+  join(...paths: string[]): Promise<string>;
+  onFileDrop: Subscribe<FileDrop>;
+  inspectDroppedPath(args: InspectDroppedPathArgs): Promise<DroppedPath>;
+  folderClipboard(action: Folders.FolderClipboardAction): Promise<Folders.ClipboardFiles | null>;
+  revealItemInDir(path: string): Promise<void>;
+  openPath(path: string): Promise<void>;
+  openUrl(url: string): Promise<void>;
+  openFolderAsset(folderPath: string, path: string): Promise<void>;
+  openMarkdownLinkTarget(args: Links.OpenMarkdownLinkTargetArgs): Promise<void>;
+  writeHtmlExport(args: Documents.WriteHtmlExportArgs): Promise<void>;
+  fetchRemoteImage(args: Images.FetchRemoteImageArgs): Promise<ArrayBuffer>;
+  validateDrawingScene(scene: DrawingScene): Promise<void>;
+  validateDrawingImage(data: string): Promise<DrawingAsset>;
+}
+
+export interface SessionPlatform {
+  windowLabel(): string;
+  isFocused(): Promise<boolean>;
+  onFocusChanged: Subscribe<boolean>;
+  bringWindowForward(): Promise<void>;
+  closeWindow(): Promise<void>;
+  openNewWindow(): Promise<void>;
+  quitApplication(): Promise<void>;
+  onCloseRequested: Subscribe<Sessions.WindowCloseRequest>;
+  declineWindowClose(): Promise<void>;
+  openFileInNewWindow(path: string): Promise<void>;
+  takeLaunchDocumentPaths(): Promise<string[]>;
+  listenForLaunchDocuments(handler: () => void): Promise<() => void>;
+
+  listOtherDrafts(): Promise<Sessions.OtherDraft[]>;
+  setWindowDocuments(args: Sessions.SetWindowDocumentsArgs): Promise<void>;
+  claimWindowDocument(path: string, activate: boolean): Promise<Sessions.ClaimWindowDocumentResult>;
+  notifyDocumentsMoved(
+    fromPath: string,
+    toPath: string,
+    drawingVersions?: [string, string],
+  ): Promise<void>;
+  notifyDocumentsRemoved(path: string): Promise<void>;
+  onWindowDocumentsChanged: Subscribe<Sessions.WindowDocumentsSnapshot>;
+  onActivateDocument: Subscribe<Sessions.DocumentPathPayload>;
+  onDocumentsMoved: Subscribe<Sessions.DocumentsMovedPayload>;
+  onDocumentsRemoved: Subscribe<Sessions.DocumentPathPayload>;
+
+  reportWindowSession(args: Sessions.ReportWindowSessionArgs): Promise<void>;
+  restoreWindowSession(): Promise<Sessions.RestoredWindowSession | null>;
+  clearKeptSession(): Promise<void>;
+  enableKeptSession(): Promise<void>;
+  listNamedFolders(): Promise<Sessions.NamedFoldersSnapshot>;
+  onNamedFoldersChanged: Subscribe<Sessions.NamedFoldersSnapshot>;
+  focusFolderSession(path: string): Promise<boolean>;
+  openFolderSessionInNewWindow(path: string): Promise<void>;
+  createNamedFolder(
+    id: string,
+    name: string,
+    path: string,
+    options?: { isFile?: boolean; adoptCurrent?: boolean },
+  ): Promise<string | null>;
+  editNamedFolder(
+    id: string,
+    changes: { name?: string; path?: string; remove?: boolean; expectedRevision?: number },
+  ): Promise<void>;
+  selectNamedFolder(
+    id: string | null,
+    newWindow?: boolean,
+    documentPath?: string,
+    recoverDrafts?: boolean,
+  ): Promise<
+    { kind: "focused" } | { kind: "selected"; session: Sessions.RestoredWindowSession | null }
+  >;
+}
+
+export let sessionPlatform: SessionPlatform;
+export let documentProvider: DocumentProvider;
+export let filePlatform: FilePlatform;
+
+export const installStorage = (
+  provider: DocumentProvider,
+  platform: FilePlatform,
+  sessions: SessionPlatform,
+) => {
+  sessionPlatform = sessions;
+  documentProvider = provider;
+  filePlatform = platform;
+};

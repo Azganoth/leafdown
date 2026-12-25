@@ -1,15 +1,15 @@
-import { formatFileSize } from "@/lib/formatFileSize";
-import { localizer, t } from "@/lib/i18n";
-import type { MessageData } from "@/lib/messages";
-import { isTaggedPayload } from "@/lib/taggedPayload";
-
 import type {
   InspectMarkdownFileError,
   OpenMarkdownFileError,
   SaveMarkdownFileError,
   WatchMarkdownDocumentError,
   WriteHtmlExportError,
-} from "../services/markdownDocumentApi";
+} from "@/features/storage";
+import { formatFileSize } from "@/lib/formatFileSize";
+import { localizer, t } from "@/lib/i18n";
+import type { MessageData } from "@/lib/messages";
+import { isTaggedPayload } from "@/lib/taggedPayload";
+
 import { formatEncodingName } from "./documentEncoding";
 
 export type {
@@ -18,7 +18,7 @@ export type {
   SaveMarkdownFileError,
   WatchMarkdownDocumentError,
   WriteHtmlExportError,
-} from "../services/markdownDocumentApi";
+} from "@/features/storage";
 
 const OPEN_MARKDOWN_FILE_ERROR_KINDS = [
   "unsupportedFileType",

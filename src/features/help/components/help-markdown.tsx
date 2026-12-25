@@ -1,4 +1,3 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { ExternalLinkIcon } from "lucide-react";
 import {
   createContext,
@@ -12,6 +11,7 @@ import {
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 
 import { ShortcutKeys } from "@/components/ui/shortcut-keys";
+import { filePlatform } from "@/features/storage";
 import { notifyOperationFailure } from "@/lib/errors";
 import { useLocalization } from "@/lib/i18n";
 import { parseKeyboardKeys } from "@/lib/keyboardShortcut";
@@ -194,13 +194,15 @@ function HelpLink({ href, children }: MarkdownProps<"a">) {
     } else if (target.kind === "internal") {
       onPageLink?.(target.page);
     } else {
-      void openUrl(target.url).catch((error) =>
-        notifyOperationFailure(
-          t("commands.help.openLinkFailed"),
-          error,
-          "help.openDocumentationLink",
-        ),
-      );
+      void filePlatform
+        .openUrl(target.url)
+        .catch((error) =>
+          notifyOperationFailure(
+            t("commands.help.openLinkFailed"),
+            error,
+            "help.openDocumentationLink",
+          ),
+        );
     }
   };
 

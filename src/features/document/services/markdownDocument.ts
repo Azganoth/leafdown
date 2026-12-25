@@ -1,11 +1,16 @@
-import { extname } from "@tauri-apps/api/path";
-import { open, save } from "@tauri-apps/plugin-dialog";
-
 import {
   startDiagnosticOperationTimer,
   writeDiagnosticOperationFailure,
   writeDiagnosticSlowOperation,
 } from "@/features/diagnostics";
+import {
+  documentProvider,
+  filePlatform,
+  MARKDOWN_FILE_EXTENSIONS,
+  type NewDocumentExtension,
+  type OpenMarkdownFileResult,
+  type SaveMarkdownFileResult,
+} from "@/features/storage";
 import { CancellationToken, raceWithCancellation } from "@/lib/cancellation";
 import { t } from "@/lib/i18n";
 import { notifyWarning } from "@/lib/toast";
@@ -25,24 +30,13 @@ import {
 } from "../utils/documentErrors";
 import type { FileMetadataSnapshot, SavedDocumentState } from "../utils/documentState";
 import type { DrawingChange } from "../utils/drawing";
-import {
-  inspectMarkdownFile,
-  MARKDOWN_FILE_EXTENSIONS,
-  openMarkdownFile,
-  saveMarkdownCopy,
-  saveMarkdownFile,
-  writeHtmlExport,
-  type NewDocumentExtension,
-  type OpenMarkdownFileResult,
-  type SaveMarkdownFileResult,
-} from "./markdownDocumentApi";
 
 export {
   MARKDOWN_FILE_EXTENSIONS,
   NEW_DOCUMENT_EXTENSIONS,
   type NewDocumentExtension,
   type MarkdownFileState,
-} from "./markdownDocumentApi";
+} from "@/features/storage";
 export type OpenedMarkdownDocument = OpenMarkdownFileResult;
 export type SavedMarkdownDocument = SaveMarkdownFileResult;
 
@@ -60,22 +54,14 @@ const MARKDOWN_FILTERS = [{ name: "Markdown", extensions: [...MARKDOWN_FILE_EXTE
 const HTML_FILTERS = [{ name: "HTML", extensions: ["html", "htm"] }];
 const HTML_EXTENSION = ".html";
 
-export const selectMarkdownFilePath = async () => {
-  const selectedPath = await open({
+export const selectMarkdownFilePath = () =>
+  filePlatform.pickPath({
     directory: false,
     filters: MARKDOWN_FILTERS,
-    multiple: false,
   });
 
-  if (!selectedPath || Array.isArray(selectedPath)) {
-    return null;
-  }
-
-  return selectedPath;
-};
-
 export const selectMarkdownSavePath = (defaultPath: string, copy = false) =>
-  save({
+  filePlatform.savePath({
     title: copy ? t("document.copyDialog.title") : t("document.saveDialog.title"),
     filters: MARKDOWN_FILTERS,
     defaultPath,
@@ -90,7 +76,7 @@ export const openMarkdownDocument = async (
 
   try {
     const document = await raceWithCancellation(cancellationToken, () =>
-      openMarkdownFile({ path, encoding }),
+      documentProvider.openMarkdownFile({ path, encoding }),
     );
 
     writeDocumentOperationTimingDiagnostic("openMarkdownDocument", startedAtMs, {
@@ -141,10 +127,14 @@ export const saveMarkdownDocument = async (
 
   try {
     const savedDocument = options.copy
-      ? await saveMarkdownCopy({
-          request: { ...options.copy, path, content, encoding, drawing: options.drawing?.scene },
+      ? await documentProvider.saveSnapshotCopy({
+          ...options.copy,
+          path,
+          content,
+          encoding,
+          drawing: options.drawing?.scene,
         })
-      : await saveMarkdownFile({
+      : await documentProvider.saveMarkdownFile({
           path,
           content,
           encoding,
@@ -197,7 +187,7 @@ export const inspectMarkdownDocument = async (
 ) => {
   try {
     return await raceWithCancellation(cancellationToken, () =>
-      inspectMarkdownFile({
+      documentProvider.inspectMarkdownFile({
         drawingVersion: drawing?.unavailable ? "unavailable" : (drawing?.fingerprint ?? undefined),
         fingerprint,
         metadata,
@@ -214,25 +204,25 @@ export const inspectMarkdownDocument = async (
 };
 
 export const selectHtmlExportPath = (defaultPath: string) =>
-  save({
+  filePlatform.savePath({
     title: t("document.exportDialog.title"),
     filters: HTML_FILTERS,
     defaultPath,
   });
 
 export const ensureHtmlExtension = async (path: string) =>
-  (await extname(path)) ? path : `${path}${HTML_EXTENSION}`;
+  (await filePlatform.extname(path)) ? path : `${path}${HTML_EXTENSION}`;
 
 export const writeHtmlDocument = (
   path: string,
   content: string,
   sourceDocumentPath: string | null,
-) => writeHtmlExport({ path, content, sourceDocumentPath });
+) => filePlatform.writeHtmlExport({ path, content, sourceDocumentPath });
 
 export const ensureMarkdownExtension = async (
   path: string,
   defaultExtension: NewDocumentExtension,
-) => ((await extname(path)) ? path : `${path}${defaultExtension}`);
+) => ((await filePlatform.extname(path)) ? path : `${path}${defaultExtension}`);
 
 const writeDocumentOperationFailureDiagnostic = (
   operation: "inspectMarkdownDocument" | "openMarkdownDocument" | "saveMarkdownDocument",

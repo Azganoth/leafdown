@@ -1,4 +1,3 @@
-import { openPath } from "@tauri-apps/plugin-opener";
 import {
   ChevronRightIcon,
   CopyIcon,
@@ -24,6 +23,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { filePlatform } from "@/features/storage";
 import { getErrorDescription, notifyOperationFailure } from "@/lib/errors";
 import { formatFileSize } from "@/lib/formatFileSize";
 import { useLocalization } from "@/lib/i18n";
@@ -109,7 +109,7 @@ export function DiagnosticsDialog({ open, onOpenChange }: DiagnosticsDialogProps
         throw new Error("Diagnostics summary is not loaded.");
       }
 
-      await openPath(summary.logDirectoryPath);
+      await filePlatform.openPath(summary.logDirectoryPath);
     } catch (error) {
       notifyOperationFailure(
         t("diagnostics.openLogsFolderFailed"),

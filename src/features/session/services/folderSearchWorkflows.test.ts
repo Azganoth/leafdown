@@ -10,9 +10,9 @@ import {
   type TextSearchQuery,
 } from "@/features/editor";
 import { useArticleNavigatorStore, type FolderContextState } from "@/features/folder-context";
-import type { FolderSearchFileOutcome } from "@/features/folder-search/services/folderSearchApi";
 import { useFolderSearchStore } from "@/features/folder-search/stores/folderSearch";
 import { useSettingsStore } from "@/features/preferences";
+import type { FolderSearchFileOutcome } from "@/features/storage";
 import { requestConfirmation } from "@/lib/confirmation";
 import type { Disposable } from "@/lib/lifecycle";
 import { toastManager } from "@/lib/toast";

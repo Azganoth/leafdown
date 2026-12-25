@@ -1,5 +1,3 @@
-import { open } from "@tauri-apps/plugin-dialog";
-
 import {
   startDiagnosticOperationTimer,
   writeDiagnosticOperationFailure,
@@ -7,6 +5,15 @@ import {
   writeDiagnosticSlowOperation,
 } from "@/features/diagnostics";
 import { isOpenMarkdownFileError, type OpenMarkdownFileError } from "@/features/document";
+import {
+  documentProvider,
+  filePlatform,
+  type ArticleSortOrder,
+  type ArticleTree,
+  type FolderIndexDocument,
+  type ScanMarkdownFolderResult,
+  type ScanMarkdownFolderWarning,
+} from "@/features/storage";
 import { CancellationToken, isCancellationError, raceWithCancellation } from "@/lib/cancellation";
 
 import { getArticleFileCount } from "../utils/articleNavigatorRows";
@@ -16,15 +23,6 @@ import {
   type OpenFolderContextError,
   type ScanFolderContextError,
 } from "../utils/folderContextErrors";
-import {
-  openMarkdownFolder,
-  scanMarkdownFolder,
-  type ArticleSortOrder,
-  type ArticleTree,
-  type FolderIndexDocument,
-  type ScanMarkdownFolderResult,
-  type ScanMarkdownFolderWarning,
-} from "./folderContextApi";
 
 export interface FolderContextState {
   path: string;
@@ -54,7 +52,7 @@ export type {
   ArticleTreeNode,
   FolderIndexDocument,
   ScanMarkdownFolderWarning,
-} from "./folderContextApi";
+} from "@/features/storage";
 
 type FolderContextOperation = "openFolderContext" | "scanFolderContext";
 
@@ -65,18 +63,10 @@ const toFolderContext = (folder: ScanMarkdownFolderResult): FolderContextState =
   warnings: folder.warnings,
 });
 
-export const selectFolderContextPath = async () => {
-  const selectedPath = await open({
+export const selectFolderContextPath = () =>
+  filePlatform.pickPath({
     directory: true,
-    multiple: false,
   });
-
-  if (!selectedPath || Array.isArray(selectedPath)) {
-    return null;
-  }
-
-  return selectedPath;
-};
 
 export const scanFolderContext = async (
   path: string,
@@ -87,7 +77,7 @@ export const scanFolderContext = async (
 
   try {
     const folder = await raceWithCancellation(cancellationToken, () =>
-      scanMarkdownFolder({
+      documentProvider.scanMarkdownFolder({
         path,
         ignoredDirectories,
         sortOrder,
@@ -124,7 +114,7 @@ export const openFolderContext = async (
 
   try {
     const result = await raceWithCancellation(cancellationToken, () =>
-      openMarkdownFolder({
+      documentProvider.openMarkdownFolder({
         path,
         ignoredDirectories,
         indexFileNames,

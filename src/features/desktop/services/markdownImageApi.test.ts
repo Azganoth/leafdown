@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { describe, expect, it, vi } from "vitest";
 
+import { type ResolveMarkdownImageTargetResult } from "@/features/storage";
+
 import {
   FETCH_REMOTE_IMAGE_COMMAND,
   RESOLVE_MARKDOWN_IMAGE_TARGET_COMMAND,
   fetchRemoteImage,
   resolveMarkdownImageTarget,
-  type ResolveMarkdownImageTargetResult,
 } from "./markdownImageApi";
 
 describe("markdownImageApi", () => {

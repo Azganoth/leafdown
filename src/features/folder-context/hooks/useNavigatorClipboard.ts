@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
+import { filePlatform, type ClipboardFiles, type FolderClipboardAction } from "@/features/storage";
 import { notifyOperationFailure } from "@/lib/errors";
 import { useLocalization } from "@/lib/i18n";
 import { PathSet } from "@/lib/path";
 import { notifyError } from "@/lib/toast";
 
-import {
-  folderClipboard,
-  type ClipboardFiles,
-  type FolderClipboardAction,
-} from "../services/folderContextApi";
 import type { NavigatorEntry } from "../utils/articleNavigatorSelection";
 import { getFolderEntryErrorMessage, isFolderEntryError } from "../utils/folderContextErrors";
 
@@ -30,9 +26,9 @@ export const useNavigatorClipboard = (
 
   const refresh = async (checkPaste: boolean) => {
     const id = ++request.current;
-    const value = await folderClipboard({ kind: "status", menuOpen: checkPaste }).catch(
-      () => undefined,
-    );
+    const value = await filePlatform
+      .folderClipboard({ kind: "status", menuOpen: checkPaste })
+      .catch(() => undefined);
     if (value !== undefined && request.current === id)
       setFiles((old) => (old?.sequence === value?.sequence ? old : value));
   };
@@ -55,7 +51,7 @@ export const useNavigatorClipboard = (
     if (busy.current) return;
     busy.current = true;
     try {
-      const value = await folderClipboard(action);
+      const value = await filePlatform.folderClipboard(action);
       request.current++;
       setFiles(value);
       if (value && parent) {

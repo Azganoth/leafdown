@@ -4,6 +4,7 @@ import { NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
 import { $view } from "@milkdown/kit/utils";
 
+import { filePlatform } from "@/features/storage";
 import {
   CancellationTokenSource,
   isCancellationError,
@@ -14,7 +15,6 @@ import { localizer, t } from "@/lib/i18n";
 import { MutableDisposable, toDisposable } from "@/lib/lifecycle";
 import { isSameNullablePath } from "@/lib/path";
 
-import { fetchRemoteImage } from "../services/markdownImageApi";
 import { writeImageNodeAttrsToDom } from "../utils/characterReferenceMarkdown";
 import { deleteImageGrant, setImageGrant } from "../utils/imageGrants";
 import {
@@ -248,7 +248,7 @@ class LeafdownImageNodeView implements NodeView {
 
     try {
       const bytes = await raceWithCancellation(loadCancellation.token, () =>
-        fetchRemoteImage({ target }),
+        filePlatform.fetchRemoteImage({ target }),
       );
 
       if (this.remoteImageLoadCancellation.value !== loadCancellation) {

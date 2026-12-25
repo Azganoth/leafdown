@@ -9,12 +9,14 @@ export interface OtherWindowDocumentsState {
   revision: number;
   /** Saved documents other windows hold with unsaved changes. */
   unsavedPaths: PathSet;
+  openPaths: PathSet;
   applySnapshot: (snapshot: WindowDocumentsSnapshot, ownWindowLabel: string) => void;
 }
 
 export const useOtherWindowDocumentsStore = create<OtherWindowDocumentsState>()((set, get) => ({
   revision: 0,
   unsavedPaths: new PathSet(),
+  openPaths: new PathSet(),
   applySnapshot: ({ revision, windows }, ownWindowLabel) => {
     if (revision <= get().revision) {
       return;
@@ -22,6 +24,11 @@ export const useOtherWindowDocumentsStore = create<OtherWindowDocumentsState>()(
 
     set({
       revision,
+      openPaths: new PathSet(
+        windows.flatMap(({ documents, windowLabel }) =>
+          windowLabel === ownWindowLabel ? [] : documents.map(({ path }) => path),
+        ),
+      ),
       unsavedPaths: new PathSet(
         windows.flatMap(({ documents, windowLabel }) =>
           windowLabel === ownWindowLabel

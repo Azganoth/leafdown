@@ -458,6 +458,8 @@ describe("external document changes", () => {
       const rename = Promise.withResolvers<{ path: string }>();
       mockTauriApi({
         renameFolderEntry: () => rename.promise,
+        readFolderSearchFiles: ({ files }) =>
+          files.map(({ path }) => ({ kind: "read", ...createSavedDocument({ path }) })),
         scanMarkdownFolder: () => folderContext,
         inspectMarkdownFile: () => ({ kind: "unchanged" }),
       });

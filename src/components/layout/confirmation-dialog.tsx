@@ -43,7 +43,15 @@ export function ConfirmationDialog() {
               {request.detail}
             </p>
           )}
-          <DialogFooter>
+          {request.review && (
+            <details key={request.id} className="text-sm">
+              <summary className="cursor-pointer text-primary">{request.review.label}</summary>
+              <pre className="mt-2 max-h-[40dvh] overflow-auto rounded-md bg-muted p-3 text-xs break-all whitespace-pre-wrap">
+                {request.review.text}
+              </pre>
+            </details>
+          )}
+          <DialogFooter className="flex-wrap">
             {request.cancelLabel && (
               <Button variant="outline" onClick={() => answerConfirmation(request.id, false)}>
                 {request.cancelLabel}

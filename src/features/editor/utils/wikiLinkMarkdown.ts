@@ -57,7 +57,7 @@ export const splitWikiLinks = (node: MarkdownNode, source: string): MarkdownNode
     if (!parsed || before === "!" || before === "[" || after === "]") continue;
     if (match.index > cursor)
       result.push({ type: "text", value: value.slice(cursor, match.index) });
-    result.push({ type: WIKI_LINK_MARKDOWN_TYPE, ...parsed });
+    result.push({ type: WIKI_LINK_MARKDOWN_TYPE, ...parsed, sourceOffset: from + match.index });
     cursor = match.index + match[0].length;
   }
   if (!result.length) return null;
@@ -102,7 +102,7 @@ export const transformWikiLinks = (node: MarkdownNode, source: string): void => 
           const prefix = child.value.slice(0, -1);
           const suffix = closing.value.slice(1);
           if (prefix) children.push({ type: "text", value: prefix });
-          children.push({ type: WIKI_LINK_MARKDOWN_TYPE, ...parsed });
+          children.push({ type: WIKI_LINK_MARKDOWN_TYPE, ...parsed, sourceOffset: from - 1 });
           if (suffix) children.push({ type: "text", value: suffix });
           index += 2;
           continue;
@@ -121,7 +121,7 @@ export const transformWikiLinks = (node: MarkdownNode, source: string): void => 
     ) {
       const parsed = parseWikiLink(source.slice(from, to));
       if (parsed) {
-        children.push({ type: WIKI_LINK_MARKDOWN_TYPE, ...parsed });
+        children.push({ type: WIKI_LINK_MARKDOWN_TYPE, ...parsed, sourceOffset: from });
         continue;
       }
     }

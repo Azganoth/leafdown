@@ -116,7 +116,7 @@
 
 ### Wiki links use document-relative paths
 
-**Decision:** Wiki links name supported Markdown files by paths relative to the saved document. The current article tree supplies completion candidates but does not define target identity. Omitted extensions resolve as `.md` before `.markdown`; aliases change display only; heading fragments match visible/plain heading text, with the first exact duplicate winning. Missing targets stay unresolved and never create content. File moves do not rewrite links.
+**Decision:** Wiki links name supported Markdown files by paths relative to the saved document. The current article tree supplies completion candidates but does not define target identity. Omitted extensions resolve as `.md` before `.markdown`; aliases change display only; heading fragments match visible/plain heading text, with the first exact duplicate winning. Missing targets stay unresolved and never create content. Navigator moves and renames can update unambiguous paths under the [link update preference](./reference.md). Extension precedence for navigation alone cannot establish the author's intent for a rewrite.
 
 **Rationale:** The same link should resolve from ordinary files and folders without requiring a vault, database, or application-specific IDs. The extension order and duplicate-heading rule make ambiguous targets deterministic.
 

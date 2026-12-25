@@ -23,6 +23,19 @@ const OPTIONS = {
 afterEach(cancelPendingConfirmations);
 
 describe("ConfirmationDialog", () => {
+  it("expands a review without committing and cancels with Escape", async () => {
+    const { user } = renderWithUser(<ConfirmationDialog />);
+    const decision = requestDecision({
+      ...OPTIONS,
+      alternateLabel: "Skip",
+      review: { label: "Review changes…", text: "a.md → b.md" },
+    });
+    await user.click(await screen.findByText("Review changes…"));
+    expect(screen.getByText("a.md → b.md")).toBeVisible();
+    await user.keyboard("{Escape}");
+    await expect(decision).resolves.toBe("cancel");
+  });
+
   it("names the target, traps focus, and restores the initiating control after Escape", async () => {
     const decision = vi.fn();
     const { user } = renderWithUser(

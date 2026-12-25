@@ -254,6 +254,7 @@ function GeneralPreferences() {
   const articleSortOrder = useSettingsStore((state) => state.articleSortOrder);
   const recordRecentItems = useSettingsStore((state) => state.recordRecentItems);
   const showAllFiles = useSettingsStore((state) => state.showAllFiles);
+  const updateLinksOnMove = useSettingsStore((state) => state.updateLinksOnMove);
   const sidebarVisible = useSettingsStore((state) => state.sidebarVisible);
   const statusBarVisible = useSettingsStore((state) => state.statusBarVisible);
   const updateSetting = useSettingsStore((state) => state.updateSetting);
@@ -290,6 +291,16 @@ function GeneralPreferences() {
         description={t("preferences.showAllFiles.description")}
         checked={showAllFiles}
         onCheckedChange={(checked) => updateSetting("showAllFiles", checked)}
+      />
+      <PreferenceChoice
+        label={t("preferences.updateLinksOnMove.label")}
+        value={updateLinksOnMove}
+        options={[
+          { value: "ask", label: t("preferences.updateLinksOnMove.ask") },
+          { value: "always", label: t("preferences.updateLinksOnMove.always") },
+          { value: "never", label: t("preferences.updateLinksOnMove.never") },
+        ]}
+        onValueChange={(value) => updateSetting("updateLinksOnMove", value)}
       />
     </FieldGroup>
   );

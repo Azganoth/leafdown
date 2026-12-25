@@ -34,8 +34,11 @@ describe("desktop frontmatter", () => {
     await titleValue.click();
     const title = block().$('textarea[aria-label="title"]');
     await expect(title).toBeFocused();
-    await browser.keys([Key.Ctrl, "a", Key.NULL]);
+    await browser.keys([Key.Ctrl, "a"]);
+    await browser.keys(Key.Backspace);
+    await expect(title).toHaveValue("");
     await title.addValue("Revised garden report");
+    await expect(title).toHaveValue("Revised garden report");
     await browser.keys(Key.Enter);
     await expect(block().$("button=Revised garden report")).toBeFocused();
     await expect(await getSaveMenuItem()).not.toHaveAttribute("data-disabled");

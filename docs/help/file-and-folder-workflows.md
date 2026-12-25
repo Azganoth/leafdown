@@ -106,7 +106,11 @@ Folders include hidden files and assets, even with **Show all files** off. Leafd
 
 ### Move files and folders
 
-Right-click one or more entries and choose **Move to…**. Search for the destination, use **Browse…** to go outside the project, or choose **New folder**. Check the destination and choose **Move**. Choosing the original folder leaves the item where it is.
+Drag a file, folder or selection onto a folder in the article navigator to move it. Hold `Ctrl` as you release to copy it. To put items at the top level of the project, drop them on the folder header or in the blank space below the last row.
+
+Pause over a closed folder to expand it. To scroll, hold the pointer near the top or bottom of the list. Check the highlighted destination, action and item count before you release. A selected folder and everything inside it count as one item. Press `Escape` to cancel.
+
+To pick a destination from a list, right-click one or more entries and choose **Move to…**. Search for the destination, use **Browse…** to go outside the project, or choose **New folder**. Check the destination and choose **Move**. Choosing the original folder leaves the item where it is.
 
 Your open tabs, unsaved text and drawings, bookmarks and saved revisions follow the move. The current project stays open even when you move an item outside it. Folders include hidden and ignored files. Check relative links afterwards because moving files leaves link text unchanged.
 

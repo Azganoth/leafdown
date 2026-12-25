@@ -161,6 +161,33 @@ const treeItemNames = async () => {
   return names;
 };
 
+const dragActiveArticleTo = async (folder: string, copy: boolean) => {
+  const target = await findTreeItem(folder);
+  await target.scrollIntoView({ block: "center" });
+  const point = await target.execute((row, ctrlKey) => {
+    const source = document.querySelector('[role="treeitem"][aria-current="page"]')!;
+    const origin = source.getBoundingClientRect();
+    const destination = row.getBoundingClientRect();
+    const options = { bubbles: true, cancelable: true, button: 0, ctrlKey };
+    source.dispatchEvent(
+      new MouseEvent("mousedown", {
+        ...options,
+        buttons: 1,
+        clientX: origin.left + 20,
+        clientY: origin.top + 16,
+      }),
+    );
+    const end = { ...options, clientX: destination.left + 30, clientY: destination.top + 16 };
+    row.dispatchEvent(new MouseEvent("mousemove", { ...end, buttons: 1 }));
+    return end;
+  }, copy);
+  await expect(target).toHaveElementClass("outline-primary");
+  if (copy) await expect(target).toHaveAttribute("aria-expanded", "true");
+  await target.execute((row, options) => {
+    row.dispatchEvent(new MouseEvent("mouseup", options));
+  }, point);
+};
+
 describe("desktop article navigator actions", () => {
   it("creates, renames, and trashes entries through the native filesystem", async () => {
     const { folderActions } = await getDesktopE2ERunContext();
@@ -626,5 +653,40 @@ describe("desktop article navigator actions", () => {
     expect(await readFile(path.join(collection, "entry.md"), "utf8")).toBe("# Dropped note\n");
     await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Actions fixture marker."));
     expect(await countDocumentTabs()).toBe(tabs);
+  });
+
+  it("copies saved contents and moves the open draft by dragging inside the navigator", async () => {
+    const { folderActions } = await getDesktopE2ERunContext();
+    const project = path.join(folderActions.path, "drag-project");
+    const archive = path.join(project, "archive-drag");
+    const nested = path.join(archive, "nested-drag");
+    const source = path.join(project, "draft-drag.md");
+    const saved = "Saved text.\n";
+    const draft = "Unsaved addition.";
+    await mkdir(nested, { recursive: true });
+    await writeFile(source, saved);
+    await openRecentPath(folderActions.path);
+    await (await findTreeItem("drag-project")).click();
+    await (await findTreeItem("draft-drag.md")).click();
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Saved text."));
+    await appendToNamedDraft(draft);
+    const tabs = await countDocumentTabs();
+
+    await dragActiveArticleTo("archive-drag", true);
+    await $("aria/Copy saved contents").click();
+    const copied = path.join(archive, "draft-drag.md");
+    await waitForPath(copied, true);
+    expect(await readFile(copied, "utf8")).toBe(saved);
+    await browser.waitUntil(() => $('[role="treeitem"][aria-current="page"]').isFocused());
+    await dragActiveArticleTo("nested-drag", false);
+    const moved = path.join(nested, "draft-drag.md");
+    await waitForPath(moved, true);
+    await waitForPath(source, false);
+    await $('[role="treeitem"][aria-current="page"][aria-selected="true"]').waitForDisplayed();
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(draft));
+    expect(await countDocumentTabs()).toBe(tabs);
+    await selectFileMenuItem("Save");
+    await browser.waitUntil(async () => (await readFile(moved, "utf8")).includes(draft));
+    expect(await readFile(copied, "utf8")).toBe(saved);
   });
 });

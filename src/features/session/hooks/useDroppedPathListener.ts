@@ -34,7 +34,7 @@ const resolveDropTarget = ({ x, y }: { x: number; y: number }): DropTarget => {
       .externalImportRoot;
     if (!root) return "invalidImportTarget";
     const row = hit.closest<HTMLElement>('[role="treeitem"]');
-    const parent = row ? row.dataset.externalImportDirectory : root;
+    const parent = row ? row.dataset.navigatorDirectory : root;
     return parent ? { parent } : "invalidImportTarget";
   }
   if (hit?.closest("[data-external-drop-tabs]")) return "document";

@@ -108,7 +108,7 @@ describe("useDroppedPathListener", () => {
     const sidebar = document.createElement("aside");
     sidebar.innerHTML = `<section data-external-import-root="C:/Notes">
       <header>Notes</header>
-      <div role="treeitem" data-external-import-directory="C:/Notes/Guides"><span>Guides</span></div>
+      <div role="treeitem" data-navigator-directory="C:/Notes/Guides"><span>Guides</span></div>
       <div role="treeitem">Article</div>
     </section>`;
     sidebar.setAttribute("data-external-drop-navigator", "");

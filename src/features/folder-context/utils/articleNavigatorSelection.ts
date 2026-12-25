@@ -1,4 +1,4 @@
-import { PathSet, type PathMap } from "@/lib/path";
+import { isSameOrParentPath, PathSet, type PathMap } from "@/lib/path";
 
 import type { ArticleNavigatorEntryKind, ArticleNavigatorRow } from "./articleNavigatorRows";
 
@@ -6,6 +6,9 @@ export interface NavigatorEntry {
   kind: ArticleNavigatorEntryKind;
   path: string;
 }
+
+export const containsDestination = (entries: NavigatorEntry[], path: string) =>
+  entries.some((entry) => entry.kind === "directory" && isSameOrParentPath(entry.path, path));
 
 export interface NavigatorSelection {
   anchor: string | null;

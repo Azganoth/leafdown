@@ -814,6 +814,171 @@ describe("article-navigator with all files shown", () => {
     expect(await hoverAndQueryTooltip(user, row)).toBeNull();
   });
 
+  describe("dragging inside the tree", () => {
+    const setupDrag = (context = nestedFolderContext) => {
+      const onOpenArticle = vi.fn();
+      const onKeepArticle = vi.fn();
+      const actions = createEntryActions();
+      const { user } = renderWithUser(
+        <ArticleNavigator
+          actions={actions}
+          activeArticlePath={null}
+          folderContext={context}
+          onOpenArticle={onOpenArticle}
+          onKeepArticle={onKeepArticle}
+          showAllFiles
+        />,
+      );
+      const hit = vi.spyOn(document, "elementFromPoint");
+      const drag = async (source: HTMLElement, target: Element) => {
+        hit.mockReturnValue(target);
+        await user.pointer([
+          { keys: "[MouseLeft>]", target: source, coords: { clientX: 1, clientY: 1 } },
+          { target, coords: { clientX: 30, clientY: 50 } },
+        ]);
+      };
+      const row = (name: string) => screen.getByRole("treeitem", { name });
+      return { user, actions, drag, hit, row, onOpenArticle, onKeepArticle };
+    };
+
+    it("switches operation under a stationary pointer and copies one selected subtree", async () => {
+      const { user, actions, drag, row, onOpenArticle } = setupDrag();
+      const docs = row("docs");
+      await user.click(docs);
+      const child = row("spec.md");
+      await user.keyboard("{Control>}");
+      await user.click(docs);
+      await user.click(child);
+      await user.click(row("readme.md"));
+      await user.keyboard("{/Control}");
+      const destination = row("empty");
+      await drag(child, destination);
+      expect(screen.getByText("Move 2 items")).toBeInTheDocument();
+      expect(destination).toHaveClass("outline-primary");
+      await user.keyboard("{Control>}");
+      expect(screen.getByText("Copy 2 items")).toBeInTheDocument();
+      await user.keyboard("{/Control}");
+      expect(screen.getByText("Move 2 items")).toBeInTheDocument();
+      await user.keyboard("{Control>}");
+      await user.pointer("[/MouseLeft]");
+      expect(actions.copyEntries).toHaveBeenCalledExactlyOnceWith(
+        [
+          { kind: "file", path: TEST_MARKDOWN_FILE_PATH },
+          { kind: "directory", path: TEST_NESTED_DIRECTORY_PATH },
+        ],
+        expect.anything(),
+        expect.objectContaining({ parent: "C:/Notes/empty", move: false }),
+      );
+      expect(destination).not.toHaveClass("outline-primary");
+      expect(child).toHaveAttribute("aria-selected", "true");
+      expect(onOpenArticle).not.toHaveBeenCalled();
+    });
+
+    it.each(["header", "blank space"])("moves a nested file to the root via %s", async (zone) => {
+      const { user, actions, drag, row } = setupDrag();
+      await user.click(row("docs"));
+      const tree = screen.getByRole("tree");
+      const header = document.querySelector('[data-slot="card-header"]')!;
+      await drag(row("spec.md"), zone === "header" ? header : tree);
+      expect(header).toHaveClass("outline-primary");
+      await user.pointer("[/MouseLeft]");
+      expect(actions.copyEntries).toHaveBeenCalledExactlyOnceWith(
+        [{ kind: "file", path: TEST_NESTED_DIRECTORY_PATH + "/spec.md" }],
+        expect.anything(),
+        expect.objectContaining({ parent: TEST_NOTES_FOLDER_PATH, move: true }),
+      );
+    });
+
+    it("rejects file rows and self drops and clears feedback on Escape without activation", async () => {
+      const { user, actions, drag, row, onOpenArticle, onKeepArticle } = setupDrag();
+      const article = row("readme.md");
+      const folder = row("docs");
+      for (const target of [article, folder]) {
+        await drag(folder, target);
+        expect(screen.getByText("Can’t drop here")).toBeInTheDocument();
+        await user.pointer("[/MouseLeft]");
+      }
+      expect(folder).toHaveAttribute("aria-expanded", "false");
+      await drag(article, folder);
+      expect(folder).toHaveClass("outline-primary");
+      await user.keyboard("{Escape}");
+      expect(folder).not.toHaveClass("outline-primary");
+      await user.pointer({ keys: "[/MouseLeft]", target: article });
+      expect(actions.copyEntries).not.toHaveBeenCalled();
+      expect(onOpenArticle).not.toHaveBeenCalled();
+      expect(onKeepArticle).not.toHaveBeenCalled();
+    });
+
+    it("rejects copying into a descendant and transferring a possible drawing separately", async () => {
+      const { user, actions, drag, row } = setupDrag(
+        createFolderContext({
+          tree: createArticleTree({
+            children: [
+              {
+                kind: "directory",
+                name: "docs",
+                path: TEST_NESTED_DIRECTORY_PATH,
+                children: [
+                  {
+                    kind: "directory",
+                    name: "nested",
+                    path: TEST_NESTED_DIRECTORY_PATH + "/nested",
+                    children: [],
+                  },
+                ],
+              },
+              {
+                kind: "unsupportedFile",
+                name: "drawing.json",
+                path: "C:/Notes/drawing.json",
+                restriction: "possibleDrawing",
+              },
+            ],
+          }),
+        }),
+      );
+      await user.click(row("docs"));
+      await user.keyboard("{Control>}");
+      for (const source of [row("docs"), row("drawing.json")]) {
+        await drag(source, row("nested"));
+        expect(screen.getByText("Can’t drop here")).toBeInTheDocument();
+        await user.pointer("[/MouseLeft]");
+      }
+      expect(actions.copyEntries).not.toHaveBeenCalled();
+    });
+
+    it("scrolls at the edge and refuses a gap in the mounted rows", async () => {
+      const { user, actions, drag, row } = setupDrag();
+      const tree = screen.getByRole("tree");
+      const viewport = tree.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+      vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 55));
+      vi.spyOn(tree, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 300));
+      await drag(row("readme.md"), tree);
+      await waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(0));
+      expect(screen.getByText("Can’t drop here")).toBeInTheDocument();
+      await user.pointer("[/MouseLeft]");
+      expect(actions.copyEntries).not.toHaveBeenCalled();
+    });
+
+    it("expands on hover and follows the row under the pointer after scrolling", async () => {
+      const { user, actions, drag, row, hit } = setupDrag();
+      await drag(row("readme.md"), row("docs"));
+      await screen.findByRole("treeitem", { name: "spec.md" });
+      hit.mockReturnValue(row("empty"));
+      const viewport = screen.getByRole("tree").closest('[data-slot="scroll-area-viewport"]')!;
+      act(() => {
+        viewport.dispatchEvent(new Event("scroll"));
+      });
+      expect(row("empty")).toHaveClass("outline-primary");
+      await user.pointer("[/MouseLeft]");
+      expect(actions.copyEntries).toHaveBeenCalledWith(
+        [{ kind: "file", path: TEST_MARKDOWN_FILE_PATH }],
+        expect.anything(),
+        expect.objectContaining({ parent: "C:/Notes/empty", move: true }),
+      );
+    });
+  });
+
   it("drags a selection in tree order and cancels without opening or deselecting", async () => {
     const commit = vi.fn(async () => {});
     const actions = createEntryActions();

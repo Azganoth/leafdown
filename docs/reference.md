@@ -368,7 +368,9 @@ Before these groups, every row offers **Select** or **Deselect**. Row and root m
 
 **Copy as** lists **Filename** for files, **Folder name** for folders or **Name** for a mixed selection, followed by **Path** and **Relative path**. After a separator, it offers **Markdown link** and **Wiki link** when the format applies to every target. Possible drawings offer name and path formats for recovery.
 
-Drag a row onto editable document text to insert links for the same targets in tree order. During the drag, `Escape` cancels it and keeps the selection. After a drop, `Mod+Z` undoes the insertion as a group.
+Drag a row or selection onto a folder to move it. Hold `Ctrl` when releasing to copy. The folder header and blank space below the rows target the project root. Hover over a folder to expand it or near either end of the list to scroll. `Escape` cancels the drag and keeps the selection.
+
+Drag a row onto editable document text to insert links for the selected paths in tree order, including selected children. After a drop, `Mod+Z` undoes the insertion as a group.
 
 Drop files or folders from your file manager onto a navigator folder to import copies there. Drop on the header or empty space to import into the project root. File rows reject external drops. **Show all files** reveals imported assets.
 

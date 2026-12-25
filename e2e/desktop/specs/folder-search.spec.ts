@@ -23,7 +23,7 @@ const replacementField = () =>
   $('[data-testid="folder-search-panel"] input[aria-label="Replace with"]');
 const status = () => $('[data-testid="folder-search-status"]');
 const replaceReport = () => $('[data-testid="folder-replace-report"]');
-const resultRows = () => $$('[data-testid="folder-search-panel"] [role="treeitem"]');
+const fileRows = () => $$('[data-testid="folder-search-file"]');
 const documentState = () => $('[data-testid="status-bar-document-state"]');
 const unsavedPrompt = () => $('[data-slot="dialog-content"][data-open]');
 
@@ -134,6 +134,9 @@ describe("desktop folder search", () => {
     await expect($('[role="tree"]')).toBeDisplayed();
     await dismissToasts();
 
+    await $('input[aria-label="Filter articles"]').setValue("alpha");
+    await pressKey("ArrowDown");
+    await expect(await findTreeItem("alpha.md")).toBeFocused();
     expect(await findInFolder()).toBe(true);
     await expect(panel()).toBeDisplayed();
     await browser.waitUntil(() => isFocused('input[aria-label="Search in folder"]'), {
@@ -145,14 +148,11 @@ describe("desktop folder search", () => {
 
     const labels: (string | null)[] = [];
 
-    for (const row of await resultRows().getElements()) {
+    for (const row of await fileRows().getElements()) {
       labels.push(await row.getAttribute("aria-label"));
     }
 
-    expect(labels.filter(Boolean)).toEqual([
-      `notes${path.sep}beta.md, 2 results`,
-      "alpha.md, 2 results",
-    ]);
+    expect(labels).toEqual([`notes${path.sep}beta.md, 2 results`, "alpha.md, 2 results"]);
 
     await pressKey("ArrowDown");
     expect(await focusedRowLabel()).toBe(`notes${path.sep}beta.md, 2 results`);
@@ -177,6 +177,39 @@ describe("desktop folder search", () => {
     await expect($('[role="tree"][aria-label="Articles"]')).toBeDisplayed();
     expect(await isFocused("[data-testid=active-document-host] .ProseMirror")).toBe(true);
     expect(await browser.execute(() => document.getSelection()?.toString() ?? "")).toBe("lantern");
+  });
+
+  it("keeps Replace reachable when the navigator stacks above a short editor", async () => {
+    const originalSize = await browser.getWindowSize();
+    try {
+      await browser.setWindowSize(400, 300);
+      await pressKey("h", { ctrlKey: true });
+      const editorPanel = $('[data-testid="editor-search-panel"]');
+      await expect(editorPanel.$('input[aria-label="Replace with"]')).toBeDisplayed();
+      await browser.waitUntil(
+        () =>
+          editorPanel.execute((element) => {
+            const viewport = element
+              .closest('[data-slot="scroll-area-viewport"]')
+              ?.getBoundingClientRect();
+            const bounds = element.getBoundingClientRect();
+            const workspace = element
+              .closest('[data-testid="document-workspace-host"]')
+              ?.getBoundingClientRect();
+            return Boolean(
+              viewport &&
+              workspace &&
+              bounds.top >= Math.max(viewport.top, workspace.top) - 1 &&
+              bounds.bottom <= Math.min(viewport.bottom, workspace.bottom) + 1,
+            );
+          }),
+        { timeoutMsg: "The stacked document pane clipped the replacement controls." },
+      );
+      await pressKey("Escape");
+      await expect(editorPanel).not.toExist();
+    } finally {
+      await browser.setWindowSize(originalSize.width, originalSize.height);
+    }
   });
 
   it("opens a match in a new tab, keeping and searching another tab's unsaved edits", async () => {

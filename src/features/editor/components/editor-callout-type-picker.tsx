@@ -12,6 +12,7 @@ import { useLocalization } from "@/lib/i18n";
 
 import { CALLOUT_TYPES } from "../plugins/callout";
 import type { CalloutTypeRequest } from "../plugins/calloutType";
+import { CalloutTypeIcon } from "./callout-type-icon";
 
 const matchesType = (token: string, query: string) =>
   token.toLowerCase().includes(query.trim().toLowerCase());
@@ -44,6 +45,8 @@ function CalloutTypePicker({ onApply, onCancel, onReturnFocus, request }: Callou
   const highlightedRef = useRef<string | undefined>(undefined);
   const [search, setSearch] = useState("");
   const inserting = request.target.type === "insert";
+  const types = CALLOUT_TYPES[request.dialect];
+  const hasMatches = types.some((token) => matchesType(token, search));
 
   // The picker unmounts as the request ends rather than closing, so focus goes back by hand.
   const cancel = (returnFocus: boolean) => {
@@ -93,20 +96,20 @@ function CalloutTypePicker({ onApply, onCancel, onReturnFocus, request }: Callou
         align={inserting ? "start" : "end"}
         anchor={request.anchor}
         aria-label={t(inserting ? "editor.calloutType.insertLabel" : "editor.calloutType.label")}
-        className="w-56 gap-0 overflow-hidden p-0"
+        className="max-h-(--available-height) w-56 max-w-(--available-width) gap-0 overflow-hidden p-0"
         data-testid="editor-callout-type-picker"
         finalFocus={false}
         initialFocus={() => inputRef.current ?? false}
         side="bottom"
         sideOffset={6}
       >
-        <div onKeyDown={handleKeyDown}>
+        <div className="flex min-h-0 flex-col" onKeyDown={handleKeyDown}>
           <Autocomplete
             autoHighlight
             filter={matchesType}
             highlightItemOnHover={false}
             inline
-            items={CALLOUT_TYPES[request.dialect]}
+            items={types}
             onItemHighlighted={(token) => {
               highlightedRef.current = token;
             }}
@@ -124,11 +127,11 @@ function CalloutTypePicker({ onApply, onCancel, onReturnFocus, request }: Callou
             open
             value={search}
           >
-            <div className="border-b border-border p-1">
+            <div className="shrink-0 border-b border-border p-1">
               <AutocompleteInput
                 aria-label={t("editor.calloutType.search")}
                 autoComplete="off"
-                className="h-8 border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
+                className="h-8 border-transparent bg-transparent text-sm shadow-none dark:bg-transparent"
                 placeholder={t("editor.calloutType.searchPlaceholder")}
                 ref={inputRef}
                 spellCheck={false}
@@ -138,19 +141,22 @@ function CalloutTypePicker({ onApply, onCancel, onReturnFocus, request }: Callou
               {(token: string) => (
                 <AutocompleteItem
                   className="hover:bg-muted"
+                  aria-current={token === request.token || undefined}
                   data-current={token === request.token || undefined}
                   key={token}
                   onClick={() => apply(token)}
                   value={token}
                 >
-                  <span className="flex size-4 shrink-0 items-center justify-center">
-                    {token === request.token && <CheckIcon className="size-4" />}
-                  </span>
+                  <CalloutTypeIcon token={token} />
                   <span className="font-mono">{token}</span>
+                  {token === request.token && <CheckIcon className="ml-auto size-4" />}
                 </AutocompleteItem>
               )}
             </AutocompleteList>
           </Autocomplete>
+          <div role="status" className="px-3 py-2 text-sm text-muted-foreground empty:hidden">
+            {!hasMatches && t("editor.calloutType.noResults")}
+          </div>
         </div>
       </PopoverContent>
     </Popover>

@@ -25,7 +25,9 @@ For a single file, use **File > Open...** (`Mod+O`). Leafdown accepts `.md`, `.m
 
 Click an article in the navigator, or use the arrow keys and press `Enter`. This opens it in the preview tab; choosing another article can replace that preview. Double-click the article or choose **View > Keep tab** (`Mod+Shift+K`) to keep it open. Editing or saving it keeps it too.
 
-To start a fresh note instead, choose **File > New** (`Mod+N`). It stays untitled until you save it. Hide or show the navigator with **View > Toggle sidebar** (`Mod+Shift+E`).
+To find a note by name, type in the navigator’s filter. Press `ArrowDown` to move to the first visible match or `Escape` to clear the filter. The navigator sits above the document in a narrow window. Hide or show it with **View > Toggle sidebar** (`Mod+Shift+E`).
+
+To start a fresh note, choose **File > New** (`Mod+N`) and start typing. It stays untitled until you save it.
 
 ### 3. Write something
 

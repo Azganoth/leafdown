@@ -64,11 +64,23 @@ const getFilenameGeometry = (item: WebdriverIO.Element) =>
     return { x, width };
   });
 
+// The driver drops Shift when it sends F10, so raise the chord on the focused target.
+const openTabMenuWithKeyboard = (item: WebdriverIO.Element) =>
+  item.execute((target) => {
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key: "F10",
+        shiftKey: true,
+      }),
+    );
+  });
+
 describe("desktop document tabs", () => {
   it("targets inactive tabs by pointer and keyboard while the strip overflows", async () => {
     const originalSize = await browser.getWindowSize();
     try {
-      await browser.setWindowSize(640, 720);
       const { callouts, citations, separator } = await getDesktopE2ERunContext();
       for (const file of [callouts, citations, separator]) {
         await openRecentPath(file.path);
@@ -78,9 +90,27 @@ describe("desktop document tabs", () => {
         await $("aria/New").click();
       }
       const list = $('[data-testid="document-tab-list"]');
-      expect(await list.execute((element) => element.scrollWidth > element.clientWidth)).toBe(true);
       const selected = () => list.$('[aria-selected="true"]');
       const activeName = "Untitled 4";
+      await expect(selected()).toHaveAttribute("aria-label", activeName);
+      const wideWidth = await list.execute((element) => element.clientWidth);
+      await browser.setWindowSize(640, 720);
+      await browser.waitUntil(
+        () =>
+          list.execute((element, previousWidth) => {
+            const active = element.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
+            const bounds = element.getBoundingClientRect();
+            return Boolean(
+              active &&
+              typeof previousWidth === "number" &&
+              element.clientWidth < previousWidth &&
+              element.scrollWidth > element.clientWidth &&
+              active.left >= bounds.left - 1 &&
+              active.right <= bounds.right + 1,
+            );
+          }, wideWidth),
+        { timeoutMsg: "The selected tab did not stay visible as the strip narrowed." },
+      );
       const calloutsName = path.basename(callouts.path);
       const citationsName = path.basename(citations.path);
       const tab = await findDocumentTab(calloutsName);
@@ -92,20 +122,22 @@ describe("desktop document tabs", () => {
       await browser.keys(Key.Escape);
       await expect(tab).toBeFocused();
 
+      await browser.setWindowSize(600, 720);
+      await browser.waitUntil(
+        () =>
+          list.execute((element) => {
+            const focused = element.querySelector('[role="tab"]:focus')?.getBoundingClientRect();
+            const bounds = element.getBoundingClientRect();
+            return Boolean(
+              focused && focused.left >= bounds.left - 1 && focused.right <= bounds.right + 1,
+            );
+          }),
+        { timeoutMsg: "Resizing hid the keyboard-focused tab." },
+      );
       await browser.keys(Key.ArrowRight);
       const citationsTab = await findDocumentTab(citationsName);
       await expect(citationsTab).toBeFocused();
-      // The driver drops Shift when it sends F10, so raise the chord on the focused tab.
-      await citationsTab.execute((target) => {
-        target.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            bubbles: true,
-            cancelable: true,
-            key: "F10",
-            shiftKey: true,
-          }),
-        );
-      });
+      await openTabMenuWithKeyboard(citationsTab);
       await expect($(`[role="menu"][aria-label="Actions for ${citationsName}"]`)).toBeDisplayed();
       await browser.keys(Key.Escape);
       await expect(citationsTab).toBeFocused();
@@ -117,13 +149,16 @@ describe("desktop document tabs", () => {
       await expect($('[data-session-mode="folder-only"]')).toExist();
       expect(await countDocumentTabs()).toBe(0);
 
-      await dispatchContextMenu(space);
+      await space.execute((target) => target.focus());
+      await openTabMenuWithKeyboard(space);
       await expect(await findMenuItem((text) => text === "Close all tabs")).toHaveAttribute(
         "aria-disabled",
         "true",
       );
       await (await findMenuItem((text) => text.startsWith("New document"))).click();
       await expect(await findDocumentTab("Untitled")).toHaveAttribute("aria-selected", "true");
+      await expect($('[role="menu"]')).not.toExist();
+      await expect($(ACTIVE_EDITOR)).toBeFocused();
       await dispatchContextMenu(space);
       await (await findMenuItem((text) => text === "Close all tabs")).click();
       await expect($('[data-session-mode="folder-only"]')).toExist();

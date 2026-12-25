@@ -4,7 +4,7 @@ Make Leafdown comfortable to read and choose how it opens, saves, and restores y
 
 ![Preferences has a section list on the left and controls on the right, with a document preview beneath typography choices.](illustrations/preferences.svg)
 
-Choose **General**, **Files**, **Editor**, or **Appearance** on the left, then change a control on the right. Switches turn a behavior on or off; choice controls select one value. The drawing is a guide to the controls, not a second Preferences dialog.
+Choose **General**, **Files**, **Editor**, or **Appearance**. In a small window the sections appear above the settings. Switches turn a behavior on or off. Choice controls select one value. When you edit a list, your changes take effect when you leave the field or close Preferences.
 
 ## General
 

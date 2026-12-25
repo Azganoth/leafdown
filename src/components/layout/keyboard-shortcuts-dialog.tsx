@@ -117,6 +117,7 @@ function ShortcutsContent() {
       <HelpPageHeader
         title={t("command.help.keyboardShortcuts")}
         description={t("shortcuts.description")}
+        descriptionClassName="[@media(max-height:30rem)]:sr-only"
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <InputGroup className="max-w-[30rem] flex-1 basis-64">
@@ -126,6 +127,7 @@ function ShortcutsContent() {
             <InputGroupInput
               ref={searchRef}
               type="search"
+              className="[&::-webkit-search-cancel-button]:hidden"
               aria-label={recording ? t("shortcuts.recordLabel") : t("shortcuts.searchLabel")}
               placeholder={
                 recording ? t("shortcuts.recordPlaceholder") : t("shortcuts.searchPlaceholder")
@@ -185,13 +187,13 @@ function ShortcutsContent() {
                 <ul className="divide-y divide-border/60">
                   {group.entries.map((entry) => (
                     <li
-                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 py-2 text-sm leading-snug"
+                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2 text-sm leading-snug"
                       key={entry.id}
                     >
-                      <span>
+                      <span className="min-w-0 flex-1 basis-28 wrap-anywhere">
                         <MatchedLabel text={t(entry.labelId)} terms={highlighted} />
                       </span>
-                      <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         {entry.shortcuts.map((shortcut, index) => (
                           <Fragment key={formatShortcut(shortcut)}>
                             {index > 0 && (

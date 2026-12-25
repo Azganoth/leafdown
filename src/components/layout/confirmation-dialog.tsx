@@ -30,10 +30,7 @@ export function ConfirmationDialog() {
       }}
     >
       {request && (
-        <DialogContent
-          className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
-          showCloseButton={false}
-        >
+        <DialogContent className="gap-5" showCloseButton={false}>
           <DialogHeader>
             <DialogTitle>{request.title}</DialogTitle>
             <DialogDescription>{request.message}</DialogDescription>
@@ -51,7 +48,7 @@ export function ConfirmationDialog() {
               </pre>
             </details>
           )}
-          <DialogFooter className="flex-wrap">
+          <DialogFooter className="flex-wrap [&>button]:h-auto [&>button]:min-h-9 [&>button]:max-w-full [&>button]:whitespace-normal">
             {request.cancelLabel && (
               <Button variant="outline" onClick={() => answerConfirmation(request.id, false)}>
                 {request.cancelLabel}

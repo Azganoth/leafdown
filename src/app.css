@@ -76,13 +76,13 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.18 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.494 0.005 286);
+  --accent: oklch(0.916 0.003 286);
   --accent-foreground: oklch(0.18 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --input: oklch(0.85 0.003 286);
+  --ring: var(--primary);
   --chart-1: oklch(0.845 0.143 164.978);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.596 0.145 163.225);
@@ -117,13 +117,12 @@
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: var(--foreground);
   --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.755 0.005 286);
+  --accent: oklch(0.31 0.004 286);
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --input: oklch(1 0 0 / 24%);
   --chart-1: oklch(0.845 0.143 164.978);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.596 0.145 163.225);
@@ -256,7 +255,7 @@
   }
 
   ::selection {
-    @apply bg-primary/60 text-foreground;
+    @apply bg-primary/25 text-foreground;
   }
 
   /* Matches the ScrollArea thumb for regions that scroll natively, such as editor blocks that
@@ -271,7 +270,7 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    @apply rounded-full border border-transparent bg-border bg-clip-padding;
+    @apply rounded-full border border-transparent bg-foreground/20 bg-clip-padding;
   }
 
   ::-webkit-scrollbar-thumb:hover {
@@ -297,15 +296,28 @@
 }
 
 @utility welcome-glow {
-  --welcome-glow-color: oklch(0.82 0.16 150 / 32%);
+  --welcome-glow-color: oklch(0.82 0.16 150 / 21%);
   background-image: radial-gradient(
-    ellipse 48% 40% at 18% 30%,
+    ellipse 60% 65% at 28% 30%,
     var(--welcome-glow-color),
     transparent 72%
   );
 
   @variant dark {
     --welcome-glow-color: oklch(0.58 0.13 162 / 24%);
+  }
+}
+
+@utility surface-enter {
+  @apply motion-safe:animate-in motion-safe:duration-150 motion-safe:ease-out motion-safe:fade-in-0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot],
+  [data-slot]::before,
+  [data-slot]::after {
+    animation: none !important;
+    transition: none !important;
   }
 }
 
@@ -338,8 +350,43 @@
   & > svg {
     @apply size-12 shrink-0;
   }
+
+  @media (width < 34rem) {
+    @apply flex-row gap-2 p-2;
+    & > svg {
+      @apply size-8;
+    }
+  }
+}
+
+@utility document-placeholder {
+  @container placeholder (height < 19rem) {
+    @apply py-2;
+
+    & > div > svg {
+      @apply h-14 w-auto;
+    }
+
+    & h2 {
+      @apply mt-1 text-base;
+    }
+
+    & p {
+      @apply mt-1 leading-5;
+    }
+
+    & p + div {
+      @apply mt-2;
+    }
+  }
+
+  @container placeholder (height < 12rem) {
+    & > div > svg {
+      @apply hidden;
+    }
+  }
 }
 
 @utility command-menu-surface {
-  @apply rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10;
+  @apply rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 motion-safe:data-open:animate-in motion-safe:data-open:duration-100 motion-safe:data-open:fade-in-0;
 }

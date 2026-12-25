@@ -1,5 +1,5 @@
-import { FolderIcon, FolderPlusIcon, FolderOpenIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { FolderIcon, FolderPlusIcon, FolderOpenIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +11,12 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  createTooltipHandle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { notifyOperationFailure } from "@/lib/errors";
 import { useLocalization } from "@/lib/i18n";
 import { getPathParts, getRelativePath, isSameOrParentPath, isSamePath, PathSet } from "@/lib/path";
@@ -42,6 +48,15 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
+  const selectedInput = useRef<HTMLInputElement>(null);
+  const [folderTooltip] = useState(() => createTooltipHandle<string>());
+  useEffect(() => {
+    if (extra.length) {
+      const input = selectedInput.current;
+      if (input && !input.disabled) input.focus();
+      else searchInput.current?.focus();
+    }
+  }, [extra]);
   const destinations = new PathSet([
     folder.path,
     ...getArticleDirectoryPaths(folder.tree),
@@ -57,6 +72,8 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
   const options = [...destinations].filter((path) =>
     label(path).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
   );
+  const destinationHidden = !options.some((path) => isSamePath(path, parent));
+  const destinationUnavailable = busy || invalid(parent) || destinationHidden;
   const select = (path: string) => {
     setParent(path);
     setError("");
@@ -92,7 +109,7 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
     }
   };
   const create = async () => {
-    if (!name?.trim() || busy || invalid(parent)) return;
+    if (!name?.trim() || destinationUnavailable) return;
     setBusy(true);
     try {
       add(await directory(parent, name));
@@ -116,7 +133,7 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
       <DialogContent
         initialFocus={searchInput}
         finalFocus={false}
-        className="max-h-[90vh] gap-4 overflow-auto sm:max-w-lg"
+        className="gap-4 overflow-auto sm:max-w-lg"
       >
         <DialogHeader>
           <DialogTitle>
@@ -124,8 +141,10 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
               count: entries.length,
             })}
           </DialogTitle>
-          <DialogDescription className="break-all">
-            {t("articleNavigator.copyTo.destination", { path: parent })}
+          <DialogDescription className="wrap-anywhere">
+            {destinationHidden
+              ? t("articleNavigator.copyTo.choose")
+              : t("articleNavigator.copyTo.destination", { path: parent })}
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-w-0 gap-2">
@@ -136,6 +155,7 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
             placeholder={t("articleNavigator.copyTo.search")}
             aria-label={t("articleNavigator.copyTo.search")}
             disabled={busy}
+            spellCheck={false}
             onChange={(event) => setSearch(event.target.value)}
           />
           <div
@@ -147,41 +167,53 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
               const selected = isSamePath(path, parent);
               const disabled = invalid(path);
               return (
-                <label
+                <TooltipTrigger
                   key={path}
-                  title={disabled ? t("articleNavigator.copyTo.invalid") : path}
+                  handle={folderTooltip}
+                  payload={disabled ? t("articleNavigator.copyTo.invalid") : path}
+                  whenCutShort={!disabled}
+                  render={<label />}
                   className={cn(
-                    "flex items-center gap-2 rounded-sm px-2 py-1.5 focus-within:ring-2 focus-within:ring-ring focus-within:ring-inset",
+                    "flex items-center gap-2 rounded-sm px-2 py-1.5 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset",
                     selected ? "bg-accent text-accent-foreground" : "hover:bg-muted",
                     disabled && "opacity-50",
                   )}
                 >
                   <input
+                    ref={selected ? selectedInput : undefined}
                     type="radio"
                     name="copy-destination"
                     className="accent-primary"
                     checked={selected}
                     disabled={busy || disabled}
+                    aria-description={disabled ? t("articleNavigator.copyTo.invalid") : undefined}
                     onChange={() => select(path)}
                   />
                   <FolderIcon className="size-4 shrink-0" aria-hidden />
-                  <span className="truncate">{label(path)}</span>
-                </label>
+                  <span className="min-w-0 truncate" dir="rtl">
+                    <bdi>{label(path)}</bdi>
+                  </span>
+                </TooltipTrigger>
               );
             })}
             {!options.length && (
-              <p className="p-2 text-muted-foreground">{t("articleNavigator.copyTo.empty")}</p>
+              <p role="status" className="p-2 text-muted-foreground">
+                {t("articleNavigator.copyTo.empty")}
+              </p>
             )}
           </div>
+          <Tooltip handle={folderTooltip}>
+            {({ payload }) => (
+              <TooltipContent className="wrap-anywhere" side="right">
+                {payload}
+              </TooltipContent>
+            )}
+          </Tooltip>
           {invalid(parent) && <p role="alert">{t("articleNavigator.copyTo.invalid")}</p>}
         </div>
         {name === null ? (
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              disabled={busy || invalid(parent)}
-              onClick={() => setName("")}
-            >
+            <Button variant="outline" disabled={destinationUnavailable} onClick={() => setName("")}>
               <FolderPlusIcon />
               {t("articleNavigator.menu.newFolder")}
             </Button>
@@ -201,12 +233,35 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
             <Input
               autoFocus
               aria-label={t("articleNavigator.copyTo.name")}
+              aria-invalid={!!error}
+              placeholder={t("articleNavigator.copyTo.name")}
+              spellCheck={false}
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setError("");
+                setName(event.target.value);
+              }}
               disabled={busy}
             />
-            <Button type="submit" variant="outline" disabled={busy || !name.trim()}>
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={destinationUnavailable || !name.trim()}
+            >
               {t("articleNavigator.copyTo.create")}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t("articleNavigator.copyTo.cancelCreate")}
+              disabled={busy}
+              onClick={() => {
+                select(parent);
+                searchInput.current?.focus();
+              }}
+            >
+              <XIcon />
             </Button>
           </form>
         )}
@@ -219,10 +274,7 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
           <Button variant="outline" disabled={busy} onClick={() => finish(null)}>
             {t("articleNavigator.duplicate.cancel")}
           </Button>
-          <Button
-            disabled={busy || invalid(parent) || name !== null}
-            onClick={() => finish(parent)}
-          >
+          <Button disabled={destinationUnavailable || name !== null} onClick={() => finish(parent)}>
             {t(move ? "articleNavigator.moveTo.move" : "articleNavigator.copyTo.copy")}
           </Button>
         </DialogFooter>
@@ -247,7 +299,7 @@ export function CopyConflictDialog({ source, conflict, finish }: ConflictPrompt)
         if (!open) finish("cancel", false);
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-lg" finalFocus={false}>
+      <DialogContent className="overflow-auto sm:max-w-lg" finalFocus={false}>
         <DialogHeader>
           <DialogTitle>{t("articleNavigator.copyTo.conflict")}</DialogTitle>
           <DialogDescription>

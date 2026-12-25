@@ -144,8 +144,8 @@ describe("StatusBar", () => {
     );
   });
 
-  it("counts a selection against the document and drops the block path", () => {
-    renderStatusBar({
+  it("keeps selection counts available in the tooltip and drops the block path", async () => {
+    const { user } = renderStatusBar({
       status: createStatus({
         blockPath: null,
         selection: { characters: 60, charactersWithoutSpaces: 51, words: 12 },
@@ -156,6 +156,11 @@ describe("StatusBar", () => {
     expect(screen.getByTestId("status-bar-word-count")).toHaveTextContent(
       "12 of 450 words, 60 of 2,468 characters, 51 of 2,101 characters without spaces",
     );
+    const wordCount = screen.getByTestId("status-bar-word-count");
+    setCutShort(wordCount, true);
+    const tooltip = await hoverTooltip(user, wordCount);
+    expect(tooltip).toHaveTextContent("12 of 450 words");
+    expect(tooltip).toHaveTextContent("60 of 2,468 characters");
   });
 
   it("uses singular counts and a short reading time for a small document", () => {

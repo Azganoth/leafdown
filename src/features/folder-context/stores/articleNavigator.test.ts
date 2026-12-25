@@ -58,7 +58,9 @@ describe("article navigator store", () => {
   it("collapses all expanded directories", () => {
     useArticleNavigatorStore.getState().expandDirectories(["C:/Notes/docs", "C:/Notes/drafts"]);
 
-    useArticleNavigatorStore.getState().collapseAll();
+    useArticleNavigatorStore
+      .getState()
+      .setAllDirectoriesExpanded(["C:/Notes/docs", "C:/Notes/drafts"], false);
 
     expect(useArticleNavigatorStore.getState().expandedDirectoryPaths).toEqual([]);
   });

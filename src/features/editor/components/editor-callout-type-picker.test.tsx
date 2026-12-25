@@ -87,6 +87,7 @@ describe("EditorCalloutTypePicker", () => {
     expect(screen.getByRole("dialog", { name: "Callout type" })).toBeInTheDocument();
     expect(optionNames()).toEqual(["note", "tip", "info", "warning", "danger"]);
     expect(screen.getByRole("option", { name: "tip" })).toHaveAttribute("data-current");
+    expect(screen.getByRole("option", { name: "tip" })).toHaveAttribute("aria-current", "true");
     expect(screen.getByRole("option", { name: "note" })).not.toHaveAttribute("data-current");
   });
 
@@ -145,6 +146,23 @@ describe("EditorCalloutTypePicker", () => {
 
     expect(onApply).toHaveBeenCalledTimes(1);
     expect(onApply).toHaveBeenCalledWith("tip");
+  });
+
+  it("explains an empty search and keeps the picker usable after Enter", async () => {
+    const onApply = vi.fn(() => true);
+    const { user } = await renderPicker({ onApply });
+
+    await user.keyboard("nope{Enter}");
+
+    expect(screen.getByRole("status")).toHaveTextContent("No matching callout types.");
+    expect(search()).toHaveFocus();
+    expect(onApply).not.toHaveBeenCalled();
+
+    await user.clear(search());
+    await user.keyboard("war");
+    expect(screen.queryByText("No matching callout types.")).not.toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(onApply).toHaveBeenCalledWith("warning");
   });
 
   it("closes without applying on Enter with nothing typed or arrowed onto", async () => {

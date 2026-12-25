@@ -227,6 +227,7 @@ export const useMilkdownEditorInstance = ({
   const [searchState, setSearchState] = useState<EditorSearchState>(CLOSED_EDITOR_SEARCH_STATE);
   const [searchReplacement, setSearchReplacement] = useState("");
   const searchFocusRequestRef = useRef<EditorSearchState["focusRequest"]>(null);
+  const focusOriginRef = useRef<Element | null>(null);
 
   const commandStateRef = useRef<EditorCommandState>(INACTIVE_EDITOR_COMMAND_STATE);
   const documentStatusRef = useRef<EditorDocumentStatus>(INACTIVE_EDITOR_DOCUMENT_STATUS);
@@ -378,6 +379,8 @@ export const useMilkdownEditorInstance = ({
       focus: () => {
         if (editorRef.current?.ctx) {
           editorRef.current.ctx.get(editorViewCtx).focus();
+        } else {
+          focusOriginRef.current = document.activeElement;
         }
       },
       focusChosenSearchMatch: () => {
@@ -765,6 +768,17 @@ export const useMilkdownEditorInstance = ({
         liveOptionsRef.current.softWrapCodeBlocks,
       );
       restoreViewState(editor, liveOptionsRef.current.initialViewState);
+      const origin = focusOriginRef.current;
+      focusOriginRef.current = null;
+      if (
+        origin &&
+        !root.closest("[hidden], [inert]") &&
+        (document.activeElement === origin ||
+          document.activeElement === document.body ||
+          document.activeElement?.closest('[role="menubar"]'))
+      ) {
+        editor.ctx.get(editorViewCtx).focus();
+      }
       if (pendingHeadingRef.current) {
         const heading = pendingHeadingRef.current;
         pendingHeadingRef.current = null;

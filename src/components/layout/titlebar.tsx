@@ -49,12 +49,14 @@ export function Titlebar({ actions, children }: TitlebarProps) {
   return (
     <header
       id="leafdown-titlebar"
-      className="pointer-events-auto fixed top-0 right-0 left-0 z-90 mr-(--tauri-frame-controls-width,138px) flex h-8 items-center px-1"
+      className="pointer-events-auto flex shrink-0 flex-wrap items-center"
     >
-      <img src="/app-icon.svg" alt="" className="mr-1 ml-4 size-6" />
+      <img src="/app-icon.svg" alt="" className="relative z-90 mx-2 size-6" />
       {children}
-      <div data-tauri-drag-region className="h-full flex-1" />
-      {actions && <div className="flex h-full items-center gap-1">{actions}</div>}
+      <div data-tauri-drag-region className="relative z-90 h-8 flex-1" />
+      <div className="relative z-90 mr-(--tauri-frame-controls-width,138px) flex h-8 items-center gap-1 pr-1">
+        {actions}
+      </div>
     </header>
   );
 }

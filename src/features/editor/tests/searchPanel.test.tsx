@@ -135,6 +135,33 @@ describe("search panel", () => {
     expect(getBridge().getViewState?.()).toEqual({ anchor: 11, head: 15, focused: true });
   });
 
+  it("focuses the next field when expanding Replace and preserves the match and draft on collapse", async () => {
+    const { runCommand, user } = await renderEditor("One leaf, two leaves and a leaf.\n\nZ");
+
+    await runCommand("edit.find");
+    const panel = within(getPanel());
+    const toggle = panel.getByRole("button", { name: "Show replace" });
+
+    await user.click(toggle);
+    expect(getQuery()).toHaveFocus();
+    await user.keyboard("leaf{Enter}");
+    expect(getResults()).toHaveTextContent("2 of 2");
+
+    await user.click(toggle);
+    expect(toggle).toHaveFocus();
+    expect(panel.queryByRole("textbox", { name: "Replace with" })).not.toBeInTheDocument();
+
+    await user.keyboard("{Enter}");
+    const replacement = panel.getByRole("textbox", { name: "Replace with" });
+    expect(replacement).toHaveFocus();
+    await user.keyboard("tree");
+    await user.click(toggle);
+    await user.click(toggle);
+    expect(replacement).toHaveFocus();
+    expect(replacement).toHaveValue("tree");
+    expect(getResults()).toHaveTextContent("2 of 2");
+  });
+
   it("replaces through the replace row, one match at a time or all at once", async () => {
     const { getBridge, runCommand, user } = await renderEditor(
       "Leaf one, leaf two, leaf three.\n\nZ",

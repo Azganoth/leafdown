@@ -105,6 +105,7 @@ export function DocumentScreen({
           <ScrollArea
             key={viewportKey}
             className="min-h-0 flex-1"
+            viewportClassName="[container-type:size]"
             data-testid="document-surface-scroll-area"
           >
             <MilkdownEditor

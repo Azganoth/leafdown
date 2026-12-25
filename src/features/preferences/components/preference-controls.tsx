@@ -54,14 +54,21 @@ export function PreferenceSwitch({
   onCheckedChange,
 }: PreferenceSwitchProps) {
   const id = useId();
+  const descriptionId = description ? `${id}-description` : undefined;
 
   return (
     <Field orientation="horizontal" className="has-[>[data-slot=field-content]]:items-center">
       <FieldContent>
         <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        {description && <FieldDescription>{description}</FieldDescription>}
+        {description && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
       </FieldContent>
-      <Switch id={id} size="lg" checked={checked} onCheckedChange={onCheckedChange} />
+      <Switch
+        id={id}
+        aria-describedby={descriptionId}
+        size="lg"
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+      />
     </Field>
   );
 }
@@ -74,15 +81,20 @@ export function PreferenceChoice<Value extends string>({
   value,
 }: PreferenceChoiceProps<Value>) {
   const labelId = useId();
+  const descriptionId = description ? `${labelId}-description` : undefined;
 
   return (
-    <Field orientation="horizontal" className="has-[>[data-slot=field-content]]:items-center">
+    <Field
+      orientation="responsive"
+      className="gap-2 @md/field-group:has-[>[data-slot=field-content]]:items-center"
+    >
       <FieldContent>
         <FieldTitle id={labelId}>{label}</FieldTitle>
-        {description && <FieldDescription>{description}</FieldDescription>}
+        {description && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
       </FieldContent>
       <ToggleGroup
         aria-labelledby={labelId}
+        aria-describedby={descriptionId}
         value={[value]}
         /* A setting always holds one option, so pressing the pressed one keeps it. */
         onValueChange={(nextValue) => {
@@ -95,10 +107,14 @@ export function PreferenceChoice<Value extends string>({
         spacing={0}
         variant="outline"
         size="sm"
-        className="shrink-0"
+        className="max-w-full shrink-0 items-stretch @md/field-group:basis-60"
       >
         {options.map((option) => (
-          <ToggleGroupItem key={option.value} value={option.value}>
+          <ToggleGroupItem
+            key={option.value}
+            value={option.value}
+            className="h-auto min-h-8 min-w-0 flex-auto py-1 leading-snug wrap-anywhere whitespace-normal"
+          >
             {option.label}
           </ToggleGroupItem>
         ))}
@@ -114,6 +130,7 @@ export function ListPreferenceField({
   onItemsChange,
 }: ListPreferenceFieldProps) {
   const id = useId();
+  const descriptionId = description ? `${id}-description` : undefined;
   const [prevItems, setPrevItems] = useState(items);
   const [draftValue, setDraftValue] = useState(() => formatListValue(items));
 
@@ -125,13 +142,20 @@ export function ListPreferenceField({
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      {description && <FieldDescription>{description}</FieldDescription>}
+      {description && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
       <Textarea
         id={id}
+        aria-describedby={descriptionId}
+        spellCheck={false}
         value={draftValue}
         onChange={(event) => setDraftValue(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+            event.currentTarget.blur();
+          }
+        }}
         onBlur={() => onItemsChange(parseListValue(draftValue))}
-        className="min-h-24 font-mono text-sm"
+        className="min-h-20 resize-y font-mono text-sm"
       />
     </Field>
   );

@@ -1,5 +1,6 @@
 import {
   BookmarkIcon,
+  ChevronRightIcon,
   ChevronsUpDownIcon,
   FileTextIcon,
   FolderIcon,
@@ -206,7 +207,7 @@ function FolderPicker({ onSelected }: FolderPickerProps) {
             ))}
             {!visible.length && (
               <p role="status" className="p-3 text-sm text-muted-foreground">
-                {t("session.bookmarks.empty")}
+                {t(query.trim() ? "session.bookmarks.empty" : "session.bookmarks.first")}
               </p>
             )}
           </div>
@@ -418,22 +419,34 @@ export function NamedFoldersList() {
   const { t } = useLocalization();
   const folders = useNamedFoldersStore((state) => state.folders);
   return (
-    <section aria-label={t("session.bookmarks.title")} className="flex min-w-0 flex-col gap-2">
-      <Button variant="ghost" onClick={showNamedFolders}>
+    <section aria-label={t("session.bookmarks.title")} className="flex min-w-0 flex-col">
+      <Button
+        variant="ghost"
+        className="h-10 justify-start gap-3 px-3 hover:bg-foreground/5"
+        onClick={showNamedFolders}
+      >
+        <BookmarkIcon />
         {t("session.bookmarks.title")}
+        <ChevronRightIcon className="ml-auto text-muted-foreground" />
       </Button>
       {folders.map((folder) => (
-        <Button
-          key={folder.id}
-          className="h-auto min-w-0 justify-start py-2"
-          aria-label={folder.name}
-          aria-description={folder.path}
-          title={folder.path}
-          variant="outline"
-          onClick={() => void runNamedFolderAction(() => openBookmark(folder))}
-        >
-          <BookmarkLabel name={folder.name} path={folder.path} isFile={folder.isFile} />
-        </Button>
+        <Tooltip key={folder.id}>
+          <TooltipTrigger
+            whenCutShort
+            render={
+              <Button
+                className="h-auto min-w-0 justify-start gap-3 px-3 py-1.5 hover:bg-foreground/5"
+                aria-label={folder.name}
+                aria-description={folder.path}
+                variant="ghost"
+                onClick={() => void runNamedFolderAction(() => openBookmark(folder))}
+              />
+            }
+          >
+            <BookmarkLabel name={folder.name} path={folder.path} isFile={folder.isFile} />
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{folder.path}</TooltipContent>
+        </Tooltip>
       ))}
     </section>
   );

@@ -404,6 +404,19 @@ describe("Shell", () => {
     }
   });
 
+  it("keeps keyboard focus in the recent list until the last item is removed", async () => {
+    setDefaultRecentItems({
+      recentFiles: [{ path: SPEC_MARKDOWN_PATH }],
+      recentFolders: [{ path: TEST_NESTED_DIRECTORY_PATH }],
+    });
+    const { user } = renderWithUser(<Shell />);
+    screen.getByRole("button", { name: "Remove spec.md from recent files" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Remove docs from recent folders" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "New document" })).toHaveFocus();
+  });
+
   it("shows when a recent item was last opened, and nothing for one without a time", () => {
     const threeDaysAgo = Date.now() - 3 * 24 * 60 * 60 * 1000;
     setDefaultRecentItems({
@@ -545,6 +558,26 @@ describe("Shell", () => {
     expect(toggle).toHaveAttribute("aria-checked", "false");
     await user.click(toggle);
     expect(useSettingsStore.getState().showAllFiles).toBe(true);
+  });
+
+  it("applies bulk folder commands to the filtered tree without changing the original tree", async () => {
+    setDefaultSession({ folderContext: nestedFolderContext });
+    const { user } = renderWithUser(<Shell />);
+    const filter = screen.getByRole("textbox", { name: "Filter articles" });
+    await user.type(filter, "spec");
+    expect(screen.getByRole("treeitem", { name: "spec.md" })).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "View" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Collapse all folders" }));
+    expect(screen.queryByRole("treeitem", { name: "spec.md" })).toBeNull();
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByRole("tree") });
+    await user.click(await screen.findByRole("menuitem", { name: "Expand all folders" }));
+    expect(screen.getByRole("treeitem", { name: "spec.md" })).toBeVisible();
+    await user.click(filter);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("treeitem", { name: "docs" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 
   it("frames the article navigator beside the document once a folder opens", () => {
@@ -758,16 +791,19 @@ describe("Shell", () => {
     expect(screen.getByRole("treeitem", { name: "spec.md" })).toHaveFocus();
   });
 
-  it("shows the empty folder state while preserving empty directories", () => {
+  it("can start a draft from the empty folder without losing the folder", async () => {
     setDefaultSession({
       folderContext: emptyFolderContext,
     });
 
-    render(<Shell />);
+    const { user } = renderWithUser(<Shell />);
 
     expect(screen.getByText("No Markdown files found")).toBeInTheDocument();
     expect(screen.getByText("No supported Markdown files found.")).toBeInTheDocument();
     expect(screen.getByRole("treeitem", { name: "nested" })).not.toHaveAttribute("aria-expanded");
+    await user.click(screen.getByRole("button", { name: "New document" }));
+    expect(useSessionStore.getState().activeDocument?.status).toBe("untitled");
+    expect(useSessionStore.getState().folderContext).toEqual(emptyFolderContext);
   });
 
   it("hides the sidebar when the persisted sidebar setting is off", () => {
@@ -866,10 +902,13 @@ describe("Shell", () => {
     await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
 
     expect(screen.queryByTestId("article-navigator-host")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Show sidebar" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
+    expect(
+      within(screen.getByRole("banner")).getByRole("button", { name: "Show sidebar" }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await user.click(
+      within(screen.getByRole("main")).getByRole("button", { name: "Show sidebar" }),
     );
+    expect(screen.getByTestId("article-navigator-host")).toBeInTheDocument();
   });
   it("searches the folder in the sidebar and returns to the navigator on Escape", async () => {
     setDefaultSettings({ sidebarVisible: false });

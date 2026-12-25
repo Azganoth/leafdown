@@ -47,6 +47,59 @@ const MVP_SETTINGS_BY_TAB = {
 const POST_MVP_SETTINGS = ["Render/editor theme"];
 
 describe("preferences-dialog", () => {
+  it("associates the scope and field guidance with the controls they explain", async () => {
+    const { user } = renderWithUser(<PreferencesDialog open onOpenChange={vi.fn()} />);
+    expect(screen.getByRole("dialog", { name: "Preferences" })).toHaveAccessibleDescription(
+      "Changes apply to all windows.",
+    );
+    expect(screen.getByRole("combobox", { name: "Language" })).toHaveAccessibleDescription(
+      "Applies to Leafdown’s interface.",
+    );
+    expect(screen.getByRole("switch", { name: "Show all files" })).toHaveAccessibleDescription(
+      /Include images, PDFs/u,
+    );
+    await user.click(screen.getByRole("tab", { name: "Appearance" }));
+    expect(screen.getByRole("group", { name: "Line spacing" })).toHaveAccessibleDescription(
+      "Applies to paragraphs, lists, and quotes.",
+    );
+  });
+
+  it("moves tab focus without activating and starts the next section at the top", async () => {
+    const { user } = renderWithUser(<PreferencesDialog open onOpenChange={vi.fn()} />);
+    const files = screen.getByRole("tab", { name: "Files" });
+    await user.click(files);
+    const viewport = () =>
+      screen
+        .getByRole("tabpanel")
+        .querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+    viewport().scrollTop = 300;
+    await user.keyboard("{End}");
+    expect(screen.getByRole("tab", { name: "Appearance" })).toHaveFocus();
+    expect(files).toHaveAttribute("aria-selected", "true");
+    expect(viewport().scrollTop).toBe(300);
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("tabpanel", { name: "Appearance" })).toBeInTheDocument();
+    expect(viewport().scrollTop).toBe(0);
+  });
+
+  it("keeps the edited list when Escape closes Preferences from the textarea", async () => {
+    setDefaultSettings();
+    const onOpenChange = vi.fn();
+    const { user } = renderWithUser(<PreferencesDialog open onOpenChange={onOpenChange} />);
+    await user.click(screen.getByRole("tab", { name: "Files" }));
+    const indexNames = screen.getByRole("textbox", {
+      name: "Index file names for automatic folder open",
+    });
+    expect(indexNames).toHaveAccessibleDescription(/without the extension/u);
+    await user.clear(indexNames);
+    await user.type(indexNames, "home{enter}readme{Escape}");
+    expect(onOpenChange).toHaveBeenCalledWith(
+      false,
+      expect.objectContaining({ reason: "escape-key" }),
+    );
+    expect(useSettingsStore.getState().indexFileNames).toEqual(["home", "readme"]);
+  });
+
   it("offers all three link update policies from General", async () => {
     setDefaultSettings();
     const { user } = renderWithUser(<PreferencesDialog open onOpenChange={vi.fn()} />);

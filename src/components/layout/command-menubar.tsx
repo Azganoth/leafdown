@@ -140,7 +140,7 @@ export function CommandMenubar({
         onExecute: executeCommand,
       }}
     >
-      <Menubar className="border-0 bg-transparent p-0 text-muted-foreground shadow-none">
+      <Menubar className="h-8 border-0 bg-transparent p-0 text-foreground/80 shadow-none max-[24rem]:gap-0">
         <MenubarMenu>
           <MenubarTrigger className="aria-expanded:text-foreground">
             {t(getCommandMenuLabelId("file"))}

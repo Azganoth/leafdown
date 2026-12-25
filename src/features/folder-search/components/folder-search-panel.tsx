@@ -59,7 +59,6 @@ import {
   getMatchSnippet,
   isFolderSearchTraversalKey,
   type FolderSearchFileRow,
-  type FolderSearchMatchRow,
   type FolderSearchRow,
 } from "../utils/folderSearchRows";
 import { NoResultsArt } from "./folder-search-art";
@@ -116,6 +115,7 @@ export function FolderSearchPanel({
   const setApplyState = useFolderSearchStore((state) => state.setApplyState);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const replaceDisclosureId = useId();
+  const applyHintId = useId();
   const filtersDisclosureId = useId();
   const {
     inputRef: replacementRef,
@@ -210,14 +210,20 @@ export function FolderSearchPanel({
   return (
     <Card
       aria-label={title}
-      className="min-h-0 min-w-0 flex-1 gap-3"
+      className="min-h-0 min-w-0 flex-1 gap-3 max-[34rem]:gap-1 max-[34rem]:py-1"
       data-testid="folder-search-panel"
       onKeyDown={handlePanelKeyDown}
+      onKeyDownCapture={(event) => {
+        // A truncated result's tooltip would otherwise consume Escape before the panel sees it.
+        if (event.target instanceof Element && event.target.closest('[role="treeitem"]')) {
+          handlePanelKeyDown(event);
+        }
+      }}
       ref={panelRef}
       role="search"
       size="sm"
     >
-      <CardHeader className="shrink-0">
+      <CardHeader className="shrink-0 px-3">
         <CardTitle className="flex min-w-0 items-center gap-2">
           {folderSelector ?? (
             <Tooltip>
@@ -238,7 +244,7 @@ export function FolderSearchPanel({
         </CardTitle>
       </CardHeader>
 
-      <CardContent className="min-h-0 flex-1 [scrollbar-gutter:stable] gap-3 overflow-y-auto pt-1">
+      <CardContent className="min-h-0 flex-1 gap-3 overflow-y-auto px-3 pt-1">
         <div className="flex min-w-0 shrink-0 flex-col">
           <FolderSearchField
             actions={
@@ -313,6 +319,7 @@ export function FolderSearchPanel({
                 value={replacement}
               />
               <PanelButton
+                aria-describedby={replaceOpen ? applyHintId : undefined}
                 className="size-8 aria-disabled:opacity-50"
                 data-testid="folder-replace-all"
                 disabled={!canApply}
@@ -324,6 +331,11 @@ export function FolderSearchPanel({
                 <ReplaceAllIcon />
               </PanelButton>
             </div>
+            {replaceOpen && (
+              <p className="text-xs text-muted-foreground" id={applyHintId}>
+                {t(replacement === "" ? "folderSearch.removeHint" : "folderSearch.applyHint")}
+              </p>
+            )}
           </FolderSearchDisclosure>
           <FolderSearchFilters
             id={filtersDisclosureId}
@@ -346,7 +358,10 @@ export function FolderSearchPanel({
         {apply.status === "done" && (
           <FolderReplaceReportView
             folderPath={folderPath}
-            onDismiss={() => setApplyState({ status: "idle" })}
+            onDismiss={() => {
+              queryRef.current?.focus();
+              setApplyState({ status: "idle" });
+            }}
             report={apply.report}
           />
         )}
@@ -455,9 +470,9 @@ function FolderSearchStatus({
   }
 
   if (query === "" || !results) {
-    return (
+    return replaceOpen ? null : (
       <p className="shrink-0 px-1 text-[0.8125rem]/5 text-muted-foreground">
-        {t(replaceOpen ? "folderSearch.replaceHint" : "folderSearch.hint")}
+        {t("folderSearch.hint")}
       </p>
     );
   }
@@ -807,7 +822,11 @@ function FolderSearchResultRows({ onActivateMatch, ref, results }: FolderSearchR
         </VirtualListItems>
       </VirtualListContent>
       <Tooltip handle={rowTooltip}>
-        {({ payload }) => <TooltipContent side="right">{payload}</TooltipContent>}
+        {({ payload }) => (
+          <TooltipContent className="wrap-anywhere whitespace-pre-wrap" side="right">
+            {payload}
+          </TooltipContent>
+        )}
       </Tooltip>
     </VirtualList>
   );
@@ -836,20 +855,28 @@ function FolderSearchTreeItem({
 }: FolderSearchTreeItemProps) {
   const { formatNumber, t } = useLocalization();
   const isFile = row.kind === "file";
+  const snippet = isFile ? null : getMatchSnippet(row.match.context);
+  const matchLabel = snippet
+    ? replacement === null
+      ? getSnippetText(snippet)
+      : getReplacementLabel(t, snippet, replacement)
+    : undefined;
   const tooltipText = isFile
     ? row.relativePath
     : row.unavailable
       ? t("folderSearch.unavailable")
-      : undefined;
+      : matchLabel;
 
   return (
     <TooltipTrigger
-      disabled={tooltipText === undefined}
       handle={tooltip}
       payload={tooltipText}
-      whenCutShort={isFile}
+      whenCutShort={isFile || !row.unavailable}
       render={
         <VirtualListItem
+          aria-description={
+            isFile && row.rewritesOtherText ? t("folderSearch.rewritesOtherText") : undefined
+          }
           aria-disabled={row.kind === "match" && row.unavailable ? true : undefined}
           aria-label={
             isFile
@@ -860,9 +887,7 @@ function FolderSearchTreeItem({
                     path: row.relativePath,
                   },
                 )
-              : replacement === null
-                ? undefined
-                : getReplacementLabel(t, row, replacement)
+              : matchLabel
           }
           aria-expanded={isFile ? row.expanded : undefined}
           aria-level={isFile ? 1 : 2}
@@ -889,7 +914,7 @@ function FolderSearchTreeItem({
       {isFile ? (
         <FileRowContent formatCount={formatNumber} row={row} />
       ) : (
-        <MatchRowContent replacement={replacement} row={row} />
+        snippet && <MatchRowContent replacement={replacement} snippet={snippet} />
       )}
     </TooltipTrigger>
   );
@@ -923,20 +948,17 @@ function FileRowContent({
   );
 }
 
-const getReplacementLabel = (
-  t: Localization["t"],
-  row: FolderSearchMatchRow,
-  replacement: string,
-) => {
-  const { after, before, match } = getMatchSnippet(row.match.context);
+type MatchSnippet = ReturnType<typeof getMatchSnippet>;
 
-  return t("folderSearch.replaceMatchLabel", {
-    text: `${before}${match}${after}`,
-    match,
+const getSnippetText = ({ before, match, after }: MatchSnippet) => `${before}${match}${after}`;
+
+const getReplacementLabel = (t: Localization["t"], snippet: MatchSnippet, replacement: string) =>
+  t("folderSearch.replaceMatchLabel", {
+    text: getSnippetText(snippet),
+    match: snippet.match,
     replacement,
     removed: replacement === "" ? "yes" : "no",
   });
-};
 
 function RewritesOtherTextMarker() {
   const { t } = useLocalization();
@@ -963,35 +985,40 @@ function RewritesOtherTextMarker() {
 
 function MatchRowContent({
   replacement,
-  row,
+  snippet,
 }: {
   replacement: string | null;
-  row: FolderSearchMatchRow;
+  snippet: MatchSnippet;
 }) {
-  const snippet = getMatchSnippet(row.match.context);
   const highlight =
-    "rounded-[0.125rem] bg-[oklch(0.88_0.12_90)] text-inherit dark:bg-[oklch(0.5_0.09_90)]";
+    "truncate rounded-[0.125rem] bg-[oklch(0.88_0.12_90)] whitespace-pre text-inherit dark:bg-[oklch(0.5_0.09_90)]";
 
   return (
-    <span className="min-w-0 truncate whitespace-pre">
-      {snippet.clippedBefore && "…"}
-      {snippet.before}
+    <span className="flex min-w-0 flex-1 items-center">
+      <span className="max-w-[35%] shrink-0 truncate whitespace-pre" dir="rtl">
+        <bdi className="after:inline-block after:content-['']">
+          {snippet.clippedBefore && "…"}
+          {snippet.before}
+        </bdi>
+      </span>
       {replacement === null ? (
         <mark className={highlight}>{snippet.match}</mark>
       ) : (
         <>
-          <del className="rounded-[0.125rem] bg-destructive/15 text-muted-foreground">
+          <del className="truncate rounded-[0.125rem] bg-destructive/15 whitespace-pre">
             {snippet.match}
           </del>
           {replacement !== "" && (
-            <ins className="rounded-[0.125rem] bg-[oklch(0.9_0.1_150)] no-underline dark:bg-[oklch(0.45_0.08_150)]">
+            <ins className="ms-0.5 truncate rounded-[0.125rem] bg-[oklch(0.9_0.1_150)] whitespace-pre no-underline dark:bg-[oklch(0.45_0.08_150)]">
               {replacement}
             </ins>
           )}
         </>
       )}
-      {snippet.after}
-      {snippet.clippedAfter && "…"}
+      <span className="flex-1 truncate whitespace-pre">
+        {snippet.after}
+        {snippet.clippedAfter && "…"}
+      </span>
     </span>
   );
 }

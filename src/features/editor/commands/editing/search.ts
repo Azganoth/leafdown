@@ -84,6 +84,9 @@ const findAdjacentIndex = (
 const getMatch = (matches: readonly TextRange[], index: number | null) =>
   index === null ? null : matches[index];
 
+const getSearchFocus = (mode: SearchMode, query: string) =>
+  mode === "replace" && query !== "" ? "replacement" : "query";
+
 export const openSearch = (view: EditorView, mode: SearchMode) => {
   finalizeSourceProjection(view);
 
@@ -106,13 +109,16 @@ export const openSearch = (view: EditorView, mode: SearchMode) => {
       open: true,
       query,
     },
-    focus: mode === "replace" && query !== "" ? "replacement" : "query",
+    focus: getSearchFocus(mode, query),
     reveal: true,
   });
 };
 
 export const setSearchMode = (view: EditorView, mode: SearchMode) =>
-  dispatchSearchUpdate(view, { change: { mode } });
+  dispatchSearchUpdate(view, {
+    change: { mode },
+    focus: mode === "replace" ? getSearchFocus(mode, getSearchState(view.state).query) : undefined,
+  });
 
 // A refined query goes on from the match it had reached rather than back to the caret.
 export const changeSearchQuery = (view: EditorView, change: SearchQueryChange) => {

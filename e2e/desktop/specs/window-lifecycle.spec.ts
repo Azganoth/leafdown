@@ -66,7 +66,13 @@ describe("desktop window lifecycle", () => {
     await $("aria/New document").click();
     const editor = $('[data-testid=active-document-host] [contenteditable="true"]');
     await expect(editor).toBeDisplayed();
-    await editor.click();
+    await expect(editor).toBeFocused();
+    const viewport = $(
+      '[data-testid="document-surface-scroll-area"] [data-slot="scroll-area-viewport"]',
+    );
+    expect(
+      await viewport.execute((element) => element.scrollHeight - element.clientHeight),
+    ).toBeLessThanOrEqual(1);
     await editor.addValue(" Unsaved before exit");
     await expect(editor).toHaveText(expect.stringContaining("Unsaved before exit"));
 

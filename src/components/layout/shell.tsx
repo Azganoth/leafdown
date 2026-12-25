@@ -1,3 +1,4 @@
+import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowDownAZIcon,
@@ -86,6 +87,7 @@ const DeveloperTools = import.meta.env.DEV
   : null;
 
 const DEFAULT_WINDOW_TITLE = "Leafdown";
+const STACK_PANES_QUERY = "(width < 34rem)";
 
 const handleOpenArticle = (path: string) => {
   void openMarkdownFileAtPath(path, { preview: true }).catch((error) => {
@@ -154,6 +156,7 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
   );
   const sidebarAvailable = commands.commandState("view.toggleSidebar").enabled;
   const sidebarShown = sidebarAvailable && sidebarVisible;
+  const stackPanes = useMediaQuery(STACK_PANES_QUERY, { noSsr: true });
   const articleNavigatorShown = Boolean(folderContext || folderContextLoadPath) && sidebarVisible;
   const welcomeGlowShown = sessionMode === "welcome" && !articleNavigatorShown;
   const statusBarShown = activeDocument !== null && statusBarVisible;
@@ -216,7 +219,10 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
           </>
         }
       >
-        <div data-testid="menu-bar-host" className="flex h-full min-w-0 items-center">
+        <div
+          data-testid="menu-bar-host"
+          className="flex h-8 min-w-0 [scrollbar-width:none] items-center max-[36rem]:order-last max-[36rem]:basis-full max-[36rem]:overflow-x-auto max-[36rem]:px-2"
+        >
           <CommandMenubar
             calloutTypes={commands.calloutTypes}
             commandState={commands.commandState}
@@ -234,7 +240,7 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
           />
         </div>
       </Titlebar>
-      <div className="relative mt-8 flex min-h-0 flex-1 flex-col" data-session-mode={sessionMode}>
+      <div className="relative flex min-h-0 flex-1 flex-col" data-session-mode={sessionMode}>
         {/* Scoped below the titlebar so a surface crash leaves the window draggable and the
             developer tools reachable. */}
         <UnexpectedErrorBoundary>
@@ -242,20 +248,28 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
             data-testid="document-workspace-host"
             inert={contextTransitioning}
             className={cn(
-              "flex min-h-0 flex-1 px-3 pt-1",
+              "flex min-h-0 flex-1 overflow-y-auto px-3 pt-1",
               statusBarShown ? "pb-0" : "pb-3",
               welcomeGlowShown && "welcome-glow",
             )}
           >
-            <ResizablePanelGroup className="min-h-0 flex-1" orientation="horizontal">
+            <ResizablePanelGroup
+              className={cn(
+                "flex-1",
+                stackPanes && articleNavigatorShown ? "min-h-[22rem]" : "min-h-0",
+              )}
+              orientation={stackPanes ? "vertical" : "horizontal"}
+            >
               {articleNavigatorShown && (
                 <>
                   <ResizablePanel
-                    defaultSize={256}
-                    groupResizeBehavior="preserve-pixel-size"
+                    defaultSize={stackPanes ? "42%" : 256}
+                    groupResizeBehavior={
+                      stackPanes ? "preserve-relative-size" : "preserve-pixel-size"
+                    }
                     id="article-navigator"
-                    maxSize={480}
-                    minSize={192}
+                    maxSize={stackPanes ? "65%" : 480}
+                    minSize={stackPanes ? "8rem" : 192}
                   >
                     <aside
                       aria-label={t(
@@ -263,7 +277,7 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
                       )}
                       data-testid="article-navigator-host"
                       data-external-drop-navigator=""
-                      className="flex size-full min-h-0 min-w-0 flex-col"
+                      className="flex size-full min-h-0 min-w-0 surface-enter flex-col"
                     >
                       {!folderContext ? (
                         folderContextLoadPath && (
@@ -306,7 +320,11 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
                 </>
               )}
 
-              <ResizablePanel className="min-w-0" id="document-surface">
+              <ResizablePanel
+                className="min-w-0"
+                id="document-surface"
+                minSize={stackPanes ? "13rem" : 320}
+              >
                 <main
                   aria-label={t("shell.documentSurface")}
                   data-testid="document-surface-host"
@@ -324,7 +342,18 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
                     >
                       {sessionMode === "folder-only" &&
                         folderContext &&
-                        (folderContext.isEmpty ? <EmptyFolderScreen /> : <FolderOnlyScreen />)}
+                        (folderContext.isEmpty ? (
+                          <EmptyFolderScreen
+                            onNewDocument={() => commands.executeCommand("file.new")}
+                            onOpenFolder={() => commands.executeCommand("file.openFolder")}
+                          />
+                        ) : (
+                          <FolderOnlyScreen
+                            onNewDocument={() => commands.executeCommand("file.new")}
+                            onShowSidebar={() => commands.executeCommand("view.toggleSidebar")}
+                            sidebarShown={sidebarShown}
+                          />
+                        ))}
                     </DocumentTabs>
                   )}
                 </main>

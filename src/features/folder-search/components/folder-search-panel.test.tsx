@@ -194,6 +194,29 @@ describe("folder search panel", () => {
     expect(onActivateMatch).toHaveBeenCalledTimes(1);
   });
 
+  it("closes on the first Escape after activating a match with an open tooltip", async () => {
+    const { user, onActivateMatch, onClose } = renderPanel();
+    const match = getRows()[1];
+    setCutShort(within(match).getByText("One"), true);
+    await user.click(getQuery());
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    await waitFor(() => expect(match).toHaveFocus());
+    expect(await hoverTooltip(user, match)).toHaveTextContent("One leaf here.");
+    await user.keyboard("{Enter}{Escape}");
+    expect(onActivateMatch).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("reveals the match in context when the row is too short", async () => {
+    const { user } = renderPanel();
+    const match = getRows()[1];
+    expect(match).toHaveAccessibleName("One leaf here.");
+    expect(await hoverAndQueryTooltip(user, match)).toBeNull();
+    await user.unhover(match);
+    setCutShort(within(match).getByText("One"), true);
+    expect(await hoverTooltip(user, match)).toHaveTextContent("One leaf here.");
+  });
+
   it("shows only the line holding a match in a run of several lines", () => {
     renderPanel(
       createResults({
@@ -370,7 +393,7 @@ describe("folder search panel, replacing", () => {
       replaceOpen: true,
       replacement: "tree",
     });
-    expect(screen.getByText(/once you choose Replace all/u)).toBeInTheDocument();
+    expect(screen.getByText(/Replace all saves each file/u)).toBeInTheDocument();
 
     await user.click(toggle);
     expect(toggle).toHaveFocus();
@@ -409,10 +432,13 @@ describe("folder search panel, replacing", () => {
       await hoverTooltip(
         user,
         within(rows[3]).getByRole("img", {
-          name: "Written as Save writes it, which also changes other lines",
+          name: "Saving this file will also change other lines.",
         }),
       ),
-    ).toHaveTextContent("Written as Save writes it, which also changes other lines");
+    ).toHaveTextContent("Saving this file will also change other lines.");
+    expect(rows[3]).toHaveAccessibleDescription("Saving this file will also change other lines.");
+    setCutShort(rows[1], true);
+    expect(await hoverTooltip(user, rows[1])).toHaveTextContent("“leaf” becomes “tree”");
     expect(screen.getByTestId("folder-search-status")).toHaveTextContent(
       "3 replacements in 2 files",
     );
@@ -423,6 +449,7 @@ describe("folder search panel, replacing", () => {
     const replaceAll = screen.getByRole("button", { name: "Replace all" });
 
     expect(replaceAll.closest('[data-slot="input-group"]')).toBeNull();
+    expect(replaceAll).toHaveAccessibleDescription(/Replace all saves each file/u);
     expect(await hoverTooltip(user, replaceAll)).toHaveTextContent("Replace all");
     await user.click(replaceAll);
     await user.click(getReplacement());
@@ -487,6 +514,9 @@ describe("folder search panel, replacing", () => {
     await user.click(screen.getByRole("button", { name: "Clear replacement text" }));
     expect(getReplacement()).toHaveValue("");
     expect(getReplacement()).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Replace all" })).toHaveAccessibleDescription(
+      /Replace all deletes the matches/u,
+    );
     expect(getQuery()).toHaveValue("leaf");
 
     await user.click(screen.getByRole("button", { name: "Clear find text" }));
@@ -552,6 +582,7 @@ describe("folder search panel, replacing", () => {
     await user.click(screen.getByRole("button", { name: "Dismiss report" }));
 
     expect(screen.queryByTestId("folder-replace-report")).not.toBeInTheDocument();
+    expect(getQuery()).toHaveFocus();
     expect(useFolderSearchStore.getState().apply).toEqual({ status: "idle" });
   });
 

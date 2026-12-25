@@ -81,7 +81,9 @@ describe("view actions", () => {
 
   it("collapses all article navigator directories", () => {
     useArticleNavigatorStore.getState().expandDirectories(["C:/Notes/docs"]);
-    collapseAllFolders();
+    collapseAllFolders(
+      createAppCommandContext({ folderContext: createFolderContextWithNestedReadme() }),
+    );
     expect(useArticleNavigatorStore.getState().expandedDirectoryPaths).toEqual([]);
   });
 

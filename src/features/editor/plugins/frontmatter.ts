@@ -1,23 +1,71 @@
 import { parserCtx, serializerCtx } from "@milkdown/kit/core";
+import { closeHistory, redo, undo } from "@milkdown/kit/prose/history";
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
-import { Plugin } from "@milkdown/kit/prose/state";
-import type { NodeView } from "@milkdown/kit/prose/view";
+import { Plugin, PluginKey, Selection, TextSelection } from "@milkdown/kit/prose/state";
+import {
+  Decoration,
+  DecorationSet,
+  type EditorView,
+  type NodeView,
+} from "@milkdown/kit/prose/view";
 import type { MarkdownNode, NodeSchema } from "@milkdown/kit/transformer";
 import { $nodeSchema, $prose, $remark, $view } from "@milkdown/kit/utils";
+import { createElement, type KeyboardEvent } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import remarkFrontmatter from "remark-frontmatter";
-import { parse as parseToml } from "smol-toml";
-import { parseDocument } from "yaml";
 
+import { localizer, t } from "@/lib/i18n";
+
+import {
+  FrontmatterProperties,
+  type CommitFrontmatterProperty,
+} from "../components/frontmatter-properties";
 import {
   DEFAULT_TRAILING_BLANK_LINES,
   readParsedTrailingBlankLines,
   readTrailingBlankLines,
   TRAILING_BLANK_LINES_ATTRIBUTE_NAME,
 } from "../utils/documentEndMarkdown";
+import {
+  applyFrontmatterEdits,
+  type FrontmatterEdit,
+  type FrontmatterFormat,
+  readFrontmatterFields,
+  validateFrontmatter,
+} from "../utils/frontmatterFields";
 
-export type FrontmatterFormat = "yaml" | "toml" | "json";
+export { type FrontmatterFormat, validateFrontmatter } from "../utils/frontmatterFields";
 
 export const FRONTMATTER_NODE_NAME = "frontmatter";
+const FIELD_EDIT_META = "leafdown.frontmatter.fieldEdit";
+const propertiesCaretKey = new PluginKey<boolean>("leafdownFrontmatterPropertiesCaret");
+let nextPropertiesId = 0;
+
+const readPresentation = (node: ProseMirrorNode) => {
+  const format = node.attrs.format as FrontmatterFormat;
+  const body = node.textContent;
+  const { error } = validateFrontmatter(format, body);
+  return { error, fields: error ? null : readFrontmatterFields(format, body) };
+};
+
+const sourceIsSelected = (node: ProseMirrorNode, selection: Selection) =>
+  selection instanceof TextSelection &&
+  (selection.$anchor.parent === node || selection.$head.parent === node);
+
+const selectionAfterFrontmatter = (doc: ProseMirrorNode, node: ProseMirrorNode) =>
+  Selection.findFrom(doc.resolve(node.nodeSize), 1, true);
+
+export const readInitialFrontmatterSelection = (doc: ProseMirrorNode | undefined) => {
+  const first = doc?.firstChild;
+  if (!doc || first?.type.name !== FRONTMATTER_NODE_NAME || !readPresentation(first).fields)
+    return undefined;
+  return selectionAfterFrontmatter(doc, first) ?? undefined;
+};
+
+const hasSourceSelection = (decorations: readonly Decoration[]) =>
+  decorations.some(
+    ({ spec }) => (spec as { frontmatterSourceSelection?: boolean }).frontmatterSourceSelection,
+  );
 
 // The blank lines a file ends with belong to no block, since none follows them to give them a
 // separator, so the document carries their count itself.
@@ -60,21 +108,6 @@ interface FrontmatterMarkdownNode extends MarkdownNode {
   body?: string;
 }
 
-export const validateFrontmatter = (format: FrontmatterFormat, body: string) => {
-  if (!body.trim()) return { value: null, error: null };
-
-  try {
-    if (format === "yaml") {
-      const parsed = parseDocument(body);
-      if (parsed.errors.length) return { value: null, error: parsed.errors[0].message };
-      return { value: parsed.toJS(), error: null };
-    }
-    return { value: format === "toml" ? parseToml(body) : JSON.parse(body), error: null };
-  } catch (error) {
-    return { value: null, error: error instanceof Error ? error.message : String(error) };
-  }
-};
-
 const readBody = (source: string, delimiter: string) => {
   const openingEnd = source.indexOf("\n");
   const closingStart = source.lastIndexOf("\n");
@@ -84,7 +117,7 @@ const readBody = (source: string, delimiter: string) => {
     source.slice(closingStart + 1).trimEnd() !== delimiter
   )
     return null;
-  return source.slice(openingEnd + 1, closingStart);
+  return source.slice(openingEnd + 1, closingStart - Number(source[closingStart - 1] === "\r"));
 };
 
 export const createLeafdownFrontmatterRemarkPlugin = () =>
@@ -192,8 +225,9 @@ export const serializeFrontmatter = (node: {
     const openingEnd = node.source.indexOf("\n");
     const closingStart = node.source.lastIndexOf("\n");
     if (openingEnd >= 0 && closingStart > openingEnd) {
+      const separatorStart = closingStart - Number(node.source[closingStart - 1] === "\r");
       return node.value
-        ? `${node.source.slice(0, openingEnd + 1)}${node.value}${node.source.slice(closingStart)}`
+        ? `${node.source.slice(0, openingEnd + 1)}${node.value}${node.source.slice(separatorStart)}`
         : `${node.source.slice(0, openingEnd + 1)}${node.source.slice(closingStart + 1)}`;
     }
   }
@@ -202,13 +236,62 @@ export const serializeFrontmatter = (node: {
 };
 
 export const createLeafdownFrontmatterViewPlugin = () =>
-  $view(leafdownFrontmatterSchema.node, () => (node) => new FrontmatterNodeView(node));
+  $view(
+    leafdownFrontmatterSchema.node,
+    () => (node, view, getPos, decorations) =>
+      new FrontmatterNodeView(node, view, getPos, decorations),
+  );
 
 export const createLeafdownFrontmatterInputPlugin = () =>
   $prose(
     (ctx) =>
       new Plugin({
+        key: propertiesCaretKey,
+        state: {
+          // A document without a following text block keeps its source caret until the editor takes focus.
+          init: (_, state) => {
+            const first = state.doc.firstChild;
+            return (
+              first?.type.name === FRONTMATTER_NODE_NAME && sourceIsSelected(first, state.selection)
+            );
+          },
+          apply: (transaction, held) => {
+            const next: unknown = transaction.getMeta(propertiesCaretKey);
+            if (typeof next === "boolean") return next;
+            return (
+              held &&
+              !transaction.selectionSet &&
+              (!transaction.docChanged || transaction.getMeta(FIELD_EDIT_META) === true)
+            );
+          },
+        },
+        props: {
+          handleDOMEvents: {
+            focus: (view, event) => {
+              if (event.target === view.dom && propertiesCaretKey.getState(view.state)) {
+                view.dispatch(view.state.tr.setMeta(propertiesCaretKey, false));
+              }
+              return false;
+            },
+          },
+          decorations: (state) => {
+            const first = state.doc.firstChild;
+            const { selection } = state;
+            if (
+              first?.type.name !== FRONTMATTER_NODE_NAME ||
+              propertiesCaretKey.getState(state) ||
+              !sourceIsSelected(first, selection)
+            )
+              return null;
+            return DecorationSet.create(state.doc, [
+              Decoration.node(0, first.nodeSize, {}, { frontmatterSourceSelection: true }),
+            ]);
+          },
+        },
         appendTransaction: (transactions, _oldState, state) => {
+          if (transactions.some((transaction) => transaction.getMeta(FIELD_EDIT_META))) {
+            return closeHistory(state.tr);
+          }
           if (!transactions.some((transaction) => transaction.docChanged)) return null;
           const first = state.doc.firstChild;
           if (!first || first.type.name === FRONTMATTER_NODE_NAME) return null;
@@ -268,8 +351,26 @@ class FrontmatterNodeView implements NodeView {
   private readonly closing = document.createElement("div");
   private readonly body = document.createElement("pre");
   private readonly status = document.createElement("div");
+  private readonly toolbar = document.createElement("div");
+  private readonly formatLabel = document.createElement("span");
+  private readonly disclosure = document.createElement("button");
+  private readonly disclosureMarker = document.createElement("span");
+  private readonly disclosureLabel = document.createElement("span");
+  private readonly toggle = document.createElement("button");
+  private readonly panel = document.createElement("div");
+  private readonly localeChange = localizer.onDidChange(() => this.renderPresentation());
+  private root: Root | null = null;
+  private showingProperties: boolean;
+  private expanded = true;
+  private fields: ReturnType<typeof readFrontmatterFields> = null;
 
-  constructor(private node: ProseMirrorNode) {
+  constructor(
+    private node: ProseMirrorNode,
+    private readonly view: EditorView,
+    private readonly getPos: () => number | undefined,
+    decorations: readonly Decoration[],
+  ) {
+    this.showingProperties = !hasSourceSelection(decorations);
     this.dom.className = "leafdown-frontmatter";
     this.dom.dataset.leafdownFrontmatter = "";
     this.opening.className = "leafdown-frontmatter-delimiter";
@@ -278,26 +379,181 @@ class FrontmatterNodeView implements NodeView {
     this.closing.contentEditable = "false";
     this.status.className = "leafdown-frontmatter-status";
     this.status.contentEditable = "false";
+    this.toolbar.className = "leafdown-frontmatter-toolbar";
+    this.toolbar.contentEditable = "false";
+    this.panel.id = `leafdown-properties-${++nextPropertiesId}`;
+    this.disclosure.type = "button";
+    this.disclosure.className = "leafdown-frontmatter-disclosure";
+    this.disclosureMarker.className = "leafdown-frontmatter-chevron";
+    this.disclosureMarker.setAttribute("aria-hidden", "true");
+    this.disclosure.append(this.disclosureMarker, this.disclosureLabel);
+    this.disclosure.setAttribute("aria-controls", this.panel.id);
+    this.disclosure.addEventListener("click", this.toggleExpanded);
+    this.toggle.type = "button";
+    this.toggle.className = "leafdown-frontmatter-subtle";
+    this.toggle.addEventListener("click", this.togglePresentation);
+    this.toolbar.append(this.disclosure, this.formatLabel, this.toggle);
+    this.panel.contentEditable = "false";
     this.body.append(this.contentDOM);
-    this.dom.append(this.opening, this.body, this.closing, this.status);
+    this.dom.append(this.toolbar, this.opening, this.body, this.closing, this.status, this.panel);
     this.render();
   }
 
-  update(node: ProseMirrorNode) {
+  update(node: ProseMirrorNode, decorations: readonly Decoration[]) {
     if (node.type !== this.node.type) return false;
+    const changed = node !== this.node;
     this.node = node;
-    this.render();
+    const enteredSource = this.showingProperties && hasSourceSelection(decorations);
+    if (enteredSource) this.showingProperties = false;
+    if (changed) this.render();
+    else if (enteredSource) this.renderPresentation();
     return true;
+  }
+
+  stopEvent(event: Event) {
+    return (
+      event.target instanceof Node &&
+      (this.toolbar.contains(event.target) || this.panel.contains(event.target))
+    );
   }
 
   ignoreMutation(mutation: MutationRecord | { target: Node; type: "selection" }) {
     return !this.contentDOM.contains(mutation.target);
   }
 
+  destroy() {
+    this.localeChange.dispose();
+    this.disclosure.removeEventListener("click", this.toggleExpanded);
+    this.toggle.removeEventListener("click", this.togglePresentation);
+    const root = this.root;
+    if (root) queueMicrotask(() => root.unmount());
+  }
+
+  private toggleExpanded = () => {
+    this.expanded = !this.expanded;
+    this.renderDisclosure();
+  };
+
+  private renderDisclosure() {
+    this.disclosure.setAttribute("aria-expanded", String(this.expanded));
+    this.panel.hidden = !this.showingProperties || !this.fields || !this.expanded;
+  }
+
+  private togglePresentation = () => {
+    const pos = this.getPos();
+    if (pos === undefined || !this.fields) return;
+    const { state } = this.view;
+    if (this.showingProperties) {
+      this.showingProperties = false;
+      this.renderPresentation();
+      this.view.dispatch(
+        state.tr
+          .setSelection(TextSelection.create(state.doc, pos + 1))
+          .setMeta(propertiesCaretKey, false),
+      );
+      this.view.focus();
+    } else {
+      if (sourceIsSelected(this.node, state.selection)) {
+        const next = selectionAfterFrontmatter(state.doc, this.node);
+        this.view.dispatch(
+          next ? state.tr.setSelection(next) : state.tr.setMeta(propertiesCaretKey, true),
+        );
+      }
+      this.showingProperties = true;
+      this.expanded = true;
+      this.renderPresentation();
+      this.disclosure.focus();
+    }
+  };
+
+  private renderPresentation() {
+    const fields = this.fields;
+    this.toolbar.hidden = !fields;
+    const properties = this.showingProperties && !!fields;
+    this.disclosure.hidden = !properties;
+    this.disclosureLabel.textContent = t("editor.frontmatter.properties");
+    this.formatLabel.hidden = properties;
+    this.formatLabel.textContent = String(this.node.attrs.format).toUpperCase();
+    this.toggle.textContent = t(
+      properties ? "editor.frontmatter.editSource" : "editor.frontmatter.showProperties",
+    );
+    this.renderDisclosure();
+    this.opening.hidden = properties;
+    this.body.hidden = properties;
+    this.closing.hidden = properties;
+    this.dom.dataset.presentation = properties ? "properties" : "source";
+    if (!properties || !fields) {
+      this.root?.render(null);
+      return;
+    }
+    this.root ??= createRoot(this.panel);
+    this.root.render(
+      createElement(FrontmatterProperties, {
+        fields: fields.fields,
+        commit: this.commit,
+        onHistory: this.forwardHistory,
+      }),
+    );
+  }
+
+  private forwardHistory = (event: KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      !(event.ctrlKey || event.metaKey) ||
+      event.altKey ||
+      !/^[zy]$/iu.test(event.key)
+    )
+      return;
+    const action = event.key.toLowerCase() === "z" && !event.shiftKey ? undo : redo;
+    const holdCaret = propertiesCaretKey.getState(this.view.state);
+    action(
+      this.view.state,
+      (transaction) => {
+        this.view.dispatch(holdCaret ? transaction.setMeta(propertiesCaretKey, true) : transaction);
+      },
+      this.view,
+    );
+    event.preventDefault();
+  };
+
+  private commit: CommitFrontmatterProperty = (edit) => {
+    const pos = this.getPos();
+    const format = this.node.attrs.format as FrontmatterFormat;
+    if (
+      !this.fields ||
+      !this.showingProperties ||
+      pos === undefined ||
+      !this.view.editable ||
+      this.view.state.doc.nodeAt(pos) !== this.node
+    )
+      return false;
+    const edits: FrontmatterEdit[] | null = edit(this.fields);
+    if (!edits) return false;
+    if (!edits.length) return true;
+    const body = this.node.textContent;
+    const next = applyFrontmatterEdits(body, edits);
+    if (next === body) return true;
+    if (validateFrontmatter(format, next).error) return false;
+    const transaction = closeHistory(this.view.state.tr).setMeta(FIELD_EDIT_META, true);
+    for (const {
+      span: [from, to],
+      text,
+    } of edits.toSorted((a, b) => b.span[0] - a.span[0])) {
+      transaction.replaceWith(
+        pos + 1 + from,
+        pos + 1 + to,
+        text ? this.view.state.schema.text(text) : [],
+      );
+    }
+    this.view.dispatch(transaction);
+    return true;
+  };
+
   private render() {
     const format = this.node.attrs.format as FrontmatterFormat;
     const delimiter = DELIMITERS[format];
-    const { error } = validateFrontmatter(format, this.node.textContent);
+    const { error, fields } = readPresentation(this.node);
+    this.fields = fields;
     this.dom.dataset.format = format;
     this.dom.dataset.validation = error ? "invalid" : "valid";
     this.opening.textContent = delimiter;
@@ -306,5 +562,6 @@ class FrontmatterNodeView implements NodeView {
     this.status.hidden = !error;
     if (error) this.dom.setAttribute("aria-description", error);
     else this.dom.removeAttribute("aria-description");
+    this.renderPresentation();
   }
 }

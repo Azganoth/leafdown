@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- View valid YAML, TOML, and JSON frontmatter in a collapsible Properties section. Click values to edit them in place, manage list entries, or open the editable source. Property edits preserve the surrounding authored text.
 - Drag files and folders within the article navigator to move them. Hold `Ctrl` to copy them. Hover over a folder to expand it or near the edge of the list to scroll.
 - Cut, copy and paste files and folders between the article navigator and Windows File Explorer. Press `Escape` in the tree to cancel a pending cut.
 - Review and update links when you move or rename files and folders in the article navigator. Choose **Always** or **Never** in General preferences to skip the prompt.

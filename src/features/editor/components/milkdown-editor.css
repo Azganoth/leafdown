@@ -830,6 +830,15 @@
     .leafdown-frontmatter {
       @apply my-5 min-w-0 overflow-hidden rounded-md border border-border bg-muted/30;
 
+      &[data-presentation="properties"] {
+        @apply overflow-visible rounded-none border-x-0 bg-transparent;
+        container-type: inline-size;
+
+        .leafdown-frontmatter-toolbar:not([hidden]) {
+          @apply border-b-0 px-0 py-1;
+        }
+      }
+
       &[data-validation="invalid"] {
         @apply border-destructive;
       }
@@ -848,6 +857,179 @@
 
       .leafdown-frontmatter-status:not([hidden]) {
         @apply border-t border-destructive/30 px-4 py-2 text-xs text-destructive;
+      }
+
+      .leafdown-frontmatter-toolbar:not([hidden]) {
+        @apply flex flex-wrap items-center justify-between gap-1 border-b border-border px-4 py-1.5 text-xs text-muted-foreground;
+      }
+
+      .leafdown-frontmatter-subtle,
+      .leafdown-frontmatter-disclosure,
+      .leafdown-frontmatter-value {
+        @apply inline-flex min-h-7 max-w-full min-w-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-start leading-snug hover:bg-muted;
+      }
+
+      .leafdown-frontmatter-subtle {
+        @apply text-xs text-muted-foreground;
+
+        svg {
+          @apply size-3.5 shrink-0;
+        }
+      }
+
+      .leafdown-frontmatter-disclosure {
+        @apply gap-2 text-sm font-semibold whitespace-nowrap text-foreground;
+
+        &[aria-expanded="true"] .leafdown-frontmatter-chevron {
+          @apply -translate-y-0.5 rotate-45;
+        }
+      }
+
+      .leafdown-frontmatter-chevron {
+        @apply size-1.5 shrink-0 -rotate-45 border-e border-b border-current;
+      }
+
+      .leafdown-frontmatter-properties {
+        @apply grid gap-0.5 pb-1 text-sm leading-normal;
+
+        > button {
+          @apply justify-self-start;
+        }
+
+        .leafdown-frontmatter-row {
+          @apply grid grid-cols-[minmax(3.75rem,25%)_minmax(0,1fr)_auto] items-start gap-1;
+        }
+
+        .leafdown-frontmatter-actions {
+          @apply size-7 justify-center px-0 data-popup-open:bg-muted;
+        }
+
+        .leafdown-frontmatter-key {
+          @apply flex min-w-0 items-baseline gap-1.5 py-1.5 ps-1.5 text-xs wrap-anywhere text-muted-foreground;
+        }
+
+        .leafdown-frontmatter-type {
+          @apply inline-flex w-4 shrink-0 items-center justify-center font-mono text-[0.6875rem] font-semibold no-underline;
+        }
+
+        .leafdown-frontmatter-calendar {
+          @apply inline-block size-2.5 rounded-[2px] border border-t-2 border-current;
+        }
+
+        .leafdown-frontmatter-value {
+          @apply flex-wrap gap-1 wrap-anywhere whitespace-pre-wrap;
+        }
+
+        .leafdown-frontmatter-scalar {
+          @apply relative w-full min-w-0;
+        }
+
+        .leafdown-frontmatter-scalar-measure,
+        .leafdown-frontmatter-scalar-read,
+        .leafdown-frontmatter-scalar-edit {
+          @apply block min-h-7 w-full min-w-0 rounded-sm border border-transparent px-1.5 py-0.5 text-sm leading-normal wrap-anywhere whitespace-pre-wrap;
+        }
+
+        .leafdown-frontmatter-scalar-measure {
+          @apply invisible;
+        }
+
+        .leafdown-frontmatter-scalar-read,
+        .leafdown-frontmatter-scalar-edit {
+          @apply absolute inset-0 h-full;
+        }
+
+        .leafdown-frontmatter-scalar-read {
+          @apply grid content-start;
+        }
+
+        .leafdown-frontmatter-scalar-edit {
+          @apply resize-none bg-transparent shadow-none focus:border-ring focus:bg-background;
+          field-sizing: fixed;
+        }
+
+        .leafdown-frontmatter-chip {
+          @apply max-w-full rounded bg-primary/10 px-1.5 text-xs wrap-anywhere text-foreground;
+        }
+
+        .leafdown-frontmatter-readonly {
+          @apply m-0 min-w-0 border-0 bg-transparent px-1.5 py-1.5 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-muted-foreground;
+        }
+
+        .leafdown-frontmatter-list,
+        .leafdown-frontmatter-control {
+          @apply grid min-w-0 justify-items-start gap-0.5;
+        }
+
+        .leafdown-frontmatter-entries:not([hidden]) {
+          @apply grid w-full min-w-0 gap-0.5 rounded bg-muted/40 p-1;
+
+          > button {
+            @apply justify-self-start;
+          }
+        }
+
+        .leafdown-frontmatter-entry {
+          @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-1;
+        }
+
+        .leafdown-frontmatter-add {
+          @apply flex flex-wrap items-end gap-2 px-1.5 py-1;
+
+          label {
+            @apply grid min-w-24 flex-1 gap-1 text-xs text-muted-foreground;
+          }
+
+          button {
+            @apply bg-primary/10 text-foreground;
+          }
+
+          [role="alert"] {
+            @apply basis-full;
+          }
+        }
+
+        .leafdown-frontmatter-add input {
+          @apply w-full min-w-0 rounded-sm border border-input bg-background px-1.5 py-0.5 text-sm leading-normal text-foreground;
+        }
+
+        .leafdown-frontmatter-checkbox {
+          @apply inline-flex min-h-7 items-center rounded-sm px-1.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-hidden;
+        }
+
+        .leafdown-frontmatter-checkbox-box {
+          @apply grid size-4 place-items-center rounded-sm border border-input bg-background;
+
+          svg {
+            @apply block size-3;
+          }
+        }
+
+        .leafdown-frontmatter-checkbox[data-checked] .leafdown-frontmatter-checkbox-box {
+          @apply border-primary bg-primary text-primary-foreground;
+        }
+
+        [role="alert"] {
+          @apply text-xs text-destructive;
+        }
+      }
+
+      :is(button, input, textarea):focus-visible {
+        @apply border-ring ring-2 ring-ring/50 outline-hidden;
+      }
+
+      @container (inline-size < 15rem) {
+        .leafdown-frontmatter-properties .leafdown-frontmatter-row {
+          @apply grid-cols-[minmax(0,1fr)_auto] gap-y-0;
+
+          > :nth-child(2) {
+            @apply col-span-full row-start-2;
+          }
+
+          > .leafdown-frontmatter-actions {
+            @apply col-start-2 row-start-1;
+          }
+        }
       }
     }
 

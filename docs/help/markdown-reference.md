@@ -276,7 +276,11 @@ Change a callout within its dialect through **Format > Callout** or its header i
 
 ## Frontmatter
 
-Frontmatter must be the first block. YAML uses `---`, TOML uses `+++`, and JSON uses `;;;` delimiters. Leafdown displays the metadata as source and gives its keys no special meaning. Invalid syntax shows an error but never blocks saving.
+Frontmatter must be the first block. YAML uses `---`, TOML uses `+++`, and JSON uses `;;;` delimiters. Leafdown gives metadata keys no special meaning. Invalid syntax shows an error, and you can still save.
+
+Valid key-value metadata appears under **Properties**. Select a value to edit it or select the heading to collapse the section. Checkboxes change immediately. For text, numbers, dates, and times, press Enter or leave the field to commit the edit. Press Escape to discard the draft. Use **Add property** to add a text value, or use the row menu to remove a property.
+
+**Edit source** opens the ordinary frontmatter text for renaming keys, changing types, or editing more complex values. **Show properties** returns to the property rows.
 
 ```text example=leafdown
 ---

@@ -4,23 +4,56 @@ import path from "node:path";
 import { Key } from "webdriverio";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { findMenuItem, openMenu, openRecentPath, selectFileMenuItem } from "../support/ui.js";
+import {
+  closeAllDocuments,
+  findMenuItem,
+  getSaveMenuItem,
+  openMenu,
+  openRecentPath,
+  selectFileMenuItem,
+} from "../support/ui.js";
 
 const block = () => $("[data-testid=active-document-host] .leafdown-frontmatter");
 
 describe("desktop frontmatter", () => {
-  it("edits and validates metadata, inserts one block, and keeps all formats across documents", async () => {
+  it("edits inline properties and source, saves and reopens metadata, and inserts all three formats", async () => {
     const { frontmatter } = await getDesktopE2ERunContext();
     await openRecentPath(frontmatter.yamlPath);
 
     await expect(block()).toHaveAttribute("data-format", "yaml");
     await expect(block()).toHaveAttribute("data-validation", "valid");
-    await expect(
-      $("[data-testid=active-document-host] .leafdown-frontmatter-delimiter"),
-    ).toHaveText("---");
-    await expect($("[data-testid=active-document-host] .leafdown-frontmatter code")).toHaveText(
-      expect.stringContaining("title: Garden report"),
+    const before = await readFile(frontmatter.yamlPath, "utf8");
+    await expect(block()).toHaveAttribute("data-presentation", "properties");
+    const properties = block().$("button=Properties");
+    await properties.click();
+    await expect(properties).toHaveAttribute("aria-expanded", "false");
+    await properties.click();
+    await expect(await getSaveMenuItem()).toHaveAttribute("data-disabled");
+    await browser.keys(Key.Escape);
+    const titleValue = block().$("button=Garden report");
+    await titleValue.click();
+    const title = block().$('textarea[aria-label="title"]');
+    await expect(title).toBeFocused();
+    await browser.keys([Key.Ctrl, "a", Key.NULL]);
+    await title.addValue("Revised garden report");
+    await browser.keys(Key.Enter);
+    await expect(block().$("button=Revised garden report")).toBeFocused();
+    await expect(await getSaveMenuItem()).not.toHaveAttribute("data-disabled");
+    await browser.keys(Key.Escape);
+    await block().$("button=Edit source").click();
+    await expect(block().$(".leafdown-frontmatter-delimiter")).toHaveText("---");
+    await expect(block().$("code")).toHaveText(
+      expect.stringContaining("title: Revised garden report"),
     );
+    await browser.keys([Key.Ctrl, "s", Key.NULL]);
+    await browser.waitUntil(
+      async () =>
+        (await readFile(frontmatter.yamlPath, "utf8")) ===
+        before.replace("title: Garden report", "title: Revised garden report"),
+    );
+    await closeAllDocuments();
+    await openRecentPath(frontmatter.yamlPath);
+    await expect(block().$("button=Revised garden report")).toBeDisplayed();
 
     await openMenu("Insert");
     await expect(await findMenuItem((text) => text === "Frontmatter")).toHaveAttribute(
@@ -37,6 +70,19 @@ describe("desktop frontmatter", () => {
     })) as { left: number; right: number; viewport: number };
     expect(geometry.left).toBeGreaterThanOrEqual(0);
     expect(geometry.right).toBeLessThanOrEqual(geometry.viewport + 1);
+    const titleGeometry = () =>
+      block().execute((element) => {
+        const scalar = element.querySelector(".leafdown-frontmatter-scalar")!;
+        const value = scalar.querySelector("button, textarea")!;
+        const { x, y, width, height } = value.getBoundingClientRect();
+        const nextRow = scalar.closest(".leafdown-frontmatter-row")!.nextElementSibling!;
+        return { x, y, width, height, nextRowTop: nextRow.getBoundingClientRect().top };
+      });
+    const restingTitle = await titleGeometry();
+    await block().$("button=Revised garden report").click();
+    await expect(block().$('textarea[aria-label="title"]')).toBeFocused();
+    expect(await titleGeometry()).toEqual(restingTitle);
+    await browser.keys(Key.Escape);
     const screenshotPath = path.resolve(
       "e2e",
       "desktop",
@@ -48,6 +94,7 @@ describe("desktop frontmatter", () => {
     await browser.saveScreenshot(screenshotPath);
     await browser.setWindowSize(originalWindowSize.width, originalWindowSize.height);
 
+    await block().$("button=Edit source").click();
     await browser.execute(() => {
       document
         .querySelector<HTMLElement>("[data-testid=active-document-host] .ProseMirror")!
@@ -78,11 +125,13 @@ describe("desktop frontmatter", () => {
 
     await openRecentPath(frontmatter.tomlPath);
     await expect(block()).toHaveAttribute("data-format", "toml");
+    await block().$("button=Edit source").click();
     await expect($("[data-testid=active-document-host] .leafdown-frontmatter code")).toHaveText(
       expect.stringContaining("tags ="),
     );
     await openRecentPath(frontmatter.jsonPath);
     await expect(block()).toHaveAttribute("data-format", "json");
+    await block().$("button=Edit source").click();
     await expect($("[data-testid=active-document-host] .leafdown-frontmatter code")).toHaveText(
       expect.stringContaining('"title"'),
     );

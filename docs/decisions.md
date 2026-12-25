@@ -81,11 +81,11 @@
 
 ### Preserve leading frontmatter as authored source
 
-**Decision:** One editable metadata block supports YAML between `---`, TOML between `+++`, and JSON between `;;;` at the absolute beginning of a document. It retains its authored source; parsed data is derived only for live validation and future explicit consumers. Closed invalid bodies remain frontmatter, while unclosed or non-leading candidates keep their ordinary Markdown interpretation.
+**Decision:** One editable metadata block supports YAML between `---`, TOML between `+++`, and JSON between `;;;` at the absolute beginning of a document. Authored source is the only persisted form and the serialization authority. The editor derives validation and an inline Properties presentation from that source. Closed invalid bodies remain frontmatter, while unclosed or non-leading candidates keep their ordinary Markdown interpretation.
 
 **Rationale:** Parsing and regenerating metadata would rewrite quoting, comments, whitespace, key order, and scalar spelling even when the author did not change them. One source-backed block gives all three formats the same editing, history, and save behavior without assigning product meaning to their keys.
 
-**Consequences:** Editing and save never require valid metadata. The delimiters are presentation chrome outside the editable body. Creation commands insert an empty block but do not convert formats or create structured property controls.
+**Consequences:** Source editing and save remain available with invalid metadata. Creation commands insert an empty block in the chosen format. For valid mappings, both presentations edit the same text. Properties uses the document's parsed types and commits local source patches without regenerating the block. Keys have no built-in product meaning or shared type definitions.
 
 ### Keep callout dialects in one editor container
 

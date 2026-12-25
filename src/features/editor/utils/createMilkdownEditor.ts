@@ -1,6 +1,7 @@
 import {
   Editor,
   defaultValueCtx,
+  editorStateOptionsCtx,
   editorViewCtx,
   editorViewOptionsCtx,
   remarkStringifyOptionsCtx,
@@ -151,6 +152,7 @@ import {
   leafdownDocumentSchema,
   createLeafdownFrontmatterViewPlugin,
   leafdownFrontmatterSchema,
+  readInitialFrontmatterSelection,
   serializeFrontmatter,
 } from "../plugins/frontmatter";
 import { createLeafdownHardBreakFormPlugin } from "../plugins/hardBreakForm";
@@ -513,6 +515,13 @@ export const createMilkdownEditor = async ({
     .use(createLeafdownDirtyTrackerPlugin(() => onContentChanged?.()))
     .config((ctx) => {
       ctx.set(rootCtx, root);
+      ctx.update(editorStateOptionsCtx, (override) => (options) => {
+        const initial = override(options);
+        return {
+          ...initial,
+          selection: initial.selection ?? readInitialFrontmatterSelection(initial.doc),
+        };
+      });
       ctx.update(rootAttrsCtx, (attributes) => ({
         ...attributes,
         ...DISABLED_TEXT_ASSISTANCE_ATTRIBUTES,

@@ -364,6 +364,8 @@ A deleted folder's own directory is not what a document watch observes, so a win
 
 Renames and deletions queue behind a pending save, so a save in flight cannot recreate a file at its old path. The editor is keyed by document path, so a renamed open document remounts from the Markdown its editor held, keeping its unsaved changes and its metadata snapshot for the next freshness check.
 
+For navigator link updates, Session reads scanned articles through bounded folder search reads. The editor identifies destination ranges in authored Markdown. Session resolves them through native link commands at the original locations, previews the combined path changes, then recalculates against completed moves. Before each write it rechecks the source fingerprint, destination resolution and draft ownership. The folder replacement command verifies metadata and bytes again and writes in the original encoding. A clean local tab reloads only while it still holds the same document. Each source succeeds or fails independently.
+
 ### Save Workflow
 
 Serialize editor state to Markdown -> Encode in the document's encoding and verify metadata freshness -> Stage and sync the Markdown beside the target and record its metadata -> Read the original bytes for a first capture and, for an existing lineage, write a small pending record when both volumes have rename headroom -> Replace the Markdown file -> Remove expired revisions, advance the association, publish synced revisions, and enforce count and byte limits -> Return the staged file’s metadata and fingerprint with a separate flag if history failed -> Update the document's saved state.

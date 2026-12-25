@@ -7,6 +7,8 @@ export type {
 } from "./services/folderReplaceReport";
 export {
   preflightFolderReplacement,
+  readFolderSearchFiles,
+  type FolderSearchFileOutcome,
   writeFolderReplacementFiles,
   type FolderReplacementArgs,
   type FolderReplacementFile,

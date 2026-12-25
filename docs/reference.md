@@ -29,6 +29,7 @@ Global settings persist across application launches unless specified otherwise.
 - **Show all files:** On or Off. Default: Off.
   - Off lists articles, the directories holding them, and directories holding no file. On also lists muted project assets and their directories and enables creation with explicit extensions and dotfile names. Verified drawings stay with their Markdown owner. See the article navigator in the [Interface Model](./specification.md#interface-model).
   - Also set from View > Show all files.
+- **Update links when moving or renaming files** defaults to **Ask every time**. **Always** applies safe updates automatically. **Never** keeps the original text. Applies to navigator moves and renames, including folders and assets.
 - **Always on top:** On or Off. Default: Off.
   - Set from View > Always on top. See [Always On Top](./specification.md#always-on-top).
 

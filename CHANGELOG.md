@@ -9,6 +9,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Added
 
 - Cut, copy and paste files and folders between the article navigator and Windows File Explorer. Press `Escape` in the tree to cancel a pending cut.
+- Review and update links when you move or rename files and folders in the article navigator. Choose **Always** or **Never** in General preferences to skip the prompt.
 - Move files and folders with **Move to…** in the article navigator. Open edits, drawings, bookmarks and saved revisions follow the move.
 - Drag files and folders from your file manager onto the article navigator to import copies. Drop onto a folder, the header, or empty space to choose where they go while keeping your current document open.
 

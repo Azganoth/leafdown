@@ -27,6 +27,7 @@ describe("settings store", () => {
       recordRecentItems: false,
       sidebarVisible: false,
       showAllFiles: true,
+      updateLinksOnMove: "never",
       outlineDepth: 6,
       alwaysOnTop: true,
       articleSortOrder: "modifiedDate",
@@ -56,6 +57,7 @@ describe("settings store", () => {
       recordRecentItems: true,
       sidebarVisible: true,
       showAllFiles: false,
+      updateLinksOnMove: "ask",
       outlineDepth: 3,
       alwaysOnTop: false,
       articleSortOrder: "name",
@@ -87,6 +89,7 @@ describe("settings store", () => {
     settings.updateSetting("recordRecentItems", false);
     settings.updateSetting("sidebarVisible", false);
     settings.updateSetting("showAllFiles", true);
+    settings.updateSetting("updateLinksOnMove", "always");
     settings.updateSetting("outlineDepth", 2);
     settings.updateSetting("articleSortOrder", "type");
     settings.updateSetting("defaultNewDocumentExtension", ".markdown");
@@ -112,6 +115,7 @@ describe("settings store", () => {
       recordRecentItems: false,
       sidebarVisible: false,
       showAllFiles: true,
+      updateLinksOnMove: "always",
       outlineDepth: 2,
       articleSortOrder: "type",
       defaultNewDocumentExtension: ".markdown",
@@ -149,6 +153,7 @@ describe("settings store", () => {
         recordRecentItems: false,
         sidebarVisible: false,
         showAllFiles: true,
+        updateLinksOnMove: "never",
         statusBarVisible: false,
         outlineDepth: 5,
         alwaysOnTop: true,

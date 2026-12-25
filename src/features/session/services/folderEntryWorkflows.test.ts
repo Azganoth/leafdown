@@ -46,7 +46,12 @@ const RENAMED_DIRECTORY_PATH = `${TEST_NOTES_FOLDER_PATH}/guides`;
 const folderContext = createFolderContext();
 
 const mockFolderEntryCommands = (handlers: Parameters<typeof mockTauriApi>[0] = {}) => {
-  mockTauriApi({ scanMarkdownFolder: () => folderContext, ...handlers });
+  mockTauriApi({
+    scanMarkdownFolder: () => folderContext,
+    readFolderSearchFiles: ({ files }) =>
+      files.map(({ path }) => ({ kind: "read", ...createSavedDocument({ path }) })),
+    ...handlers,
+  });
 };
 
 const attachEditorMarkdown = (documentKey: string, markdown: string) => {

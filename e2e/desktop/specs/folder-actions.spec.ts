@@ -161,6 +161,18 @@ const treeItemNames = async () => {
   return names;
 };
 
+const waitForActiveText = (text: string) =>
+  browser.waitUntil(
+    () =>
+      browser.execute(
+        (selector, expected) =>
+          document.querySelector(selector)?.textContent?.includes(expected) ?? false,
+        ACTIVE_EDITOR,
+        text,
+      ),
+    { timeoutMsg: `Expected the active document to contain ${text}` },
+  );
+
 const dragActiveArticleTo = async (folder: string, copy: boolean) => {
   const target = await findTreeItem(folder);
   await target.scrollIntoView({ block: "center" });
@@ -668,7 +680,7 @@ describe("desktop article navigator actions", () => {
     await openRecentPath(folderActions.path);
     await (await findTreeItem("drag-project")).click();
     await (await findTreeItem("draft-drag.md")).click();
-    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Saved text."));
+    await waitForActiveText(saved.trim());
     await appendToNamedDraft(draft);
     const tabs = await countDocumentTabs();
 
@@ -683,7 +695,7 @@ describe("desktop article navigator actions", () => {
     await waitForPath(moved, true);
     await waitForPath(source, false);
     await $('[role="treeitem"][aria-current="page"][aria-selected="true"]').waitForDisplayed();
-    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(draft));
+    await waitForActiveText(draft);
     expect(await countDocumentTabs()).toBe(tabs);
     await selectFileMenuItem("Save");
     await browser.waitUntil(async () => (await readFile(moved, "utf8")).includes(draft));

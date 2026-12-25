@@ -634,8 +634,15 @@ export function ArticleNavigator({
     expandDirectories(activeFileAncestorDirectoryPathSignature.split(PATH_SIGNATURE_SEPARATOR));
   }, [activeFileAncestorDirectoryPathSignature, expandDirectories]);
 
-  const drag = useNavigatorDrag(rows, selection, isEditing ? undefined : actions?.prepareLinkDrop);
+  const drag = useNavigatorDrag(rows, selection, {
+    root: folderContext.path,
+    enabled: Boolean(actions && !isEditing && !picker && !prompt && !progress),
+    prepare: actions?.prepareLinkDrop,
+    transfer: (entries, parent, source, move) =>
+      duplicateEntries(entries, false, { parent, source, move }),
+  });
   const { preview } = drag;
+  const dropTarget = preview ? (preview.parent ?? undefined) : importTarget;
 
   const handleOpenArticle = (path: string) => {
     if (activeArticlePath && isSamePath(path, activeArticlePath)) {
@@ -791,7 +798,7 @@ export function ArticleNavigator({
         clipboard={clipboard}
         edit={isEditing ? edit : null}
         fileIconStyle={fileIconStyle}
-        importTarget={importTarget}
+        dropTarget={dropTarget}
         onCancelEdit={() => finishEdit({ outcome: "cancelled" })}
         onCommitEdit={commitEdit}
         onFinishEdit={finishEdit}
@@ -848,8 +855,8 @@ export function ArticleNavigator({
       <CardHeader
         className={cn(
           "shrink-0 rounded-md",
-          importTarget &&
-            isSamePath(importTarget, folderContext.path) &&
+          dropTarget &&
+            isSamePath(dropTarget, folderContext.path) &&
             "outline-2 -outline-offset-2 outline-primary",
         )}
       >
@@ -1004,14 +1011,28 @@ export function ArticleNavigator({
                 top: preview.y + (preview.y > window.innerHeight / 2 ? -14 : 14),
               }}
             >
-              {preview.caret ? (
+              {preview.parent ? (
+                preview.move ? (
+                  <FolderInputIcon className="size-4 text-primary" />
+                ) : (
+                  <CopyIcon className="size-4 text-primary" />
+                )
+              ) : preview.caret ? (
                 <LinkIcon className="size-4 text-primary" />
               ) : (
                 <BanIcon className="size-4 text-muted-foreground" />
               )}
-              {preview.caret
-                ? t("articleNavigator.drag.insert", { count: preview.count })
-                : t("articleNavigator.drag.invalid")}
+              {preview.parent
+                ? t(preview.move ? "articleNavigator.drag.move" : "articleNavigator.drag.copy", {
+                    count: preview.count,
+                  })
+                : preview.caret
+                  ? t("articleNavigator.drag.insert", { count: preview.count })
+                  : t(
+                      preview.inNavigator
+                        ? "articleNavigator.drag.unavailable"
+                        : "articleNavigator.drag.invalid",
+                    )}
             </div>
           </div>,
           document.body,
@@ -1314,7 +1335,7 @@ interface ArticleNavigatorRowsProps {
 
   edit: ArticleNavigatorEdit | null;
   fileIconStyle: FileIconStyle;
-  importTarget?: string;
+  dropTarget?: string;
   onCancelEdit: () => void;
   onCommitEdit: (name: string) => Promise<ArticleNavigatorEntryActionResult>;
   onOpenBackgroundArticle?: (path: string) => void;
@@ -1340,7 +1361,7 @@ function ArticleNavigatorRows({
   onOpenAsset,
   edit,
   fileIconStyle,
-  importTarget,
+  dropTarget,
   onCancelEdit,
   onCommitEdit,
   onFinishEdit,
@@ -1652,10 +1673,10 @@ function ArticleNavigatorRows({
               <ArticleNavigatorTreeItem
                 key={row.path}
                 fileIconStyle={fileIconStyle}
-                importTarget={
+                dropTarget={
                   row.kind === "directory" &&
-                  importTarget !== undefined &&
-                  isSamePath(row.path, importTarget)
+                  dropTarget !== undefined &&
+                  isSamePath(row.path, dropTarget)
                 }
                 cut={clipboard?.cutPaths.has(row.path) ?? false}
                 isTabStop={index === focusedIndex}
@@ -1728,7 +1749,7 @@ const registerRowElement = (
 interface ArticleNavigatorTreeItemProps {
   cut: boolean;
   fileIconStyle: FileIconStyle;
-  importTarget: boolean;
+  dropTarget: boolean;
   isTabStop: boolean;
   nameEditor: ReactNode;
   selected: boolean;
@@ -1745,7 +1766,7 @@ interface ArticleNavigatorTreeItemProps {
 function ArticleNavigatorTreeItem({
   cut,
   fileIconStyle,
-  importTarget,
+  dropTarget,
   isTabStop,
   nameEditor,
   selected,
@@ -1810,11 +1831,11 @@ function ArticleNavigatorTreeItem({
             "active-item-marker h-8 w-full justify-start gap-1 rounded-md pr-2 text-[0.8125rem]/5 font-normal [--active-item-font-weight:var(--font-weight-normal)] hover:bg-muted/70 aria-expanded:bg-transparent aria-expanded:text-inherit dark:aria-expanded:bg-transparent",
             cut && "opacity-60",
             isUnsupportedFile && "text-muted-foreground hover:text-muted-foreground",
-            importTarget && "outline-2 -outline-offset-2 outline-primary",
+            dropTarget && "outline-2 -outline-offset-2 outline-primary",
           )}
           data-active={row.kind === "file" ? row.isActive : undefined}
           data-navigator-path={row.kind === "draft" ? undefined : row.path}
-          data-external-import-directory={row.kind === "directory" ? row.path : undefined}
+          data-navigator-directory={row.kind === "directory" ? row.path : undefined}
           onMouseDown={(event) => {
             if (
               !nameEditor &&

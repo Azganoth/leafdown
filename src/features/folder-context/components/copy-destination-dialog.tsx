@@ -23,7 +23,7 @@ import {
   type CopyConflict,
 } from "../services/folderContextApi";
 import { getArticleDirectoryPaths } from "../utils/articleNavigatorRows";
-import type { NavigatorEntry } from "../utils/articleNavigatorSelection";
+import { containsDestination, type NavigatorEntry } from "../utils/articleNavigatorSelection";
 import { getFolderEntryErrorMessage } from "../utils/folderContextErrors";
 
 interface DestinationProps {
@@ -47,8 +47,7 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
     ...getArticleDirectoryPaths(folder.tree),
     ...extra,
   ]);
-  const invalid = (path: string) =>
-    entries.some((entry) => entry.kind === "directory" && isSameOrParentPath(entry.path, path));
+  const invalid = (path: string) => containsDestination(entries, path);
   const label = (path: string) =>
     isSamePath(folder.path, path)
       ? getPathParts(path).name

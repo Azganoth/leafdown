@@ -4,7 +4,6 @@ import { notifyOperationFailure } from "@/lib/errors";
 import { useLocalization } from "@/lib/i18n";
 import { isSameNullablePath, PathSet } from "@/lib/path";
 
-import { useArticleNavigatorStore } from "../stores/articleNavigator";
 import type { ArticleNavigatorRow } from "../utils/articleNavigatorRows";
 import {
   getEntryTargets,
@@ -43,6 +42,7 @@ interface DragPreview {
 
 interface NavigatorDragOptions {
   root: string;
+  expand: (path: string) => void;
   enabled: boolean;
   prepare?: PrepareLinkDrop;
   transfer: (
@@ -56,7 +56,7 @@ interface NavigatorDragOptions {
 export const useNavigatorDrag = (
   rows: ArticleNavigatorRow[],
   selection: NavigatorSelection,
-  { root, enabled, prepare, transfer }: NavigatorDragOptions,
+  { root, expand, enabled, prepare, transfer }: NavigatorDragOptions,
 ) => {
   const { t } = useLocalization();
   const [preview, setPreview] = useState<DragPreview | null>(null);
@@ -111,7 +111,7 @@ export const useNavigatorDrag = (
       else if (!hoverStart || !isSameNullablePath(current?.parent ?? null, parent))
         hoverStart = now;
       else if (now - hoverStart >= EXPAND_DELAY_MS) {
-        useArticleNavigatorStore.getState().expandDirectories([target.parent]);
+        expand(target.parent);
         hoverStart = 0;
       }
 

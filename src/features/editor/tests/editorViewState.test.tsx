@@ -26,6 +26,40 @@ const renderEditor = async (initialMarkdown: string, initialViewState?: EditorVi
 };
 
 describe("editor view state", () => {
+  it("honors a focus request made before the editor finishes loading", async () => {
+    render(
+      <MilkdownEditor
+        initialMarkdown=""
+        onContentChanged={vi.fn()}
+        ref={(bridge) => {
+          bridge?.focus?.();
+        }}
+      />,
+    );
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("contenteditable", "true"));
+  });
+
+  it("does not take focus back from another control while loading", async () => {
+    let bridge: MilkdownEditorBridge | null = null;
+    const { getByRole } = render(
+      <>
+        <button type="button">Other control</button>
+        <MilkdownEditor
+          initialMarkdown=""
+          onContentChanged={vi.fn()}
+          ref={(next) => {
+            bridge = next;
+            next?.focus?.();
+          }}
+        />
+      </>,
+    );
+    const button = getByRole("button", { name: "Other control" });
+    button.focus();
+    await waitFor(() => expect(bridge?.getViewState?.()).not.toBeNull());
+    expect(button).toHaveFocus();
+  });
+
   it("starts with the caret at the beginning and the editor unfocused", async () => {
     const { getViewState } = await renderEditor("First paragraph");
 

@@ -10,7 +10,8 @@
 
 /* Keep editor presentation unlayered so it can override imported ProseMirror defaults. */
 .leafdown-editor {
-  @apply min-h-full w-full px-6 py-8 text-foreground;
+  @apply min-h-full w-full px-6 py-(--leafdown-page-padding) text-foreground;
+  --leafdown-page-padding: --spacing(8);
 
   /* Two lanes: the inner one carries the marker, the outer one is reserved for a later control. */
   --leafdown-gutter-lane: 2rem;
@@ -20,14 +21,15 @@
   --leafdown-block-insertion-slot: 1.5rem;
   --leafdown-fold-marker-width: 2.75rem;
   --leafdown-measure: 48rem;
-  /* Space above the document while search is open, at least as tall as the search panel. */
-  --leafdown-search-clearance: 5rem;
+  /* Reserve the panel's full height including its wrapped controls and replacement row. */
+  --leafdown-search-clearance: 7rem;
   --leafdown-document-font: var(--font-sans);
   --leafdown-text-size: 16px;
   --leafdown-line-spacing: 1.75;
 
   @media (min-width: 40rem) {
-    @apply px-8 py-10;
+    @apply px-8;
+    --leafdown-page-padding: --spacing(10);
   }
 
   /* The clearance above the document has to be scrolled past for the text to hold still as search
@@ -159,12 +161,14 @@
     }
   }
 
-  /* The gutter is padding inside the block rather than page margin, so it holds at every window
-     width; below the combined width the text narrows rather than the gutter collapsing. */
+  /* Keep the full marker and handle gutter at the logical start. The opposite side only needs
+     room for the outline in a narrow pane, and balances the margins again as the pane widens. */
   .ProseMirror {
-    @apply mx-auto min-h-[calc(100vh-9rem)] w-full wrap-anywhere caret-primary outline-none;
+    @apply mx-auto w-full wrap-anywhere caret-primary outline-none;
+    min-height: calc(100cqh - 2 * var(--leafdown-page-padding));
     max-width: calc(var(--leafdown-measure) + 2 * var(--leafdown-gutter));
-    padding-inline: var(--leafdown-gutter);
+    padding-inline-start: var(--leafdown-gutter);
+    padding-inline-end: clamp(2.25rem, 20% - 3rem, var(--leafdown-gutter));
 
     /* The theme's sans family and text scale are rebased on the document's typography preferences
        here, so every rule below that names them follows the preference while the chrome around the
@@ -1208,7 +1212,7 @@
     /* Found text takes a hue of its own, apart from the selection, the accent, and every document
        style it can land on. The scroll margin keeps a revealed match clear of the search surface. */
     .leafdown-search-match {
-      @apply rounded-[0.125rem];
+      @apply rounded-[0.125rem] text-foreground;
       background-color: oklch(0.93 0.1 95);
       box-decoration-break: clone;
       scroll-margin-block: calc(var(--leafdown-search-clearance) + 0.5rem) 2rem;
@@ -1225,7 +1229,7 @@
       box-shadow: 0 0 0 1px oklch(0.66 0.16 60);
 
       &:is(.dark *) {
-        background-color: oklch(0.6 0.13 65);
+        background-color: oklch(0.51 0.12 65);
         box-shadow: 0 0 0 1px oklch(0.75 0.14 70);
       }
     }
@@ -1246,13 +1250,12 @@
       }
     }
 
-    /* The dual-theme parser writes both variables onto every token and paints neither itself, so
-       the colour a token takes is chosen here. */
-    .shiki {
+    /* Search and syntax decorations can share a span, so token colors yield to match highlighting. */
+    :where(.shiki) {
       @apply bg-transparent;
       color: var(--shiki-light);
 
-      &:is(.dark *) {
+      &:where(.dark *) {
         color: var(--shiki-dark);
       }
     }
@@ -1674,7 +1677,7 @@
 }
 
 .leafdown-context-popup {
-  @apply command-menu-surface;
+  @apply max-h-(--available-height) max-w-(--available-width) command-menu-surface overflow-auto overscroll-contain *:shrink-0;
 }
 
 .leafdown-wiki-completion {

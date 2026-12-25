@@ -546,8 +546,11 @@ describe("document tab context menus", () => {
     await user.click(menuItem("Open..."));
     expect(open).toHaveBeenCalledOnce();
 
-    await rightClick(user, stripSpace());
+    act(() => stripSpace().focus());
+    await user.keyboard("{Shift>}{F10}{/Shift}");
     await user.click(menuItem("New document"));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(stripSpace()).not.toHaveFocus();
     expect(activeTab()).toHaveAccessibleName("Untitled");
     expect(useSessionStore.getState().activeDocument?.status).toBe("untitled");
 

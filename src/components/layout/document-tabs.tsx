@@ -105,6 +105,7 @@ export function DocumentTabs({
   const stripSpaceRef = useRef<HTMLDivElement>(null);
   const menuTriggerRef = useRef<TabMenuTrigger | null>(null);
   const menuFocusRef = useRef<HTMLElement | null>(null);
+  const newDocumentOnClose = useRef(false);
   const [menuTabId, setMenuTabId] = useState<string | null>();
   const menuTab = tabs.find((tab) => tab.id === menuTabId);
   const labels = getTabLabels(tabs, t);
@@ -124,9 +125,24 @@ export function DocumentTabs({
   };
 
   useLayoutEffect(() => {
-    const activeTab = listRef.current?.querySelector<HTMLElement>("[data-active]");
+    const list = listRef.current;
+    if (!list) return undefined;
 
-    activeTab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const revealTab = (tab = list.querySelector<HTMLElement>("[data-active]")) =>
+      tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    revealTab();
+
+    if (typeof ResizeObserver === "undefined") return undefined;
+    let width = list.clientWidth;
+    const observer = new ResizeObserver(() => {
+      const nextWidth = list.clientWidth;
+      if (nextWidth < width) {
+        revealTab(list.querySelector<HTMLElement>('[role="tab"]:focus') ?? undefined);
+      }
+      width = nextWidth;
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
   }, [activeTabId, tabs.length]);
 
   return (
@@ -137,6 +153,12 @@ export function DocumentTabs({
     >
       <ContextMenu
         open={menuTabId === null || menuTab !== undefined}
+        onOpenChangeComplete={(open) => {
+          if (!open && newDocumentOnClose.current) {
+            newDocumentOnClose.current = false;
+            onNewDocument();
+          }
+        }}
         onOpenChange={(open) => {
           const trigger = open ? menuTriggerRef.current : null;
           if (trigger) {
@@ -267,7 +289,12 @@ export function DocumentTabs({
             menuTabId === null && (
               <>
                 <ContextMenuGroup>
-                  <ContextMenuItem onClick={onNewDocument}>
+                  <ContextMenuItem
+                    onClick={() => {
+                      menuFocusRef.current = null;
+                      newDocumentOnClose.current = true;
+                    }}
+                  >
                     {t("shell.documentTabs.menu.new")}
                     <TabMenuShortcut command="file.new" />
                   </ContextMenuItem>
@@ -290,7 +317,9 @@ export function DocumentTabs({
           )}
         </ContextMenuContent>
       </ContextMenu>
-      {tabs.length === 0 && <div className="min-h-0 flex-1 overflow-auto">{children}</div>}
+      {tabs.length === 0 && (
+        <div className="min-h-0 flex-1 overflow-auto [container:placeholder/size]">{children}</div>
+      )}
       {tabs.map((tab) => (
         <Tabs.Panel
           className="min-h-0 flex-1 outline-none"
@@ -334,8 +363,8 @@ function DocumentTabItem({ label, onClose, tab }: DocumentTabItemProps) {
               preview: tab.preview ? "true" : "false",
             })}
             className={cn(
-              "group/tab active-item-marker flex max-w-64 min-w-28 shrink items-center gap-1.5 rounded-md py-0 pr-1 pl-3 text-[0.8125rem]/5 text-muted-foreground outline-none select-none",
-              "hover:bg-muted/70 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50",
+              "group/tab active-item-marker flex max-w-64 min-w-28 shrink surface-enter items-center gap-1.5 rounded-md py-0 pr-1 pl-3 text-[0.8125rem]/5 text-muted-foreground outline-none select-none",
+              "transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset motion-reduce:transition-none",
               tab.preview && "italic",
             )}
             data-preview={tab.preview || undefined}
@@ -372,7 +401,7 @@ function DocumentTabItem({ label, onClose, tab }: DocumentTabItemProps) {
         </span>
         <span
           aria-hidden
-          className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground motion-reduce:transition-none"
           data-testid="document-tab-close"
           data-unsaved={document.isDirty || undefined}
           onClick={(event) => {

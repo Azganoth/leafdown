@@ -29,8 +29,17 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Changed
 
+- Start a draft, open a file or folder, or return to bookmarks and recent items from a more compact welcome screen. Start typing as soon as a new document opens.
+- Narrow windows put the menus below the titlebar, the navigator above the editor and Preferences sections above their settings. Selection, focus and pressed states are easier to distinguish. Menus, dialogs and notifications respect reduced motion.
+- Filter articles by name and press `ArrowDown` to focus a match or `Escape` to clear the filter. Folder search keeps matches visible in long lines and explains what Replace all will save.
 - When a batch in the article navigator stops partway through, see which files and folders were completed, skipped or failed.
 - Create files and folders from the destination folder’s menu. Open on a Markdown file now keeps it in a regular tab. Turn on **Show all files** to create, rename, and trash project assets. Double-click an image or PDF to open it in your default app while keeping your Markdown preview.
+
+### Fixed
+
+- Keep list edits when closing Preferences with `Escape` and start each section at the top.
+- Keep Find and Replace usable in narrow panes, focus the correct field when expanding Replace and show matches clearly in code and links.
+- Prevent Copy to and Move to from using a destination hidden by the search filter.
 
 ## [0.1.0-alpha.6] - 2026-12-23
 

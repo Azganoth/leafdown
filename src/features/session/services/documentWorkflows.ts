@@ -77,7 +77,7 @@ export const createNewMarkdownDocument = async () => {
   const { tabs } = useSessionStore.getState();
   const number = getNextUntitledNumber(tabs.map((tab) => tab.document));
 
-  useSessionStore.getState().openTab(
+  const tab = useSessionStore.getState().openTab(
     toUntitledDocument({
       id: toUntitledDocumentId(number),
       content: "",
@@ -85,6 +85,7 @@ export const createNewMarkdownDocument = async () => {
       encoding: NEW_DOCUMENT_ENCODING,
     }),
   );
+  documentEditorBridge.focusWhenShown(getActiveDocumentKey(tab.document));
 
   return true;
 };

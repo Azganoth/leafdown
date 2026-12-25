@@ -1,5 +1,5 @@
-import { FilePlusIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { FilePlusIcon, ListXIcon, XIcon } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { COMMAND_DEFINITIONS, getShortcutKeys, type AppCommandId } from "@/commands";
 import { Button } from "@/components/ui/button";
@@ -105,32 +105,46 @@ export function WelcomeScreen() {
   const removeRecentFile = useRecentItemsStore((state) => state.removeRecentFile);
   const removeRecentFolder = useRecentItemsStore((state) => state.removeRecentFolder);
   const hasRecentItems = recentFiles.length > 0 || recentFolders.length > 0;
+  const newButton = useRef<HTMLButtonElement>(null);
+  const recentList = useRef<HTMLDivElement>(null);
+  const removeItem = (item: HTMLButtonElement, remove: () => void) => {
+    const buttons = Array.from(
+      recentList.current?.querySelectorAll<HTMLButtonElement>("[data-remove-recent]") ?? [],
+    );
+    const index = buttons.indexOf(item);
+    const next = buttons[index + 1] ?? buttons[index - 1] ?? newButton.current;
+    remove();
+    next?.focus();
+  };
   const now = useNow();
 
   return (
     <section
       aria-labelledby="welcome-title"
-      className="@container flex min-h-full items-center justify-center px-8 py-10"
+      className="@container flex size-full surface-enter flex-col overflow-y-auto"
     >
       <div
         className={cn(
-          "grid w-full gap-x-16 gap-y-12",
-          hasRecentItems ? "max-w-5xl @3xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]" : "max-w-xs",
+          "m-auto grid w-full max-w-sm grid-cols-1 items-start gap-x-8 gap-y-8 px-3 py-6 @sm:px-6 @4xl:gap-x-16 @4xl:px-10",
+          hasRecentItems &&
+            "@min-[40rem]:max-w-[64rem] @min-[40rem]:grid-cols-[17.5rem_minmax(0,1fr)] @4xl:grid-cols-[19rem_minmax(0,1fr)]",
         )}
       >
-        <div>
-          <img src="/app-icon.svg" alt="" className="size-16" />
-          <h2
-            id="welcome-title"
-            className="mt-5 font-heading text-3xl font-semibold tracking-tight"
-          >
-            Leafdown
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">{t("welcome.description")}</p>
+        <div className="min-w-0">
+          <div className="flex items-center gap-3">
+            <img src="/app-icon.svg" alt="" className="size-12" />
+            <h2 id="welcome-title" className="font-heading text-3xl font-semibold tracking-tight">
+              Leafdown
+            </h2>
+          </div>
+          <p className="mt-3 text-sm leading-5 text-pretty text-muted-foreground">
+            {t("welcome.description")}
+          </p>
 
-          <div className="mt-8 flex flex-col gap-1">
+          <div className="mt-6 flex flex-col gap-1">
             <WelcomeAction
               commandId="file.new"
+              ref={newButton}
               icon={<FilePlusIcon />}
               label={t("welcome.newDocument")}
               onClick={handleNewDocument}
@@ -149,20 +163,23 @@ export function WelcomeScreen() {
               onClick={handleOpenFolder}
             />
           </div>
-          <div className="mt-6">
+          <div className="mt-3 border-t border-foreground/10 pt-3">
             <NamedFoldersList />
           </div>
         </div>
 
         {hasRecentItems && (
-          <div className="flex min-w-0 flex-col gap-6">
+          <div
+            ref={recentList}
+            className="flex min-w-0 flex-col gap-5 px-1 @min-[40rem]:max-h-[clamp(16rem,calc(100dvh-7rem),38rem)] @min-[40rem]:overflow-y-auto @min-[40rem]:p-1 @min-[40rem]:pr-3"
+          >
             <RecentItemsSection
               kind="files"
               titleId="recent-files-title"
               items={recentFiles}
               now={now}
               onOpenItem={handleOpenRecentFile}
-              onRemoveItem={removeRecentFile}
+              onRemoveItem={(path, button) => removeItem(button, () => removeRecentFile(path))}
             />
             <RecentItemsSection
               kind="folders"
@@ -170,16 +187,19 @@ export function WelcomeScreen() {
               items={recentFolders}
               now={now}
               onOpenItem={handleOpenRecentFolder}
-              onRemoveItem={removeRecentFolder}
+              onRemoveItem={(path, button) => removeItem(button, () => removeRecentFolder(path))}
             />
             <Button
               type="button"
               variant="ghost"
-              size="lg"
-              onClick={clearRecentItems}
-              className="-mt-2 -mr-1 self-end text-muted-foreground"
+              size="sm"
+              onClick={() => {
+                clearRecentItems();
+                newButton.current?.focus();
+              }}
+              className="-mt-2 self-end text-xs text-muted-foreground hover:bg-foreground/5"
             >
-              <XIcon data-icon="inline-start" />
+              <ListXIcon data-icon="inline-start" />
               {t("welcome.clearRecentItems")}
             </Button>
           </div>
@@ -211,6 +231,7 @@ function useNow() {
 }
 
 interface WelcomeActionProps {
+  ref?: Ref<HTMLButtonElement>;
   commandId: AppCommandId;
   icon: ReactNode;
   label: string;
@@ -218,7 +239,7 @@ interface WelcomeActionProps {
   primary?: boolean;
 }
 
-function WelcomeAction({ commandId, icon, label, onClick, primary }: WelcomeActionProps) {
+function WelcomeAction({ commandId, icon, label, onClick, primary, ref }: WelcomeActionProps) {
   const shortcut = COMMAND_DEFINITIONS[commandId].shortcuts?.[0];
   const shortcutId = useId();
 
@@ -227,22 +248,24 @@ function WelcomeAction({ commandId, icon, label, onClick, primary }: WelcomeActi
       type="button"
       aria-label={label}
       aria-describedby={shortcut ? shortcutId : undefined}
-      variant="ghost"
+      ref={ref}
+      variant={primary ? "default" : "ghost"}
       size="lg"
       onClick={onClick}
-      className="h-11 justify-start gap-3 px-2"
+      className={cn(
+        "h-11 justify-start gap-3 px-3 @max-[20rem]:gap-1.5 @max-[20rem]:px-2",
+        !primary && "hover:bg-foreground/5",
+      )}
     >
-      <span
-        className={cn(
-          "flex size-7 items-center justify-center rounded-md",
-          primary ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
-        )}
-      >
-        {icon}
-      </span>
+      {icon}
       {label}
       {shortcut && (
-        <ShortcutKeys className="ml-auto" id={shortcutId} keys={getShortcutKeys(shortcut)} />
+        <ShortcutKeys
+          className="ml-auto"
+          id={shortcutId}
+          keys={getShortcutKeys(shortcut)}
+          variant={primary ? "primary" : "default"}
+        />
       )}
     </Button>
   );
@@ -253,7 +276,7 @@ interface RecentItemsSectionProps {
   kind: RecentItemsKind;
   now: number;
   onOpenItem: (path: string) => void;
-  onRemoveItem: (path: string) => void;
+  onRemoveItem: (path: string, button: HTMLButtonElement) => void;
   titleId: string;
 }
 
@@ -270,13 +293,16 @@ function RecentItemsSection({
 
   return (
     <section aria-labelledby={titleId} className="min-w-0">
-      <h3 id={titleId} className="mb-2 px-1 text-sm font-medium">
+      <h3
+        id={titleId}
+        className="mb-1.5 flex items-center gap-3 px-2 text-sm font-semibold after:h-px after:flex-1 after:bg-foreground/10"
+      >
         {t(messageIds.title)}
       </h3>
       {items.length === 0 ? (
-        <p className="px-1 text-sm text-muted-foreground">{t(messageIds.empty)}</p>
+        <p className="px-2 text-sm text-muted-foreground">{t(messageIds.empty)}</p>
       ) : (
-        <ul className="-mx-1 flex flex-col">
+        <ul className="flex flex-col">
           {items.map((item) => (
             <RecentItemRow
               item={item}
@@ -298,7 +324,7 @@ interface RecentItemRowProps {
   kind: RecentItemsKind;
   now: number;
   onOpenItem: (path: string) => void;
-  onRemoveItem: (path: string) => void;
+  onRemoveItem: (path: string, button: HTMLButtonElement) => void;
 }
 
 function RecentItemRow({
@@ -313,7 +339,7 @@ function RecentItemRow({
   const messageIds = RECENT_ITEMS_MESSAGE_IDS[kind];
 
   return (
-    <li className="group/recent-item relative flex min-w-0 items-center rounded-md hover:bg-muted dark:hover:bg-muted/50">
+    <li className="group/recent-item relative flex min-w-0 items-center rounded-md transition-colors focus-within:bg-foreground/5 hover:bg-foreground/5 motion-reduce:transition-none">
       <Tooltip>
         <TooltipTrigger
           whenCutShort
@@ -322,7 +348,7 @@ function RecentItemRow({
               type="button"
               variant="ghost"
               onClick={() => onOpenItem(path)}
-              className="h-auto min-w-0 flex-1 justify-start gap-3 px-2 py-1.5 hover:bg-transparent dark:hover:bg-transparent"
+              className="h-auto min-w-0 flex-1 justify-start gap-2 px-2 py-1.5 hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent pointer-coarse:pr-10"
             />
           }
         >
@@ -336,7 +362,7 @@ function RecentItemRow({
             {openedAt !== undefined && (
               <time
                 dateTime={new Date(openedAt).toISOString()}
-                className="text-xs font-normal text-muted-foreground group-hover/recent-item:invisible group-has-[:focus-visible]/recent-item:invisible"
+                className="text-xs font-normal text-muted-foreground transition-opacity group-hover/recent-item:opacity-0 group-has-[:focus-visible]/recent-item:opacity-0 motion-reduce:transition-none pointer-coarse:opacity-100"
               >
                 {formatRelativeTime(openedAt, now)}
               </time>
@@ -349,9 +375,10 @@ function RecentItemRow({
         type="button"
         variant="ghost"
         size="icon-sm"
-        onClick={() => onRemoveItem(path)}
+        data-remove-recent=""
+        onClick={(event) => onRemoveItem(path, event.currentTarget)}
         aria-label={t(messageIds.remove, { name })}
-        className="absolute right-1 text-muted-foreground opacity-0 group-hover/recent-item:opacity-100 group-has-[:focus-visible]/recent-item:opacity-100 hover:bg-background/70 dark:hover:bg-background/40"
+        className="absolute right-1 text-muted-foreground opacity-0 group-hover/recent-item:opacity-100 group-has-[:focus-visible]/recent-item:opacity-100 hover:bg-background/70 dark:hover:bg-background/40 pointer-coarse:opacity-100"
       >
         <XIcon />
       </Button>

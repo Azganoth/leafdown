@@ -113,7 +113,7 @@ function PaletteContent({ commandState, onExecute, onOpenChange }: CommandPalett
 
   return (
     <DialogContent
-      className="top-[min(20dvh,10rem)] flex max-h-[calc(100dvh-min(20dvh,10rem)-1rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
+      className="top-(--palette-top) flex max-h-[calc(100dvh-var(--palette-top)-1rem)] translate-y-0 flex-col gap-0 overflow-hidden p-0 [--palette-top:clamp(2.5rem,(100dvh-31rem)/2,10rem)] sm:max-w-xl"
       initialFocus={inputRef}
       finalFocus={() => (executingRef.current ? false : returnFocusToOpener())}
       showCloseButton={false}
@@ -145,7 +145,7 @@ function PaletteContent({ commandState, onExecute, onOpenChange }: CommandPalett
               tabIndex: -1,
               style: {
                 maxHeight:
-                  "round(down, min(24rem, calc(100dvh - min(20dvh, 10rem) - 10rem)), 4rem)",
+                  "max(4rem, round(down, min(24rem, calc(100dvh - var(--palette-top) - 9.25rem)), 4rem))",
               },
             }}
           >
@@ -165,7 +165,7 @@ function PaletteContent({ commandState, onExecute, onOpenChange }: CommandPalett
                     return (
                       <CommandItem
                         key={id}
-                        className="h-16 snap-start gap-3 px-3"
+                        className="active-item-marker h-16 snap-start gap-3 px-3"
                         disabled={!state.enabled}
                         onSelect={() => execute(item)}
                         value={id}
@@ -179,7 +179,9 @@ function PaletteContent({ commandState, onExecute, onOpenChange }: CommandPalett
                           </span>
                           {!state.enabled && state.reason && (
                             <Tooltip>
-                              <TooltipTrigger render={<span className="block truncate text-xs" />}>
+                              <TooltipTrigger
+                                render={<span className="block truncate text-xs italic" />}
+                              >
                                 {state.reason}
                               </TooltipTrigger>
                               <TooltipContent side="bottom">{state.reason}</TooltipContent>
@@ -187,7 +189,7 @@ function PaletteContent({ commandState, onExecute, onOpenChange }: CommandPalett
                           )}
                         </span>
                         {shortcut && (
-                          <CommandShortcut>
+                          <CommandShortcut className={state.enabled ? undefined : "opacity-60"}>
                             <ShortcutKeys keys={getShortcutKeys(shortcut)} size="sm" />
                           </CommandShortcut>
                         )}
@@ -202,6 +204,10 @@ function PaletteContent({ commandState, onExecute, onOpenChange }: CommandPalett
       </Command>
       <Separator />
       <DialogFooter className="h-12 shrink-0 flex-row items-center justify-end px-3 py-1.5">
+        <span className="mr-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ShortcutKeys keys={["Escape"]} size="sm" />
+          {t("ui.dialog.close")}
+        </span>
         <Button
           disabled={!activeCommand}
           onClick={() => activeCommand && execute(activeCommand)}

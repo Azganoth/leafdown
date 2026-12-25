@@ -81,9 +81,10 @@ function CodeBlockLanguagePicker({
   const { formatRich, t } = useLocalization();
   const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const highlightedRef = useRef<PickerRow | undefined>(undefined);
+  const [highlighted, setHighlighted] = useState<PickerRow>();
   const [search, setSearch] = useState("");
   const typed = normalizeCodeBlockLanguage(search);
+  const enterLanguage = highlighted ? rowLanguage(highlighted) : typed;
   const rows = request.language ? [NO_LANGUAGE_ROW, ...LANGUAGE_ROWS] : LANGUAGE_ROWS;
 
   // The picker unmounts as the request ends rather than closing, so focus goes back by hand.
@@ -106,7 +107,7 @@ function CodeBlockLanguagePicker({
   // Heard after the list has had the key, which takes `Enter` for a highlighted row. Otherwise the
   // search text is the language, exactly as typed.
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Enter" && !event.defaultPrevented && highlightedRef.current === undefined) {
+    if (event.key === "Enter" && !event.defaultPrevented && !highlighted) {
       event.preventDefault();
 
       if (typed === "") {
@@ -137,23 +138,21 @@ function CodeBlockLanguagePicker({
         align="end"
         anchor={request.anchor}
         aria-label={t("editor.codeBlockLanguage.label")}
-        className="w-64 gap-0 overflow-hidden p-0"
+        className="max-h-(--available-height) w-64 max-w-(--available-width) gap-0 overflow-hidden p-0"
         data-testid="editor-code-block-language-picker"
         finalFocus={false}
         initialFocus={() => inputRef.current ?? false}
         side="bottom"
         sideOffset={6}
       >
-        <div onKeyDown={handleKeyDown}>
+        <div className="flex min-h-0 flex-col" onKeyDown={handleKeyDown}>
           <Autocomplete
             filter={matchesRow}
             highlightItemOnHover={false}
             inline
             itemToStringValue={rowLanguage}
             items={rows}
-            onItemHighlighted={(row) => {
-              highlightedRef.current = row;
-            }}
+            onItemHighlighted={setHighlighted}
             onOpenChange={(open, details) => {
               if (!open && details.reason === "escape-key") {
                 cancel(true);
@@ -168,13 +167,13 @@ function CodeBlockLanguagePicker({
             open
             value={search}
           >
-            <div className="border-b border-border p-1">
+            <div className="shrink-0 border-b border-border p-1">
               <AutocompleteInput
                 aria-describedby={typed === "" ? undefined : hintId}
                 aria-invalid={typed === null || undefined}
                 aria-label={t("editor.codeBlockLanguage.search")}
                 autoComplete="off"
-                className="h-8 border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
+                className="h-8 border-transparent bg-transparent text-sm shadow-none dark:bg-transparent"
                 placeholder={t("editor.codeBlockLanguage.searchPlaceholder")}
                 ref={inputRef}
                 spellCheck={false}
@@ -183,6 +182,7 @@ function CodeBlockLanguagePicker({
             <AutocompleteList aria-label={t("editor.codeBlockLanguage.list")} className="max-h-64">
               {(row: PickerRow) => (
                 <AutocompleteItem
+                  aria-current={isCurrentRow(row, request.language) || undefined}
                   className="hover:bg-muted"
                   data-current={isCurrentRow(row, request.language) || undefined}
                   key={rowKey(row)}
@@ -196,16 +196,19 @@ function CodeBlockLanguagePicker({
           </Autocomplete>
           {typed !== "" && (
             <p
-              className="border-t border-border px-3 py-2 text-xs text-muted-foreground"
+              className="shrink-0 border-t border-border px-3 py-2 text-xs text-muted-foreground"
               id={hintId}
             >
-              {typed === null
+              {enterLanguage === null
                 ? t("editor.codeBlockLanguage.invalid")
                 : formatRich("editor.codeBlockLanguage.setHint", {
                     key: <ShortcutKeys keys={["Enter"]} size="sm" key="key" />,
                     language: (
-                      <span className="font-mono text-foreground" key="language">
-                        {typed}
+                      <span
+                        className="inline-block max-w-full truncate align-bottom font-mono text-foreground"
+                        key="language"
+                      >
+                        {enterLanguage}
                       </span>
                     ),
                   })}

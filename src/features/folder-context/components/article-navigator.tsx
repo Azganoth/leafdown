@@ -2,7 +2,6 @@ import type { BaseUIEvent } from "@base-ui/react/types";
 import {
   BanIcon,
   LinkIcon,
-  ChevronDownIcon,
   ChevronRightIcon,
   ClipboardPasteIcon,
   ScissorsIcon,
@@ -150,6 +149,7 @@ import { NavigatorCopyMenu, type NavigatorCopyActions } from "./navigator-copy-m
 
 const PATH_SIGNATURE_SEPARATOR = "\u0000";
 const ARTICLE_NAVIGATOR_ROW_HEIGHT = 32;
+const TREE_INDENT = 16;
 const MIDDLE_MOUSE_BUTTON = 1;
 const PROGRESS_DELAY_MS = 350;
 const ROW_PATH_ATTRIBUTE = "data-navigator-path";
@@ -245,16 +245,11 @@ export function ArticleNavigator({
   const expandDirectories = useArticleNavigatorStore((state) => state.expandDirectories);
   const requestFocus = useArticleNavigatorStore((state) => state.requestFocus);
   const toggleDirectory = useArticleNavigatorStore((state) => state.toggleDirectory);
-  const [filterQuery, setFilterQuery] = useState("");
-  useEffect(
-    () =>
-      useArticleNavigatorStore.subscribe((state, previous) => {
-        if (state.revealRequestId !== previous.revealRequestId) {
-          setFilterQuery("");
-        }
-      }),
-    [],
-  );
+  const filterQuery = useArticleNavigatorStore((state) => state.filterQuery);
+  const setFilterQuery = useArticleNavigatorStore((state) => state.setFilterQuery);
+  const filterRef = useRef<HTMLInputElement>(null);
+  const collapsedMatches = useArticleNavigatorStore((state) => state.collapsedMatches);
+  useEffect(() => () => setFilterQuery(""), [setFilterQuery]);
   const [menuTarget, setMenuTarget] = useState<ArticleNavigatorMenuTarget>({
     kind: "root",
     path: folderContext.path,
@@ -272,7 +267,7 @@ export function ArticleNavigator({
     : filterArticleTreeToArticles(folderContext.tree);
   const filteredTree = filterArticleTreeByArticleName(listedTree, filterQuery);
   const expandedPaths = isFiltering
-    ? getArticleDirectoryPaths(filteredTree)
+    ? getArticleDirectoryPaths(filteredTree).filter((path) => !collapsedMatches.has(path))
     : expandedDirectoryPaths;
   const activeFileAncestorDirectoryPaths = activeArticlePath
     ? getArticleAncestorDirectoryPaths(folderContext.tree, activeArticlePath)
@@ -294,6 +289,23 @@ export function ArticleNavigator({
     unsavedArticlePaths,
   });
   const hasRows = rows.length > 0;
+  const handleFilterKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (
+      event.nativeEvent.isComposing ||
+      event.shiftKey ||
+      !hasNoShortcutModifier(event.nativeEvent)
+    )
+      return;
+
+    if (event.key === "Escape" && filterQuery) {
+      event.preventDefault();
+      setFilterQuery("");
+    } else if (event.key === "ArrowDown" && hasRows) {
+      event.preventDefault();
+      const first = isFiltering ? rows.find((row) => row.kind === "file") : null;
+      requestFocus((first ?? rows[0]).path);
+    }
+  };
   const rowIndexes = useMemo(() => getArticleNavigatorRowIndexes(rows), [rows]);
   const [selection, setSelection] = useState(() => singleSelection(null));
   useEffect(
@@ -632,6 +644,10 @@ export function ArticleNavigator({
 
   const drag = useNavigatorDrag(rows, selection, {
     root: folderContext.path,
+    expand: (path) => {
+      if (!isFiltering) expandDirectories([path]);
+      else if (collapsedMatches.has(path)) toggleDirectory(path);
+    },
     enabled: Boolean(actions && !isEditing && !picker && !prompt && !progress),
     prepare: actions?.prepareLinkDrop,
     transfer: (entries, parent, source, move) =>
@@ -736,6 +752,17 @@ export function ArticleNavigator({
     setEdit(null);
 
     if (result.outcome === "applied") {
+      if (
+        isFiltering &&
+        finishedEdit?.kind === "rename" &&
+        finishedEdit.entryKind === "file" &&
+        !getPathParts(result.path).name.toLowerCase().includes(filterQuery.trim().toLowerCase())
+      ) {
+        setFilterQuery("");
+        expandDirectories(
+          getArticleAncestorDirectoryPaths(folderContext.tree, finishedEdit.path) ?? [],
+        );
+      }
       setPendingFile(finishedEdit?.entryKind === "file" ? result.path : null);
       setSelection(singleSelection(null));
       requestFocus(result.path);
@@ -845,12 +872,12 @@ export function ArticleNavigator({
   const card = (
     <Card
       size="sm"
-      className="min-h-0 min-w-0 flex-1"
+      className="min-h-0 min-w-0 flex-1 max-[34rem]:gap-1 max-[34rem]:py-1"
       data-external-import-root={canImport ? folderContext.path : undefined}
     >
       <CardHeader
         className={cn(
-          "shrink-0 rounded-md",
+          "shrink-0 rounded-md px-3",
           dropTarget &&
             isSamePath(dropTarget, folderContext.path) &&
             "outline-2 -outline-offset-2 outline-primary",
@@ -901,14 +928,18 @@ export function ArticleNavigator({
         </CardTitle>
       </CardHeader>
 
-      <CardContent className="min-h-0 flex-1 gap-2">
+      <CardContent className="min-h-0 flex-1 gap-2 overflow-y-auto px-3 pt-1">
         {!folderContext.isEmpty && (
-          <InputGroup className="h-7 border-transparent bg-muted/50 shadow-none dark:bg-muted/50">
+          <InputGroup className="h-8 shrink-0 border-transparent bg-muted/50 shadow-none dark:bg-muted/50">
             <InputGroupInput
               aria-label={t("articleNavigator.filter.label")}
-              className="text-[0.8125rem]/5 md:text-[0.8125rem]/5"
+              autoComplete="off"
+              className="h-8 text-[0.8125rem]/5 md:text-[0.8125rem]/5"
               onChange={(event) => setFilterQuery(event.target.value)}
+              onKeyDown={handleFilterKeyDown}
               placeholder={t("articleNavigator.filter.placeholder")}
+              ref={filterRef}
+              spellCheck={false}
               type="text"
               value={filterQuery}
             />
@@ -919,7 +950,10 @@ export function ArticleNavigator({
               <InputGroupAddon align="inline-end">
                 <InputGroupButton
                   aria-label={t("articleNavigator.filter.clear")}
-                  onClick={() => setFilterQuery("")}
+                  onClick={() => {
+                    filterRef.current?.focus();
+                    setFilterQuery("");
+                  }}
                   size="icon-xs"
                 >
                   <XIcon data-icon="inline-end" />
@@ -930,7 +964,7 @@ export function ArticleNavigator({
         )}
         {actions ? (
           <ContextMenuTrigger
-            className="flex min-h-0 flex-1 flex-col select-auto"
+            className="flex min-h-16 flex-1 flex-col gap-1 select-auto"
             onClickCapture={drag.suppressClick}
             onDoubleClickCapture={drag.suppressClick}
             onMouseDown={(event) => {
@@ -1391,8 +1425,6 @@ function ArticleNavigatorRows({
     rows,
   });
   const focusedRowPath = rows[focusedIndex]?.path;
-  const handledRevealRequestIdRef = useRef(0);
-  const handledFocusRequestIdRef = useRef(0);
   const revealRowIndex = getRowIndex(rowIndexes, revealPath);
   const revealRowPath = revealRowIndex < 0 ? null : rows[revealRowIndex].path;
   const focusRequestRowIndex = getRowIndex(rowIndexes, focusRequestPath);
@@ -1417,13 +1449,11 @@ function ArticleNavigatorRows({
 
   // The revealed row is pinned, so it is mounted by the time this reaches for it.
   useEffect(() => {
-    // Expanding a directory renumbers the revealed row and re-runs this, which
-    // must not pull focus back a second time.
-    if (revealRequestId === handledRevealRequestIdRef.current || revealRowPath === null) {
+    if (revealRowPath === null) {
       return;
     }
 
-    handledRevealRequestIdRef.current = revealRequestId;
+    useArticleNavigatorStore.getState().clearRevealRequest(revealRequestId);
     virtualListRef.current?.scrollToIndex(revealRowIndex, { align: "center" });
     rowElementsRef.current.get(revealRowPath)?.focus();
   }, [revealRequestId, revealRowIndex, revealRowPath]);
@@ -1431,18 +1461,15 @@ function ArticleNavigatorRows({
   // A created or renamed entry only appears once the folder refresh lands, so the request
   // waits for its row.
   useEffect(() => {
-    if (focusRequestId === handledFocusRequestIdRef.current || focusRequestRowIndex < 0) {
+    if (focusRequestRowIndex < 0) {
       return;
     }
 
     const path = rows[focusRequestRowIndex].path;
 
-    handledFocusRequestIdRef.current = focusRequestId;
+    useArticleNavigatorStore.getState().clearFocusRequest(focusRequestId);
     virtualListRef.current?.scrollToIndex(focusRequestRowIndex, { align: "auto" });
-    // A mounted row takes focus now: the name editor that just closed left focus on the body,
-    // and the fallback below would otherwise hand the tab stop to another row first.
     rowElementsRef.current.get(path)?.focus();
-    setFocus((currentFocus) => ({ path, requestId: currentFocus.requestId + 1 }));
   }, [focusRequestId, focusRequestRowIndex, rows]);
 
   useEffect(() => {
@@ -1647,11 +1674,11 @@ function ArticleNavigatorRows({
   return (
     <>
       <VirtualList
-        className="min-h-0 flex-1"
+        className="min-h-16 flex-1"
         estimateHeight={ARTICLE_NAVIGATOR_ROW_HEIGHT}
         getItemKey={(row) => row.path}
         items={rows}
-        pinnedIndexes={[focusedIndex, revealRowIndex, editRowIndex]}
+        pinnedIndexes={[focusedIndex, revealRowIndex, focusRequestRowIndex, editRowIndex]}
         virtualListRef={virtualListRef}
       >
         <VirtualListContent
@@ -1858,7 +1885,9 @@ function ArticleNavigatorTreeItem({
           onFocus={onFocus}
           ref={registerElement}
           role="treeitem"
-          style={{ paddingLeft: `${row.depth * 16 + (isFileRow ? 25 : 6)}px` }}
+          style={{
+            paddingLeft: `calc(${isFileRow ? 24 : 6}px + min(${row.depth * TREE_INDENT}px, ${row.depth * 5}%, 30%))`,
+          }}
           tabIndex={isTabStop ? 0 : -1}
           virtualRow={virtualRow}
         />
@@ -1888,12 +1917,15 @@ function DirectoryRowContent({
   nameEditor: ReactNode;
   row: ArticleNavigatorDirectoryRow;
 }) {
-  const DisclosureIcon = row.isExpanded ? ChevronDownIcon : ChevronRightIcon;
-
   return (
     <>
       {row.hasChildren ? (
-        <DisclosureIcon className="size-3.5 text-muted-foreground" />
+        <ChevronRightIcon
+          className={cn(
+            "size-3.5 text-muted-foreground transition-transform motion-reduce:transition-none",
+            row.isExpanded && "rotate-90",
+          )}
+        />
       ) : (
         <span className="size-3.5 shrink-0" />
       )}
@@ -2030,6 +2062,7 @@ function EntryNameEditor({
       onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         event.stopPropagation();
+        if (event.nativeEvent.isComposing) return;
 
         if (event.key === "Enter") {
           event.preventDefault();

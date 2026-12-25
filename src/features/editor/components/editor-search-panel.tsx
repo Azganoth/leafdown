@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   type ComponentProps,
@@ -67,6 +68,7 @@ const isComposing = (event: KeyboardEvent) => event.nativeEvent.isComposing;
 
 function SearchPanel({ search }: EditorSearchPanelProps) {
   const { t } = useLocalization();
+  const replacementId = useId();
   const clearanceRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
@@ -162,7 +164,7 @@ function SearchPanel({ search }: EditorSearchPanelProps) {
       <div className="pointer-events-none sticky top-0 z-30 -mx-6 -mt-8 mb-8 h-0 sm:-mx-8 sm:-mt-10 sm:mb-10">
         <div
           aria-label={t("editor.search.label")}
-          className="pointer-events-auto absolute top-2 right-3 flex w-[min(26rem,calc(100%-1.5rem))] items-start gap-0.5 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md"
+          className="@container pointer-events-auto absolute top-2 right-3 flex w-[min(26rem,calc(100%-1.5rem))] items-start gap-1 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md motion-safe:animate-in motion-safe:duration-100 motion-safe:fade-in motion-safe:slide-in-from-top-1"
           data-testid="editor-search-panel"
           onKeyDown={handlePanelKeyDown}
           ref={panelRef}
@@ -170,20 +172,23 @@ function SearchPanel({ search }: EditorSearchPanelProps) {
         >
           <div className="flex h-7 items-center">
             <SearchButton
+              aria-controls={replacementId}
               aria-expanded={replacing}
               label={t(replacing ? "editor.search.hideReplace" : "editor.search.showReplace")}
               onClick={() => search.setMode(replacing ? "find" : "replace")}
             >
-              <ChevronRightIcon className={cn("transition-transform", replacing && "rotate-90")} />
+              <ChevronRightIcon
+                className={cn("motion-safe:transition-transform", replacing && "rotate-90")}
+              />
             </SearchButton>
           </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <div className="flex min-w-0 items-center gap-0.5">
-              <InputGroup className="h-7 min-w-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 items-center gap-x-0.5 gap-y-1 @max-sm:flex-wrap">
+              <InputGroup className="h-7 min-w-0 flex-1 @max-sm:flex-none">
                 <InputGroupInput
                   aria-label={t("editor.search.query")}
                   autoComplete="off"
-                  className="h-7 min-w-0"
+                  className="h-7 min-w-0 text-sm"
                   onChange={(event) => search.changeQuery({ query: event.target.value })}
                   onKeyDown={handleQueryKeyDown}
                   placeholder={t("editor.search.query")}
@@ -215,57 +220,73 @@ function SearchPanel({ search }: EditorSearchPanelProps) {
               >
                 <WholeWordIcon />
               </SearchToggle>
-              <SearchButton
-                disabled={!hasMatches}
-                label={t("editor.search.previous")}
-                onClick={search.findPrevious}
-                tooltip={false}
-              >
-                <ArrowUpIcon />
-              </SearchButton>
-              <SearchButton
-                disabled={!hasMatches}
-                label={t("editor.search.next")}
-                onClick={search.findNext}
-                tooltip={false}
-              >
-                <ArrowDownIcon />
-              </SearchButton>
-              <SearchButton label={t("editor.search.close")} onClick={search.close} tooltip={false}>
-                <XIcon />
-              </SearchButton>
-            </div>
-            {replacing && (
-              <div className="flex min-w-0 items-center gap-0.5">
-                <InputGroup className="h-7 min-w-0 flex-1">
-                  <InputGroupInput
-                    aria-label={t("editor.search.replacement")}
-                    autoComplete="off"
-                    className="h-7 min-w-0"
-                    onChange={(event) => search.changeReplacement(event.target.value)}
-                    onKeyDown={handleReplacementKeyDown}
-                    placeholder={t("editor.search.replacement")}
-                    ref={replacementRef}
-                    spellCheck={false}
-                    value={search.replacement}
-                  />
-                </InputGroup>
+              <div className="ml-auto flex gap-0.5">
                 <SearchButton
                   disabled={!hasMatches}
-                  label={t("editor.search.replace")}
-                  onClick={search.replace}
+                  label={t("editor.search.previous")}
+                  onClick={search.findPrevious}
+                  tooltip={false}
                 >
-                  <ReplaceIcon />
+                  <ArrowUpIcon />
                 </SearchButton>
                 <SearchButton
                   disabled={!hasMatches}
-                  label={t("editor.search.replaceAll")}
-                  onClick={search.replaceAll}
+                  label={t("editor.search.next")}
+                  onClick={search.findNext}
+                  tooltip={false}
                 >
-                  <ReplaceAllIcon />
+                  <ArrowDownIcon />
+                </SearchButton>
+                <SearchButton
+                  label={t("editor.search.close")}
+                  onClick={search.close}
+                  tooltip={false}
+                >
+                  <XIcon />
                 </SearchButton>
               </div>
-            )}
+            </div>
+            <div
+              className={cn(
+                "grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-150 motion-safe:ease-out",
+                replacing ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0",
+              )}
+              id={replacementId}
+              inert={!replacing}
+              aria-hidden={!replacing || undefined}
+            >
+              <div className="min-h-0 overflow-clip [overflow-clip-margin:4px]">
+                <div className="flex min-w-0 items-center gap-0.5 pt-1">
+                  <InputGroup className="h-7 min-w-0 flex-1">
+                    <InputGroupInput
+                      aria-label={t("editor.search.replacement")}
+                      autoComplete="off"
+                      className="h-7 min-w-0 text-sm"
+                      onChange={(event) => search.changeReplacement(event.target.value)}
+                      onKeyDown={handleReplacementKeyDown}
+                      placeholder={t("editor.search.replacement")}
+                      ref={replacementRef}
+                      spellCheck={false}
+                      value={search.replacement}
+                    />
+                  </InputGroup>
+                  <SearchButton
+                    disabled={!hasMatches}
+                    label={t("editor.search.replace")}
+                    onClick={search.replace}
+                  >
+                    <ReplaceIcon />
+                  </SearchButton>
+                  <SearchButton
+                    disabled={!hasMatches}
+                    label={t("editor.search.replaceAll")}
+                    onClick={search.replaceAll}
+                  >
+                    <ReplaceAllIcon />
+                  </SearchButton>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

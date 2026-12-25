@@ -1,6 +1,13 @@
-import { FileTextIcon, PaletteIcon, PencilIcon, SlidersHorizontalIcon } from "lucide-react";
+import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
+import {
+  FileTextIcon,
+  PaletteIcon,
+  PencilIcon,
+  RotateCcwIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -44,6 +51,7 @@ import {
   type MessageId,
 } from "@/lib/i18n";
 import { notifyError, notifySuccess } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
 import { restoreDefaultSettings } from "../services/windowPreferences";
 import {
@@ -158,6 +166,8 @@ const PREFERENCE_TABS = [
   { value: "appearance", labelId: "preferences.tab.appearance", icon: PaletteIcon },
 ] satisfies { value: string; labelId: MessageId; icon: LucideIcon }[];
 
+const COMPACT_PREFERENCES_QUERY = "(width < 40rem), (height < 21rem)";
+
 interface PreferencesDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -171,6 +181,7 @@ export function PreferencesDialog({
 }: PreferencesDialogProps) {
   const { t } = useLocalization();
   const [resetOpen, setResetOpen] = useState(false);
+  const compact = useMediaQuery(COMPACT_PREFERENCES_QUERY, { noSsr: true });
 
   const restoreDefaults = () => {
     setResetOpen(false);
@@ -185,47 +196,62 @@ export function PreferencesDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-4 sm:max-w-3xl">
-        <DialogHeader className="pr-10">
-          <DialogTitle>{t("preferences.title")}</DialogTitle>
+      <DialogContent className="top-[calc(50%+0.75rem)] flex h-[min(42rem,calc(100dvh-4.5rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(50rem,calc(100%-3rem))]">
+        <DialogHeader className="shrink-0 border-b px-5 pt-5 pr-14 pb-4 sm:pl-6">
+          <DialogTitle className="text-lg leading-tight font-semibold tracking-tight">
+            {t("preferences.title")}
+          </DialogTitle>
         </DialogHeader>
 
         <Tabs
-          orientation="vertical"
+          orientation={compact ? "horizontal" : "vertical"}
           defaultValue="general"
-          className="mt-4 h-[min(34rem,calc(100vh-12rem))] gap-6"
+          className="min-h-0 flex-1 gap-0"
         >
-          <TabsList className="w-44 shrink-0" variant="line">
+          <TabsList
+            className={cn(
+              "shrink-0 justify-start",
+              compact
+                ? "w-full overflow-x-auto border-b p-2 group-data-horizontal/tabs:h-auto"
+                : "w-44 overflow-y-auto border-r px-3 py-4 group-data-vertical/tabs:h-full",
+            )}
+            variant="line"
+            aria-label={t("preferences.sections")}
+          >
             {PREFERENCE_TABS.map(({ value, labelId, icon: Icon }) => (
-              <TabsTrigger key={value} value={value} className="h-auto gap-2 py-2">
-                <Icon data-icon="inline-start" />
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="h-auto flex-none gap-2 py-2 group-data-horizontal/tabs:flex-auto group-data-vertical/tabs:whitespace-normal max-[24rem]:text-xs"
+              >
+                <Icon className="max-[32rem]:hidden" data-icon="inline-start" />
                 {t(labelId)}
               </TabsTrigger>
             ))}
           </TabsList>
 
-          <ScrollArea className="min-w-0 flex-1">
-            <div className="px-3 pb-1">
-              <TabsContent value="general">
-                <GeneralPreferences />
-              </TabsContent>
-              <TabsContent value="files">
-                <FilePreferences />
-              </TabsContent>
-              <TabsContent value="editor">
-                <EditorPreferences />
-              </TabsContent>
-              <TabsContent value="appearance">
-                <AppearancePreferences renderTypographyPreview={renderTypographyPreview} />
-              </TabsContent>
-            </div>
-          </ScrollArea>
+          <PreferencePanel value="general">
+            <GeneralPreferences />
+          </PreferencePanel>
+          <PreferencePanel value="files">
+            <FilePreferences />
+          </PreferencePanel>
+          <PreferencePanel value="editor">
+            <EditorPreferences />
+          </PreferencePanel>
+          <PreferencePanel value="appearance">
+            <AppearancePreferences renderTypographyPreview={renderTypographyPreview} />
+          </PreferencePanel>
         </Tabs>
 
-        <DialogFooter className="sm:justify-start">
-          <Button type="button" variant="ghost" onClick={() => setResetOpen(true)}>
+        <DialogFooter className="shrink-0 flex-row items-center justify-between border-t bg-muted/40 px-3 py-2 sm:justify-between sm:pr-6">
+          <Button type="button" size="sm" variant="ghost" onClick={() => setResetOpen(true)}>
+            <RotateCcwIcon data-icon="inline-start" />
             {t("preferences.restoreDefaults")}
           </Button>
+          <DialogDescription className="text-xs max-[30rem]:sr-only">
+            {t("preferences.scope")}
+          </DialogDescription>
         </DialogFooter>
         <Dialog open={resetOpen} onOpenChange={setResetOpen}>
           <DialogContent showCloseButton={false}>
@@ -246,6 +272,21 @@ export function PreferencesDialog({
   );
 }
 
+function PreferencePanel({ value, children }: { value: string; children: ReactNode }) {
+  return (
+    <TabsContent value={value} tabIndex={-1} className="min-h-0 min-w-0 data-ending-style:hidden">
+      <ScrollArea
+        className="h-full"
+        viewportClassName="focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
+        <FieldGroup className="gap-4 px-5 py-4 wrap-anywhere **:data-[slot=field-description]:text-[0.8125rem] motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0 sm:px-6">
+          {children}
+        </FieldGroup>
+      </ScrollArea>
+    </TabsContent>
+  );
+}
+
 function GeneralPreferences() {
   const { t } = useLocalization();
   const articleSortOrder = useSettingsStore((state) => state.articleSortOrder);
@@ -257,7 +298,7 @@ function GeneralPreferences() {
   const updateSetting = useSettingsStore((state) => state.updateSetting);
 
   return (
-    <FieldGroup className="gap-5">
+    <>
       <LanguagePreference />
       <PreferenceSwitch
         label={t("preferences.recordRecentItems.label")}
@@ -299,7 +340,7 @@ function GeneralPreferences() {
         ]}
         onValueChange={(value) => updateSetting("updateLinksOnMove", value)}
       />
-    </FieldGroup>
+    </>
   );
 }
 
@@ -311,6 +352,7 @@ interface LanguageOption {
 
 function LanguagePreference() {
   const { locale, t } = useLocalization();
+  const descriptionId = useId();
   const language = useSettingsStore((state) => state.language);
   const updateSetting = useSettingsStore((state) => state.updateSetting);
   const availableLocales = getAvailableLocales();
@@ -331,10 +373,15 @@ function LanguagePreference() {
   const selectedValue = getChosenLocale(language, availableLocales) ?? SYSTEM_LANGUAGE;
 
   return (
-    <Field orientation="horizontal" className="has-[>[data-slot=field-content]]:items-center">
+    <Field
+      orientation="responsive"
+      className="gap-2 @md/field-group:has-[>[data-slot=field-content]]:items-center"
+    >
       <FieldContent>
         <FieldTitle>{t("preferences.language.label")}</FieldTitle>
-        <FieldDescription>{t("preferences.language.description")}</FieldDescription>
+        <FieldDescription id={descriptionId}>
+          {t("preferences.language.description")}
+        </FieldDescription>
       </FieldContent>
       <Select
         items={options}
@@ -345,12 +392,21 @@ function LanguagePreference() {
           }
         }}
       >
-        <SelectTrigger className="w-[180px]" aria-label={t("preferences.language.label")}>
+        <SelectTrigger
+          size="sm"
+          className="@md/field-group:basis-60"
+          aria-label={t("preferences.language.label")}
+          aria-describedby={descriptionId}
+        >
           <SelectValue>
             {(value: string | null) => {
               const option = options.find((candidate) => candidate.value === value);
 
-              return option ? <span lang={option.lang}>{option.label}</span> : null;
+              return option ? (
+                <span className="truncate" lang={option.lang}>
+                  {option.label}
+                </span>
+              ) : null;
             }}
           </SelectValue>
         </SelectTrigger>
@@ -385,7 +441,7 @@ function FilePreferences() {
   const updateSetting = useSettingsStore((state) => state.updateSetting);
 
   return (
-    <FieldGroup className="gap-5">
+    <>
       <PreferenceChoice
         label={t("preferences.defaultNewDocumentExtension.label")}
         value={defaultNewDocumentExtension}
@@ -441,12 +497,13 @@ function FilePreferences() {
         onItemsChange={(items) => updateSetting("ignoredDirectories", items)}
       />
       <HistoryPreference />
-    </FieldGroup>
+    </>
   );
 }
 
 function HistoryPreference() {
   const { t } = useLocalization();
+  const descriptionId = useId();
   const [open, setOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
 
@@ -468,13 +525,16 @@ function HistoryPreference() {
     <Field>
       <FieldContent>
         <FieldTitle>{t("preferences.history.label")}</FieldTitle>
-        <FieldDescription>{t("preferences.history.description")}</FieldDescription>
+        <FieldDescription id={descriptionId}>
+          {t("preferences.history.description")}
+        </FieldDescription>
       </FieldContent>
       <Dialog open={open} onOpenChange={(nextOpen) => !clearing && setOpen(nextOpen)}>
         <Button
           type="button"
           variant="outline"
-          className="self-start"
+          aria-describedby={descriptionId}
+          className="self-start sm:w-fit"
           onClick={() => setOpen(true)}
         >
           {t("preferences.history.clear")}
@@ -508,7 +568,7 @@ function EditorPreferences() {
   const updateSetting = useSettingsStore((state) => state.updateSetting);
 
   return (
-    <FieldGroup className="gap-5">
+    <>
       <PreferenceSwitch
         label={t("preferences.autoPairBracketsAndQuotes.label")}
         description={t("preferences.autoPairBracketsAndQuotes.description")}
@@ -527,7 +587,7 @@ function EditorPreferences() {
         checked={softWrapCodeBlocks}
         onCheckedChange={(checked) => updateSetting("softWrapCodeBlocks", checked)}
       />
-    </FieldGroup>
+    </>
   );
 }
 
@@ -546,7 +606,7 @@ function AppearancePreferences({ renderTypographyPreview }: AppearancePreference
   const updateSetting = useSettingsStore((state) => state.updateSetting);
 
   return (
-    <FieldGroup className="gap-5">
+    <>
       <AccentColorPreference
         accentColor={accentColor}
         onAccentColorChange={(value) => updateSetting("accentColor", value)}
@@ -608,7 +668,7 @@ function AppearancePreferences({ renderTypographyPreview }: AppearancePreference
           </div>
         </Field>
       )}
-    </FieldGroup>
+    </>
   );
 }
 
@@ -622,6 +682,7 @@ function DocumentFontPreference({
   onDocumentFontChange,
 }: DocumentFontPreferenceProps) {
   const { t } = useLocalization();
+  const descriptionId = useId();
   const options = DOCUMENT_FONT_OPTIONS.map((option) => ({
     className: option.className,
     label: "labelId" in option ? t(option.labelId) : option.label,
@@ -629,10 +690,15 @@ function DocumentFontPreference({
   }));
 
   return (
-    <Field orientation="horizontal" className="has-[>[data-slot=field-content]]:items-center">
+    <Field
+      orientation="responsive"
+      className="gap-2 @md/field-group:has-[>[data-slot=field-content]]:items-center"
+    >
       <FieldContent>
         <FieldTitle>{t("preferences.documentFont.label")}</FieldTitle>
-        <FieldDescription>{t("preferences.documentFont.description")}</FieldDescription>
+        <FieldDescription id={descriptionId}>
+          {t("preferences.documentFont.description")}
+        </FieldDescription>
       </FieldContent>
       <Select
         items={options}
@@ -643,12 +709,19 @@ function DocumentFontPreference({
           }
         }}
       >
-        <SelectTrigger className="w-[220px]" aria-label={t("preferences.documentFont.label")}>
+        <SelectTrigger
+          size="sm"
+          className="@md/field-group:basis-60"
+          aria-label={t("preferences.documentFont.label")}
+          aria-describedby={descriptionId}
+        >
           <SelectValue>
             {(value: DocumentFont | null) => {
               const option = options.find((candidate) => candidate.value === value);
 
-              return option ? <span className={option.className}>{option.label}</span> : null;
+              return option ? (
+                <span className={cn("truncate", option.className)}>{option.label}</span>
+              ) : null;
             }}
           </SelectValue>
         </SelectTrigger>
@@ -679,7 +752,10 @@ function AccentColorPreference({ accentColor, onAccentColorChange }: AccentColor
   }));
 
   return (
-    <Field orientation="horizontal" className="has-[>[data-slot=field-content]]:items-center">
+    <Field
+      orientation="responsive"
+      className="gap-2 @md/field-group:has-[>[data-slot=field-content]]:items-center"
+    >
       <FieldContent>
         <FieldTitle>{t("preferences.accentColor.label")}</FieldTitle>
       </FieldContent>
@@ -692,7 +768,11 @@ function AccentColorPreference({ accentColor, onAccentColorChange }: AccentColor
           }
         }}
       >
-        <SelectTrigger className="w-[180px]" aria-label={t("preferences.accentColor.label")}>
+        <SelectTrigger
+          size="sm"
+          className="@md/field-group:basis-60"
+          aria-label={t("preferences.accentColor.label")}
+        >
           <SelectValue>
             {(value: AppearanceAccentColor | null) => {
               const option = options.find((candidate) => candidate.value === value);

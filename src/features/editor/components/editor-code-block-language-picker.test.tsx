@@ -109,6 +109,10 @@ describe("EditorCodeBlockLanguagePicker", () => {
       "typescript ts, tsx",
     ]);
     expect(screen.getByRole("option", { name: /^typescript/u })).toHaveAttribute("data-current");
+    expect(screen.getByRole("option", { name: /^typescript/u })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
     expect(screen.getByRole("option", { name: /^javascript/u })).not.toHaveAttribute(
       "data-current",
     );
@@ -150,7 +154,10 @@ describe("EditorCodeBlockLanguagePicker", () => {
     const { user } = await renderPicker({ onApply });
 
     await user.type(search(), "ts");
-    await user.keyboard("{ArrowDown}{Enter}");
+    expect(search()).toHaveAccessibleDescription("Enter sets ts");
+    await user.keyboard("{ArrowDown}");
+    expect(search()).toHaveAccessibleDescription("Enter sets typescript");
+    await user.keyboard("{Enter}");
 
     expect(onApply).toHaveBeenCalledTimes(1);
     expect(onApply).toHaveBeenCalledWith("typescript");

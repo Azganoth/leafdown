@@ -29,12 +29,14 @@ import { setupMilkdownEditorMount } from "@/test/utils/milkdown";
 import { getEditorDomElement, setTextSelection } from "@/test/utils/prosemirror";
 import { waitFor } from "@/test/utils/react";
 
+import { changeSearchQuery, openSearch } from "../commands/editing/search";
 import {
   applyCodeBlockLanguage,
   editCodeBlockLanguage,
 } from "../commands/formatting/codeBlockLanguage";
 import { CALLOUT_TYPES } from "../plugins/callout";
 import type { CodeBlockLanguageRequest } from "../plugins/codeBlockLanguage";
+import { CURRENT_SEARCH_MATCH_CLASS } from "../plugins/search";
 
 const mountStyledEditor = setupMilkdownEditorMount({
   rootClassName: EDITOR_TEST_ROOT_CLASS_NAME,
@@ -100,6 +102,16 @@ const value = 1;
     expect(editorCss).toContain("whitespace-pre-wrap");
     expect(editorCss).toContain(".tableWrapper {");
     expect(editorCss).toContain("&[data-checked] {");
+  });
+
+  it("fits the writing area to the document viewport and keeps space for gutter controls", () => {
+    const editorCss = readFileSync(editorCssPath, "utf8");
+    const page = editorCss.match(/\.ProseMirror\s*\{(?<body>[^}]*)/u)?.groups?.body;
+
+    expect(editorCss).toContain("py-(--leafdown-page-padding)");
+    expect(page).toContain("min-height: calc(100cqh - 2 * var(--leafdown-page-padding))");
+    expect(page).toContain("padding-inline-start: var(--leafdown-gutter)");
+    expect(page).toMatch(/padding-inline-end: clamp\([^;]+var\(--leafdown-gutter\)\)/u);
   });
 
   it("draws quotes as an accent rail with no fill", () => {
@@ -196,7 +208,8 @@ const value = 1;
     const editorCss = readFileSync(editorCssPath, "utf8");
     const appCss = readFileSync(resolve(process.cwd(), "src/app.css"), "utf8");
 
-    expect(appCss).toMatch(/::-webkit-scrollbar-thumb \{[^}]*bg-border/su);
+    expect(appCss).toMatch(/::-webkit-scrollbar-thumb \{[^}]*bg-foreground\/20/u);
+    expect(appCss).toMatch(/::-webkit-scrollbar-thumb:hover \{[^}]*bg-foreground\/30/u);
     expect(editorCss).not.toContain("::-webkit-scrollbar-thumb");
     // Chromium ignores `::-webkit-scrollbar` styling on an element that sets either standard property.
     expect(editorCss).not.toMatch(/scrollbar-(?:color|width):(?!\s*none;)/u);
@@ -279,7 +292,7 @@ Multiline safe HTML.
     );
   });
 
-  it("adds bundled Shiki decorations carrying a colour for each appearance", async () => {
+  it("keeps both Shiki palettes while letting search highlights take precedence", async () => {
     const mounted = await mountStyledEditor(`\`\`\`ts
 const value: number = 1;
 \`\`\``);
@@ -300,8 +313,19 @@ const value: number = 1;
     expect(shikiToken.getAttribute("style")).toContain("--shiki-light:");
     expect(shikiToken.getAttribute("style")).toContain("--shiki-dark:");
     expect(shikiToken.getAttribute("style")).not.toMatch(/(?:^|;)\s*color:/u);
-    expect(editorCss).toMatch(/\.shiki\s*\{[^}]*color: var\(--shiki-light\)/su);
-    expect(editorCss).toMatch(/&:is\(\.dark \*\)\s*\{[^}]*color: var\(--shiki-dark\)/su);
+    expect(editorCss).toMatch(/:where\(\.shiki\)\s*\{[^}]*color: var\(--shiki-light\)/u);
+    expect(editorCss).toMatch(/&:where\(\.dark \*\)\s*\{[^}]*color: var\(--shiki-dark\)/u);
+
+    openSearch(mounted.view, "find");
+    changeSearchQuery(mounted.view, { query: "const" });
+
+    expect(getEditorDomElement(mounted, ".shiki." + CURRENT_SEARCH_MATCH_CLASS)).toHaveTextContent(
+      "const",
+    );
+    expect(editorCss).toMatch(
+      /\.leafdown-search-match\s*\{[^}]*text-foreground[^}]*background-color:/u,
+    );
+    expect(editorCss).toMatch(/\.leafdown-search-match--current,[^{]*\{[^}]*background-color:/u);
   });
 
   it("highlights a block once its language is set to one Leafdown bundles, and not before", async () => {

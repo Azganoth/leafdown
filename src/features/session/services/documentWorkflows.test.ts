@@ -71,6 +71,15 @@ describe("document workflows", () => {
   });
 
   describe("new document", () => {
+    it("requests focus for the new tab when its editor is shown", async () => {
+      setDefaultSession({});
+      await createNewMarkdownDocument();
+      const focus = vi.fn();
+      documentEditorBridge.set("untitled:1", createMilkdownEditorBridge({ focus }));
+      documentEditorBridge.show("untitled:1");
+      expect(focus).toHaveBeenCalledOnce();
+    });
+
     it("creates an untitled document without changing the active folder context", async () => {
       setDefaultSettings({ defaultNewDocumentLineEnding: "lf" });
       setDefaultSession({ folderContext: notesFolderContext });

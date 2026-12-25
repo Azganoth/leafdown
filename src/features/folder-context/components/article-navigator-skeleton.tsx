@@ -22,7 +22,7 @@ export function ArticleNavigatorSkeleton({ folderPath }: ArticleNavigatorSkeleto
 
   return (
     <Card aria-busy="true" size="sm" className="min-h-0 min-w-0 flex-1">
-      <CardHeader className="shrink-0">
+      <CardHeader className="shrink-0 px-3">
         <CardTitle className="flex min-w-0 items-center gap-2">
           <Tooltip>
             <TooltipTrigger render={<span className="min-w-0 flex-1 truncate" />}>
@@ -33,7 +33,7 @@ export function ArticleNavigatorSkeleton({ folderPath }: ArticleNavigatorSkeleto
         </CardTitle>
       </CardHeader>
 
-      <CardContent className="min-h-0 flex-1">
+      <CardContent className="min-h-0 flex-1 px-3">
         <span role="status" className="sr-only">
           {t("articleNavigator.loading")}
         </span>

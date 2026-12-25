@@ -148,14 +148,14 @@ export function StatusBar({
       aria-label={t("statusBar.label")}
       data-status-bar
       data-testid="status-bar"
-      className="flex h-(--status-bar-height) min-w-0 shrink-0 items-center gap-4 px-4 text-[0.8125rem]/5 text-muted-foreground"
+      className="flex h-(--status-bar-height) min-w-0 shrink-0 items-center gap-1 px-3 text-xs text-muted-foreground sm:gap-4 sm:px-4 sm:text-[0.8125rem]/5"
     >
       <div className="flex min-w-0 flex-1 items-center">
         {status?.blockPath && status.blockPath.length > 0 && (
           <BlockPath blockPath={status.blockPath} />
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-4 whitespace-nowrap">
+      <div className="flex min-w-0 items-center gap-2 whitespace-nowrap sm:gap-4">
         <DocumentState activeDocument={activeDocument} />
         {status && <DocumentMetrics status={status} />}
         <EncodingMenu
@@ -218,10 +218,20 @@ function DocumentState({ activeDocument }: DocumentStateProps) {
   }
 
   return (
-    <span data-testid="status-bar-document-state" className="flex items-center gap-1.5">
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-foreground" />
-      {t("statusBar.documentState", { state })}
-    </span>
+    <Tooltip>
+      <TooltipTrigger
+        whenCutShort
+        render={
+          <span
+            data-testid="status-bar-document-state"
+            className="min-w-4 truncate font-medium text-foreground before:mr-1.5 before:inline-block before:size-1.5 before:rounded-full before:bg-primary before:align-middle"
+          />
+        }
+      >
+        {t("statusBar.documentState", { state })}
+      </TooltipTrigger>
+      <TooltipContent>{t("statusBar.documentState", { state })}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -231,17 +241,27 @@ interface DocumentMetricsProps {
 
 function DocumentMetrics({ status }: DocumentMetricsProps) {
   const { t } = useLocalization();
+  const wordCount = formatWordCount(t, status.document, status.selection);
   const characterCount = formatCharacterCount(t, status.document, status.selection);
+  const readingTime = formatReadingTime(t, status.document.words);
 
   return (
     <>
-      <span>{formatReadingTime(t, status.document.words)}</span>
+      <span className="shrink-0 max-[32rem]:sr-only">{readingTime}</span>
       <Tooltip>
-        <TooltipTrigger render={<span data-testid="status-bar-word-count" />}>
-          {formatWordCount(t, status.document, status.selection)}
+        <TooltipTrigger
+          render={<span className="min-w-6 truncate" data-testid="status-bar-word-count" />}
+        >
+          {wordCount}
           <span className="sr-only">, {characterCount}</span>
         </TooltipTrigger>
-        <TooltipContent side="top">{characterCount}</TooltipContent>
+        <TooltipContent side="top">
+          <span>
+            <span className="block">{wordCount}</span>
+            <span className="block min-[32rem]:hidden">{readingTime}</span>
+            {characterCount}
+          </span>
+        </TooltipContent>
       </Tooltip>
     </>
   );
@@ -269,7 +289,7 @@ function LineEndingMenu({ commandState, lineEnding, onExecute }: LineEndingMenuP
             size="xs"
             type="button"
             variant="ghost"
-            className="-mx-2 font-normal text-muted-foreground"
+            className="-mx-1 font-normal text-muted-foreground sm:-mx-2"
           />
         }
       >
@@ -327,7 +347,7 @@ function EncodingMenu({
             size="xs"
             type="button"
             variant="ghost"
-            className="-mx-2 font-normal text-muted-foreground"
+            className="-mx-1 font-normal text-muted-foreground sm:-mx-2"
           />
         }
       >
@@ -395,7 +415,7 @@ function ZoomReset({ commandState, onExecute }: StatusBarControlProps) {
             size="xs"
             type="button"
             variant="ghost"
-            className="-mx-2 font-normal text-muted-foreground"
+            className="-mx-1 font-normal text-muted-foreground sm:-mx-2"
             onClick={() => onExecute("view.resetZoom")}
           />
         }

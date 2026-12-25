@@ -39,7 +39,7 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-5 sm:max-w-sm">
+      <DialogContent className="gap-4 sm:max-w-sm">
         <DialogHeader className="items-center gap-3 text-center">
           <img src="/app-icon.svg" alt="" className="size-14" />
           <DialogTitle className="text-2xl">Leafdown</DialogTitle>
@@ -58,7 +58,7 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps) {
           GPL-3.0-or-later
         </div>
 
-        <DialogFooter className="sm:justify-center">
+        <DialogFooter className="flex-row flex-wrap justify-center sm:justify-center">
           <Button type="button" variant="outline" onClick={() => openExternal(LICENSE_URL)}>
             {t("about.license")}
           </Button>

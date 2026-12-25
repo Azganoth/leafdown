@@ -222,8 +222,14 @@ describe("desktop find and replace", () => {
     try {
       await browser.setWindowSize(640, 720);
       await focusEditorAtStart();
-      await pressKey("h", { ctrlKey: true });
+      await pressKey("f", { ctrlKey: true });
+      await expect(queryField()).toHaveValue("lantern");
+      await panel().$('button[aria-label="Show replace"]').click();
       await expect(replacementField()).toBeDisplayed();
+      await browser.waitUntil(() => isFocused('input[aria-label="Replace with"]'), {
+        timeoutMsg: "Showing Replace did not focus the replacement field.",
+      });
+      await waitForRevealedMatch();
 
       const layout = await browser.execute(() => {
         const searchPanel = document.querySelector<HTMLElement>(
@@ -247,8 +253,8 @@ describe("desktop find and replace", () => {
       });
 
       expect(layout).toMatchObject({ fitsSurface: true, overflows: false });
-      // Room for about a dozen characters of query.
-      expect(layout.queryWidth).toBeGreaterThanOrEqual(96);
+      // The query should still have room for a phrase beside the count and controls.
+      expect(layout.queryWidth).toBeGreaterThanOrEqual(150);
 
       await browser.saveScreenshot(path.join(ARTIFACTS_DIR, "find-and-replace-narrow.png"));
       await pressKey("Escape");

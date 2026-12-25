@@ -222,6 +222,7 @@ describe("article-navigator", () => {
 
     await user.click(screen.getByRole("button", { name: "Clear article filter" }));
 
+    expect(filter).toHaveFocus();
     expect(screen.getByRole("treeitem", { name: "docs" })).toHaveAttribute(
       "aria-expanded",
       "false",
@@ -229,6 +230,66 @@ describe("article-navigator", () => {
     expect(screen.queryByRole("treeitem", { name: "spec.md" })).not.toBeInTheDocument();
     expect(screen.getByRole("treeitem", { name: "readme.md" })).toBeInTheDocument();
   });
+
+  it("moves from the filter to a match and keeps directory disclosure local to that query", async () => {
+    const onOpenArticle = vi.fn();
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        activeArticlePath={null}
+        folderContext={nestedFolderContext}
+        onOpenArticle={onOpenArticle}
+      />,
+    );
+    const filter = screen.getByRole("textbox", { name: "Filter articles" });
+    await user.type(filter, "spe{ArrowDown}");
+    const folder = screen.getByRole("treeitem", { name: "docs" });
+    expect(screen.getByRole("treeitem", { name: "spec.md" })).toHaveFocus();
+    expect(onOpenArticle).not.toHaveBeenCalled();
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(folder).toHaveFocus();
+    expect(folder).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("treeitem", { name: "spec.md" })).not.toBeInTheDocument();
+    await user.type(filter, "c");
+    expect(folder).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(filter).toHaveFocus();
+    expect(filter).toHaveValue("");
+    expect(folder).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("does not replay completed filter navigation when the tree returns", async () => {
+    const navigator = (
+      <ArticleNavigator
+        activeArticlePath={null}
+        folderContext={nestedFolderContext}
+        onOpenArticle={vi.fn()}
+      />
+    );
+    const { user, rerender } = renderWithUser(
+      <>
+        <button>Editor</button>
+        {navigator}
+      </>,
+    );
+    await user.type(screen.getByRole("textbox", { name: "Filter articles" }), "readme{ArrowDown}");
+    expect(screen.getByRole("treeitem", { name: "readme.md" })).toHaveFocus();
+    rerender(
+      <>
+        <button>Editor</button>
+      </>,
+    );
+    const editor = screen.getByRole("button", { name: "Editor" });
+    await user.click(editor);
+    rerender(
+      <>
+        <button>Editor</button>
+        {navigator}
+      </>,
+    );
+    expect(editor).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "Filter articles" })).toHaveValue("");
+  });
+
   it("keeps an empty directory reachable instead of disabling it", () => {
     render(
       <ArticleNavigator
@@ -560,9 +621,7 @@ describe("article-navigator", () => {
       />,
     );
 
-    expect(
-      screen.getByText("Current document is outside this folder context."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("This document is outside the open folder.")).toBeInTheDocument();
   });
 
   it("does not show the detached-document message for articles inside the folder context", () => {
@@ -574,9 +633,7 @@ describe("article-navigator", () => {
       />,
     );
 
-    expect(
-      screen.queryByText("Current document is outside this folder context."),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("This document is outside the open folder.")).not.toBeInTheDocument();
   });
 
   it("shows one empty folder context message", () => {
@@ -601,8 +658,7 @@ describe("article-navigator", () => {
       />,
     );
 
-    expect(screen.getByText(/Some folder entries could not be scanned/u)).toBeInTheDocument();
-    expect(screen.getByText(/1 issue found/u)).toBeInTheDocument();
+    expect(screen.getByText("Couldn’t scan 1 item.")).toBeInTheDocument();
   });
 
   it("qualifies the empty message when scan warnings exist", () => {
@@ -616,9 +672,7 @@ describe("article-navigator", () => {
       />,
     );
 
-    expect(
-      screen.getByText("No supported Markdown files found in scanned entries."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No Markdown files found in the items scanned.")).toBeInTheDocument();
     expect(screen.queryByText("No supported Markdown files found.")).not.toBeInTheDocument();
   });
 });
@@ -1483,12 +1537,23 @@ describe("article-navigator entry actions", () => {
     const search = within(dialog).getByRole("searchbox");
     await waitFor(() => expect(search).toHaveFocus());
     expect(within(dialog).getAllByRole("radio")).toHaveLength(3);
+    await user.type(search, "no-match");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("No matching folders.");
+    expect(within(dialog).getByRole("button", { name: "Copy" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "New folder" })).toBeDisabled();
+    await user.clear(search);
     await user.type(search, "DOC");
     expect(within(dialog).getAllByRole("radio")).toHaveLength(1);
+    expect(within(dialog).getByRole("button", { name: "Copy" })).toBeDisabled();
     await user.click(within(dialog).getByRole("radio", { name: "docs" }));
+    await user.click(within(dialog).getByRole("button", { name: "New folder" }));
+    await user.click(within(dialog).getByRole("button", { name: "Cancel folder creation" }));
+    expect(search).toHaveFocus();
+    expect(within(dialog).getByRole("radio", { name: "docs" })).toBeChecked();
     await user.click(within(dialog).getByRole("button", { name: "New folder" }));
     await user.type(within(dialog).getByLabelText("Folder name"), "Drafts{Enter}");
     expect(await screen.findByRole("radio", { name: "docs/Drafts" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "docs/Drafts" })).toHaveFocus();
     await user.click(within(dialog).getByRole("button", { name: "Copy" }));
     expect(actions.copyEntries).toHaveBeenCalledWith(
       [{ kind: "file", path: TEST_MARKDOWN_FILE_PATH }],
@@ -1505,6 +1570,9 @@ describe("article-navigator entry actions", () => {
     await user.keyboard("{Shift>}{F10}{/Shift}");
     await user.click(await screen.findByRole("menuitem", { name: "Copy to…" }));
     expect(await screen.findByRole("radio", { name: "docs" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "docs" })).toHaveAccessibleDescription(
+      "Choose a folder outside the selection.",
+    );
     vi.mocked(open).mockResolvedValueOnce("c:/notes/docs/sub");
     await user.click(screen.getByRole("button", { name: "Browse…" }));
     expect(screen.getByRole("button", { name: "Copy" })).toBeDisabled();
@@ -2273,6 +2341,35 @@ describe("article-navigator entry actions", () => {
     expect(folder).toHaveAttribute("aria-selected", "true");
     expect(child).toHaveAttribute("aria-selected", "true");
     expect(onOpenArticle).not.toHaveBeenCalled();
+  });
+
+  it("reveals a renamed article when its new name no longer matches the filter", async () => {
+    const { actions, user, rerender } = renderNavigatorWithActions();
+    const path = TEST_NESTED_DIRECTORY_PATH + "/intro.md";
+    vi.mocked(actions.renameEntry).mockResolvedValue({ outcome: "applied", path });
+    const filter = screen.getByRole("textbox", { name: "Filter articles" });
+    await user.type(filter, "spec{ArrowDown}{F2}");
+    expect(screen.getByRole("textbox", { name: "File name" })).toHaveFocus();
+    await user.keyboard("intro{Enter}");
+    await waitFor(() => expect(filter).toHaveValue(""));
+    const next = createFolderContext({
+      tree: createNestedArticleTree({
+        children: nestedFolderContext.tree.children.map((child) =>
+          child.kind === "directory" && child.name === "docs"
+            ? { ...child, children: [{ kind: "file", name: "intro.md", path }] }
+            : child,
+        ),
+      }),
+    });
+    rerender(
+      <ArticleNavigator
+        actions={actions}
+        activeArticlePath={null}
+        folderContext={next}
+        onOpenArticle={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("treeitem", { name: "intro.md" })).toHaveFocus();
   });
 
   it("renames a row inline and commits on Enter", async () => {

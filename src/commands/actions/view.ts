@@ -147,17 +147,19 @@ export const toggleShowAllFiles = () => {
   settings.updateSetting("showAllFiles", !settings.showAllFiles);
 };
 
-export const collapseAllFolders = () => {
-  useArticleNavigatorStore.getState().collapseAll();
-};
-
-export const expandAllFolders = (context: AppCommandContext) => {
+const setAllFoldersExpanded = (context: AppCommandContext, expanded: boolean) => {
   if (context.folderContext) {
     useArticleNavigatorStore
       .getState()
-      .expandDirectories(getArticleDirectoryPaths(context.folderContext.tree));
+      .setAllDirectoriesExpanded(getArticleDirectoryPaths(context.folderContext.tree), expanded);
   }
 };
+
+export const collapseAllFolders = (context: AppCommandContext) =>
+  setAllFoldersExpanded(context, false);
+
+export const expandAllFolders = (context: AppCommandContext) =>
+  setAllFoldersExpanded(context, true);
 
 export const getToggleSidebarState = (context: AppCommandContext) =>
   context.folderContext || context.folderContextLoading

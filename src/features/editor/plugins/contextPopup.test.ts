@@ -98,6 +98,22 @@ const collectRequests = () => {
 };
 
 describe("context popup plugin", () => {
+  it("leaves selection handles and the native callout to touch until another input takes over", async () => {
+    const onContextPopupRequested = vi.fn();
+    const mounted = await mountEditor(HELLO_WORLD_TEXT, { onContextPopupRequested });
+    mockCoordinates(mounted);
+    const { dom } = mounted.view;
+    dom.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true }));
+    setTextSelection(mounted.view, 1, 6);
+    const callout = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    dom.dispatchEvent(callout);
+    expect(callout.defaultPrevented).toBe(false);
+    expect(onContextPopupRequested).not.toHaveBeenCalled();
+    dom.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", bubbles: true }));
+    dispatchContextMenu(dom);
+    expect(onContextPopupRequested).toHaveBeenCalledWith(popupRequest("pointer"));
+  });
+
   it("opens below the selected visual range without exposing markers through selection state", async () => {
     const onContextPopupRequested = vi.fn();
     const mounted = await mountEditor(HELLO_WORLD_TEXT, { onContextPopupRequested });

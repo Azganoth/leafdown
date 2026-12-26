@@ -8,6 +8,7 @@ include!(concat!(env!("OUT_DIR"), "/browser.rs"));
 pub(super) async fn asset(method: Method, uri: Uri) -> Result<Response, StatusCode> {
     let path = match uri.path() {
         "/" => "/index.html",
+        "/sw.js" => "/sw.js",
         path if method == Method::GET && path.starts_with("/assets/") => path,
         _ => return Err(StatusCode::NOT_FOUND),
     };
@@ -26,6 +27,7 @@ pub(super) async fn asset(method: Method, uri: Uri) -> Result<Response, StatusCo
     }
     let mime = match path.rsplit_once('.').map(|(_, ext)| ext) {
         Some("js" | "mjs") => "text/javascript",
+        Some("webmanifest") => "application/manifest+json",
         Some("css") => "text/css",
         Some("woff2") => "font/woff2",
         Some("svg") => "image/svg+xml",

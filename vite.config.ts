@@ -20,7 +20,20 @@ const standaloneBrowser = (): Plugin => ({
   }),
   transformIndexHtml: {
     order: "pre",
-    handler: (html) => html.replace("/src/main.tsx", "/src/browser.tsx"),
+    handler: (html) =>
+      html
+        .replace("/src/main.tsx", "/src/browser.tsx")
+        .replace(
+          "initial-scale=1.0",
+          "initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content",
+        )
+        .replace(
+          "<title>",
+          `<meta name="theme-color" content="#f5f5f6" />
+    <link rel="manifest" href="/assets/app.webmanifest" />
+    <link rel="apple-touch-icon" href="/assets/leafdown-192.png" />
+    <title>`,
+        ),
   },
   generateBundle(_, bundle) {
     const directory = new URL("./public/", import.meta.url);
@@ -38,6 +51,17 @@ const standaloneBrowser = (): Plugin => ({
       fileName: "assets/mermaid-renderer.html",
       source: browserMermaidFrame(),
     });
+    for (const [fileName, path] of [
+      ["app.webmanifest", "./web/app.webmanifest"],
+      ["leafdown-192.png", "./web/leafdown-192.png"],
+      ["leafdown-512.png", "./src-tauri/icons/icon.png"],
+    ]) {
+      this.emitFile({
+        type: "asset",
+        fileName: "assets/" + fileName,
+        source: readFileSync(new URL(path, import.meta.url)),
+      });
+    }
     for (const chunk of Object.values(bundle)) {
       if (chunk.type !== "chunk") continue;
       for (const id of Object.keys(chunk.modules)) {
@@ -46,6 +70,50 @@ const standaloneBrowser = (): Plugin => ({
         }
       }
     }
+  },
+});
+
+const browserShell = (): Plugin => ({
+  name: "leafdown:browser-shell",
+  apply: (_, env) => env.mode === "browser" && env.command === "build",
+  enforce: "post",
+  generateBundle: {
+    order: "post",
+    handler(_, bundle) {
+      const worker = transformSync(
+        readFileSync(new URL("./scripts/shellWorker.ts", import.meta.url), "utf8"),
+        { loader: "ts", target: "es2022" },
+      ).code;
+      const hash = createHash("sha256").update(worker);
+      const paths = ["/"];
+      const scripts = new Set<string>();
+      const includeScript = (name: string) => {
+        const chunk = bundle[name];
+        if (chunk?.type !== "chunk" || scripts.has(name)) return;
+        scripts.add(name);
+        chunk.imports.forEach(includeScript);
+      };
+      for (const file of Object.values(bundle)) {
+        if (file.type === "chunk" && file.isEntry) includeScript(file.fileName);
+      }
+      for (const name of Object.keys(bundle).toSorted()) {
+        if (
+          name.startsWith("assets/") &&
+          (scripts.has(name) || /\.(?:css|woff2|png|svg|webmanifest)$/u.test(name))
+        )
+          paths.push("/" + name);
+        else if (name !== "index.html") continue;
+        const file = bundle[name];
+        hash.update(name).update(file.type === "chunk" ? file.code : file.source);
+      }
+      this.emitFile({
+        type: "asset",
+        fileName: "sw.js",
+        source:
+          `const version = "${hash.digest("hex")}";\nconst paths = ${JSON.stringify(paths)};\n` +
+          worker,
+      });
+    },
   },
 });
 
@@ -133,6 +201,7 @@ export default defineConfig({
   },
   plugins: [
     standaloneBrowser(),
+    browserShell(),
     katexWoff2Fonts(),
     bundledMermaidFrame(),
     react(),

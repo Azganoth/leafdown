@@ -1,0 +1,140 @@
+@reference "./app.css";
+
+:root {
+  --visible-height: 100dvh;
+  --visible-top: 0px;
+}
+
+#root {
+  @apply fixed inset-x-0 overflow-auto;
+  top: var(--visible-top);
+  height: var(--visible-height);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+#root > .min-h-dvh {
+  @apply min-h-full;
+}
+
+.web-workspace {
+  @apply h-full;
+}
+
+.web-page {
+  container-type: size;
+}
+
+[data-slot="dialog-content"] {
+  top: calc(var(--visible-top) + var(--visible-height) / 2);
+  max-height: calc(var(--visible-height) - 2rem);
+}
+
+@media (width < 48rem), (any-pointer: coarse) {
+  :is([data-slot="button"], [role="menuitem"], [data-slot="dialog-close"]) {
+    @apply min-h-11 min-w-11;
+  }
+  :is([data-slot="input-group"], input[data-slot], textarea[data-slot]) {
+    @apply min-h-11 text-base;
+  }
+  [role="menu"] {
+    @apply max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain;
+    max-height: min(var(--available-height), calc(var(--visible-height) - 1rem));
+  }
+  [role="menuitem"] {
+    @apply whitespace-normal;
+  }
+  [data-slot="dialog-content"] {
+    @apply gap-4 p-4;
+  }
+  [data-slot="dialog-header"] {
+    @apply pr-10;
+  }
+  [data-slot="dialog-close"] {
+    @apply top-1 right-1;
+  }
+  .web-workspace aside {
+    @apply min-h-0 shrink-0 overflow-y-auto;
+  }
+  .web-workspace aside > [data-slot="card"] {
+    @apply min-h-72;
+  }
+  .web-drafts {
+    @apply shrink-0 whitespace-nowrap;
+  }
+  .web-drafts button {
+    @apply block max-w-[70vw] truncate;
+  }
+  .web-page .leafdown-editor {
+    @apply px-2;
+    --leafdown-page-padding: 1rem;
+  }
+  .web-page .leafdown-editor .ProseMirror {
+    @apply select-text;
+    padding-inline-start: calc(
+      var(--leafdown-fold-marker-width) + var(--leafdown-block-handle-slot) +
+        var(--leafdown-block-insertion-slot) + var(--leafdown-gutter-gap)
+    );
+    padding-inline-end: 0.75rem;
+    -webkit-user-select: text;
+  }
+}
+
+@media (width < 48rem) {
+  .web-workspace {
+    @apply gap-1 p-1;
+  }
+  .web-workspace[data-browsing="false"] > header > :is(button, .text-xs) {
+    @apply hidden;
+  }
+  .web-panes {
+    @apply grid grid-cols-1 grid-rows-1;
+  }
+  .web-panes > :is(aside, main) {
+    @apply col-start-1 row-start-1;
+  }
+  .web-workspace[data-browsing="false"] aside,
+  .web-workspace[data-browsing="true"] main,
+  body:has(.web-workspace[data-browsing="true"]) [data-leafdown-editor-overlay] {
+    @apply invisible;
+  }
+  .web-workspace aside {
+    @apply h-auto w-full gap-1;
+  }
+  .web-workspace > header {
+    @apply max-h-[35%] shrink-0 gap-1 overflow-y-auto;
+  }
+  .web-tools {
+    @apply shrink-0 justify-end gap-1 px-1 py-0.5;
+  }
+  .web-tools > span:first-of-type {
+    @apply min-w-0 flex-1;
+  }
+  .web-tools:has(button + button + button) > span:first-of-type {
+    @apply min-w-[45%];
+  }
+  .web-tools > span:not(:first-of-type) {
+    @apply text-xs text-muted-foreground;
+  }
+  .web-tools .web-action-name {
+    @apply sr-only;
+  }
+  .web-tools button:has(.web-action-name) {
+    @apply size-11 p-0;
+  }
+  .web-workspace > [role="alert"] {
+    @apply max-h-16 shrink-0 overflow-auto;
+  }
+}
+
+@media (height < 25rem) {
+  .web-workspace {
+    @apply overflow-auto;
+  }
+  .web-workspace > header {
+    @apply max-h-[30%] shrink-0 overflow-y-auto;
+  }
+  .web-panes {
+    @apply min-h-32;
+  }
+}

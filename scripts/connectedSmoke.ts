@@ -4,10 +4,18 @@ import { createHash, X509Certificate } from "node:crypto";
 import { createInterface } from "node:readline";
 import { chromium } from "playwright-core";
 
+import { exerciseMobile } from "./mobileSmoke.js";
+
 const input = createInterface({ input: process.stdin });
 const lines = input[Symbol.asyncIterator]();
-const { origin, code, certificate }: { origin: string; code: string; certificate: string } =
-  JSON.parse((await lines.next()).value ?? "");
+const {
+  origin,
+  code,
+  mobileCode,
+  certificate,
+}: { origin: string; code: string; mobileCode: string; certificate: string } = JSON.parse(
+  (await lines.next()).value ?? "",
+);
 assert.equal(new URL(origin).hostname, "127.0.0.1");
 const leaf = new X509Certificate(Buffer.from(certificate, "base64"));
 const spki = createHash("sha256")
@@ -18,6 +26,7 @@ const browser = await chromium.launch({
   args: ["--ignore-certificate-errors-spki-list=" + spki],
 });
 try {
+  await exerciseMobile(spki, origin, mobileCode);
   const page = await browser.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

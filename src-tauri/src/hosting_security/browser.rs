@@ -252,7 +252,8 @@ async fn protect_response(
         }
     }
     let bundled = request.method() == Method::GET
-        && (request.uri().path() == "/" || request.uri().path().starts_with("/assets/"));
+        && (matches!(request.uri().path(), "/" | "/sw.js")
+            || request.uri().path().starts_with("/assets/"));
     let mut response = if request.uri().authority().is_some()
         || (request.uri().path() == "/auth/session" && request.uri().query().is_some())
     {

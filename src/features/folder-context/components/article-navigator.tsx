@@ -7,6 +7,7 @@ import {
   ScissorsIcon,
   CopyIcon,
   CopyPlusIcon,
+  EllipsisIcon,
   ExternalLinkIcon,
   FilePlusIcon,
   PanelTopOpenIcon,
@@ -99,6 +100,7 @@ import {
 } from "@/lib/input";
 import {
   getPathParts,
+  getRelativePath,
   isSameOrParentPath,
   isSamePath,
   PathMap,
@@ -155,6 +157,7 @@ import { NavigatorCopyMenu, type NavigatorCopyActions } from "./navigator-copy-m
 
 const PATH_SIGNATURE_SEPARATOR = "\u0000";
 const ARTICLE_NAVIGATOR_ROW_HEIGHT = 32;
+const TOUCH_ROW_HEIGHT = 44;
 const TREE_INDENT = 16;
 const MIDDLE_MOUSE_BUTTON = 1;
 const PROGRESS_DELAY_MS = 350;
@@ -203,6 +206,8 @@ export interface ArticleNavigatorHandle {
 }
 
 interface ArticleNavigatorProps {
+  touchControls?: boolean;
+  onReturnToArticle?: () => void;
   entryMenu?: (path: string, kind: "file" | "directory" | "root") => ReactNode;
   fileBookmarkItem?: (path: string) => ReactNode;
   folderShortcutItems?: (path: string) => ReactNode;
@@ -231,6 +236,8 @@ type ArticleNavigatorEdit =
   | { kind: "rename"; entryKind: ArticleNavigatorEntryKind; name: string; path: string };
 
 export function ArticleNavigator({
+  touchControls = false,
+  onReturnToArticle,
   entryMenu,
   fileBookmarkItem,
   folderShortcutItems,
@@ -326,6 +333,13 @@ export function ArticleNavigator({
   };
   const rowIndexes = useMemo(() => getArticleNavigatorRowIndexes(rows), [rows]);
   const [selection, setSelection] = useState(() => singleSelection(null));
+  const [selecting, setSelecting] = useState(false);
+  const [inspect, setInspect] = useState(false);
+  const clearSelection = () => {
+    setSelection(singleSelection(null));
+    setSelecting(false);
+    setInspect(false);
+  };
   useEffect(
     () =>
       useArticleNavigatorStore.subscribe((state, previous) => {
@@ -379,8 +393,12 @@ export function ArticleNavigator({
     setSelection((current) => filterSelection(current, (path) => !paths.has(path)));
     setDeleted({ paths, index: rowIndexes.get(entries[0].path) ?? 0 });
   };
+  const [singleMenu, setSingleMenu] = useState(false);
   const multiple =
-    menuTarget.kind !== "root" && selection.paths.has(menuTarget.path) && selection.paths.size > 1;
+    !singleMenu &&
+    menuTarget.kind !== "root" &&
+    selection.paths.has(menuTarget.path) &&
+    selection.paths.size > 1;
   const menuEntries =
     menuTarget.kind === "root"
       ? []
@@ -677,6 +695,7 @@ export function ArticleNavigator({
 
   const handleOpenArticle = (path: string) => {
     if (activeArticlePath && isSamePath(path, activeArticlePath)) {
+      onReturnToArticle?.();
       return;
     }
 
@@ -693,6 +712,7 @@ export function ArticleNavigator({
   };
 
   const prepareRowsMenu = (event: SyntheticEvent<HTMLDivElement>) => {
+    setSingleMenu(event.target instanceof Element && !!event.target.closest("[data-entry-menu]"));
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement && document.activeElement !== document.body
         ? document.activeElement
@@ -837,6 +857,9 @@ export function ArticleNavigator({
           <NavigatorEmptyState art={<EmptyFolderArt />}>{emptyFolderMessage}</NavigatorEmptyState>
         ))}
       <ArticleNavigatorRows
+        touchControls={touchControls}
+        selecting={touchControls && selecting}
+        onClear={clearSelection}
         clipboard={clipboard}
         edit={isEditing ? edit : null}
         fileIconStyle={fileIconStyle}
@@ -944,7 +967,27 @@ export function ArticleNavigator({
           ) : (
             title
           )}
+          {touchControls && hasRows && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={selecting}
+              onClick={() => (selecting ? clearSelection() : setSelecting(true))}
+            >
+              {t(selecting ? "browser.cancel" : "articleNavigator.menu.select")}
+            </Button>
+          )}
         </CardTitle>
+        {touchControls && selection.paths.size > 0 && (
+          <div className="flex items-center justify-between">
+            <Button size="sm" variant="secondary" onClick={() => setInspect(true)}>
+              {t("browser.selected", { count: selection.paths.size })}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={clearSelection}>
+              {t("browser.clear")}
+            </Button>
+          </div>
+        )}
       </CardHeader>
 
       <CardContent className="min-h-0 flex-1 gap-2 overflow-y-auto px-3 pt-1">
@@ -1015,6 +1058,23 @@ export function ArticleNavigator({
   return (
     <ContextMenu disabled={isEditing} onOpenChange={clipboard?.setMenuOpen}>
       {card}
+      {inspect && (
+        <Dialog open onOpenChange={setInspect}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t("browser.selected", { count: selection.paths.size })}</DialogTitle>
+            </DialogHeader>
+            <ul className="grid gap-2 wrap-anywhere">
+              {Array.from(selection.paths, (path) => (
+                <li key={path}>{getRelativePath(folderContext.path, path)}</li>
+              ))}
+            </ul>
+            <Button variant="outline" onClick={clearSelection}>
+              {t("browser.clear")}
+            </Button>
+          </DialogContent>
+        </Dialog>
+      )}
       {picker && isSamePath(picker.root, folderContext.path) && (
         <CopyDestinationDialog
           folder={folderContext}
@@ -1396,6 +1456,9 @@ function NavigatorNotice({ children, icon: Icon, tone = "info" }: NavigatorNotic
 }
 
 interface ArticleNavigatorRowsProps {
+  touchControls: boolean;
+  selecting: boolean;
+  onClear: () => void;
   clipboard?: ReturnType<typeof useNavigatorClipboard>;
   onOpenAsset: (path: string) => void;
   onRename?: (row: ArticleNavigatorRow) => void;
@@ -1424,6 +1487,9 @@ interface ArticleNavigatorFocus {
 }
 
 function ArticleNavigatorRows({
+  touchControls,
+  selecting,
+  onClear,
   clipboard,
   onOpenAsset,
   edit,
@@ -1574,7 +1640,7 @@ function ArticleNavigatorRows({
     onSelectRows(rangeSelection(selection, rows, rowIndexes, focusedIndex, index, additive));
 
   const handleClick = (event: MouseEvent, index: number) => {
-    if (event.shiftKey || isPrimaryModifierEvent(event.nativeEvent)) {
+    if (selecting || event.shiftKey || isPrimaryModifierEvent(event.nativeEvent)) {
       if (event.shiftKey) selectRange(index, isPrimaryModifierEvent(event.nativeEvent));
       else onSelectRows(toggleSelection(selection, rows[index].path));
       focusRow(index);
@@ -1585,6 +1651,18 @@ function ArticleNavigatorRows({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
     if (edit || event.altKey || hasNonPrimaryModifierEvent(event.nativeEvent)) return;
+    if (selecting && hasNoShortcutModifier(event.nativeEvent)) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClear();
+        return;
+      }
+      if (event.key === " " || event.key === "Enter") {
+        event.preventDefault();
+        if (!event.repeat) onSelectRows(toggleSelection(selection, focusedRowPath));
+        return;
+      }
+    }
     const mod = isPrimaryModifierEvent(event.nativeEvent);
     const key = event.key.toLowerCase();
     if (clipboard && mod && !event.shiftKey && (key === "x" || key === "c" || key === "v")) {
@@ -1711,8 +1789,9 @@ function ArticleNavigatorRows({
   return (
     <>
       <VirtualList
+        key={touchControls ? "touch" : "standard"}
         className="min-h-16 flex-1"
-        estimateHeight={ARTICLE_NAVIGATOR_ROW_HEIGHT}
+        estimateHeight={touchControls ? TOUCH_ROW_HEIGHT : ARTICLE_NAVIGATOR_ROW_HEIGHT}
         getItemKey={(row) => row.path}
         items={rows}
         pinnedIndexes={[focusedIndex, revealRowIndex, focusRequestRowIndex, editRowIndex]}
@@ -1731,6 +1810,7 @@ function ArticleNavigatorRows({
           <VirtualListItems<ArticleNavigatorRow>>
             {(row, virtualRow, index) => (
               <ArticleNavigatorTreeItem
+                touchControls={touchControls}
                 key={row.path}
                 fileIconStyle={fileIconStyle}
                 dropTarget={
@@ -1807,6 +1887,7 @@ const registerRowElement = (
 };
 
 interface ArticleNavigatorTreeItemProps {
+  touchControls: boolean;
   cut: boolean;
   fileIconStyle: FileIconStyle;
   dropTarget: boolean;
@@ -1824,6 +1905,7 @@ interface ArticleNavigatorTreeItemProps {
 }
 
 function ArticleNavigatorTreeItem({
+  touchControls,
   cut,
   fileIconStyle,
   dropTarget,
@@ -1879,7 +1961,9 @@ function ArticleNavigatorTreeItem({
           aria-label={
             row.kind === "draft"
               ? t("articleNavigator.draftRow.label", { entryKind: row.entryKind })
-              : undefined
+              : touchControls
+                ? row.name
+                : undefined
           }
           aria-level={row.depth + 1}
           aria-posinset={row.posInSet}
@@ -1889,6 +1973,7 @@ function ArticleNavigatorTreeItem({
           className={cn(
             buttonVariants({ variant: "ghost" }),
             "active-item-marker h-8 w-full justify-start gap-1 rounded-md pr-2 text-[0.8125rem]/5 font-normal [--active-item-font-weight:var(--font-weight-normal)] hover:bg-muted/70 aria-expanded:bg-transparent aria-expanded:text-inherit dark:aria-expanded:bg-transparent",
+            touchControls && "h-11 pr-0",
             cut && "opacity-60",
             isUnsupportedFile && "text-muted-foreground hover:text-muted-foreground",
             dropTarget && "outline-2 -outline-offset-2 outline-primary outline-solid",
@@ -1940,6 +2025,23 @@ function ArticleNavigatorTreeItem({
         />
       ) : (
         <FileRowContent fileIconStyle={fileIconStyle} nameEditor={nameEditor} row={row} />
+      )}
+      {touchControls && row.kind !== "draft" && (
+        <Button
+          data-entry-menu=""
+          variant="ghost"
+          size="icon-lg"
+          className="ml-auto size-11"
+          aria-label={t("browser.actions", { name: row.name })}
+          aria-haspopup="menu"
+          tabIndex={-1}
+          onClick={(event) => {
+            event.stopPropagation();
+            openContextMenuAtElement(event.currentTarget);
+          }}
+        >
+          <EllipsisIcon />
+        </Button>
       )}
     </TooltipTrigger>
   );

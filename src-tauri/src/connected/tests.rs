@@ -149,7 +149,12 @@ fn connected_browser_smoke() {
         .unwrap();
     let mut input = process.stdin.take().unwrap();
     let mut output = BufReader::new(process.stdout.take().unwrap());
-    let setup = serde_json::json!({"origin":secure.origin(),"code":admin.test_token(Audience::Browser),"certificate":STANDARD.encode(admin.test_certificate())});
+    let setup = serde_json::json!({
+        "origin":secure.origin(),
+        "code":admin.test_token(Audience::Browser),
+        "mobileCode":admin.test_token(Audience::Browser),
+        "certificate":STANDARD.encode(admin.test_certificate())
+    });
     writeln!(input, "{setup}").unwrap();
     let mut line = String::new();
     output.read_line(&mut line).unwrap();

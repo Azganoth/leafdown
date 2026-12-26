@@ -148,6 +148,12 @@ The loopback adapter creates a new TLS 1.3 identity on each start. The certifica
 
 For another device, configure one private IPv4 address and an HTTPS DNS name. Before binding, verify the PEM chain against Windows trust for the name, check expiry and match the key to the leaf. Require TLS 1.3. For a private authority, transfer only its public root certificate through a trusted channel, compare its fingerprint with the issuer independently and install it in the intended device or browser trust store. Keep the signing key private. Confirm the client accepts the chain and exact host name without warnings before entering a credential. Fail startup if authenticated access, trusted TLS or root confinement cannot be established. No plaintext fallback or port forwarding is supported.
 
+### Browser application shell
+
+The production browser build emits a root-scoped worker and installation manifest. The worker installs the exact root HTML, entry scripts and static dependencies listed by the build as a versioned unit, without credentials or redirects. The host marks the HTML for connected startup before it reaches the cache. Both network and cached startup enter the same screen. Only exact same-origin GET URLs on the build list use this cache. Session, document, protected image and assistant requests always bypass it. Optional lazy modules may require connectivity.
+
+The previous worker stays active until its clients close. Activation removes obsolete Leafdown shell caches only. Document storage, authorization, replay and recovery remain owned by the connected session.
+
 ### Offline replay and recovery
 
 Partition the cache and pending edits by owner, connection, and root. Before reporting a pending save, persist its payload, stable operation ID, and precondition. The first offline edit uses the revision read from the service. A second save to that file records the first save as its predecessor and uses the revision returned in its acknowledgement. For a queued rename, dependent edits also use the returned path. Persist acknowledged results before removing queue entries that supply a dependency. If another client writes between the two saves, the second precondition fails and the draft stays available for recovery.

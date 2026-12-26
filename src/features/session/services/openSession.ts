@@ -1,8 +1,16 @@
 import { selectMarkdownFilePath, toSavedDocument } from "@/features/document";
-import { openFolderContext, selectFolderContextPath } from "@/features/folder-context";
-import { sessionPlatform, type Bookmark } from "@/features/storage";
+import {
+  getOpenFolderContextErrorMessage,
+  openFolderContext,
+  selectFolderContextPath,
+} from "@/features/folder-context";
+import { documentProvider, sessionPlatform, type Bookmark } from "@/features/storage";
 import { throwIfCancelled } from "@/lib/cancellation";
+import { notifyOperationFailure } from "@/lib/errors";
+import { t } from "@/lib/i18n";
 import { isSamePath } from "@/lib/path";
+import { isTaggedPayload } from "@/lib/taggedPayload";
+import { notifyError } from "@/lib/toast";
 
 import { useNamedFoldersStore } from "../stores/namedFolders";
 import { findTabByPath, useSessionStore } from "../stores/session";
@@ -36,16 +44,15 @@ export const openMarkdownFileAtPath = async (...args: Parameters<typeof openDocu
   }
 };
 /**
- * Opens the files launches asked this window to open, once persisted stores are ready: the file
- * the process started with, then those later launches route here. Each waits for the one before
- * it, since a newer open cancels one still in progress.
+ * Serialize initial and routed launches after session restoration, since a newer open
+ * cancels one still in progress.
  */
 export const openLaunchDocuments = () => {
   const opened = launchDocumentsOpened.then(async () => {
     let openedAny = false;
 
     for (const path of await sessionPlatform.takeLaunchDocumentPaths()) {
-      openedAny = (await openLaunchDocument(path)) || openedAny;
+      openedAny = (await openLaunchPath(path)) || openedAny;
     }
 
     return openedAny;
@@ -54,6 +61,35 @@ export const openLaunchDocuments = () => {
   launchDocumentsOpened = opened.catch(() => undefined);
 
   return opened;
+};
+
+const openLaunchPath = async (path: string) => {
+  if (findTabByPath(useSessionStore.getState(), path)) return openLaunchDocument(path);
+
+  try {
+    if ((await documentProvider.inspectEntry(path)) === "file") return openLaunchDocument(path);
+  } catch (error) {
+    // A missing file may still have a draft in a retained folder session.
+    if (isTaggedPayload(error, ["missingPath"])) return openLaunchDocument(path);
+
+    const title = t("session.inspectLaunchPathFailed", { path });
+    if (isTaggedPayload(error, ["invalidPath", "permissionDenied", "metadataFailed"])) {
+      notifyError({
+        title,
+        description: typeof error.message === "string" ? error.message : undefined,
+      });
+    } else {
+      notifyOperationFailure(title, error, "inspectLaunchPath");
+    }
+    return false;
+  }
+
+  try {
+    return await openFolderContextAtPath(path);
+  } catch (error) {
+    notifyError(getOpenFolderContextErrorMessage(error));
+    return false;
+  }
 };
 
 const openLaunchDocument = async (path: string) => {

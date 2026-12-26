@@ -21,9 +21,11 @@ export type ResolveMarkdownImageTargetResult =
 
 export interface FetchRemoteImageArgs {
   target: string;
+  documentPath?: string | null;
 }
 
 export type FetchRemoteImageError =
+  | { kind: "unsavedImage" }
   | { kind: "invalidTarget" }
   | { kind: "insecureScheme" }
   | { kind: "blockedDestination" }

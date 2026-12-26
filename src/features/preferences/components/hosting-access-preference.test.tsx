@@ -99,7 +99,10 @@ describe("connected folder access", () => {
     access.revoke.mockRejectedValueOnce(new Error("private detail"));
     const { user } = renderWithUser(<HostingAccessPreference access={access} />);
     await user.type(await screen.findByRole("textbox"), "Work");
+    expect(screen.queryByRole("switch", { name: /Read documents/u })).toBeNull();
+    expect(screen.getByText("Read documents, folders and images")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Desktop" }));
+    expect(screen.queryByRole("switch", { name: /Read documents/u })).toBeNull();
     await user.click(screen.getByRole("switch", { name: "Move and rename" }));
     await user.click(screen.getByRole("button", { name: "Grant access" }));
     expect(await screen.findByText("Access token")).toBeVisible();

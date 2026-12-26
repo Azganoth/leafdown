@@ -1,6 +1,6 @@
 import { $, browser, expect } from "@wdio/globals";
 import { withExecuteOptions } from "@wdio/tauri-service";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Key } from "webdriverio";
@@ -94,6 +94,9 @@ describe("desktop multiple windows", () => {
     await writeFile(dialogResponsePath, JSON.stringify(folder.path));
     await preferences.$("button=Choose folder").scrollIntoView();
     await preferences.$("button=Choose folder").click();
+    const allowWrite = $("aria/Allow creating and editing");
+    await allowWrite.scrollIntoView();
+    await allowWrite.click();
     await preferences.$("button=Start hosting").scrollIntoView();
     await preferences.$("button=Start hosting").click();
     await expect(preferences.$("button=Stop hosting")).toExist();
@@ -116,8 +119,6 @@ describe("desktop multiple windows", () => {
     await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2);
     const connected = (await browser.getWindowHandles()).find((handle) => handle !== mainWindow)!;
     await browser.switchToWindow(connected);
-    await $('input[type="url"]').setValue(address!);
-    await $('input[name="certificate"]').waitForDisplayed();
     const labels = await browser.tauri.execute(
       async ({ core }) => (await core.invoke("plugin:window|get_all_windows")) as string[],
     );
@@ -125,30 +126,50 @@ describe("desktop multiple windows", () => {
     if (!windowLabel) throw new Error("Missing connected window");
     // Direct evaluation targets the main WebView even after WebDriver switches windows.
     // Fill the form in the connected WebView to keep the credential out of driver logs.
-    await browser.tauri.execute(async ({ core }) => {
-      const summary = (await core.invoke("hosting_access")) as {
-        host: string;
-        roots: { id: string }[];
-        certificate: string;
-      };
-      const grant = (await core.invoke("grant_hosting_access", {
-        request: {
-          host: summary.host,
-          root: summary.roots[0].id,
-          name: "Desktop test",
-          client: "desktop",
-          permissions: { read: true, write: false, moveEntries: false, delete: false },
+    const connectDesktop = async (write: boolean) => {
+      await $('input[type="url"]').setValue(address!);
+      await $('input[name="certificate"]').waitForDisplayed();
+      await browser.tauri.execute(
+        async ({ core }, writable: boolean) => {
+          const summary = (await core.invoke("hosting_access")) as {
+            host: string;
+            roots: { id: string }[];
+            certificate: string;
+          };
+          const grant = (await core.invoke("grant_hosting_access", {
+            request: {
+              host: summary.host,
+              root: summary.roots[0].id,
+              name: "Desktop test",
+              client: "desktop",
+              permissions: { read: true, write: writable, moveEntries: false, delete: false },
+            },
+          })) as { credential: string };
+          document.querySelector<HTMLInputElement>("input[name=certificate]")!.value =
+            summary.certificate;
+          document.querySelector<HTMLInputElement>("input[name=token]")!.value = grant.credential;
         },
-      })) as { credential: string };
-      document.querySelector<HTMLInputElement>("input[name=certificate]")!.value =
-        summary.certificate;
-      document.querySelector<HTMLInputElement>("input[name=token]")!.value = grant.credential;
-    }, withExecuteOptions({ windowLabel }));
-    await $("button=Connect").click();
-    await expect($("button=Disconnect")).toBeDisplayed();
-    await $(`aria/${folder.initialFileName}`).click();
-    await expect($(".ProseMirror")).toHaveText(expect.stringContaining(folder.initialMarker));
+        withExecuteOptions({ windowLabel }),
+        write,
+      );
+      await $("button=Connect").click();
+      await expect($("button=Disconnect")).toBeDisplayed();
+      await $(`aria/${folder.initialFileName}`).click();
+      await expect($(".ProseMirror")).toHaveText(expect.stringContaining(folder.initialMarker));
+    };
+    await connectDesktop(false);
     await expect($("button=Save")).not.toExist();
+    await $("button=Disconnect").click();
+    await connectDesktop(true);
+    const writing = $(".web-page .ProseMirror[contenteditable=true]");
+    await writing.click();
+    await writing.addValue("Connected edit");
+    await expect(writing).toHaveText(expect.stringContaining("Connected edit"));
+    await $("button=Save").click();
+    await browser.waitUntil(async () =>
+      (await readFile(folder.initialFilePath, "utf8")).includes("Connected edit"),
+    );
+    await expect($("button=Save")).not.toBeEnabled();
     await browser.tauri.execute(
       ({ core }, label: string) => core.invoke("plugin:window|close", { label }),
       windowLabel,

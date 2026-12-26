@@ -19,7 +19,7 @@ const SECURE_SCHEME: &str = "https";
 const MAX_REDIRECTS: usize = 5;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+pub(crate) const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES: &str = "image/png,image/jpeg,image/gif,image/webp";
 const USER_AGENT: &str = concat!("Leafdown/", env!("CARGO_PKG_VERSION"));
 
@@ -169,7 +169,7 @@ fn validate_literal_address(url: &Url) -> Result<(), FetchRemoteImageError> {
     }
 }
 
-async fn fetch_image_bytes(
+pub(crate) async fn fetch_image_bytes(
     target: &str,
     policy: &FetchPolicy,
 ) -> Result<Vec<u8>, FetchRemoteImageError> {

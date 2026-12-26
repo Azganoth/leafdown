@@ -51,13 +51,15 @@ export const relativePath = (root: string, path: string) => {
 
 export const linkedPath = (
   root: string,
-  { documentPath, target }: ResolveMarkdownLinkTargetArgs,
+  { documentPath, target }: Pick<ResolveMarkdownLinkTargetArgs, "documentPath" | "target">,
+  literal = false,
 ) => {
   if (!documentPath || !documentPath.startsWith(root + "/")) return null;
   const segments = documentPath.slice(root.length + 1).split("/");
   segments.pop();
   try {
-    const destination = decodeURIComponent(target.split(/[?#]/u)[0]);
+    const path = target.split(/[?#]/u)[0];
+    const destination = literal ? path : decodeURIComponent(path);
     for (const part of destination.split("/")) {
       if (part === ".") continue;
       if (part === "..") {

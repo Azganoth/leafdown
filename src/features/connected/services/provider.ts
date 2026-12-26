@@ -1,4 +1,4 @@
-import { browserProvider } from "@/features/browser";
+import { browserFiles, browserProvider } from "@/features/browser";
 import {
   MARKDOWN_FILE_EXTENSIONS,
   type ArticleTreeNode,
@@ -6,6 +6,8 @@ import {
   type ConnectedResponse,
   type ConnectedTransport,
   type DocumentProvider,
+  type FilePlatform,
+  type FetchRemoteImageError,
   type OpenMarkdownFileResult,
   type ResolveMarkdownLinkTargetArgs,
   type ResolveMarkdownLinkTargetResult,
@@ -60,8 +62,11 @@ export const connectProvider = (
     );
   };
 
+  let paired = new Set<string>();
   const open = async (path: string): Promise<ConnectedDocument> => {
     const response = await call({ kind: "documents", path, method: "GET" });
+    if (response.paired) paired.add(path);
+    else paired.delete(path);
     return {
       path,
       parentFolderPath: parent(path),
@@ -99,11 +104,12 @@ export const connectProvider = (
   const scan = async (): Promise<ScanMarkdownFolderResult> => {
     const seen = new Map<string, boolean>();
     const revisions = new Map<string, string>();
+    const companions = new Set<string>();
     const walk = async (path: string, depth: number): Promise<ArticleTreeNode[]> => {
       if (depth > 64) throw new ConnectionError("large");
       const response = await call({ kind: "directories", path, method: "GET" });
       if (response.revision) revisions.set(path, tag(response));
-      const children: { path: string; directory: boolean }[] = JSON.parse(
+      const children: { path: string; directory: boolean; paired?: boolean }[] = JSON.parse(
         new TextDecoder().decode(response.body),
       );
       if (!Array.isArray(children)) throw new ConnectionError("invalid");
@@ -120,6 +126,7 @@ export const connectProvider = (
           throw new ConnectionError("invalid");
         if (seen.size >= MAX_ENTRIES) throw new ConnectionError("large");
         seen.set(next, child.directory);
+        if (child.paired) companions.add(next);
         nodes.push(
           child.directory
             ? { kind: "directory", name, path: next, children: await walk(next, depth + 1) }
@@ -133,6 +140,7 @@ export const connectProvider = (
       );
     };
     const children = await walk(root, 0);
+    paired = companions;
     entries = seen;
     directories = revisions;
     return {
@@ -147,17 +155,19 @@ export const connectProvider = (
     args: ResolveMarkdownLinkTargetArgs,
     wiki = false,
   ): Promise<ResolveMarkdownLinkTargetResult> => {
-    let path = linkedPath(root, args);
-    if (!path) return { kind: "unsupportedTarget" };
-    if (wiki && !entries.has(path)) {
-      path =
-        MARKDOWN_FILE_EXTENSIONS.map((ext) => path + "." + ext).find(
+    const literal = linkedPath(root, args, true);
+    const decoded = linkedPath(root, args);
+    for (const path of new Set([literal, decoded])) {
+      if (!path) continue;
+      if (entries.get(path) === false) return { kind: "localMarkdown", path };
+      if (wiki && !entries.has(path)) {
+        const match = MARKDOWN_FILE_EXTENSIONS.map((ext) => path + "." + ext).find(
           (p) => entries.get(p) === false,
-        ) ?? path;
+        );
+        if (match) return { kind: "localMarkdown", path: match };
+      }
     }
-    return entries.get(path) === false
-      ? { kind: "localMarkdown", path }
-      : { kind: "missing", path };
+    return decoded ? { kind: "missing", path: decoded } : { kind: "unsupportedTarget" };
   };
   const create = async (path: string, directory: boolean) => {
     await call({
@@ -188,6 +198,32 @@ export const connectProvider = (
       destination,
     });
     return !directory && destination !== undefined ? tag(result) : null;
+  };
+  const files: FilePlatform = {
+    ...browserFiles,
+    async fetchRemoteImage({ target, documentPath }) {
+      if (!documentPath || !cache.online || !permissions.read) throw { kind: "network" };
+      const path = relative(documentPath);
+      const reply = await transport
+        .request({
+          kind: "remote-images",
+          method: "POST",
+          path,
+          body: new TextEncoder().encode(target),
+        })
+        .catch(() => {
+          throw { kind: "network" };
+        });
+      if (reply.status === 200) return reply.body.buffer;
+      const errors: Record<number, FetchRemoteImageError> = {
+        403: { kind: "blockedDestination" },
+        413: { kind: "tooLarge" },
+        415: { kind: "unsupportedType" },
+        422: { kind: "unsavedImage" },
+        504: { kind: "timeout" },
+      };
+      throw errors[reply.status] ?? { kind: "network" };
+    },
   };
   const provider: DocumentProvider = {
     ...browserProvider,
@@ -228,6 +264,11 @@ export const connectProvider = (
     resolveMarkdownLinkTarget: (args) => link(args),
     resolveWikiLinkTarget: (args) => link(args, true),
     async resolveMarkdownImageTarget(args) {
+      if (/^(?:https?:|\/\/)/iu.test(args.target)) {
+        const url = URL.parse(args.target);
+        const host = url?.protocol === "https:" && !url.username && !url.password ? url.host : null;
+        return { kind: "remoteBlocked", host };
+      }
       const path = linkedPath(root, args);
       return path && /\.(png|jpe?g|webp)$/iu.test(path)
         ? { kind: "renderable", path }
@@ -250,6 +291,7 @@ export const connectProvider = (
     root,
     relative,
     provider,
+    files,
     access,
     transport,
     open,
@@ -270,6 +312,7 @@ export const connectProvider = (
     create,
     version,
     organize,
+    isPaired: (path: string) => paired.has(path),
     canOrganize: (path: string, directory: boolean) => !directory || directories.has(path),
     articles: () =>
       Array.from(entries)
@@ -280,7 +323,7 @@ export const connectProvider = (
 export type ConnectedFolder = ReturnType<typeof connectProvider>;
 
 export const offlineProvider = (copy: OfflineCopy) => {
-  const { origin, name, root, write } = copy.data;
+  const { origin, name, root } = copy.data;
   const connection = connectProvider(
     {
       origin,
@@ -292,7 +335,7 @@ export const offlineProvider = (copy: OfflineCopy) => {
     {
       root,
       name,
-      permissions: { read: true, write, moveEntries: false, delete: false },
+      permissions: { read: true, write: copy.requiresWrite, moveEntries: false, delete: false },
       expiresAt: 0,
     },
     true,

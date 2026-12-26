@@ -1,7 +1,8 @@
+import { readImageDestinations } from "@/features/editor";
 import type { ConnectedResponse, ScanMarkdownFolderResult } from "@/features/storage";
 import { encodeBase64 } from "@/lib/base64";
 
-import { encodeMarkdown, relativePath } from "./markdown";
+import { encodeMarkdown, linkedPath, relativePath } from "./markdown";
 import type { ConnectedDocument, ConnectedFolder } from "./provider";
 import { ConnectionError, connectionError, type Access } from "./transport";
 
@@ -60,10 +61,16 @@ export const offlineData = (
 
 const cached = (base: ConnectedDocument): CachedDocument => ({ base, assets: {}, edits: [] });
 
-const imageChecks = (root: string, assets: CachedDocument["assets"]) => {
-  const checks = Object.entries(assets).map(([path, asset]) => [
+const imageChecks = (root: string, doc: CachedDocument, content: string) => {
+  if (!Object.keys(doc.assets).length) return;
+  const paths = new Set<string>();
+  for (const target of readImageDestinations(content)) {
+    const path = linkedPath("/" + root, { documentPath: doc.base.path, target });
+    if (path && doc.assets[path]) paths.add(path);
+  }
+  const checks = Array.from(paths, (path) => [
     relativePath("/" + root, path),
-    asset.revision,
+    doc.assets[path].revision,
   ]);
   if (!checks.length) return;
   const encoded = encodeBase64(new TextEncoder().encode(JSON.stringify(checks)));
@@ -102,9 +109,16 @@ export class OfflineCopy {
     return write;
   }
 
-  listing(folder: ScanMarkdownFolderResult) {
+  get requiresWrite() {
+    return (
+      this.data.write || Object.values(this.data.documents).some((doc) => doc.edits.length > 0)
+    );
+  }
+
+  listing(folder: ScanMarkdownFolderResult, write = this.data.write) {
     return this.update((next) => {
       next.folder = folder;
+      next.write = write;
     });
   }
 
@@ -178,7 +192,7 @@ export class OfflineCopy {
         order: ++next.sequence,
         content,
         ...(predecessor ? { after: predecessor.id } : { expected: base.fingerprint }),
-        assets: imageChecks(next.root, doc.assets),
+        assets: imageChecks(next.root, doc, content),
       };
       next.documents[base.path] = { ...doc, edits: [...doc.edits, edit] };
     });

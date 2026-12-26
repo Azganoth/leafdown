@@ -1,4 +1,7 @@
+import type { EditorView } from "@milkdown/kit/prose/view";
+
 import {
+  supportsNativeFiles,
   documentProvider,
   filePlatform,
   type ResolveMarkdownLinkTargetResult,
@@ -9,6 +12,46 @@ import { t } from "@/lib/i18n";
 import { notifyWarning } from "@/lib/toast";
 
 import type { MarkdownReferenceContext } from "./markdownReferences";
+
+const TAP_DURATION_MS = 450;
+const TAP_DISTANCE = 10;
+
+export const touchLinkHandlers = <T>(
+  resolve: (view: EditorView, target: EventTarget | null) => T | null,
+  activate: (view: EditorView, link: T) => void,
+) => {
+  let start: { x: number; y: number; time: number; target: EventTarget | null } | undefined;
+  return {
+    touchstart(view: EditorView, event: TouchEvent) {
+      const touch = event.touches[0];
+      start =
+        !supportsNativeFiles() && event.touches.length === 1 && resolve(view, event.target)
+          ? { x: touch.clientX, y: touch.clientY, time: event.timeStamp, target: event.target }
+          : undefined;
+      return false;
+    },
+    touchend(view: EditorView, event: TouchEvent) {
+      const tap = start;
+      start = undefined;
+      const touch = event.changedTouches[0];
+      if (
+        !tap ||
+        !touch ||
+        !event.cancelable ||
+        event.touches.length ||
+        tap.target !== event.target ||
+        event.timeStamp - tap.time > TAP_DURATION_MS ||
+        Math.hypot(touch.clientX - tap.x, touch.clientY - tap.y) > TAP_DISTANCE
+      )
+        return false;
+      const link = resolve(view, event.target);
+      if (!link) return false;
+      event.preventDefault();
+      activate(view, link);
+      return true;
+    },
+  };
+};
 
 export interface MarkdownLinkContext extends MarkdownReferenceContext {
   onOpenMarkdownPath: (path: string, heading?: string) => boolean | Promise<boolean>;

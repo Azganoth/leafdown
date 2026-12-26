@@ -13,7 +13,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Install Leafdown Web from a supported browser, reopen its application shell offline, and use touch controls to select entries and choose a destination on phones and tablets.
 - Try Leafdown in a standalone browser build with two editable Markdown examples. Copy your Markdown before reloading to keep changes.
 - Give a local AI assistant read-only access to a chosen Markdown folder on Windows through MCP. On supported NTFS drives, separately allow new files, updates, or organization into folders.
-- On Windows, share a folder over HTTPS from Preferences > Files. Hosting starts off and defaults to this computer. Configure a trusted certificate to allow other devices on a private network. Grant clients separate read, write, move and delete permissions and revoke them individually.
+- On Windows, share a folder over HTTPS from Preferences > Files. Hosting starts off and defaults to this computer. Configure a trusted certificate to allow other devices on a private network. Give clients read access and optionally allow edits, moves or deletion. Revoke clients individually.
 - Connect from Windows or pair a browser to edit a shared folder. Review conflicting saves without losing your draft. Move a document with its verified drawing and keep authored links unchanged.
 - View valid YAML, TOML, and JSON frontmatter in a collapsible Properties section. Click values to edit them in place, manage list entries, or open the editable source. Property edits preserve the surrounding authored text.
 - Drag files and folders within the article navigator to move them. Hold `Ctrl` to copy them. Hover over a folder to expand it or near the edge of the list to scroll.
@@ -44,6 +44,9 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Fixed
 
+- Keep connected drafts editable alongside conflicts on short screens, preserve undo when switching drafts, and follow document links by touch. Links to filenames containing literal percent escapes now open the intended document.
+- Keep renewed write access when reopening an offline copy. Removing an image reference stops subsequent edits from depending on that image.
+- Hide permanent deletion for documents with drawings. Load external HTTPS images on request after saving their links.
 - Keep list edits when closing Preferences with `Escape` and start each section at the top.
 - Keep Find and Replace usable in narrow panes, focus the correct field when expanding Replace and show matches clearly in code and links.
 - Prevent Copy to and Move to from using a destination hidden by the search filter.

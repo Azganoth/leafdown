@@ -4,7 +4,11 @@ import { $prose } from "@milkdown/kit/utils";
 
 import { hasPointerCoordinates, isPrimaryModifierEvent } from "@/lib/input";
 
-import { activateMarkdownLink, type MarkdownLinkContext } from "../utils/linkActivation";
+import {
+  activateMarkdownLink,
+  touchLinkHandlers,
+  type MarkdownLinkContext,
+} from "../utils/linkActivation";
 import { EMPTY_MARKDOWN_REFERENCE_CONTEXT } from "../utils/markdownReferences";
 import { getRenderedLinkAtTarget, getRenderedLinkTextRange } from "../utils/renderedLinks";
 
@@ -54,6 +58,9 @@ export const createLeafdownLinkActivationPlugin = (
         key: leafdownLinkActivationPluginKey,
         props: {
           handleDOMEvents: {
+            ...touchLinkHandlers(getRenderedLinkAtTarget, (_, link) => {
+              void activateMarkdownLink({ ...getLinkContext(), target: link.target });
+            }),
             // The native caret would enter the link on mousedown, and its source projection would
             // replace the rendered target before click.
             mousedown: (view, event) => {

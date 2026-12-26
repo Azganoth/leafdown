@@ -18,7 +18,8 @@
 }
 
 .web-workspace {
-  @apply h-full;
+  @apply h-full overflow-auto;
+  container-type: size;
 }
 
 .web-page {
@@ -88,6 +89,10 @@
     @apply gap-1 p-1;
   }
   .web-workspace[data-browsing="false"]
+    .web-status
+    > header
+    > :is(.web-connection-action, .text-xs),
+  .web-workspace[data-browsing="false"]
     > header
     > :is(button:not([aria-haspopup="dialog"]), .text-xs) {
     @apply hidden;
@@ -106,8 +111,15 @@
   .web-workspace aside {
     @apply h-auto w-full gap-1;
   }
-  .web-workspace > header {
+  .web-workspace > header,
+  .web-status {
     @apply max-h-[35%] shrink-0 gap-1 overflow-y-auto;
+  }
+  .web-status {
+    @apply grid auto-rows-max grid-cols-1;
+  }
+  .web-status > header {
+    @apply gap-1;
   }
   .web-tools {
     @apply shrink-0 justify-end gap-1 px-1 py-0.5;
@@ -127,17 +139,41 @@
   .web-tools button:has(.web-action-name) {
     @apply size-11 p-0;
   }
-  .web-workspace > [role="alert"] {
+  .web-status > [role="alert"] {
     @apply max-h-16 shrink-0 overflow-auto;
   }
 }
 
-@media (height < 25rem) {
-  .web-workspace {
-    @apply overflow-auto;
-  }
-  .web-workspace > header {
+@container (height < 25rem) {
+  .web-workspace > header,
+  .web-status {
     @apply max-h-[30%] shrink-0 overflow-y-auto;
+  }
+  .web-status {
+    @apply grid auto-rows-max grid-cols-1 gap-1;
+  }
+  .web-tools {
+    @apply shrink-0 flex-nowrap justify-start gap-1 overflow-x-auto px-1 py-0.5 whitespace-nowrap;
+  }
+  .web-tools > span:first-of-type,
+  .web-tools:has(button + button + button) > span:first-of-type {
+    @apply min-w-0;
+  }
+  .web-tools .web-copy-name {
+    @apply sr-only;
+  }
+  .web-tools .web-copy-icon {
+    @apply block;
+  }
+  .web-tools button:has(.web-copy-icon) {
+    @apply size-11 p-0;
+  }
+  .web-tools > span:not(:first-of-type) {
+    @apply truncate;
+  }
+  .web-comparison {
+    @apply shrink-0 px-2 py-1;
+    max-height: min(40%, max(2.75rem, 100% - 8rem));
   }
   .web-panes {
     @apply min-h-32;

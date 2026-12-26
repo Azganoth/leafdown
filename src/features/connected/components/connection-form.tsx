@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { browserFiles, browserSessions } from "@/features/browser";
+import { browserSessions } from "@/features/browser";
 import {
   installStorage,
   type DesktopConnection,
@@ -70,7 +70,7 @@ export function ConnectionForm({ desktop, onConnected, resume }: Props) {
       if (selected) {
         const copy = new OfflineCopy(await openStorage(selected, passphrase));
         const connection = offlineProvider(copy);
-        installStorage(connection.provider, browserFiles, browserSessions);
+        installStorage(connection.provider, connection.files, browserSessions);
         onConnected(connection, copy.data.folder);
         return;
       }
@@ -85,7 +85,7 @@ export function ConnectionForm({ desktop, onConnected, resume }: Props) {
       if ((keep || resume) && access.offlineVersion !== 1) throw new ConnectionError("unsupported");
       if (resume) {
         resume.check(transport.origin, access.root);
-        if (resume.data.write && !access.permissions.write) throw new ConnectionError("denied");
+        if (resume.requiresWrite && !access.permissions.write) throw new ConnectionError("denied");
       }
       const folder = await connection.scan();
       if (keep) {
@@ -98,7 +98,7 @@ export function ConnectionForm({ desktop, onConnected, resume }: Props) {
         await transport.disconnect().catch(() => {});
         return;
       }
-      installStorage(connection.provider, browserFiles, browserSessions);
+      if (!resume) installStorage(connection.provider, connection.files, browserSessions);
       onConnected(connection, folder);
     } catch (failure) {
       setError(connectionError(failure).reason);

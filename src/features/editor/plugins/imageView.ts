@@ -262,7 +262,10 @@ class LeafdownImageNodeView implements NodeView {
 
     try {
       const bytes = await raceWithCancellation(loadCancellation.token, () =>
-        filePlatform.fetchRemoteImage({ target }),
+        filePlatform.fetchRemoteImage({
+          target,
+          documentPath: this.getMarkdownReferenceContext().documentPath,
+        }),
       );
 
       if (this.remoteImageLoadCancellation.value !== loadCancellation) {

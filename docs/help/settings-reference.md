@@ -60,7 +60,7 @@ In **Preferences > Files**, scroll to **Document hosting** on Windows. Choose a 
 
 Only this computer can connect by default. To share on a private network, enable **Allow other devices on a private network** before starting. Enter the host's DNS name, private IPv4 address and port. Choose a trusted PEM certificate chain for that name and the matching private key outside the shared folder. Keep the key on the host. Check that the client trusts the certificate and the address matches exactly. Stop if there is a certificate warning.
 
-Under **Connected folder access**, check the folder and name the client. Start with read access and turn on only the operations it needs. Choose **Grant access**. The credential appears once. Keep it out of links and documents. Choose **Revoke** to disconnect that client. Grants last up to 24 hours and end when hosting stops or the certificate expires.
+Under **Connected folder access**, check the folder and name the client. Browser and Desktop clients can read the folder. Turn on only the additional operations they need. Choose **Grant access**. The credential appears once. Keep it out of links and documents. Choose **Revoke** to disconnect that client. Grants last up to 24 hours and end when hosting stops or the certificate expires.
 
 For an assistant that supports Streamable HTTP and OAuth client credentials, choose **Assistant**. It can search and read saved Markdown. Turn on **Create, copy and edit documents and create folders** only if you want it to change files. Enter the MCP endpoint, client ID and client secret in the assistant's connection settings. Use the displayed HTTPS origin as the issuer. Choose **Hide credential** when finished. Assistants cannot move or delete files.
 
@@ -72,9 +72,11 @@ On Windows, use **Preferences > Files > Connect to another host**. Enter the API
 
 Use **Save** to send your changes to the host. **Refresh access** checks for other edits. Right-click an entry to see available actions. Use paths such as `Notes/Trip.md` inside the shared folder. Moving a document leaves links unchanged. If another client changed the file, compare the new text with your draft or use **Save as new file**. Unsaved drafts last only in this window.
 
-Select **Keep an offline copy on this device** when connecting to keep opened documents and loaded images. Choose a local name and a separate passphrase you can remember. The passphrase cannot be reset. Choose **Save** and wait for **Saved on this device** or **Synced** before closing.
+Switching documents keeps your draft and its undo history in the current window. On touch screens, tap a Markdown or wiki link to follow it. To view an external HTTPS image, save the document and choose **Load image**. The computer hosting the folder requests the image.
 
-After a restart, choose your copy on the connection screen and enter its passphrase. **Open offline copy** lets you edit saved documents without contacting the host. **Reconnect** with a new grant for the same address and folder to send pending saves. If the file moved or changed, select your draft above the navigator. **Export draft** keeps a separate Markdown file even if access ends. Browser storage can be cleared, so keep a separate copy of important edits.
+Select **Keep an offline copy on this device** when connecting to keep opened documents and loaded images from the folder. Choose a local name and a separate passphrase you can remember. The passphrase cannot be reset. Choose **Save** and wait for **Saved on this device** or **Synced** before closing.
+
+After a restart, choose your copy on the connection screen and enter its passphrase. **Open offline copy** lets you edit saved documents without contacting the host. **Reconnect** with a new grant for the same address and folder to send pending saves. Once you connect with write access, use a writable grant to reconnect. If the file moved or changed, select your draft above the navigator. **Export draft** keeps a separate Markdown file even if access ends. Browser storage can be cleared, so keep a separate copy of important edits.
 
 ## Editor
 

@@ -71,6 +71,14 @@ async fn desktop_validates_transport_and_carries_drawing_in_a_conditional_move()
     let bytes=br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"one.md","frames":[],"objects":[],"assets":[]}"#;
     dir.write_file_with_content("one.md.drawing.json", bytes);
     dir.create_directory("sub");
+    let entries = first.send(get("directories", "")).await.unwrap();
+    let listing: Vec<serde_json::Value> =
+        serde_json::from_slice(&STANDARD.decode(entries.body).unwrap()).unwrap();
+    assert!(
+        listing
+            .iter()
+            .any(|entry| entry["path"] == "one.md" && entry["paired"] == true)
+    );
     let doc = first.send(get("documents", "one.md")).await.unwrap();
     assert!(doc.paired);
     let move_to = |revision| Request {
@@ -122,6 +130,32 @@ async fn desktop_validates_transport_and_carries_drawing_in_a_conditional_move()
     );
     shutdown();
     assert!(second.send(get("documents", "sub/two.md")).await.is_err());
+}
+
+#[tokio::test]
+async fn remote_images_require_a_saved_image_in_the_granted_document_and_a_public_destination() {
+    let dir = TestDirectory::new("connected-remote-image");
+    let admin = HostingSecurity::default();
+    let (secure, id, _, _, shutdown) =
+        security_fixture(Root::new(dir.path.clone()).unwrap(), &admin);
+    let client = desktop(&admin, format!("{}/api/v1/{id}", secure.origin()));
+    dir.write_file_with_content("one.md", "![test][id]\n\n[id]: https://127.0.0.1/test.png\n\n[link](https://example.test/other.png)\n\n`![code](https://example.test/code.png)`\n");
+    let load = |path, target| Request {
+        method: "POST".into(),
+        body: Some(STANDARD.encode(target)),
+        ..get("remote-images", path)
+    };
+    for (path, target, code) in [
+        ("one.md", "https://127.0.0.1/test.png", 403),
+        ("one.md", "https://example.test/other.png", 422),
+        ("one.md", "https://example.test/code.png", 422),
+        ("one.md", "https://example.test/new.png", 422),
+        ("../one.md", "https://example.test/new.png", 403),
+        ("missing.md", "https://example.test/new.png", 404),
+    ] {
+        assert_eq!(client.send(load(path, target)).await.unwrap().status, code);
+    }
+    shutdown();
 }
 
 #[tokio::test]
@@ -218,6 +252,13 @@ fn connected_browser_smoke() {
     let move_path = "Field notes and observations before the move.md";
     dir.write_file_with_content(move_path, "# Move\n");
     dir.write_file_with_content("Pair.md", "# Pair\n");
+    dir.write_file_with_content("Conflict.md", "# Conflict test\n\nStart\n");
+    dir.write_file_with_content("A%20B.md", "# Percent\n");
+    dir.write_file_with_content("A B.md", "# Space\n");
+    dir.write_file_with_content(
+        "Links.md",
+        "# Links\n\n[Literal](A%20B.md)\n\n[[A%20B.md]]\n\n![Remote](https://127.0.0.1/test.png)\n",
+    );
     dir.write_file_with_content("Welcome.md", "# Welcome\n\n[Notes](sub/Notes.md)\n");
     dir.write_file_with_content(
         "sub/Notes.md",
@@ -252,11 +293,35 @@ fn connected_browser_smoke() {
     writeln!(input, "{setup}").unwrap();
     let mut line = String::new();
     output.read_line(&mut line).unwrap();
+    assert_eq!(line.trim(), "mobile");
+    tauri::async_runtime::block_on(async {
+        let doc = client.send(get("documents", "Conflict.md")).await.unwrap();
+        let published = client
+            .send(Request {
+                method: "PUT".into(),
+                revision: doc.revision,
+                body: Some(STANDARD.encode("From Desktop")),
+                ..get("documents", "Conflict.md")
+            })
+            .await
+            .unwrap();
+        assert_eq!(published.status, 204);
+    });
+    writeln!(input, "mobile updated").unwrap();
+    line.clear();
+    output.read_line(&mut line).unwrap();
     assert_eq!(line.trim(), "saved");
+    assert_eq!(fs::read(dir.path("Conflict.md")).unwrap(), b"From Desktop");
+    assert!(
+        fs::read_to_string(dir.path("Recovered.md"))
+            .unwrap()
+            .contains("Mobile draft!")
+    );
     if std::env::var("LEAFDOWN_TEST_OFFLINE").as_deref() == Ok("1") {
         let mobile = fs::read_to_string(dir.path("Welcome.md")).unwrap();
         assert!(mobile.contains("keep me"));
         assert!(mobile.contains("Last line"));
+        assert_eq!(mobile.matches("After restart").count(), 1);
     }
     tauri::async_runtime::block_on(async {
         let seen = client.send(get("documents", "sub/Notes.md")).await.unwrap();

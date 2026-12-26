@@ -1,5 +1,5 @@
 export interface ConnectedRequest {
-  kind: "documents" | "directories" | "assets" | "session";
+  kind: "documents" | "directories" | "assets" | "remote-images" | "session";
   method: "GET" | "PUT" | "POST" | "DELETE";
   path: string;
   destination?: string;

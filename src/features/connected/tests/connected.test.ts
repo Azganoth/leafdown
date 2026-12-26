@@ -51,7 +51,11 @@ const setup = async (grant = access) => {
       );
     return reply("saved\r\n");
   });
-  const transport = { request, origin, disconnect: vi.fn() };
+  const transport = {
+    request,
+    origin,
+    disconnect: vi.fn<ConnectedTransport["disconnect"]>().mockResolvedValue(undefined),
+  };
   const connected = connectProvider(transport, grant);
   const folder = await connected.scan();
   const session = new ConnectedSession(connected, folder);
@@ -122,6 +126,87 @@ describe("connected documents", () => {
     await expect(connected.organize(path, false, first, root + "/../other.md")).rejects.toThrow(
       "invalid",
     );
+  });
+
+  it("prefers a literal percent filename in both link syntaxes and falls back to a decoded match", async () => {
+    const { connected, provider, request } = await setup();
+    const args = { allowOutsideFolder: false, documentPath: second, folderContextPath: root };
+    const files = ["A%20B.md", "A B.md", "100%.md", "C D.md"].map((name) => ({
+      path: name,
+      directory: false,
+    }));
+    request.mockResolvedValueOnce(reply(JSON.stringify(files)));
+    await connected.scan();
+    for (const resolve of [provider.resolveMarkdownLinkTarget, provider.resolveWikiLinkTarget]) {
+      for (const [target, file] of [
+        ["A%20B.md", "A%20B.md"],
+        ["A B.md", "A B.md"],
+        ["100%.md", "100%.md"],
+        ["C%20D.md", "C D.md"],
+      ]) {
+        await expect(resolve({ ...args, target })).resolves.toEqual({
+          kind: "localMarkdown",
+          path: root + "/" + file,
+        });
+      }
+    }
+    await expect(
+      provider.resolveWikiLinkTarget({ ...args, target: "A%20B" }),
+    ).resolves.toMatchObject({ path: root + "/A%20B.md" });
+  });
+
+  it("shows paired capabilities from the listing before opening the document", async () => {
+    const { connected, request, session } = await setup();
+    request.mockResolvedValueOnce(
+      reply(JSON.stringify([{ path: "Two words.md", directory: false, paired: true }])),
+    );
+    await connected.scan();
+    expect(connected.isPaired(second)).toBe(true);
+    request.mockResolvedValueOnce({ ...reply("paired"), paired: true });
+    await session.open(second);
+    await session.open(path);
+    expect(connected.isPaired(second)).toBe(true);
+  });
+
+  it("only requests external image bytes on demand and within the document grant", async () => {
+    const { connected, request, provider } = await setup({
+      ...access,
+      permissions: { ...access.permissions, write: false, moveEntries: false },
+    });
+    request.mockClear();
+    const target = "https://images.example.test/map.png";
+    const args = { target, documentPath: path, folderContextPath: root, allowOutsideFolder: false };
+    await expect(provider.resolveMarkdownImageTarget(args)).resolves.toEqual({
+      kind: "remoteBlocked",
+      host: "images.example.test",
+    });
+    for (const url of [
+      "http://example.test/map.png",
+      "//example.test/map.png",
+      "https://user@example.test/map.png",
+    ]) {
+      await expect(provider.resolveMarkdownImageTarget({ ...args, target: url })).resolves.toEqual({
+        kind: "remoteBlocked",
+        host: null,
+      });
+    }
+    expect(request).not.toHaveBeenCalled();
+    request.mockResolvedValueOnce(reply("image"));
+    const data = await connected.files.fetchRemoteImage(args);
+    expect(new TextDecoder().decode(data)).toBe("image");
+    expect(request).toHaveBeenCalledWith({
+      kind: "remote-images",
+      method: "POST",
+      path: "notes/One.md",
+      body: new TextEncoder().encode(target),
+    });
+    request.mockResolvedValueOnce(reply("", null, 422));
+    await expect(connected.files.fetchRemoteImage(args)).rejects.toMatchObject({
+      kind: "unsavedImage",
+    });
+    connected.cache.online = false;
+    await expect(connected.files.fetchRemoteImage(args)).rejects.toMatchObject({ kind: "network" });
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -314,10 +399,10 @@ describe("connected documents", () => {
   });
 });
 
-const offlineSetup = async () => {
-  const setupState = await setup();
+const offlineSetup = async (initial = access) => {
+  const setupState = await setup(initial);
   const { connected, session, folder, request } = setupState;
-  let durable = offlineData(origin, { ...access, csrf: "private" }, folder);
+  let durable = offlineData(origin, { ...initial, csrf: "private" }, folder);
   const save = vi.fn(async (next: OfflineData) => {
     durable = structuredClone(next);
   });
@@ -491,6 +576,60 @@ describe("offline connected documents", () => {
       expect(recovered.pendingCount).toBe(0);
     },
   );
+  it("keeps the offline session when persisting a grant upgrade fails", async () => {
+    const reader = { ...access, permissions: { ...access.permissions, write: false } };
+    const { restart, renew, save, transport, stored } = await offlineSetup(reader);
+    const next = await restart();
+    save.mockRejectedValueOnce(new Error("Quota exceeded"));
+    expect(await renew(next)).toBe(false);
+    expect(next.connectionState).toBe("reauthenticate");
+    expect(next.connection.access.permissions.write).toBe(false);
+    expect(next.failure).toBe("cache");
+    expect(stored().write).toBe(false);
+    expect(transport.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("persists a renewed writable copy and refuses read-only replay even for older copies", async () => {
+    const reader = { ...access, permissions: { ...access.permissions, write: false } };
+    const { restart, renew, edit, stored, writes } = await offlineSetup(reader);
+    const firstSession = await restart();
+    expect(firstSession.connection.access.permissions.write).toBe(false);
+    expect(await renew(firstSession)).toBe(true);
+    firstSession.offline();
+    await edit("pending", firstSession);
+    const next = await restart();
+    expect(next.connection.access.permissions.write).toBe(true);
+    expect(next.active?.initial).toContain("pending");
+    expect(await renew(next, reader)).toBe(false);
+    stored().write = false;
+    const legacy = await restart();
+    expect(legacy.connection.access.permissions.write).toBe(true);
+    expect(await renew(legacy, reader)).toBe(false);
+    expect(writes()).toHaveLength(0);
+    expect(await renew(legacy)).toBe(true);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it("checks only images referenced by each queued snapshot, including reference definitions", async () => {
+    const { session, edit, restart, renew, writes, provider } = await offlineSetup();
+    const args = {
+      documentPath: path,
+      folderContextPath: root,
+      allowOutsideFolder: false,
+      target: "../map.png",
+    };
+    await provider.readMarkdownImage(args);
+    session.offline();
+    await edit("![Map][m]\n\n[m]: ../map.png");
+    await edit("No image\n\n[m]: ../map.png");
+    const next = await restart();
+    await renew(next);
+    expect(JSON.parse(atob(writes()[0].assets ?? ""))).toEqual([["map.png", first.slice(1, -1)]]);
+    expect(writes()[1].assets).toBeUndefined();
+    await edit("Text only", next);
+    expect(writes()[2].assets).toBeUndefined();
+  });
+
   it("retains the image used offline when the host rejects its changed or missing revision", async () => {
     const { session, edit, restart, renew, request, writes, provider } = await offlineSetup();
     const args = {
@@ -525,7 +664,7 @@ describe("offline connected documents", () => {
     request
       .mockResolvedValueOnce(reply("", null, 412))
       .mockResolvedValueOnce(reply("other", newer));
-    await edit("draft");
+    await edit("draft ![Map](../map.png)");
     const reviewed = session.active?.changed;
     if (!reviewed || typeof reviewed === "string") throw new Error("Expected comparison");
     request.mockResolvedValueOnce(reply("", null, 409));

@@ -1,5 +1,8 @@
 /// <reference lib="dom" />
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium, type Page, webkit } from "playwright-core";
 
 const checkWidth = async (page: Page) => {
@@ -105,24 +108,31 @@ export const exerciseMobile = async (
   origin: string,
   code: string,
   reconnectCode: string,
+  publishConflict: () => Promise<void>,
 ) => {
   const safariEngine = process.env.LEAFDOWN_TEST_WEBKIT === "1";
   const phone = { width: 375, height: 667 };
   const device = { viewport: phone, isMobile: true, hasTouch: true };
-  const context = safariEngine
-    ? await webkit.launchPersistentContext("", { ...device, ignoreHTTPSErrors: true })
-    : await chromium.launchPersistentContext("", {
-        ...device,
-        channel: "chrome",
-        args: ["--ignore-certificate-errors-spki-list=" + spki],
-      });
+  const profile = await mkdtemp(join(tmpdir(), "leafdown-mobile-"));
+  const launch = () =>
+    safariEngine
+      ? webkit.launchPersistentContext(profile, { ...device, ignoreHTTPSErrors: true })
+      : chromium.launchPersistentContext(profile, {
+          ...device,
+          channel: "chrome",
+          args: ["--ignore-certificate-errors-spki-list=" + spki],
+        });
+  let context;
   try {
-    const page = await context.newPage();
+    context = await launch();
+    let page = await context.newPage();
     page.setDefaultTimeout(15000);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const row = (name: string) => page.getByRole("treeitem", { name, exact: true });
-    const dialog = page.getByRole("dialog");
-    const editor = page.locator(".ProseMirror[contenteditable=true]");
+    let dialog = page.getByRole("dialog");
+    const currentEditor = () =>
+      page.locator(".web-page:not([hidden]) .ProseMirror[contenteditable=true]");
+    let editor = currentEditor();
     await page.goto(origin);
     await page.getByLabel("One-time pairing code").waitFor();
     await checkWidth(page);
@@ -147,6 +157,18 @@ export const exerciseMobile = async (
       await page.getByLabel("Offline passphrase").fill(passphrase);
     }
     await button("Pair this browser").tap();
+    await button("Actions for Guide.md").tap();
+    await page.getByRole("menuitem", { name: "Move or rename" }).waitFor();
+    assert.equal(await page.getByRole("menuitem", { name: "Delete permanently" }).count(), 0);
+    await page.keyboard.press("Escape");
+    await row("Guide.md").tap();
+    await page.locator('[data-type="wiki-link"]').tap();
+    await editor.getByRole("heading", { name: "Notes" }).waitFor();
+    await button("Article navigator").tap();
+    await row("Welcome.md").tap();
+    await editor.getByRole("link", { name: "Notes" }).tap();
+    await editor.getByRole("heading", { name: "Notes" }).waitFor();
+    await button("Article navigator").tap();
     await row("Welcome.md").tap();
     const heading = editor.getByRole("heading");
     await heading.tap();
@@ -207,6 +229,29 @@ export const exerciseMobile = async (
     await page.setViewportSize({ width: 375, height: 315 });
     await button("Actions for Welcome.md").tap();
     const menu = page.getByRole("menu", { name: "File actions" });
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          async writeText(text: string) {
+            document.body.dataset.copied = text;
+          },
+        },
+      });
+    });
+    await menu.getByRole("menuitem", { name: "Copy as" }).tap();
+    const copyMenu = page.getByRole("menu", { name: "Copy as" });
+    const lastAction = copyMenu.getByRole("menuitem").last();
+    await lastAction.scrollIntoViewIfNeeded();
+    assert.equal(await lastAction.innerText(), "Wiki link");
+    await lastAction.tap();
+    await page.waitForFunction(() => document.body.dataset.copied?.includes("[[Welcome.md]]"));
+    await page.evaluate(() => {
+      Reflect.deleteProperty(navigator, "clipboard");
+      delete document.body.dataset.copied;
+    });
+    assert.equal(await page.locator("[role=treeitem][aria-selected=true]").count(), 2);
+    await button("Actions for Welcome.md").tap();
     await menu.getByRole("menuitem").last().scrollIntoViewIfNeeded();
     await checkWidth(page);
     await menu.getByRole("menuitem", { name: "Move or rename" }).tap();
@@ -247,7 +292,7 @@ export const exerciseMobile = async (
       const viewport = window.visualViewport;
       const root = document.getElementById("root");
       if (!viewport || viewport.height !== 240 || root?.clientHeight !== 240) return false;
-      const pane = document.querySelector(".web-page")?.getBoundingClientRect();
+      const pane = document.querySelector(".web-page:not([hidden])")?.getBoundingClientRect();
       const selection = getSelection();
       if (!pane || !selection?.isCollapsed || !selection.rangeCount) return false;
       const line = selection.getRangeAt(0).cloneRange();
@@ -260,6 +305,69 @@ export const exerciseMobile = async (
         bounds.bottom <= Math.min(pane.bottom, viewport.offsetTop + viewport.height)
       );
     });
+    await page.setViewportSize(phone);
+    await button("Article navigator").tap();
+    await row("Conflict.md").tap();
+    await editor.getByText("Start", { exact: true }).tap();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.insertText(" Mobile draft");
+    await publishConflict();
+    await button("Save").tap();
+    await page.locator(".web-comparison pre").filter({ hasText: "From Desktop" }).waitFor();
+    await editor.getByText(/Mobile draft/u).tap();
+    await page.keyboard.press("End");
+    await page.setViewportSize({ width: 375, height: 240 });
+    await page.keyboard.insertText("!");
+    await editor.getByText(/Mobile draft!/u).waitFor();
+    await page.waitForFunction(() => {
+      const box = document.querySelector(".web-page:not([hidden])")?.getBoundingClientRect();
+      const panel = document.querySelector(".web-comparison")?.getBoundingClientRect();
+      const selection = getSelection();
+      if (!box || !panel || !selection?.rangeCount) return false;
+      const line = selection.getRangeAt(0).cloneRange();
+      if (!line.startOffset) return false;
+      line.setStart(line.startContainer, line.startOffset - 1);
+      const caret = line.getBoundingClientRect();
+      return (
+        box.height >= 48 &&
+        panel.height >= 40 &&
+        caret.height > 0 &&
+        caret.top >= box.top &&
+        caret.bottom <= Math.min(innerHeight, box.bottom)
+      );
+    });
+    await checkWidth(page);
+    await button("Save as new file").tap();
+    await dialog.getByLabel("Relative path").fill("Recovered.md");
+    const recovered = page.waitForRequest(
+      (r) => r.method() === "PUT" && r.url().endsWith("path=Recovered.md"),
+    );
+    await dialog.getByRole("button", { name: "Save as new file" }).tap();
+    await dialog.waitFor({ state: "hidden" });
+    assert.match((await recovered).postData() ?? "", /Mobile draft!/u);
+    await page.setViewportSize(phone);
+    const revalidation = Promise.withResolvers<void>();
+    if (!offline) {
+      await page.route(
+        "**/documents?path=Welcome.md",
+        async (route) => {
+          await revalidation.promise;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+    }
+    try {
+      await button("Welcome.md").tap();
+      await editor.getByText(/Last line/u).waitFor();
+      if (!offline) {
+        await button("Article navigator").tap();
+        await row("Guide.md").waitFor();
+        assert.ok(await button("Refresh access").isDisabled());
+      }
+    } finally {
+      revalidation.resolve();
+    }
     if (beforePairing) assert.deepEqual(await shellPaths(page, origin), beforePairing);
     if (offline) {
       await page.setViewportSize(phone);
@@ -267,7 +375,18 @@ export const exerciseMobile = async (
       await page.getByText("Offline", { exact: true }).waitFor();
       await button("Save").tap();
       await page.getByText("1 pending save").waitFor();
-      await page.goto("about:blank");
+      await editor.tap();
+      await page.keyboard.press("Control+End");
+      await page.keyboard.insertText(" After restart");
+      await button("Save").tap();
+      await page.getByText("2 pending saves").waitFor();
+      await context.close();
+      context = await launch();
+      await context.setOffline(true);
+      page = await context.newPage();
+      page.setDefaultTimeout(15000);
+      dialog = page.getByRole("dialog");
+      editor = currentEditor();
       const restart = await page.goto(origin);
       assert.ok(restart?.fromServiceWorker());
       await button("Pocket").tap();
@@ -276,10 +395,11 @@ export const exerciseMobile = async (
       await page.getByText("Local drafts", { exact: true }).waitFor();
       await button("Welcome.md").tap();
       await editor.getByText(/keep me/u).waitFor();
-      await page.getByText("1 pending save").waitFor();
+      await page.getByText("2 pending saves").waitFor();
+      assert.match(await editor.innerText(), /After restart/u);
       await button("Article navigator").tap();
       await button("Actions for Welcome.md").tap();
-      await menu.waitFor();
+      await page.getByRole("menu", { name: "File actions" }).waitFor();
       assert.equal(await page.getByRole("menuitem", { name: "Move or rename" }).count(), 0);
       await page.keyboard.press("Escape");
       await button("Back to document").tap();
@@ -290,14 +410,13 @@ export const exerciseMobile = async (
       await checkWidth(page);
       await button("Pair this browser").tap();
       await page.getByText("Synced", { exact: true }).waitFor();
-      assert.equal(await page.getByText("1 pending save").count(), 0);
+      assert.equal(await page.getByText(/pending save/u).count(), 0);
       assert.match(await editor.innerText(), /Last line/u);
       assert.deepEqual(await shellPaths(page, origin), beforePairing);
     } else {
-      await page.setViewportSize(phone);
-      await button("Article navigator").tap();
+      await button("Refresh access").and(page.locator(":enabled")).waitFor();
       await row("Guide.md").tap();
-      await page.locator(".ProseMirror[contenteditable=false]").waitFor();
+      await page.locator(".web-page:not([hidden]) .ProseMirror[contenteditable=false]").waitFor();
       await button("Article navigator").tap();
       await context.setOffline(true);
       await page.getByText("Offline", { exact: true }).waitFor();
@@ -309,6 +428,7 @@ export const exerciseMobile = async (
       assert.ok(await button("Save").isDisabled());
     }
   } finally {
-    await context.close();
+    await context?.close();
+    await rm(profile, { recursive: true, force: true, maxRetries: 5 });
   }
 };

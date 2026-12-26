@@ -13,6 +13,7 @@ use axum::{
     routing::any,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
+use pulldown_cmark::{Event, Parser, Tag};
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
@@ -25,6 +26,7 @@ use crate::{
         self,
         files::{Error, Root, Scope},
     },
+    remote_image::{FetchPolicy, FetchRemoteImageError, fetch_image_bytes},
     text_encoding::decode_text,
 };
 
@@ -76,6 +78,9 @@ async fn request(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response> {
+    if method == Method::POST && kind == "remote-images" {
+        return remote_image(service, root, query, headers, body).await;
+    }
     let directory = kind == "directories";
     let operation = match (method, kind.as_str()) {
         (Method::GET, "documents") => Operation::Read,
@@ -112,6 +117,90 @@ async fn request(
     })
     .await
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+}
+
+async fn remote_image(
+    service: Arc<Service>,
+    root: Uuid,
+    query: Parameters,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response> {
+    const MAX_TARGET: usize = 8192;
+    static LOADS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+    let path = normalize(&query.path)?;
+    if path.is_empty()
+        || query.destination.is_some()
+        || headers.contains_key(OPERATION)
+        || headers.contains_key(ASSETS)
+        || body.len() > MAX_TARGET
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let target = std::str::from_utf8(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let _permit = LOADS
+        .try_acquire()
+        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+    let access = Access {
+        root,
+        operation: Operation::Asset,
+        path: &path,
+        destination: None,
+    };
+    service.authorize(&headers, access)?;
+    let check = service.clone();
+    let document = path.clone();
+    let request = headers.clone();
+    let url = target.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let read = Access {
+            root,
+            operation: Operation::Read,
+            path: &document,
+            destination: None,
+        };
+        let doc = {
+            let _guard = mutation::acquire().map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+            check.authorize(&request, read)?;
+            let scope = check.root.scope().map_err(failure)?;
+            scope
+                .resolve(&document, false)
+                .and_then(|entry| entry.read())
+                .map_err(failure)?
+        };
+        if doc.companion {
+            check.authorize(
+                &request,
+                Access {
+                    path: &format!("{document}.drawing.json"),
+                    ..read
+                },
+            )?;
+        }
+        let found = Parser::new(&doc.decoded.text).any(|event| {
+            matches!(event, Event::Start(Tag::Image { dest_url, .. }) if dest_url.as_ref() == url)
+        });
+        if !found {
+            return Err(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)??;
+    service.authorize(&headers, access)?;
+    let bytes = fetch_image_bytes(target, &FetchPolicy::for_app())
+        .await
+        .map_err(|error| match error {
+            FetchRemoteImageError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            FetchRemoteImageError::UnsupportedType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            FetchRemoteImageError::Timeout => StatusCode::GATEWAY_TIMEOUT,
+            FetchRemoteImageError::Network | FetchRemoteImageError::HttpStatus { .. } => {
+                StatusCode::BAD_GATEWAY
+            }
+            _ => StatusCode::FORBIDDEN,
+        })?;
+    service.authorize(&headers, access)?;
+    Ok(([(header::CONTENT_TYPE, "application/octet-stream")], bytes).into_response())
 }
 
 fn normalize(path: &str) -> Result<String> {
@@ -455,16 +544,33 @@ impl Service {
             {
                 continue;
             }
-            let safe = if directory {
-                scope.directory(&path).is_ok()
+            let paired = if directory {
+                scope.directory(&path).map(|_| false)
             } else {
-                scope
-                    .resolve(&path, false)
-                    .and_then(|e| e.inspect())
-                    .is_ok()
+                scope.resolve(&path, false).and_then(|entry| {
+                    entry.inspect()?;
+                    entry.has_companion()
+                })
             };
-            if safe {
-                children.push(json!({"path":path,"directory":directory}));
+            if let Ok(paired) = paired {
+                if paired
+                    && self
+                        .authorize(
+                            headers,
+                            Access {
+                                path: &format!("{path}.drawing.json"),
+                                ..access
+                            },
+                        )
+                        .is_err()
+                {
+                    continue;
+                }
+                let mut child = json!({"path":path,"directory":directory});
+                if paired {
+                    child["paired"] = json!(true);
+                }
+                children.push(child);
             }
         }
         Ok(Json(children).into_response())

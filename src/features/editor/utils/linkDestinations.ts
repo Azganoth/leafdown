@@ -35,6 +35,26 @@ const referenceSuffix = (value: string) => {
   return "";
 };
 
+export const readImageDestinations = (source: string) => {
+  const tree = fromMarkdown(source.replace(frontmatter, ""), FILE_LINK_PARSE_OPTIONS);
+  const targets = new Set<string>();
+  const definitions = new Map<string, string>();
+  const references = new Set<string>();
+  const visit = (node: typeof tree | (typeof tree.children)[number]) => {
+    if (node.type === "image") targets.add(node.url);
+    if (node.type === "imageReference") references.add(node.identifier);
+    if (node.type === "definition" && !definitions.has(node.identifier))
+      definitions.set(node.identifier, node.url);
+    if ("children" in node) node.children.forEach(visit);
+  };
+  visit(tree);
+  for (const id of references) {
+    const target = definitions.get(id);
+    if (target) targets.add(target);
+  }
+  return targets;
+};
+
 export const readLinkDestinations = (source: string) => {
   const body = source.replace(frontmatter, (header) => " ".repeat(header.length - 1) + "\n");
   const destinations: LinkDestination[] = [];

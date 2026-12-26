@@ -190,6 +190,7 @@ fn checks_on_wake_and_periodically_but_loss_and_expiry_end_the_run() {
 
 #[test]
 fn the_retry_deadline_survives_network_loss_and_a_slow_helper() {
+    let _owner = private::TestOwner::current_user();
     let mut clock = Schedule::new(0, 0);
     let expires = CHECK_SECONDS + 3 * 3600;
     let deadline = 30 + CHECK_SECONDS;
@@ -246,6 +247,7 @@ fn cancelling_before_disclosure_or_retirement_has_no_effect() {
 
 #[test]
 fn outages_empty_renewal_and_broken_keys_cannot_replace_a_good_pair() {
+    let _owner = private::TestOwner::current_user();
     for (mode, expected) in [
         (Mode::Outage, Error::Provider),
         (Mode::Empty, Error::Registration),
@@ -283,6 +285,7 @@ fn outages_empty_renewal_and_broken_keys_cannot_replace_a_good_pair() {
 
 #[test]
 fn loss_does_not_register_or_switch_and_retirement_requires_an_inactive_id() {
+    let _owner = private::TestOwner::current_user();
     let local = TestDirectory::new("easy-loss");
     let store = Store::open(&local.path).unwrap();
     let root = local.create_directory("books");
@@ -347,6 +350,7 @@ fn loss_does_not_register_or_switch_and_retirement_requires_an_inactive_id() {
 
 #[test]
 fn interrupted_replacements_with_missing_or_unsafe_files_do_not_block_the_active_pair() {
+    let _owner = private::TestOwner::current_user();
     for missing in [true, false] {
         let local = TestDirectory::new("easy-quarantine");
         let root = local.create_directory("books");
@@ -388,6 +392,7 @@ fn interrupted_replacements_with_missing_or_unsafe_files_do_not_block_the_active
 
 #[test]
 fn reject_unprotected_storage_extra_registrations_and_linked_files_before_execution() {
+    let _owner = private::TestOwner::current_user();
     let local = TestDirectory::new("easy-storage");
     local.create_directory("easy-hosting");
     assert!(matches!(Store::open(&local.path), Err(Error::Storage)));

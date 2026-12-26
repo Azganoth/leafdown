@@ -255,3 +255,62 @@ impl Store {
         self.tree(source, Some(target), 3)
     }
 }
+
+#[cfg(test)]
+pub(super) struct TestOwner;
+
+#[cfg(test)]
+impl TestOwner {
+    // Elevated runners can assign new files to Administrators. Model the Desktop
+    // user's default owner on this test thread without relaxing storage checks.
+    pub(super) fn current_user() -> Self {
+        use windows_sys::Win32::{
+            Security::{
+                DuplicateTokenEx, SecurityImpersonation, SetTokenInformation, TOKEN_ADJUST_DEFAULT,
+                TOKEN_DUPLICATE, TOKEN_IMPERSONATE, TOKEN_OWNER, TokenImpersonation, TokenOwner,
+            },
+            System::Threading::SetThreadToken,
+        };
+        let user = User::current().unwrap();
+        let owner = TOKEN_OWNER { Owner: user.sid() };
+        let mut process = null_mut();
+        let mut thread = null_mut();
+        unsafe {
+            assert_ne!(
+                OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE, &mut process),
+                0
+            );
+            let process = OwnedHandle::from_raw_handle(process);
+            assert_ne!(
+                DuplicateTokenEx(
+                    process.as_raw_handle(),
+                    TOKEN_ADJUST_DEFAULT | TOKEN_IMPERSONATE | TOKEN_QUERY,
+                    std::ptr::null(),
+                    SecurityImpersonation,
+                    TokenImpersonation,
+                    &mut thread
+                ),
+                0
+            );
+            let thread = OwnedHandle::from_raw_handle(thread);
+            assert_ne!(
+                SetTokenInformation(
+                    thread.as_raw_handle(),
+                    TokenOwner,
+                    addr_of!(owner).cast(),
+                    size_of::<TOKEN_OWNER>() as u32
+                ),
+                0
+            );
+            assert_ne!(SetThreadToken(std::ptr::null(), thread.as_raw_handle()), 0);
+        }
+        Self
+    }
+}
+
+#[cfg(test)]
+impl Drop for TestOwner {
+    fn drop(&mut self) {
+        assert_ne!(unsafe { windows_sys::Win32::Security::RevertToSelf() }, 0);
+    }
+}

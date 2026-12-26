@@ -9,7 +9,9 @@ Browse notes without losing your place, keep the documents you need, and search 
 - **Start a note:** **File > New** (`Mod+N`) creates an untitled tab. No file is written until you save.
 - **Revisit a path:** Choose it on the welcome screen or under **File > Open recent**. Recent lists are recorded when **Record recent files and folders** is on. Removing an entry or clearing the lists does not delete files.
 
-On Windows, Leafdown is available in File Explorer's **Open with** menu and **Settings > Apps > Default apps** after installation. Installing does not change your default app. Opening an associated file starts Leafdown or brings it forward; starting Leafdown again without a file opens a new window.
+On Windows, Leafdown is available in File Explorer's **Open with** menu and **Settings > Apps > Default apps** after installation. Installing does not change your default app. Opening an associated file starts Leafdown or brings it forward; starting Leafdown again without a path opens a new window.
+
+From a terminal, pass a file or folder as the first argument. For example, `leafdown.exe "C:\My Notes"` opens the folder in the navigator and previews its index file if present. Use `leafdown.exe .` to open the current directory.
 
 ## Bookmark files and folders
 

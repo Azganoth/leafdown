@@ -706,6 +706,7 @@
   "session.backgroundOpenElsewhere": "{name} is already open in another window or folder session.",
   "session.reopenWithEncoding": "Reopen with encoding",
   "session.documentOpened": "Document opened.",
+  "session.inspectLaunchPathFailed": "Could not inspect “{path}”.",
   "session.openFolderIndexFailed": "Could not open folder index file.",
   "about.description": "A local-first Markdown editor for ordinary files and folders.",
   "about.license": "License",

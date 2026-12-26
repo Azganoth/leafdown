@@ -426,12 +426,13 @@ describe("reopen with a chosen encoding", () => {
   });
 });
 
-describe("launch documents", () => {
+describe("launch paths", () => {
   const LAUNCH_MARKDOWN_PATH = "C:/Users/Ana Lúcia/Notas de reunião/日本語.md";
 
   it("opens the launch document through the open workflow and records recent items", async () => {
     mockTauriApi({
       takeLaunchDocumentPaths: () => [LAUNCH_MARKDOWN_PATH],
+      inspectDroppedPath: ({ path }) => ({ kind: "markdownFile", path }),
       openMarkdownFile: () =>
         createOpenedMarkdownDocument({
           path: LAUNCH_MARKDOWN_PATH,
@@ -457,6 +458,102 @@ describe("launch documents", () => {
     });
   });
 
+  it("opens an indexless launch folder even when its name ends in .md", async () => {
+    const path = "C:/Notes/Notas de reunião.md";
+    mockTauriApi({
+      takeLaunchDocumentPaths: () => [path],
+      inspectDroppedPath: () => ({ kind: "folder", path }),
+      openMarkdownFolder: () => ({
+        folder: createEmptyFolderContext({ path }),
+        indexDocument: null,
+        indexError: null,
+      }),
+    });
+
+    await expect(openLaunchDocuments()).resolves.toBe(true);
+    expect(getLastTauriApiArgs("openMarkdownFolder")).toMatchObject({ path });
+    expect(useSessionStore.getState()).toMatchObject({
+      folderContext: { path },
+      activeDocument: null,
+    });
+    expect(useRecentItemsStore.getState().recentFolders).toMatchObject([{ path }]);
+    expect(countTauriApiCalls("openMarkdownFile")).toBe(0);
+  });
+
+  it("opens a routed folder index beside an unsaved document", async () => {
+    const draft = createUntitledDocument({ isDirty: true });
+    setDefaultSession({ activeDocument: draft, folderContext: emptyNotesFolderContext });
+    const index = createOpenedMarkdownDocument({
+      path: OTHER_FOLDER_PATH + "/index.md",
+      parentFolderPath: OTHER_FOLDER_PATH,
+    });
+    mockTauriApi({
+      takeLaunchDocumentPaths: () => [OTHER_FOLDER_PATH],
+      inspectDroppedPath: ({ path }) => ({ kind: "folder", path }),
+      openMarkdownFolder: () => ({
+        folder: createEmptyFolderContext({ path: OTHER_FOLDER_PATH }),
+        indexDocument: index,
+        indexError: null,
+      }),
+    });
+
+    await expect(openLaunchDocuments()).resolves.toBe(true);
+    expect(useSessionStore.getState()).toMatchObject({
+      folderContext: { path: OTHER_FOLDER_PATH },
+      activeDocument: { path: index.path },
+      tabs: [{ document: draft }, { document: { path: index.path }, preview: true }],
+    });
+  });
+
+  it("reports a blocked launch path without treating it as a file and opens the next folder", async () => {
+    mockTauriApi({
+      takeLaunchDocumentPaths: () => [OTHER_FOLDER_PATH, TEST_NOTES_FOLDER_PATH],
+      inspectDroppedPath: ({ path }) =>
+        path === OTHER_FOLDER_PATH
+          ? Promise.reject({ kind: "permissionDenied", path, message: "Access denied" })
+          : { kind: "folder", path },
+      openMarkdownFolder: () => ({
+        folder: emptyNotesFolderContext,
+        indexDocument: null,
+        indexError: null,
+      }),
+    });
+
+    await expect(openLaunchDocuments()).resolves.toBe(true);
+
+    expect(toastManager.add).toHaveBeenCalledWith({
+      title: "Could not inspect “C:/Other”.",
+      description: "Access denied",
+      type: "error",
+    });
+    expect(countTauriApiCalls("openMarkdownFile")).toBe(0);
+    expect(useSessionStore.getState().folderContext?.path).toBe(TEST_NOTES_FOLDER_PATH);
+  });
+
+  it("reports a folder failure and continues with the next launch", async () => {
+    setDefaultSession({ folderContext: emptyNotesFolderContext });
+    mockTauriApi({
+      takeLaunchDocumentPaths: () => [OTHER_FOLDER_PATH, OTHER_MARKDOWN_PATH],
+      inspectDroppedPath: ({ path }) =>
+        path === OTHER_FOLDER_PATH ? { kind: "folder", path } : { kind: "markdownFile", path },
+      openMarkdownFolder: () =>
+        Promise.reject({
+          kind: "scanFailed",
+          error: { kind: "missingFolder", path: OTHER_FOLDER_PATH },
+        }),
+      openMarkdownFile: () => openedOtherMarkdownFile,
+    });
+
+    await expect(openLaunchDocuments()).resolves.toBe(true);
+    expect(toastManager.add).toHaveBeenCalledWith({
+      title: "Folder not found.",
+      description: OTHER_FOLDER_PATH,
+      type: "error",
+    });
+    expect(useSessionStore.getState().activeDocument).toMatchObject({ path: OTHER_MARKDOWN_PATH });
+    expect(useSessionStore.getState().folderContext).toBe(emptyNotesFolderContext);
+  });
+
   it("opens nothing when no launch asked this window to open a document", async () => {
     mockTauriApi({ takeLaunchDocumentPaths: () => [] });
 
@@ -469,6 +566,7 @@ describe("launch documents", () => {
   it("reports a launch document that cannot be opened like any other open failure", async () => {
     mockTauriApi({
       takeLaunchDocumentPaths: () => ["C:/Notes/readings.text"],
+      inspectDroppedPath: ({ path }) => ({ kind: "unsupported", path }),
       openMarkdownFile: () =>
         Promise.reject({ kind: "unsupportedFileType", path: "C:/Notes/readings.text" }),
     });
@@ -487,6 +585,7 @@ describe("launch documents", () => {
   it("offers reopening a launch document that is not valid UTF-8", async () => {
     mockTauriApi({
       takeLaunchDocumentPaths: () => [TEST_MARKDOWN_FILE_PATH],
+      inspectDroppedPath: ({ path }) => ({ kind: "markdownFile", path }),
       openMarkdownFile: () =>
         Promise.reject({ kind: "invalidEncoding", path: TEST_MARKDOWN_FILE_PATH }),
     });
@@ -505,6 +604,7 @@ describe("launch documents", () => {
     setDefaultSession({ folderContext: emptyNotesFolderContext, documents: [existing] });
     mockTauriApi({
       takeLaunchDocumentPaths: () => [OTHER_MARKDOWN_PATH, LATEST_MARKDOWN_PATH],
+      inspectDroppedPath: ({ path }) => ({ kind: "markdownFile", path }),
       openMarkdownFile: ({ path }) =>
         path === OTHER_MARKDOWN_PATH ? openedOtherMarkdownFile : openedLatestMarkdownFile,
     });
@@ -530,10 +630,13 @@ describe("launch documents", () => {
       documents: [createSavedDocument(), routed],
       activeIndex: 0,
     });
-    mockTauriApi({ takeLaunchDocumentPaths: () => ["c:/notes/OTHER.md"] });
+    mockTauriApi({
+      takeLaunchDocumentPaths: () => ["c:/notes/OTHER.md"],
+    });
 
     await expect(openLaunchDocuments()).resolves.toBe(true);
 
+    expect(countTauriApiCalls("inspectDroppedPath")).toBe(0);
     expect(countTauriApiCalls("openMarkdownFile")).toBe(0);
     expect(useSessionStore.getState().tabs).toHaveLength(2);
     expect(getActiveTab(useSessionStore.getState())?.document).toMatchObject({
@@ -548,6 +651,7 @@ describe("launch documents", () => {
     setDefaultSession({ folderContext: emptyNotesFolderContext });
     mockTauriApi({
       takeLaunchDocumentPaths: () => routedPaths.shift() ?? [],
+      inspectDroppedPath: ({ path }) => ({ kind: "markdownFile", path }),
       openMarkdownFile: ({ path }) =>
         path === OTHER_MARKDOWN_PATH ? firstRead.promise : openedLatestMarkdownFile,
     });
@@ -573,6 +677,10 @@ describe("launch documents", () => {
     setDefaultSession({ folderContext: emptyNotesFolderContext });
     mockTauriApi({
       takeLaunchDocumentPaths: () => ["C:/Notes/missing.md", OTHER_MARKDOWN_PATH],
+      inspectDroppedPath: ({ path }) =>
+        path === "C:/Notes/missing.md"
+          ? Promise.reject({ kind: "missingPath", path })
+          : { kind: "markdownFile", path },
       openMarkdownFile: ({ path }) =>
         path === OTHER_MARKDOWN_PATH
           ? openedOtherMarkdownFile

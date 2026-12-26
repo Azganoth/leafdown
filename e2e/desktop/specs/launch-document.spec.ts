@@ -55,7 +55,7 @@ describe("desktop launch document", () => {
   });
 
   it("routes a later launch into the running window instead of starting another instance", async () => {
-    const { launchDocument } = await getDesktopE2ERunContext();
+    const { launchDocument, folder } = await getDesktopE2ERunContext();
     const launchName = path.basename(launchDocument.path);
     const mainWindow = await browser.getWindowHandle();
 
@@ -72,6 +72,14 @@ describe("desktop launch document", () => {
 
     await expect(await findDocumentTab(launchName)).toHaveAttribute("aria-selected", "true");
     expect(await countDocumentTabs()).toBe(2);
+
+    await launchAgain([path.basename(folder.path)], path.dirname(folder.path));
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(folder.initialMarker));
+    await expect(await findTreeItem(folder.initialFileName)).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(await countDocumentTabs()).toBe(3);
 
     await launchAgain([], launchDocument.folderPath);
 

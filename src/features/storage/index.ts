@@ -1,4 +1,5 @@
 export * from "./types/documents";
+export * from "./types/connected";
 export * from "./types/folders";
 export * from "./types/search";
 export * from "./types/images";

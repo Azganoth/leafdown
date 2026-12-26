@@ -1,5 +1,5 @@
 use std::{
-    net::{Ipv4Addr, SocketAddr, TcpListener},
+    net::{SocketAddr, TcpListener},
     sync::Arc,
     thread,
     time::Duration,
@@ -26,9 +26,8 @@ pub(super) struct Bound {
 }
 
 impl Bound {
-    pub(super) fn bind(port: u16) -> Result<Self, HostError> {
-        let listener =
-            TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(|_| HostError::Listener)?;
+    pub(super) fn bind(address: SocketAddr) -> Result<Self, HostError> {
+        let listener = TcpListener::bind(address).map_err(|_| HostError::Listener)?;
         let address = listener.local_addr().map_err(|_| HostError::Listener)?;
         listener
             .set_nonblocking(true)

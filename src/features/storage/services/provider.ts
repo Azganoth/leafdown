@@ -121,6 +121,7 @@ export interface FilePlatform {
 }
 
 export interface HostingSettings {
+  remote?: { address: string; port: number; hostname: string; chain: string; key: string };
   folder: string;
   write: boolean;
   organize: boolean;
@@ -138,6 +139,7 @@ export interface HostingStatus {
 }
 
 export interface Hosting {
+  openConnection?(): Promise<void>;
   status(): Promise<HostingStatus | null>;
   start(settings: HostingSettings): Promise<HostingStatus>;
   stop(): Promise<void>;

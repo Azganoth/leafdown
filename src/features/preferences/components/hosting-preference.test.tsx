@@ -24,6 +24,39 @@ const host = (): Hosting => ({
 });
 
 describe("hosting controls", () => {
+  it("opens an independent client and requires explicit HTTPS settings before private hosting", async () => {
+    const hosting = { ...host(), openConnection: vi.fn(async () => {}) };
+    vi.mocked(open)
+      .mockResolvedValueOnce(status.folder)
+      .mockResolvedValueOnce("D:/cert.pem")
+      .mockResolvedValueOnce("D:/private.pem");
+    const { user } = renderWithUser(<HostingPreference hosting={hosting} />);
+    const click = async (name: string) => user.click(await screen.findByRole("button", { name }));
+    await click("Connect to another host");
+    expect(hosting.openConnection).toHaveBeenCalledOnce();
+    expect(hosting.start).not.toHaveBeenCalled();
+    await click("Choose folder");
+    const toggle = screen.getByRole("switch", { name: "Allow other devices on a private network" });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    expect(screen.getByRole("button", { name: "Start hosting" })).toBeDisabled();
+    await user.type(screen.getByLabelText("HTTPS hostname"), "books.example.org");
+    await user.type(screen.getByLabelText("Private IPv4 address"), "10.0.0.3");
+    await click("Choose certificate chain");
+    await click("Choose private key");
+    await click("Start hosting");
+    expect(hosting.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        remote: {
+          chain: "D:/cert.pem",
+          key: "D:/private.pem",
+          hostname: "books.example.org",
+          port: 8443,
+          address: "10.0.0.3",
+        },
+      }),
+    );
+  });
   it("starts only after folder selection and explicit consent, keeps credentials out of status and stops", async () => {
     const hosting = host();
     vi.mocked(open).mockResolvedValue(status.folder);

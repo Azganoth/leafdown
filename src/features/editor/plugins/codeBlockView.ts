@@ -135,6 +135,7 @@ class LeafdownCodeBlockNodeView implements NodeView {
   ) {
     this.collapse = readCodeBlockCollapse(decorations);
     this.badge.type = "button";
+    this.badge.disabled = !this.view.editable;
     this.badge.contentEditable = "false";
     // Reached by keyboard through `Code block language...`, so the badge costs no tab stop in text.
     this.badge.tabIndex = -1;

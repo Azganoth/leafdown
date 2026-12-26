@@ -2,11 +2,11 @@ use std::time::Instant;
 
 use axum::{
     Json, Router,
-    extract::{Request, State},
+    extract::{Path, Request, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use serde_json::json;
 use subtle::ConstantTimeEq;
@@ -142,7 +142,7 @@ impl Policy {
             grant.browser_proof = Some(digest(&proof));
             grant.deadline = Instant::now() + GRANT_LIFETIME;
             grant.expires_at = (now() + GRANT_LIFETIME.as_secs()).min(run.certificate_expires_at);
-            let mut response = session(&grant, Some(&proof));
+            let mut response = session(run, &grant, Some(&proof))?;
             response
                 .headers_mut()
                 .insert(header::SET_COOKIE, set_cookie);
@@ -173,19 +173,42 @@ impl Policy {
             )
                 .into_response())
         } else {
-            Ok(session(&grant, None))
+            self.with_host(|run| session(run, &grant, None))
         }
     }
 }
 
-fn session(grant: &Grant, proof: Option<&str>) -> Response {
-    Json(json!({
+fn session(run: &super::ActiveHost, grant: &Grant, proof: Option<&str>) -> Result<Response> {
+    let root = run
+        .roots
+        .iter()
+        .find(|root| root.id == grant.request.root)
+        .ok_or(SecurityError::Forbidden)?;
+    Ok(Json(json!({
+        "name": root.name,
         "root": grant.request.root,
         "permissions": grant.request.permissions,
         "expiresAt": grant.expires_at,
         "csrf": proof,
     }))
-    .into_response()
+    .into_response())
+}
+
+async fn desktop_session(
+    State(policy): State<Policy>,
+    Path(root): Path<Uuid>,
+    headers: HeaderMap,
+) -> std::result::Result<Response, StatusCode> {
+    let grant = policy.authenticate(&headers, false).map_err(status)?;
+    if grant.request.client != Client::Desktop
+        || grant.request.root != root
+        || !grant.request.permissions.read
+    {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    policy
+        .with_host(|run| session(run, &grant, None))
+        .map_err(status)
 }
 
 pub(super) fn status(error: SecurityError) -> StatusCode {
@@ -287,6 +310,7 @@ async fn protect_response(
 
 pub(super) fn protect(router: Router, policy: Policy, assistant: Router) -> Router {
     let sessions = Router::new()
+        .route("/api/v1/{root}/session", get(desktop_session))
         .route(
             "/auth/session",
             post(browser_session)

@@ -1,5 +1,5 @@
 use std::{
-    net::SocketAddr,
+    net::{Ipv4Addr, SocketAddr},
     path::PathBuf,
     sync::{Arc, Mutex, PoisonError},
 };
@@ -16,7 +16,7 @@ use self::{
     server::{Bound, Server},
 };
 use crate::{
-    hosting_security::{HostingSecurity, SecureHost, SharedRoot},
+    hosting_security::{HostingSecurity, RemoteSettings, SecureHost, SharedRoot},
     launch,
     mutation::files::Root,
     window,
@@ -52,6 +52,7 @@ pub(crate) enum HostError {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Settings {
     folder: PathBuf,
+    remote: Option<RemoteSettings>,
     write: bool,
     organize: bool,
     open_label: String,
@@ -103,7 +104,7 @@ impl Hosting {
         self.start_with(
             settings,
             root,
-            port,
+            (Ipv4Addr::LOCALHOST, port).into(),
             |address, roots| {
                 security
                     .start(address, roots)
@@ -117,7 +118,7 @@ impl Hosting {
         &self,
         settings: &Settings,
         root: Root,
-        port: u16,
+        requested: SocketAddr,
         secure: impl FnOnce(SocketAddr, Vec<SharedRoot>) -> Result<SecureHost, HostError>,
         tray: impl FnOnce() -> Result<(), HostError>,
     ) -> Result<Status, HostError> {
@@ -125,8 +126,12 @@ impl Hosting {
         if state.is_some() {
             return Err(HostError::AlreadyRunning);
         }
-        let bound = Bound::bind(port)?;
-        let address = bound.address;
+        let local = requested
+            .ip()
+            .is_loopback()
+            .then(|| Bound::bind(requested))
+            .transpose()?;
+        let address = local.as_ref().map_or(requested, |bound| bound.address);
         let id = root.host_id();
         let write = root.writable && settings.write;
         let organize = root.writable && settings.organize;
@@ -146,10 +151,14 @@ impl Hosting {
         )?;
         let router = routes(&security, root);
         tray()?;
+        let bound = match local {
+            Some(bound) => bound,
+            None => Bound::bind(requested)?,
+        };
         let server = bound.serve(router, security.acceptor())?;
         let status = Status {
             folder: settings.folder.clone(),
-            url: format!("https://{address}/api/v1/{id}"),
+            url: format!("{}/api/v1/{id}", security.origin()),
             certificate_sha256: security.fingerprint().to_owned(),
             write,
             organize,
@@ -257,6 +266,16 @@ pub(crate) async fn start_hosting(app: AppHandle, settings: Settings) -> Result<
                 return Err(HostError::InvalidRoot);
             }
         }
+        let remote = settings
+            .remote
+            .as_ref()
+            .map(|config| config.verify(root.path()))
+            .transpose()
+            .map_err(|_| HostError::Transport)?;
+        let address = remote.as_ref().map_or_else(
+            || (Ipv4Addr::LOCALHOST, 0).into(),
+            |remote| remote.address(),
+        );
         let (send, receive) = std::sync::mpsc::channel();
         let handle = app.clone();
         app.run_on_main_thread(move || {
@@ -264,12 +283,14 @@ pub(crate) async fn start_hosting(app: AppHandle, settings: Settings) -> Result<
             let result = host.start_with(
                 &settings,
                 root,
-                0,
+                address,
                 |address, roots| {
-                    handle
-                        .state::<HostingSecurity>()
-                        .start(address, roots)
-                        .map_err(|_| HostError::Transport)
+                    let security = handle.state::<HostingSecurity>();
+                    match remote {
+                        Some(identity) => security.activate(identity, roots),
+                        None => security.start(address, roots),
+                    }
+                    .map_err(|_| HostError::Transport)
                 },
                 || install_tray(&handle, &settings),
             );

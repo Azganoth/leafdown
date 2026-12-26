@@ -203,6 +203,7 @@ export interface ArticleNavigatorHandle {
 }
 
 interface ArticleNavigatorProps {
+  entryMenu?: (path: string, kind: "file" | "directory" | "root") => ReactNode;
   fileBookmarkItem?: (path: string) => ReactNode;
   folderShortcutItems?: (path: string) => ReactNode;
   folderSelector?: ReactNode;
@@ -230,6 +231,7 @@ type ArticleNavigatorEdit =
   | { kind: "rename"; entryKind: ArticleNavigatorEntryKind; name: string; path: string };
 
 export function ArticleNavigator({
+  entryMenu,
   fileBookmarkItem,
   folderShortcutItems,
   folderSelector,
@@ -1131,6 +1133,9 @@ export function ArticleNavigator({
                 {t("articleNavigator.menu.open")}
               </ContextMenuItem>
             )}
+            {!multiple &&
+              menuTarget.kind !== "unsupportedFile" &&
+              entryMenu?.(menuTarget.path, menuTarget.kind)}
             {copyMenu}
           </>
         ) : multiple ? (

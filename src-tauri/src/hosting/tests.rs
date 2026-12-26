@@ -15,9 +15,10 @@ fn transactional_publication() {
         .write("next", Some(&created), Some(DocumentEncoding::UTF8))
         .unwrap();
     let target = scope.resolve("b.md", false).unwrap();
-    source.organize(Some(&target), &updated).unwrap();
+    let moved = source.move_document(&target, &updated).unwrap();
     let rev = target.read().unwrap().revision;
-    target.organize(None, &rev).unwrap();
+    assert_eq!(moved, rev);
+    target.delete_document(&rev).unwrap();
     assert!(!temp.path("b.md").exists());
     let folder = scope.resolve("docs", true).unwrap();
     folder.mkdir().unwrap();
@@ -44,6 +45,7 @@ use reqwest::{Client, Method, StatusCode, header};
 fn settings(dir: &TestDirectory) -> Settings {
     Settings {
         folder: dir.path.clone(),
+        remote: None,
         write: true,
         organize: true,
         open_label: "Open".into(),
@@ -114,7 +116,7 @@ fn one_listener_only_after_tray_and_shutdown_closes_connections() {
     let result = host.start_with(
         &settings(&dir),
         Root::new(dir.path.clone()).unwrap(),
-        0,
+        ([127, 0, 0, 1], 0).into(),
         |address, roots| {
             assert!(address.ip().is_loopback());
             assert_ne!(address.port(), 0);
@@ -465,7 +467,7 @@ fn shutdown_drains_accepted_publication_before_dropping_security() {
     use std::sync::{Arc, mpsc};
     let dir = TestDirectory::new("host-drain");
     let root = Root::new(dir.path.clone()).unwrap();
-    let bound = Bound::bind(0).unwrap();
+    let bound = Bound::bind(([127, 0, 0, 1], 0).into()).unwrap();
     let address = bound.address;
     let admin = HostingSecurity::default();
     let security = admin
@@ -609,7 +611,7 @@ pub(crate) fn security_fixture(
     impl FnOnce() + use<>,
 ) {
     use super::{Bound, SharedRoot};
-    let bound = Bound::bind(0).unwrap();
+    let bound = Bound::bind(([127, 0, 0, 1], 0).into()).unwrap();
     let address = bound.address;
     let id = root.host_id();
     let secure = admin

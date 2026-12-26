@@ -3,7 +3,7 @@ import { NodeSelection, Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $proseAsync } from "@milkdown/kit/utils";
 
-import { documentProvider } from "@/features/storage";
+import { documentProvider, supportsNativeFiles } from "@/features/storage";
 import { notifyOperationFailure } from "@/lib/errors";
 import { t } from "@/lib/i18n";
 import { isPrimaryModifierEvent } from "@/lib/input";
@@ -65,6 +65,8 @@ export const createLeafdownWikiLinkNavigationPlugin = (getContext: () => Markdow
         const result = await resolve(view, link);
         if (result.kind === "sameDocument") {
           jumpToWikiHeading(view, link.heading ?? "");
+        } else if (result.kind === "localMarkdown" && !supportsNativeFiles()) {
+          await getContext().onOpenMarkdownPath(result.path, link.heading ?? undefined);
         } else if (result.kind === "localMarkdown") {
           await activateMarkdownLink({
             ...getContext(),

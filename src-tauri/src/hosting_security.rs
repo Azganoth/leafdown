@@ -18,6 +18,8 @@ use crate::hosting::contract::{Access, Operation, Security, SecurityError};
 mod assistant;
 pub(crate) use assistant::AssistantAccess;
 mod browser;
+mod remote;
+pub(crate) use remote::{RemoteSettings, VerifiedRemote};
 #[cfg(test)]
 mod tests;
 mod transport;
@@ -175,8 +177,40 @@ impl HostingSecurity {
         address: SocketAddr,
         roots: Vec<SharedRoot>,
     ) -> Result<SecureHost, AdminError> {
-        if !address.ip().is_loopback()
-            || address.port() == 0
+        if !address.ip().is_loopback() {
+            return Err(AdminError::Unavailable);
+        }
+        let (tls, certificate, expires) = transport::loopback_tls(address.ip())?;
+        let origin = tauri::Url::parse(&format!("https://{address}"))
+            .map_err(|_| AdminError::Unavailable)?
+            .origin()
+            .ascii_serialization();
+        self.activate(
+            VerifiedRemote {
+                address,
+                origin,
+                tls,
+                certificate,
+                expires,
+            },
+            roots,
+        )
+    }
+
+    pub(crate) fn activate(
+        &self,
+        identity: VerifiedRemote,
+        roots: Vec<SharedRoot>,
+    ) -> Result<SecureHost, AdminError> {
+        let VerifiedRemote {
+            address,
+            origin,
+            tls,
+            certificate,
+            expires: certificate_expires_at,
+        } = identity;
+        if address.port() == 0
+            || certificate_expires_at <= now()
             || roots.is_empty()
             || roots.iter().enumerate().any(|(i, root)| {
                 root.id.is_nil()
@@ -186,13 +220,8 @@ impl HostingSecurity {
         {
             return Err(AdminError::Unavailable);
         }
-        let (tls, certificate, certificate_expires_at) = transport::loopback_tls(address.ip())?;
         let fingerprint = crate::document::fingerprint_bytes(&certificate);
         let host = Uuid::new_v4();
-        let origin = tauri::Url::parse(&format!("https://{address}"))
-            .map_err(|_| AdminError::Unavailable)?
-            .origin()
-            .ascii_serialization();
         let mut active = self.0.lock().map_err(|_| AdminError::Unavailable)?;
         if active.is_some() {
             return Err(AdminError::Unavailable);
@@ -432,13 +461,17 @@ impl HostingSecurity {
     }
 
     pub(crate) fn test_credential(&self) -> String {
+        self.test_token(Client::Desktop)
+    }
+
+    pub(crate) fn test_token(&self, client: Client) -> String {
         let summary = self.summary().unwrap().unwrap();
         let root = &summary.roots[0];
         self.issue(GrantRequest {
             host: summary.host,
             root: root.id,
             name: "test".into(),
-            client: Client::Desktop,
+            client,
             permissions: Permissions {
                 read: true,
                 write: root.write,

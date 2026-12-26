@@ -1,4 +1,5 @@
 import { $, browser, expect } from "@wdio/globals";
+import { withExecuteOptions } from "@wdio/tauri-service";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -108,6 +109,53 @@ describe("desktop multiple windows", () => {
     await preferences.$("button=Hide credential").scrollIntoView();
     await preferences.$("button=Hide credential").click();
     await expect($("aria/Revoke access for Reading browser")).toExist();
+
+    const connect = preferences.$("button=Connect to another host");
+    await connect.scrollIntoView();
+    await connect.click();
+    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2);
+    const connected = (await browser.getWindowHandles()).find((handle) => handle !== mainWindow)!;
+    await browser.switchToWindow(connected);
+    await $('input[type="url"]').setValue(address!);
+    await $('input[name="certificate"]').waitForDisplayed();
+    const labels = await browser.tauri.execute(
+      async ({ core }) => (await core.invoke("plugin:window|get_all_windows")) as string[],
+    );
+    const windowLabel = labels.find((label) => label.startsWith("connected-"));
+    if (!windowLabel) throw new Error("Missing connected window");
+    // Direct evaluation targets the main WebView even after WebDriver switches windows.
+    // Fill the form in the connected WebView to keep the credential out of driver logs.
+    await browser.tauri.execute(async ({ core }) => {
+      const summary = (await core.invoke("hosting_access")) as {
+        host: string;
+        roots: { id: string }[];
+        certificate: string;
+      };
+      const grant = (await core.invoke("grant_hosting_access", {
+        request: {
+          host: summary.host,
+          root: summary.roots[0].id,
+          name: "Desktop test",
+          client: "desktop",
+          permissions: { read: true, write: false, moveEntries: false, delete: false },
+        },
+      })) as { credential: string };
+      document.querySelector<HTMLInputElement>("input[name=certificate]")!.value =
+        summary.certificate;
+      document.querySelector<HTMLInputElement>("input[name=token]")!.value = grant.credential;
+    }, withExecuteOptions({ windowLabel }));
+    await $("button=Connect").click();
+    await expect($("button=Disconnect")).toBeDisplayed();
+    await $(`aria/${folder.initialFileName}`).click();
+    await expect($(".ProseMirror")).toHaveText(expect.stringContaining(folder.initialMarker));
+    await expect($("button=Save")).not.toExist();
+    await browser.tauri.execute(
+      ({ core }, label: string) => core.invoke("plugin:window|close", { label }),
+      windowLabel,
+    );
+    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1);
+    await browser.switchToWindow(mainWindow);
+    expect(await hostingAddress()).toBe(address);
     await browser.keys(Key.Escape);
     await expect(preferences).not.toExist();
 

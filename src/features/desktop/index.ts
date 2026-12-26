@@ -1,4 +1,5 @@
 export { desktopFiles, desktopProvider } from "./services/desktopStorage";
+export { desktopConnection } from "./services/connectedApi";
 export { MARKDOWN_DOCUMENT_CHANGED_EVENT } from "./services/markdownDocumentApi";
 export {
   FOLDER_CONTEXT_CHANGED_EVENT,

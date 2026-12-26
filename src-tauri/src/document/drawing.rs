@@ -465,6 +465,17 @@ pub(crate) fn independent_pair(
     transfer_pair(path, destination, true)
 }
 
+pub(crate) fn moved_bytes(path: &Path, destination: &Path, bytes: &[u8]) -> io::Result<Vec<u8>> {
+    let mut scene = parse(bytes, owner(path)?)?;
+    if owner(path)? == owner(destination)? {
+        return Ok(bytes.to_vec());
+    }
+    scene.owner = owner(destination)?.to_owned();
+    let data = serde_json::to_vec(&scene)?;
+    parse(&data, &scene.owner)?;
+    Ok(data)
+}
+
 pub(crate) fn transfer_pair(
     path: &Path,
     destination: &Path,

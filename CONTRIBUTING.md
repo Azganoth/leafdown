@@ -85,6 +85,8 @@ Run `pnpm build:browser`, then `pnpm preview:browser` and open the printed local
 
 Run `pnpm test:browser` with Google Chrome installed. The frontend CI job also runs this smoke test. It rebuilds the standalone app, starts a temporary loopback preview, and drives headless Chrome without a Tauri runtime. Clipboard writes are captured in the test. The [browser limits](./docs/specification.md#standalone-browser-preview) describe which operations are available.
 
+Run `pnpm test:connected` on Windows with Chrome to exercise the packaged browser against the embedded HTTPS service. This builds the web bundle, runs a temporary loopback host and checks a browser save, a conflicting native client update and recovery to a new file. The temporary Chrome instance trusts only the test key in addition to normal browser trust. See [Desktop hosting](./docs/hosting.md) for the private network setup.
+
 ### Verification
 
 Verify a fresh development environment with:

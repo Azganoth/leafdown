@@ -10,6 +10,23 @@ use crate::{
 };
 
 #[test]
+#[cfg(windows)]
+fn connected_transport_contract() {
+    use crate::connected::{Connection, Failure, Request};
+    let _: Connection =
+        serde_json::from_value(serde_json::json!({"url":"https://example.test","token":"example"}))
+            .unwrap();
+    let _: Request = serde_json::from_value(
+        serde_json::json!({"kind":"documents","path":"one.md","method":"GET"}),
+    )
+    .unwrap();
+    assert_eq!(
+        serialized(Failure::TooLarge),
+        serde_json::json!({"kind":"tooLarge"})
+    );
+}
+
+#[test]
 fn save_as_cannot_recreate_a_target_removed_during_confirmation() {
     let root = TestDirectory::new("save-as-confirmation");
     let path = root.write_file("target.md");

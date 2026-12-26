@@ -1,7 +1,13 @@
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 
-import { desktopFiles, desktopProvider, desktopSessions } from "@/features/desktop";
+import { ConnectedScreen } from "@/components/screens/connected-screen";
+import {
+  desktopConnection,
+  desktopFiles,
+  desktopProvider,
+  desktopSessions,
+} from "@/features/desktop";
 import { installStorage } from "@/features/storage";
 
 import { App } from "./app";
@@ -30,7 +36,11 @@ invariant(rootElement, "Root element is missing.");
 ReactDOM.createRoot(rootElement).render(
   <StrictMode>
     <Providers>
-      <App />
+      {desktopSessions.windowLabel().startsWith("connected-") ? (
+        <ConnectedScreen desktop={desktopConnection} />
+      ) : (
+        <App />
+      )}
     </Providers>
   </StrictMode>,
 );

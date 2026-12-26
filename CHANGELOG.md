@@ -11,7 +11,8 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Connect an assistant to a hosted Markdown folder over HTTPS with Streamable HTTP MCP. Start with read access and optionally allow revision-checked edits, new documents, folders and saved copies.
 - Try Leafdown in a standalone browser build with two editable Markdown examples. Copy your Markdown before reloading to keep changes.
 - Give a local AI assistant read-only access to a chosen Markdown folder on Windows through MCP. On supported NTFS drives, separately allow new files, updates, or organization into folders.
-- On Windows, share a folder with a local HTTPS client from Preferences > Files. Hosting is off by default and can stay active in the system tray. Grant clients separate read, write, move and delete permissions and revoke them individually.
+- On Windows, share a folder over HTTPS from Preferences > Files. Hosting starts off and defaults to this computer. Configure a trusted certificate to allow other devices on a private network. Grant clients separate read, write, move and delete permissions and revoke them individually.
+- Connect from Windows or pair a browser to edit a shared folder. Review conflicting saves without losing your draft. Move a document with its verified drawing and keep authored links unchanged.
 - View valid YAML, TOML, and JSON frontmatter in a collapsible Properties section. Click values to edit them in place, manage list entries, or open the editable source. Property edits preserve the surrounding authored text.
 - Drag files and folders within the article navigator to move them. Hold `Ctrl` to copy them. Hover over a folder to expand it or near the edge of the list to scroll.
 - Cut, copy and paste files and folders between the article navigator and Windows File Explorer. Press `Escape` in the tree to cancel a pending cut.

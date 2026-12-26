@@ -15,8 +15,16 @@ pub(super) async fn asset(method: Method, uri: Uri) -> Result<Response, StatusCo
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
     let data = bundled(path).ok_or(StatusCode::NOT_FOUND)?;
+    if path == "/index.html" {
+        let page = std::str::from_utf8(data).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        return Ok(axum::response::Html(page.replacen(
+            "<head>",
+            r#"<head><meta name="leafdown-hosted" content="1">"#,
+            1,
+        ))
+        .into_response());
+    }
     let mime = match path.rsplit_once('.').map(|(_, ext)| ext) {
-        Some("html") => "text/html; charset=utf-8",
         Some("js" | "mjs") => "text/javascript",
         Some("css") => "text/css",
         Some("woff2") => "font/woff2",

@@ -4,6 +4,8 @@ use tauri_plugin_window_state::StateFlags;
 
 #[cfg(test)]
 mod command_contract_tests;
+#[cfg(windows)]
+mod connected;
 mod debug;
 #[cfg(feature = "desktop-e2e")]
 mod desktop_e2e;
@@ -76,6 +78,7 @@ pub fn run() {
 
     #[cfg(windows)]
     let builder = builder
+        .manage(connected::Connections::default())
         .manage(hosting::Hosting::default())
         .manage(hosting_security::HostingSecurity::default())
         .on_menu_event(hosting::on_menu);
@@ -163,6 +166,8 @@ pub fn run() {
                 let keeps_session = kept_session::keeps_session(window);
 
                 kept_session::forget_window_session(window, keeps_session);
+                #[cfg(windows)]
+                tauri::Manager::state::<connected::Connections>(window).forget(window.label());
                 window::forget_close_request(window);
                 window::forget_window_focus(window);
                 window_controls::forget_maximize_control(window);
@@ -201,6 +206,14 @@ pub fn run() {
             hosting_security::grant_hosting_access,
             #[cfg(windows)]
             hosting_security::revoke_hosting_access,
+            #[cfg(windows)]
+            connected::open_connected_window,
+            #[cfg(windows)]
+            connected::connect_folder,
+            #[cfg(windows)]
+            connected::connected_request,
+            #[cfg(windows)]
+            connected::disconnect_folder,
             #[cfg(windows)]
             hosting::hosting_status,
             #[cfg(windows)]

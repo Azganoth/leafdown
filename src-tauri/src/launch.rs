@@ -205,6 +205,7 @@ fn recent_windows<R: Runtime>(app: &AppHandle<R>) -> impl Iterator<Item = Webvie
     focused
         .into_iter()
         .chain(open)
+        .filter(|label| !label.starts_with("connected-"))
         .filter_map(move |label| app.get_webview_window(label.as_str()))
 }
 

@@ -641,10 +641,13 @@ pub(crate) fn keeps_session<R: Runtime>(window: &Window<R>) -> bool {
             .app_handle()
             .webview_windows()
             .keys()
-            .all(|label| label == window.label())
+            .all(|label| label == window.label() || label.starts_with("connected-"))
 }
 
 pub(crate) fn forget_window_session<R: Runtime>(window: &Window<R>, keep: bool) {
+    if window.label().starts_with("connected-") {
+        return;
+    }
     let app = window.app_handle().clone();
     let label = window.label().to_owned();
 

@@ -1,6 +1,6 @@
 import { documentProvider, type ResolveMarkdownImageTargetResult } from "@/features/storage";
 import { TaskLimiter } from "@/lib/async";
-import { CancellationToken, raceWithCancellation } from "@/lib/cancellation";
+import { CancellationToken, raceWithCancellation, throwIfCancelled } from "@/lib/cancellation";
 
 import type { MarkdownReferenceContext } from "./markdownReferences";
 
@@ -42,6 +42,26 @@ export const resolveMarkdownImage = async (
 
   if (result.kind === "renderable") {
     if (!documentProvider.capabilities.assetReads) return { kind: "unsupportedTarget" };
+    if (!documentProvider.capabilities.nativePaths) {
+      try {
+        const bytes = await imageResolutionTaskLimiter.run(
+          () =>
+            raceWithCancellation(cancellationToken, () =>
+              documentProvider.readMarkdownImage({
+                allowOutsideFolder,
+                documentPath,
+                folderContextPath,
+                target,
+              }),
+            ),
+          cancellationToken,
+        );
+        return { ...result, assetUrl: URL.createObjectURL(new Blob([bytes])) };
+      } catch {
+        throwIfCancelled(cancellationToken);
+        return { kind: "missing", path: result.path };
+      }
+    }
     return {
       ...result,
       assetUrl: documentProvider.assetUrl(result.path),

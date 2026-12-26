@@ -1,0 +1,144 @@
+/// <reference lib="dom" />
+import assert from "node:assert/strict";
+import { createHash, X509Certificate } from "node:crypto";
+import { createInterface } from "node:readline";
+import { chromium } from "playwright-core";
+
+const input = createInterface({ input: process.stdin });
+const lines = input[Symbol.asyncIterator]();
+const { origin, code, certificate }: { origin: string; code: string; certificate: string } =
+  JSON.parse((await lines.next()).value ?? "");
+assert.equal(new URL(origin).hostname, "127.0.0.1");
+const leaf = new X509Certificate(Buffer.from(certificate, "base64"));
+const spki = createHash("sha256")
+  .update(leaf.publicKey.export({ type: "spki", format: "der" }))
+  .digest("base64");
+const browser = await chromium.launch({
+  channel: "chrome",
+  args: ["--ignore-certificate-errors-spki-list=" + spki],
+});
+try {
+  const page = await browser.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const writes: (string | undefined)[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") writes.push(request.headers()["if-none-match"]);
+    if (request.url().includes(code)) errors.push("Unexpected credential in URL");
+  });
+  page.setDefaultTimeout(10000);
+  await page.goto(origin);
+  assert.equal(await page.evaluate(() => "__TAURI_INTERNALS__" in window), false);
+  await page.getByLabel("One-time pairing code").fill(code);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Pair this browser").click();
+  const entry = (name: string) => page.getByRole("treeitem", { name, exact: true });
+  await entry("Guide.md").click();
+  const readOnly = page.locator(".ProseMirror[contenteditable=false]");
+  const properties = readOnly.locator(".leafdown-frontmatter");
+  await properties.getByText("title: Original").click();
+  assert.equal(await properties.locator("button:visible,input,textarea").count(), 0);
+  const title = readOnly.locator(".leafdown-callout-title");
+  assert.equal(await title.isEditable(), false);
+  await title.click();
+  await page.keyboard.type("wrong");
+  assert.equal(await title.inputValue(), "Read more");
+  await readOnly.locator(".leafdown-callout-toggle").click();
+  await readOnly.getByText("Visible on request.").waitFor();
+  assert.equal(
+    await page.locator(".leafdown-block-gutter-layer,.leafdown-table-controls-layer").count(),
+    0,
+  );
+  await readOnly.getByText("Task").click();
+  await page.keyboard.type("wrong");
+  await readOnly.evaluate((element) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "wrong");
+    element.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  });
+  const task = readOnly.locator("li[data-checked]");
+  await task.click({ position: { x: 4, y: 6 } });
+  assert.equal(await task.getAttribute("data-checked"), "false");
+  assert.doesNotMatch(await readOnly.innerText(), /wrong/u);
+  assert.equal(await button("Save").count(), 0);
+  await readOnly.locator('[data-type="wiki-link"]').click({ modifiers: ["ControlOrMeta"] });
+  await page.getByRole("heading", { name: "Notes" }).waitFor();
+  await entry("Welcome.md").click();
+  const editor = page.locator(".ProseMirror[contenteditable=true]");
+  await editor.getByRole("link", { name: "Notes" }).click({ modifiers: ["ControlOrMeta"] });
+  await editor.getByRole("heading", { name: "Notes" }).waitFor();
+  const image = editor.locator("img[alt=Map]");
+  await image.evaluate((element: HTMLImageElement) => element.decode());
+  assert.ok((await image.getAttribute("src"))?.startsWith("blob:"));
+  const append = async (text: string) => {
+    await editor.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(text);
+  };
+  await append(" Browser edit");
+  await button("Save").click();
+  await page.getByText("Unsaved", { exact: true }).waitFor({ state: "hidden" });
+  await append(" Keep draft");
+  await page.getByText("Unsaved", { exact: true }).waitFor();
+  process.stdout.write("saved\n");
+  assert.equal((await lines.next()).value, "updated");
+  await button("Save").click();
+  await page.locator("pre").filter({ hasText: "Desktop version" }).waitFor();
+  assert.match(await editor.innerText(), /Keep draft/u);
+  await page.keyboard.press("Control+Shift+s");
+  const dialog = page.getByRole("dialog");
+  assert.equal(writes.length, 2);
+  await dialog.getByLabel("Relative path").fill("Draft.md");
+  await dialog.getByRole("button", { name: "Save as new file" }).click();
+  await entry("Draft.md").waitFor();
+  assert.equal(writes[2], "*");
+  assert.match(await editor.innerText(), /Keep draft/u);
+  await image.waitFor({ state: "hidden" });
+  await button("New folder").click();
+  await dialog.getByLabel("Relative path").fill("Archive");
+  await dialog.getByRole("button", { name: "New folder" }).click();
+  await entry("Archive").waitFor();
+  const organize = async (name: string, action: string, destination?: string) => {
+    await entry(name).click({ button: "right" });
+    await page.getByRole("menuitem", { name: action }).click();
+    if (destination) await dialog.getByLabel("Relative path").fill(destination);
+    await dialog.getByRole("button", { name: action }).click();
+    await dialog.waitFor({ state: "hidden" });
+  };
+  await organize("Draft.md", "Move or rename", "Archive/Renamed.md");
+  await image.evaluate((element: HTMLImageElement) => element.decode());
+  await append(" In archive");
+  await button("Save").click();
+  await page.getByText("Unsaved", { exact: true }).waitFor({ state: "hidden" });
+  await organize("Archive", "Move or rename", "NotesArchive");
+  await entry("NotesArchive").waitFor();
+  await organize("NotesArchive", "Delete permanently");
+  await entry("NotesArchive").waitFor({ state: "hidden" });
+  await button("New document").click();
+  await dialog.getByLabel("Relative path").fill("Draft.md");
+  await dialog.getByRole("button", { name: "New document" }).click();
+  await entry("Draft.md").waitFor();
+  await append(" New article");
+  await page.keyboard.press("Control+s");
+  await page.getByText("Unsaved", { exact: true }).waitFor({ state: "hidden" });
+  let release!: () => void;
+  const allowed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/auth/session", async (route) => {
+    await allowed;
+    await route.continue();
+  });
+  await button("Disconnect").click();
+  await page.locator("[inert] .ProseMirror").waitFor();
+  await page.keyboard.type("ignored");
+  assert.doesNotMatch(await editor.innerText(), /ignored/u);
+  release();
+  await button("Pair this browser").waitFor();
+  assert.deepEqual(errors, []);
+} finally {
+  input.close();
+  await browser.close();
+}

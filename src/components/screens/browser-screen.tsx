@@ -11,7 +11,7 @@ import type { OpenMarkdownFileResult } from "@/features/storage";
 import { useLocalization } from "@/lib/i18n";
 import { getPathParts } from "@/lib/path";
 
-const COPY_ACTIONS = {
+export const COPY_ACTIONS = {
   copyText: (text: string) => void copyNavigatorText(text, "text"),
   prepareMarkdownLink: prepareMarkdownFileLink,
   formatWikiLinks: formatWikiFileLinks,

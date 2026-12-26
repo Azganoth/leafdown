@@ -10,6 +10,7 @@
     "build:browser": "vite build --mode browser",
     "preview:browser": "vite preview --mode browser",
     "test:browser": "pnpm build:browser && tsx scripts/browserSmoke.ts",
+    "test:connected": "pnpm build:browser && cargo test --manifest-path src-tauri/Cargo.toml --lib connected_browser_smoke -- --ignored",
     "build:frontend": "tsc -b && vite build",
     "build:frontend:e2e": "tsc -b && vite build --mode desktop-e2e",
     "build:e2e:desktop": "tauri build --debug --no-bundle --features desktop-e2e --config e2e/desktop/tauri.conf.json -- --target-dir target/desktop-e2e",

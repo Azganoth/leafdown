@@ -15,6 +15,15 @@ export const isPrimaryModifierEvent = (event: KeyboardEvent | MouseEvent) =>
 export const hasNonPrimaryModifierEvent = (event: KeyboardEvent | MouseEvent) =>
   isMacPlatform() ? event.ctrlKey : event.metaKey;
 
+export const isSuppressedWebviewShortcut = (event: KeyboardEvent) => {
+  const key = normalizeKeyboardKey(event.key);
+  return (
+    (isPrimaryModifierEvent(event) && key === "r") ||
+    key === "f5" ||
+    (event.altKey && (key === "arrowleft" || key === "arrowright"))
+  );
+};
+
 export const isUndoKey = (event: KeyboardEvent) =>
   isPrimaryModifierEvent(event) && normalizeKeyboardKey(event.key) === "z" && !event.shiftKey;
 

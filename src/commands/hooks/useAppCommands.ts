@@ -6,7 +6,7 @@ import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
 import { documentEditorBridge, useSessionStore } from "@/features/session";
 import { handleUnexpectedError, notifyOperationFailure } from "@/lib/errors";
 import { localizer } from "@/lib/i18n";
-import { isPrimaryModifierEvent, normalizeKeyboardKey } from "@/lib/input";
+import { isSuppressedWebviewShortcut } from "@/lib/input";
 
 import {
   getReopenedEncodingName,
@@ -33,16 +33,6 @@ const SUPPRESSED_DISABLED_SHORTCUT_COMMAND_IDS: readonly AppCommandId[] = [
   // Left unclaimed, `Mod+F` and `F3` open the webview's own find bar over the application.
   ...DOCUMENT_SEARCH_COMMAND_IDS,
 ];
-
-const isSuppressedWebviewShortcut = (event: KeyboardEvent) => {
-  const key = normalizeKeyboardKey(event.key);
-
-  return (
-    (isPrimaryModifierEvent(event) && key === "r") ||
-    key === "f5" ||
-    (event.altKey && (key === "arrowleft" || key === "arrowright"))
-  );
-};
 
 const shouldSuppressDisabledShortcut = (commandId: AppCommandId) =>
   SUPPRESSED_DISABLED_SHORTCUT_COMMAND_IDS.includes(commandId);

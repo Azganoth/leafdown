@@ -93,10 +93,12 @@ class CalloutNodeView implements NodeView {
     this.label.className = "leafdown-callout-label";
     this.title.className = "leafdown-callout-title";
     this.title.rows = 1;
+    this.title.readOnly = !this.view.editable;
     this.title.setAttribute("aria-label", t("editor.callout.title"));
     this.title.addEventListener("keydown", this.handleTitleKeyDown);
     this.title.addEventListener("input", this.handleTitleInput);
     this.typeButton.type = "button";
+    this.typeButton.disabled = !this.view.editable;
     // Reached by keyboard through `Callout type...`, so the icon costs no tab stop in text.
     this.typeButton.tabIndex = -1;
     this.typeButton.className = "leafdown-callout-type";

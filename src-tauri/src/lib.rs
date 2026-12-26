@@ -211,6 +211,10 @@ pub fn run() {
             #[cfg(windows)]
             hosting_security::revoke_hosting_access,
             #[cfg(windows)]
+            hosting_security::devices::remembered_browsers,
+            #[cfg(windows)]
+            hosting_security::devices::revoke_remembered_browser,
+            #[cfg(windows)]
             connected::open_connected_window,
             #[cfg(windows)]
             connected::connect_folder,

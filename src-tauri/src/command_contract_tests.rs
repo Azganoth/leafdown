@@ -139,6 +139,13 @@ fn hosting_grants_require_explicit_permissions_and_return_safe_error_tags() {
         serialized(serde_json::from_value::<PairingAction>(approval.clone()).unwrap()),
         approval
     );
+    approval["kind"] = "remember".into();
+    assert!(serde_json::from_value::<PairingAction>(approval.clone()).is_err());
+    approval["name"] = "Reading tablet".into();
+    assert_eq!(
+        serialized(serde_json::from_value::<PairingAction>(approval.clone()).unwrap()),
+        approval
+    );
     approval["root"] = request["root"].clone();
     assert!(serde_json::from_value::<PairingAction>(approval).is_err());
     assert_eq!(

@@ -42,6 +42,9 @@
     @apply max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain;
     max-height: min(var(--available-height), calc(var(--visible-height) - 1rem));
   }
+  [data-slot="context-menu-content"] {
+    @apply flex flex-col *:shrink-0;
+  }
   [role="menuitem"] {
     @apply whitespace-normal;
   }

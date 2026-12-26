@@ -23,7 +23,19 @@ Every editor window shows the same service. Close the last window to keep hostin
 4. Choose **Request access**. Compare all six digits on the device with the request on Desktop. Only approve a match you can check on the waiting device. Check the folder and leave the switches off for read-only access. Enable only the additional operations you need, then choose **Approve** beside the matching number. Each request has its own permissions.
 5. Choose **Deny** for an unfamiliar request or **Cancel request** in the browser to withdraw it. After your folder opens, choose **Close pairing** to discard other waiting requests. Closing early also cancels approvals the browser has yet to collect. If the window expires or fills up, open a new one and request access again.
 
-The number identifies the browser in the grant list. **Disconnect** signs out. If you lose the device, abandon a session or cannot sign out, choose **Revoke** beside that grant on Desktop. Reloading requires fresh approval. After a host restart, first start hosting the same folder and verify the address and certificate again. Return to the installed app or the same address without rescanning.
+Approval is temporary by default. The number identifies the temporary browser in the grant list. **Disconnect** signs out. If you cannot sign out, choose **Revoke** beside that grant on Desktop. After reloading, request approval again or use a one-time code.
+
+### Remember a personal device
+
+1. On your own device, open the browser profile or installed app you intend to keep using. Select **Ask Desktop to remember this personal browser for 30 days** before **Request access**. Leave this off on a borrowed or shared device. Anyone using the unlocked profile can reconnect.
+2. On Desktop, compare the digits and check the folder and permissions. Enable **Remember this device for 30 days**, give it a recognizable name and approve the request. Leave the switch off to approve only this session.
+3. After a reload, open the same address and choose **Use remembered access**. After a restart, first start hosting the same folder on Desktop and verify the address and certificate. Each return creates a new session without opening pairing. A certificate renewal can keep the same enrollment. Reconnecting never starts hosting or extends the 30 days.
+
+The browser needs persistent storage for its signing key. Changing profiles, switching to an installed app, clearing site data or using private browsing can leave the key unavailable. The device name, folder name and expiry are visible before unlocking an offline copy. Loopback ports can change on restart. A different address or port has separate browser storage. If verification fails, check the installation, address, folder and permissions before requesting fresh approval. Stop if you suspect someone else controls the address. Recover drafts from a known-good offline copy and never enter its passphrase on a suspect page.
+
+**Lost device.** In **Preferences > Files > Connected folder access > Remembered devices**, choose **Revoke device** for each enrollment on the lost device, even with hosting off. This ends the associated sessions and blocks future returns. Revoke any separate temporary grants too. **End session** and **Disconnect** end just one session. Stopping hosting ends all live grants but preserves remembered devices.
+
+On the browser connection screen, **Forget this browser** removes that enrollment locally and asks Desktop to revoke it. If the host cannot confirm, revoke it on Desktop. Revocation and forgetting leave downloaded files, exported drafts and encrypted offline copies on the device.
 
 ### Use a code or connect another client
 
@@ -53,7 +65,7 @@ Offline access lists documents that exceed the host’s limit of 32 image checks
 
 Choose **Save** after each edit you want to keep. Wait for **Saved on this device** or **Synced** before closing. Leafdown retries pending saves when the host returns. If the application has reloaded, choose the local name and **Open offline copy** with your passphrase. Opening the copy requires the application shell to be available. Select a pending draft above the navigator even if the host has moved or deleted it.
 
-Choose **Reconnect** and request fresh approval or use a new code. A writable copy or pending save needs **Create folders and write documents** for the original folder at the same HTTPS address and port. If approval fails, the folder changes or the grant is insufficient, the draft stays on the device. Export it or reconnect with the correct permissions. Confirm the pending count clears. Reconnecting with a writable grant also enables editing when you next unlock that copy offline.
+Choose **Reconnect** in the unlocked copy. Choose **Use remembered access** if offered for that copy, request fresh approval or use a new code. Opening a separate online session leaves the offline queue untouched. A writable copy or pending save needs **Create folders and write documents** for the original folder at the same HTTPS address and port. If approval fails, the folder changes or the grant is insufficient, the draft stays on the device. Export it or reconnect with the correct permissions. Confirm the pending count clears. Reconnecting with a writable grant also enables editing when you next unlock that copy offline.
 
 For an image conflict, export the saved image and draft before choosing another file name. Moving or deleting entries and saving a new file require a connection. **Disconnect** leaves the offline copy encrypted on the device. Revoking access stops host requests but cannot retract local copies. Browser storage can be evicted or cleared. Export important drafts separately.
 

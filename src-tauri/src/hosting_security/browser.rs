@@ -131,7 +131,7 @@ impl Policy {
                 })
                 .cloned()
                 .ok_or(SecurityError::Unauthenticated)?;
-            let response = start_session(run, grant.id, grant.request)?;
+            let response = start_session(run, grant.id, grant.request, None)?;
             run.grants.remove(&key);
             Ok(response)
         })
@@ -158,7 +158,7 @@ impl Policy {
             )
                 .into_response())
         } else {
-            self.with_host(|run| session(run, &grant, None))
+            self.with_host(|run| session(run, &grant, None, None))
         }
     }
 }
@@ -167,6 +167,7 @@ pub(super) fn start_session(
     run: &mut super::ActiveHost,
     id: Uuid,
     request: super::GrantRequest,
+    device: Option<&super::devices::Enrollment>,
 ) -> Result<Response> {
     let token = secret().map_err(|_| SecurityError::Unavailable)?;
     let nonce = secret().map_err(|_| SecurityError::Unavailable)?;
@@ -176,13 +177,16 @@ pub(super) fn start_session(
     let proof = format!("{id}.{nonce}");
     let grant = Grant {
         id,
+        device: device.map(|item| item.id()),
         request,
         pairing: false,
         browser_proof: Some(digest(&proof)),
         deadline: Instant::now() + GRANT_LIFETIME,
-        expires_at: (now() + GRANT_LIFETIME.as_secs()).min(run.certificate_expires_at),
+        expires_at: (now() + GRANT_LIFETIME.as_secs())
+            .min(run.certificate_expires_at)
+            .min(device.map_or(u64::MAX, |item| item.expires_at())),
     };
-    let mut response = session(run, &grant, Some(&proof))?;
+    let mut response = session(run, &grant, Some(&proof), device)?;
     response
         .headers_mut()
         .insert(header::SET_COOKIE, set_cookie);
@@ -190,7 +194,12 @@ pub(super) fn start_session(
     Ok(response)
 }
 
-fn session(run: &super::ActiveHost, grant: &Grant, proof: Option<&str>) -> Result<Response> {
+fn session(
+    run: &super::ActiveHost,
+    grant: &Grant,
+    proof: Option<&str>,
+    device: Option<&super::devices::Enrollment>,
+) -> Result<Response> {
     let root = run
         .roots
         .iter()
@@ -203,6 +212,7 @@ fn session(run: &super::ActiveHost, grant: &Grant, proof: Option<&str>) -> Resul
         "offlineVersion": 1,
         "expiresAt": grant.expires_at,
         "csrf": proof,
+        "device": device.map(|item| item.receipt()),
     }))
     .into_response())
 }
@@ -220,7 +230,7 @@ async fn desktop_session(
         return Err(StatusCode::FORBIDDEN);
     }
     policy
-        .with_host(|run| session(run, &grant, None))
+        .with_host(|run| session(run, &grant, None, None))
         .map_err(status)
 }
 
@@ -260,7 +270,10 @@ async fn protect_response(
     next: Next,
 ) -> Response {
     for (name, value) in request.headers_mut() {
-        if matches!(name.as_str(), "authorization" | "cookie" | CSRF) {
+        if matches!(
+            name.as_str(),
+            "authorization" | "cookie" | CSRF | "x-leafdown-signature"
+        ) {
             value.set_sensitive(true);
         }
     }
@@ -268,8 +281,7 @@ async fn protect_response(
         && (matches!(request.uri().path(), "/" | "/sw.js")
             || request.uri().path().starts_with("/assets/"));
     let mut response = if request.uri().authority().is_some()
-        || (matches!(request.uri().path(), "/auth/session" | "/auth/requests")
-            && request.uri().query().is_some())
+        || (request.uri().path().starts_with("/auth/") && request.uri().query().is_some())
     {
         StatusCode::BAD_REQUEST.into_response()
     } else if bundled
@@ -325,6 +337,10 @@ async fn protect_response(
 
 pub(super) fn protect(router: Router, policy: Policy, assistant: Router) -> Router {
     let sessions = Router::new()
+        .route(
+            "/auth/devices",
+            post(super::devices::handle).layer(axum::extract::DefaultBodyLimit::max(1024)),
+        )
         .route("/api/v1/{root}/session", get(desktop_session))
         .route(
             "/auth/requests",

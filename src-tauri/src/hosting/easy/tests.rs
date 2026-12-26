@@ -21,7 +21,7 @@ use tokio_rustls::{
 use super::*;
 use crate::{
     hosting::{HostError, Settings},
-    hosting_security::HostingSecurity,
+    hosting_security::{HostingSecurity, devices::tests::TestBrowser},
     mutation::files::Root,
     test_utils::TestDirectory,
 };
@@ -114,6 +114,12 @@ fn launch(host: &Hosting, admin: &HostingSecurity, root: &Path, remote: Verified
         || Ok(()),
     )
     .unwrap()
+}
+
+fn browser(host: &Hosting) -> TestBrowser {
+    let state = host.running.lock().unwrap();
+    let live = state.as_ref().unwrap().live.as_ref().unwrap();
+    live.security.test_browser()
 }
 
 async fn served(roots: RootCertStore, status: &Status, credential: &str, code: u16) {
@@ -217,6 +223,9 @@ async fn packaged_lancert() {
     assert_eq!(summary["host"], running.host.to_string());
     assert_eq!(summary["easyConfiguration"], id.to_string());
     assert_eq!(summary["grants"], serde_json::json!([]));
+    let original = browser(&host);
+    let device = original.remember().await;
+    let session = original.reconnect(&device).await;
     let mut timer = Schedule::new(now(), 0);
     let token = admin.test_credential();
     served(services.roots.clone(), &running, &token, 200).await;
@@ -245,14 +254,12 @@ async fn packaged_lancert() {
     assert_eq!(unavailable.restart_error, Some(Error::Certificate));
     served(services.roots.clone(), &running, &token, 200).await;
     fs::rename(hidden, key).unwrap();
-    assert_eq!(
-        timer.tick(now(), 1500, reused.expires_at, Err(Error::Disconnected)),
-        Err(Error::Disconnected)
-    );
-    assert!(host.drain_run(Some(running.host)));
+    assert_eq!(admin.test_summary()["host"], summary["host"]);
+    assert_eq!(admin.test_summary()["fingerprint"], summary["fingerprint"]);
+    original.assert_access(&session, true);
+    host.shutdown();
+    original.assert_access(&session, false);
     assert!(!admin.active_for_test());
-    assert!(host.finish_stop(|| {}));
-    assert!(host.status().is_none());
     let restarted = launch(&host, &admin, &dir.path, renewed);
     assert!(!host.drain_run(Some(running.host)));
     assert!(host.is_live(restarted.host));
@@ -261,6 +268,56 @@ async fn packaged_lancert() {
     assert_eq!(running.easy_configuration, restarted.easy_configuration);
     assert_ne!(running.certificate_sha256, restarted.certificate_sha256);
     served(services.roots.clone(), &restarted, &token, 401).await;
+    let current = browser(&host);
+    current.assert_access(&session, false);
+    let fresh = current.reconnect(&device).await;
+    assert_eq!(
+        timer.tick(now(), 1500, next.expires_at, Err(Error::Disconnected)),
+        Err(Error::Disconnected)
+    );
+    assert!(host.drain_run(Some(restarted.host)));
+    current.assert_access(&fresh, false);
+    assert!(!admin.active_for_test());
+    assert!(host.finish_stop(|| {}));
+    assert!(
+        overview(&store, &services, host.status())
+            .unwrap()
+            .active
+            .is_some()
+    );
+    assert!(host.status().is_none());
+    let resumed = next.recorded(&store, &services, &dir.path).unwrap();
+    launch(&host, &admin, &dir.path, resumed);
+    let online = browser(&host);
+    online.assert_access(&fresh, false);
+    online.reconnect(&device).await;
+    host.shutdown();
+    let manual = RemoteSettings::managed(
+        endpoint.address,
+        endpoint.port,
+        next.hostname.clone(),
+        &next.directory(&store),
+    );
+    let manual = services.verify(&manual, &dir.path).unwrap();
+    let same = launch(&host, &admin, &dir.path, manual);
+    assert_eq!(same.url, running.url);
+    assert_eq!(same.certificate_sha256, restarted.certificate_sha256);
+    assert!(admin.test_summary()["easyConfiguration"].is_null());
+    browser(&host).denied(&device).await;
+    host.shutdown();
+    let copy = Configuration {
+        id: Uuid::new_v4(),
+        ..next.clone()
+    };
+    store
+        .stage(&next.directory(&store), &copy.directory(&store))
+        .unwrap();
+    let identity = copy.recorded(&store, &services, &dir.path).unwrap();
+    let same = launch(&host, &admin, &dir.path, identity);
+    assert_eq!(same.url, running.url);
+    assert_eq!(same.certificate_sha256, restarted.certificate_sha256);
+    assert_eq!(same.easy_configuration, Some(copy.id));
+    browser(&host).denied(&device).await;
     host.shutdown();
     tokio::time::sleep(Duration::from_secs(
         next.expires_at.saturating_sub(now()) + 1,
@@ -271,6 +328,12 @@ async fn packaged_lancert() {
     assert!(active.expires_at > next.expires_at);
     let recovered = launch(&host, &admin, &dir.path, recovered);
     assert_eq!(running.url, recovered.url);
+    let client = browser(&host);
+    let recovered_session = client.reconnect(&device).await;
+    device.revoke(&admin);
+    client.assert_access(&recovered_session, false);
+    client.denied(&device).await;
+    let other = client.remember().await;
     served(
         services.roots.clone(),
         &recovered,
@@ -279,6 +342,11 @@ async fn packaged_lancert() {
     )
     .await;
     host.shutdown();
+    let identity = active.recorded(&store, &services, &dir.path).unwrap();
+    launch(&host, &admin, &dir.path, identity);
+    browser(&host).denied(&device).await;
+    browser(&host).reconnect(&other).await;
+    host.shutdown();
     let changed = Endpoint {
         address: Ipv4Addr::new(192, 168, 50, 18),
         ..endpoint
@@ -286,7 +354,15 @@ async fn packaged_lancert() {
     store
         .prepare(&services, &dir.path, changed, Some(id))
         .unwrap();
-    assert_ne!(store.read().unwrap().active.unwrap().id, id);
+    let replacement = store.read().unwrap().active.unwrap();
+    assert_ne!(replacement.id, id);
+    let identity = replacement.recorded(&store, &services, &dir.path).unwrap();
+    let replaced = launch(&host, &admin, &dir.path, identity);
+    assert_ne!(replaced.url, running.url);
+    assert_eq!(replaced.easy_configuration, Some(replacement.id));
+    browser(&host).denied(&other).await;
+    assert_eq!(admin.test_summary()["grants"], serde_json::json!([]));
+    host.shutdown();
     store.retire(&services, id).unwrap();
     assert_eq!(services.dns(endpoint, &first.hostname), Err(Error::Dns));
     interrupted_setup(&services);

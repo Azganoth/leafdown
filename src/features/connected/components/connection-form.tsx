@@ -15,10 +15,13 @@ import { useLocalization } from "@/lib/i18n";
 import { offlineData, OfflineCopy } from "../services/offline";
 import { offlineCopies, openStorage } from "../services/offlineStorage";
 import { connectProvider, offlineProvider, type ConnectedFolder } from "../services/provider";
+import { rememberedBrowsers, type RememberedBrowser } from "../services/rememberedBrowser";
 import {
   connectionError,
   desktopAccess,
+  forgetBrowser,
   pairBrowser,
+  renewBrowser,
   requestBrowserAccess,
   ConnectionError,
 } from "../services/transport";
@@ -31,7 +34,10 @@ interface Props {
 }
 
 export function ConnectionForm({ desktop, onConnected, resume, cancelRequest }: Props) {
-  const { t } = useLocalization();
+  const { t, locale } = useLocalization();
+  const [remember, setRemember] = useState(false);
+  const [devices, setDevices] = useState<RememberedBrowser[]>([]);
+  const [forgotLocally, setForgotLocally] = useState(false);
   const [url, setUrl] = useState(resume ? resume.data.origin + "/api/v1/" + resume.data.root : "");
   const [keep, setKeep] = useState(false);
   const [copies, setCopies] = useState<string[]>([]);
@@ -57,6 +63,33 @@ export function ConnectionForm({ desktop, onConnected, resume, cancelRequest }: 
   }, []);
   const [error, setError] = useState<ConnectionError["reason"]>();
   useEffect(() => {
+    if (desktop || typeof indexedDB === "undefined") return;
+    let disposed = false;
+    void rememberedBrowsers().then(
+      (items) => {
+        if (!disposed)
+          setDevices(items.filter((item) => !resume || item.id === resume.data.deviceId));
+      },
+      () => {},
+    );
+    return () => {
+      disposed = true;
+    };
+  }, [desktop, resume]);
+  const forget = async (id: string) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const revoked = await forgetBrowser(id);
+      setDevices((items) => items.filter((item) => item.id !== id));
+      setForgotLocally(!revoked);
+    } catch (failure) {
+      setError(connectionError(failure).reason);
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
     if (resume || typeof indexedDB === "undefined") return;
     let disposed = false;
     void offlineCopies().then(
@@ -72,7 +105,7 @@ export function ConnectionForm({ desktop, onConnected, resume, cancelRequest }: 
     };
   }, [resume]);
   const loopback = url.trim().startsWith("https://127.0.0.1:");
-  const connect = async (form: HTMLFormElement) => {
+  const connect = async (form: HTMLFormElement, deviceId?: string) => {
     if (pending.current) return;
     const input = form.querySelector<HTMLInputElement>("input[name=token]");
     const token = input?.value.trim() ?? "";
@@ -85,7 +118,9 @@ export function ConnectionForm({ desktop, onConnected, resume, cancelRequest }: 
     if (input) input.value = "";
     setBusy(true);
     setError(undefined);
+    setForgotLocally(false);
     let transport: ConnectedTransport | undefined;
+    let enrollment: string | undefined;
     const controller = new AbortController();
     pending.current = controller;
     try {
@@ -100,17 +135,25 @@ export function ConnectionForm({ desktop, onConnected, resume, cancelRequest }: 
       if (desktop) {
         transport = await desktop.connect({ url: url.trim(), token, certificate });
         access = await desktopAccess(transport, url.trim());
+      } else if (deviceId) {
+        ({ access, transport } = await renewBrowser(deviceId));
+        controller.signal.throwIfAborted();
       } else if (useCode) {
         ({ access, transport } = await pairBrowser(token));
       } else {
-        ({ access, transport } = await requestBrowserAccess(controller.signal, setComparison));
+        ({ access, transport } = await requestBrowserAccess(
+          controller.signal,
+          setComparison,
+          remember,
+        ));
+        enrollment = access.device?.id;
         controller.signal.throwIfAborted();
         setComparison(undefined);
       }
       const connection = connectProvider(transport, access);
       if ((keep || resume) && access.offlineVersion !== 1) throw new ConnectionError("unsupported");
       if (resume) {
-        resume.check(transport.origin, access.root);
+        resume.check(transport.origin, access);
         if (resume.requiresWrite && !access.permissions.write) throw new ConnectionError("denied");
       }
       const folder = await connection.scan();
@@ -120,15 +163,22 @@ export function ConnectionForm({ desktop, onConnected, resume, cancelRequest }: 
         const data = offlineData(transport.origin, access, folder);
         connection.restore(new OfflineCopy(await openStorage(name, passphrase, data)));
       }
-      if (!form.isConnected || controller.signal.aborted) {
-        await transport.disconnect().catch(() => {});
-        return;
-      }
+      if (!form.isConnected || controller.signal.aborted) throw new ConnectionError("offline");
       if (!resume) installStorage(connection.provider, connection.files, browserSessions);
       onConnected(connection, folder);
     } catch (failure) {
-      if (!controller.signal.aborted) setError(connectionError(failure).reason);
-      await transport?.disconnect().catch(() => {});
+      const disconnect = transport?.disconnect().catch(() => {});
+      let reason = connectionError(failure).reason;
+      if (enrollment) {
+        try {
+          const revoked = await forgetBrowser(enrollment);
+          if (!controller.signal.aborted) setForgotLocally(!revoked);
+        } catch {
+          reason = "forget";
+        }
+      }
+      await disconnect;
+      if (!controller.signal.aborted) setError(reason);
     } finally {
       if (pending.current === controller) {
         pending.current = null;
@@ -171,6 +221,45 @@ export function ConnectionForm({ desktop, onConnected, resume, cancelRequest }: 
         )}
         {!selected && (
           <>
+            {!desktop &&
+              !useCode &&
+              !comparison &&
+              devices.map((device) => (
+                <div key={device.id} className="grid gap-2 rounded-lg border p-3 text-sm">
+                  <strong className="break-words">{device.name}</strong>
+                  <span className="break-words">{device.folder}</span>
+                  <span className="text-muted-foreground">
+                    {t("access.expires", {
+                      date: new Date(device.expiresAt * 1000).toLocaleString(locale),
+                    })}
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      disabled={busy}
+                      onClick={(event) => {
+                        const form = event.currentTarget.closest("form");
+                        if (form?.reportValidity()) void connect(form, device.id);
+                      }}
+                    >
+                      {t("connected.useDevice")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void forget(device.id)}
+                    >
+                      {t("connected.forget")}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            {forgotLocally && (
+              <p role="status" className="text-sm">
+                {t("connected.forgotLocally")}
+              </p>
+            )}
             {desktop && (
               <label className="grid gap-2 text-sm">
                 {t("hosting.url")}
@@ -195,6 +284,17 @@ export function ConnectionForm({ desktop, onConnected, resume, cancelRequest }: 
               <label className="grid gap-2 text-sm">
                 {t(desktop ? "access.token" : "access.code")}
                 <Input type="password" name="token" autoComplete="off" required disabled={busy} />
+              </label>
+            )}
+            {!desktop && !useCode && (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  disabled={busy}
+                  onChange={(event) => setRemember(event.currentTarget.checked)}
+                />
+                {t("connected.remember")}
               </label>
             )}
             {!resume && (
@@ -287,6 +387,7 @@ export function ConnectionForm({ desktop, onConnected, resume, cancelRequest }: 
                 variant="outline"
                 onClick={() => {
                   setSelected(name);
+                  setRemember(false);
                   setKeep(false);
                   setError(undefined);
                 }}

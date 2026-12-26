@@ -642,6 +642,14 @@ A browser directory picker depends on browser support and permission renewal and
 - Keep one authority per connected root. A local path, a browser grant, and a service connection are distinct even when their folder names match. Leafdown neither infers a mirror nor creates per-document IDs inside Markdown.
 - Both MCP integrations use the same scoped file operations and conflict rules. A local assistant can work without a running editor or account. A remote assistant can work only through the service's authorized endpoint. [Cross-platform access architecture](./architecture.md#cross-platform-document-access)
 
+### Remember a personal browser by mutual consent
+
+Keep approval temporary by default. When the browser asks and the owner names and approves it on Desktop, remember its public signing key for 30 days. Each return still requires a deliberately running host, trusted HTTPS and a new browser session. A fixed term limits access from a forgotten device. Using it never extends that term.
+
+The installation is the Windows user’s local Leafdown signing key, kept in [Credential Manager](https://learn.microsoft.com/en-us/windows/win32/api/wincred/ns-wincred-credentialw) on that computer. The browser pins its public key at approval. Each side proves possession on return. This allows certificate rotation while preserving the original origin, hosting configuration, folder ID and permission ceiling. Losing either key requires new approval. Revocation removes the authorization on Desktop and ends its sessions. It cannot erase offline copies.
+
+Trust the Windows user account, browser profile and code served by the verified origin. A [nonextractable Web Crypto key stored in IndexedDB](https://www.w3.org/TR/webcrypto/) limits key export. It provides no hardware or user-presence guarantee. Anyone using the unlocked profile or controlling the page can request signatures. A hostile replacement that can serve JavaScript at the trusted origin can also replace the verification code. Keep passphrase unlock separate and recover from a known-good offline copy if control of the name is uncertain.
+
 ## Distribution Decisions
 
 ### Keep Leafdown open source

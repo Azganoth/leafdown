@@ -312,7 +312,7 @@ export const connectProvider = (
     open,
     scan,
     restore(copy: OfflineCopy) {
-      copy.check(transport.origin, access.root);
+      copy.check(transport.origin, access);
       cache.copy = copy;
       if (localOnly) {
         const visit = (nodes: ArticleTreeNode[]) => {

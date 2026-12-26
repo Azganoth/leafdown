@@ -128,6 +128,7 @@ pub(crate) struct IssuedGrant {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AccessSummary {
     host: Uuid,
+    easy_configuration: Option<Uuid>,
     origin: String,
     fingerprint: String,
     certificate: String,
@@ -154,6 +155,7 @@ pub(crate) enum AdminError {
 
 struct ActiveHost {
     id: Uuid,
+    easy_configuration: Option<Uuid>,
     origin: String,
     certificate: Vec<u8>,
     certificate_expires_at: u64,
@@ -196,6 +198,7 @@ impl HostingSecurity {
             .ascii_serialization();
         self.activate(
             VerifiedRemote {
+                easy_configuration: None,
                 address,
                 origin,
                 tls,
@@ -212,6 +215,7 @@ impl HostingSecurity {
         roots: Vec<SharedRoot>,
     ) -> Result<SecureHost, AdminError> {
         let VerifiedRemote {
+            easy_configuration,
             address,
             origin,
             tls,
@@ -237,6 +241,7 @@ impl HostingSecurity {
         }
         *active = Some(ActiveHost {
             id: host,
+            easy_configuration,
             origin: origin.clone(),
             certificate,
             certificate_expires_at,
@@ -265,6 +270,7 @@ impl HostingSecurity {
             grants.sort_by_key(|grant| (grant.expires_at, grant.id));
             AccessSummary {
                 host: run.id,
+                easy_configuration: run.easy_configuration,
                 origin: run.origin.clone(),
                 fingerprint: crate::document::fingerprint_bytes(&run.certificate),
                 certificate: base64::engine::general_purpose::STANDARD.encode(&run.certificate),
@@ -332,6 +338,10 @@ impl HostingSecurity {
 }
 
 impl SecureHost {
+    pub(crate) fn id(&self) -> Uuid {
+        self.policy.host
+    }
+
     pub(crate) fn origin(&self) -> &str {
         &self.policy.origin
     }
@@ -468,6 +478,10 @@ pub(crate) async fn revoke_hosting_access(
 
 #[cfg(test)]
 impl HostingSecurity {
+    pub(crate) fn test_summary(&self) -> serde_json::Value {
+        serde_json::to_value(self.summary().unwrap()).unwrap()
+    }
+
     pub(crate) fn active_for_test(&self) -> bool {
         self.summary().unwrap().is_some()
     }

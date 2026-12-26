@@ -91,6 +91,22 @@ The connected smoke test also checks installation eligibility, cached startup, p
 
 For physical verification, use the trusted private HTTPS address in [Desktop hosting](./docs/hosting.md#allow-another-device). On mobile Safari and Chromium, verify the certificate without exceptions, install and launch, pair, edit near the bottom with the software keyboard, move the caret and adjust native selection handles. Rotate the device. Select several entries, reach the last menu item, choose a destination and cancel. Confirm the selection and draft survive. Test an offline relaunch and a subsequent online update. Record devices and browser versions separately from emulation.
 
+### Managed HTTPS on Windows
+
+Windows x64 release builds use the [Lancert CLI 0.7.0 Windows amd64 ZIP](https://github.com/lucor/lancert-cli/releases/tag/v0.7.0). For offline packaging or a debug build with the helper, set `LEAFDOWN_LANCERT_ARCHIVE` to the local ZIP path before building. Otherwise a release build uses Windows curl and tar to fetch and extract the pinned helper when needed. Ordinary debug builds skip the download. When upgrading, verify the release archive and extracted executable against the upstream release, update both digests in `src-tauri/build.rs`, refresh the bundled license and check the state format and command flags before retesting.
+
+Keep the [managed certificate directory](./docs/architecture.md#managed-private-certificates-on-windows) and backups private. Never log CLI output, credentials or key material. A failed renewal should leave the last verified pair intact. Check the adapter, DNS and retry time before retrying. A replacement needs fresh consent and a separate registration. Preserve the original installation for draft recovery. Permanent disablement cannot be undone.
+
+Run the isolated test as a non-elevated Windows user with PowerShell 7.3 or newer and Node.js. Use a local build of [Lancert DNS v261221.0](https://github.com/lucor/lancert/tree/v261221.0) (`go build -o lancert-server.exe ./cmd/lancert` in that checkout), [Pebble 2.10.3](https://github.com/letsencrypt/pebble/releases/tag/v2.10.3) and its matching source checkout for the test configuration and certificates. Supply absolute paths to the downloaded CLI archive, server binaries and source directory.
+
+```powershell
+./scripts/test-lancert.ps1 -Archive $zip -LancertServer $serverExe -Pebble $pebbleExe -PebbleSource $pebbleCheckout
+```
+
+The script uses loopback ports 15353 (DNS), 18443 (Lancert API), 14000 and 15000 (Pebble). It starts both services with temporary state, runs the ignored Rust integration test and stops both services. The test binary uses only local service URLs, a synthetic adapter, the `lancert.test` zone and a loopback listener. Test trust stays inside the helper and test clients. Never install the Pebble root in Windows.
+
+The test advances the renewal schedule, simulates wake, checks the served certificate and a stale grant across a same-origin restart, waits for expiry, then verifies recovery, replacement and retirement. It also closes a separate test process during issuance to exercise lock inheritance and interrupted registration recovery. It does not exercise a physical sleep, DHCP change or phone. Public registration and issuance require separate authorization.
+
 ### Verification
 
 Verify a fresh development environment with:

@@ -1,7 +1,10 @@
 use std::{
     net::{Ipv4Addr, SocketAddr},
     path::PathBuf,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use serde::{Deserialize, Serialize};
@@ -10,6 +13,7 @@ use tauri::{
     menu::{Menu, MenuEvent, MenuItem},
     tray::TrayIconBuilder,
 };
+use uuid::Uuid;
 
 use self::{
     api::Service,
@@ -25,6 +29,7 @@ use crate::{
 mod api;
 mod browser;
 pub(crate) mod contract;
+pub(crate) mod easy;
 mod mcp;
 mod server;
 #[cfg(test)]
@@ -45,6 +50,7 @@ pub(crate) enum HostError {
     Transport,
     Listener,
     AlreadyRunning,
+    Easy { reason: easy::Error },
     Unavailable,
 }
 
@@ -53,6 +59,7 @@ pub(crate) enum HostError {
 pub(crate) struct Settings {
     folder: PathBuf,
     remote: Option<RemoteSettings>,
+    easy_configuration: Option<Uuid>,
     write: bool,
     organize: bool,
     open_label: String,
@@ -63,6 +70,8 @@ pub(crate) struct Settings {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Status {
+    host: Uuid,
+    easy_configuration: Option<Uuid>,
     folder: PathBuf,
     url: String,
     certificate_sha256: String,
@@ -81,11 +90,22 @@ struct Live {
 }
 
 #[derive(Default)]
-pub(crate) struct Hosting(Mutex<Option<Running>>);
+pub(crate) struct Hosting {
+    running: Mutex<Option<Running>>,
+    stops: AtomicU64,
+}
 
 impl Hosting {
+    fn is_live(&self, id: Uuid) -> bool {
+        self.running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|run| run.status.host == id && run.live.is_some())
+    }
+
     fn status(&self) -> Option<Status> {
-        self.0
+        self.running
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .as_ref()
@@ -124,7 +144,7 @@ impl Hosting {
         secure: impl FnOnce(SocketAddr, Vec<SharedRoot>) -> Result<SecureHost, HostError>,
         tray: impl FnOnce() -> Result<(), HostError>,
     ) -> Result<Status, HostError> {
-        let mut state = self.0.lock().map_err(|_| HostError::Unavailable)?;
+        let mut state = self.running.lock().map_err(|_| HostError::Unavailable)?;
         if state.is_some() {
             return Err(HostError::AlreadyRunning);
         }
@@ -159,6 +179,8 @@ impl Hosting {
         };
         let server = bound.serve(router, security.acceptor())?;
         let status = Status {
+            host: security.id(),
+            easy_configuration: settings.easy_configuration,
             folder: settings.folder.clone(),
             url: format!("{}/api/v1/{id}", security.origin()),
             certificate_sha256: security.fingerprint().to_owned(),
@@ -173,15 +195,24 @@ impl Hosting {
     }
 
     fn drain(&self) {
-        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        self.drain_run(None);
+    }
+
+    fn drain_run(&self, expected: Option<Uuid>) -> bool {
+        let mut state = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        if expected.is_some() && state.as_ref().map(|run| run.status.host) != expected {
+            return false;
+        }
         if let Some(run) = state.as_mut().and_then(|active| active.live.take()) {
             run.server.shutdown();
             drop(run.security);
+            return true;
         }
+        false
     }
 
     fn finish_stop(&self, remove_tray: impl FnOnce()) -> bool {
-        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.running.lock().unwrap_or_else(PoisonError::into_inner);
         if state.as_ref().is_none_or(|active| active.live.is_some()) {
             return false;
         }
@@ -252,29 +283,48 @@ pub(crate) fn on_run(app: &AppHandle, event: RunEvent) {
     }
 }
 
+fn shared_root(app: &AppHandle, folder: PathBuf) -> Result<Root, HostError> {
+    let root = Root::new(folder).map_err(|_| HostError::InvalidRoot)?;
+    for dir in [
+        app.path().app_data_dir(),
+        app.path().app_local_data_dir(),
+        app.path().app_config_dir(),
+        app.path().app_log_dir(),
+    ] {
+        let private = dir.map_err(|_| HostError::InvalidRoot)?;
+        let private = dunce::canonicalize(&private).unwrap_or(private);
+        let path = root.path();
+        if path.starts_with(&private) || private.starts_with(path) {
+            return Err(HostError::InvalidRoot);
+        }
+    }
+    Ok(root)
+}
+
 #[tauri::command]
 pub(crate) async fn start_hosting(app: AppHandle, settings: Settings) -> Result<Status, HostError> {
+    let generation = app.state::<Hosting>().stops.load(Ordering::Acquire);
     tauri::async_runtime::spawn_blocking(move || {
-        let root = Root::new(settings.folder.clone()).map_err(|_| HostError::InvalidRoot)?;
-        for dir in [
-            app.path().app_data_dir(),
-            app.path().app_local_data_dir(),
-            app.path().app_config_dir(),
-            app.path().app_log_dir(),
-        ] {
-            let private = dir.map_err(|_| HostError::InvalidRoot)?;
-            let private = dunce::canonicalize(&private).unwrap_or(private);
-            let path = root.path();
-            if path.starts_with(&private) || private.starts_with(path) {
-                return Err(HostError::InvalidRoot);
-            }
+        if app.state::<Hosting>().status().is_some() {
+            return Err(HostError::AlreadyRunning);
         }
-        let remote = settings
-            .remote
-            .as_ref()
-            .map(|config| config.verify(root.path()))
-            .transpose()
-            .map_err(|_| HostError::Transport)?;
+        let root = shared_root(&app, settings.folder.clone())?;
+        let (remote, watch, _store) = if let Some(id) = settings.easy_configuration {
+            if settings.remote.is_some() {
+                return Err(HostError::Transport);
+            }
+            let (remote, watch, store) = easy::for_start(&app, root.path(), id)
+                .map_err(|reason| HostError::Easy { reason })?;
+            (Some(remote), Some(watch), Some(store))
+        } else {
+            let remote = settings
+                .remote
+                .as_ref()
+                .map(|config| config.verify(root.path()))
+                .transpose()
+                .map_err(|_| HostError::Transport)?;
+            (remote, None, None)
+        };
         let receipts = app
             .path()
             .app_local_data_dir()
@@ -295,6 +345,9 @@ pub(crate) async fn start_hosting(app: AppHandle, settings: Settings) -> Result<
                 address,
                 Some(receipts),
                 |address, roots| {
+                    if host.stops.load(Ordering::Acquire) != generation {
+                        return Err(HostError::Unavailable);
+                    }
                     let security = handle.state::<HostingSecurity>();
                     match remote {
                         Some(identity) => security.activate(identity, roots),
@@ -302,12 +355,20 @@ pub(crate) async fn start_hosting(app: AppHandle, settings: Settings) -> Result<
                     }
                     .map_err(|_| HostError::Transport)
                 },
-                || install_tray(&handle, &settings),
+                || {
+                    if let Some(watch) = &watch {
+                        watch.check().map_err(|reason| HostError::Easy { reason })?;
+                    }
+                    install_tray(&handle, &settings)
+                },
             );
             if result.is_err() && host.status().is_none() {
                 handle.remove_tray_by_id(TRAY);
             }
-            if result.is_ok() {
+            if let Ok(status) = &result {
+                if let Some(watch) = watch {
+                    watch.monitor(handle.clone(), status.host);
+                }
                 let _ = handle.emit(CHANGED, ());
             }
             let _ = send.send(result);
@@ -326,8 +387,15 @@ pub(crate) fn hosting_status(app: AppHandle) -> Option<Status> {
 
 #[tauri::command]
 pub(crate) async fn stop_hosting(app: AppHandle) -> Result<(), HostError> {
+    app.state::<Hosting>().stops.fetch_add(1, Ordering::Release);
+    stop_run(app, None).await
+}
+
+async fn stop_run(app: AppHandle, expected: Option<Uuid>) -> Result<(), HostError> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Hosting>().drain();
+        if !app.state::<Hosting>().drain_run(expected) {
+            return Ok(());
+        }
         let (send, receive) = std::sync::mpsc::channel();
         let handle = app.clone();
         app.run_on_main_thread(move || {

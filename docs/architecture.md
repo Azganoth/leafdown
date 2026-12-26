@@ -156,6 +156,36 @@ The loopback adapter creates a new TLS 1.3 identity on each start. The certifica
 
 For another device, configure one private IPv4 address and an HTTPS DNS name. Before binding, verify the PEM chain against Windows trust for the name, check expiry and match the key to the leaf. Require TLS 1.3. For a private authority, transfer only its public root certificate through a trusted channel, compare its fingerprint with the issuer independently and install it in the intended device or browser trust store. Keep the signing key private. Confirm the client accepts the chain and exact host name without warnings before entering a credential. Fail startup if authenticated access, trusted TLS or root confinement cannot be established. No plaintext fallback or port forwarding is supported.
 
+#### Managed private certificates on Windows
+
+The Windows host owns the optional Lancert integration. Nothing runs at application launch, during local editing, or on the loopback or Manual paths. Only the Desktop command `easy_hosting` can prepare a registration. The setup interface must disclose that Lancert publishes the private IPv4 address and hostname, DNS challenges are visible, registration data persists, and public certificate logs disclose the name. DNS service and issuer availability are external dependencies. The provider can affect which server delivers the browser application. Never bypass a certificate warning.
+
+- `inspect` lists active private IPv4 addresses by adapter GUID, suggests available ports and reports the saved configuration, inactive registrations, network errors and any pending restart. A suggested port is unreserved. Inspection makes no helper request.
+- `prepare` requires the folder, selected adapter, address and port, explicit `publishAddress` and `acceptTerms` consent, and the current configuration ID as `replace` for a replacement. Stop hosting first. Cancellation before dispatch has no effect. Once sent, registration can publish a name even if issuance later fails. A separate configuration becomes active only after verification. A failed attempt with recoverable registration credentials stays inactive. No listener, grant or pairing window is created.
+- `start_hosting` accepts the active `easyConfiguration` UUID instead of Manual `remote` settings. Only an explicit start can bind. Rust checks the selected adapter and address, exact assigned name and DNS answers, Windows trust, certificate validity, key and TLS configuration. Any other address in the answer fails the check. An expired pair requires a verified renewal before binding.
+- `retire` requires a separate confirmation and an inactive configuration ID. Lancert permanently disables the name. This neither revokes a certificate nor erases local keys, backups or provider records. Verify control of the old name and recover pending drafts on each device before switching or retiring it. Never redirect a queued save.
+
+Rust keeps each configuration in the non-roaming application data directory under `easy-hosting`, outside shared roots. An owner-only protected Windows ACL applies to the registration credentials, ACME account, TLS private keys and backups. Protect any external backups to the same standard. The helper receives an explicit configuration directory and fixed service addresses. Only the stored private address, its one expected registration and a single label under `lancert.dev` are accepted. Reject reparse points, linked files, unexpected permissions and mismatched metadata. Child output and internal paths stay out of command results and diagnostics.
+
+Desktop records an attempt before registration. The child inherits the exclusive lock through an empty standard input file, so a restarted Desktop cannot race a still-running helper. The next Easy operation reconciles any interrupted registration with recoverable credentials as inactive. If Lancert never saved the one-time credentials locally, Desktop cannot recover or disable the name.
+
+Renewal checks run at Easy start, every six hours while active and on detected wake. The CLI handles ACME renewal windows and retry hints. Leafdown stages a copy in the alternate directory, independently verifies the expected files and expiry, and publishes the selection by replacing the local state file. A successful no-op can reuse an already verified pair. A changed certificate must extend expiry. A failed renewal keeps the old pair and records a warning with a six-hour retry delay from completion. Store the outcome even if a subsequent adapter or DNS check prevents binding. A still-valid pair can serve during a provider outage if the other checks pass. The listener keeps its loaded identity until an explicit stop and start. Before reporting `restartRequired`, inspection rechecks the replacement, selected address and DNS. If these checks fail, `restartError` explains why the owner should keep the current listener running.
+
+While running, a separate two-second check watches the adapter and served expiry even during a helper call. Loss of the selected address or expiry drains the affected listener and ends live grants. A disconnected adapter and a different private IP on the same adapter have distinct errors. Neither triggers replacement or restart. Desktop receives `leafdown://hosting-changed` to refresh state and `leafdown://easy-hosting-problem` with the run, configuration and reason for background failures.
+
+#### Host continuity and authorization
+
+`hosting_access` reports the current run UUID as `host`, its verified `origin`, the served certificate fingerprint, root IDs and current permission limits. The corresponding `ActiveHost.easy_configuration` is exposed as `easyConfiguration` on Desktop only. Manual and loopback runs have no Easy configuration ID.
+
+| Event | Configuration and origin | Live authorization |
+| --- | --- | --- |
+| Verified renewal awaiting restart | Same UUID, name and port | Same run and served certificate, no grant extension |
+| Explicit restart | Same saved UUID and origin, possibly a new fingerprint | New run UUID, old grants and pairing requests invalid |
+| Temporary address loss | Saved configuration retained | No live run after shutdown, explicit start required |
+| Confirmed replacement | New configuration UUID, possibly a different origin | No transfer of approvals or pending writes |
+
+Configuration continuity alone cannot authenticate an installation or device. Any remembered access must independently establish installation identity and possession, check revocation, expiry, exact origin and root, intersect permissions with current policy and issue a fresh run-scoped grant. Require fresh approval when continuity is uncertain. Offline unlock and assistant access stay separate.
+
 ### Browser application shell
 
 The production browser build emits a root-scoped worker and installation manifest. The worker installs the exact root HTML, entry scripts and static dependencies listed by the build as a versioned unit, without credentials or redirects. The host marks the HTML for connected startup before it reaches the cache. Both network and cached startup enter the same screen. Only exact same-origin GET URLs on the build list use this cache. Session, document, protected image and assistant requests always bypass it. Optional lazy modules may require connectivity.
@@ -465,6 +495,8 @@ A document watch starts for each saved document a tab opens or moves to, and sto
 ## Packaging
 
 Leafdown ships as Windows x64 NSIS and MSI installers built by the Tauri bundler. The NSIS installer installs for the current user and registers under `HKCU`; the MSI installs for all users and registers under `HKLM`.
+
+The Windows release build bundles [Lancert CLI 0.7.0](https://github.com/lucor/lancert-cli/releases/tag/v0.7.0) and its license as Tauri resources. The build checks pinned SHA-256 digests for the archive and executable. Rust checks the installed executable again under a read lock before every invocation. There is no runtime download, PATH lookup, background service or scheduled task. See [development and isolated verification](../CONTRIBUTING.md#managed-https-on-windows).
 
 File associations come from `src-tauri/windows/installer-hooks.nsh` for NSIS and the `src-tauri/windows/file-associations.wxs` fragment for MSI, not from Tauri's file association metadata, as recorded in [Decisions](./decisions.md#register-file-associations-without-claiming-the-default). Both include the extension list the build script generates from the registry into `src-tauri/gen/windows/`, and both register:
 

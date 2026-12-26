@@ -46,6 +46,7 @@ fn settings(dir: &TestDirectory) -> Settings {
     Settings {
         folder: dir.path.clone(),
         remote: None,
+        easy_configuration: None,
         write: true,
         organize: true,
         open_label: "Open".into(),

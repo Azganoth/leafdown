@@ -221,6 +221,8 @@ pub fn run() {
             #[cfg(windows)]
             hosting::hosting_status,
             #[cfg(windows)]
+            hosting::easy::easy_hosting,
+            #[cfg(windows)]
             hosting::start_hosting,
             #[cfg(windows)]
             hosting::stop_hosting,

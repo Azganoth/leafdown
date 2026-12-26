@@ -22,7 +22,7 @@ Assistant edits are external file changes. A dirty tab keeps its edits and origi
 
 On Windows, **Preferences > Files > Document hosting** starts a [local HTTPS service](./hosting.md) for one selected folder. It starts read-only unless the owner grants changes and the filesystem can enforce them. A session lasts until Stop hosting or a completed quit. Only clients on the host computer can connect. Choosing a folder in the navigator never starts hosting.
 
-Closing the last editor window while hosting leaves the service running in the tray. Open Leafdown restores the kept session once. A file launch also opens the requested file. Stopping with no window open exits the application. A cancelled quit leaves the same listener and access token active.
+Closing the last editor window while hosting leaves the service running in the tray. Open Leafdown restores the kept session once. A file launch also opens the requested file. Stopping with no window open exits the application. A cancelled quit leaves the same listener and current grants active. Each grant is limited to one root, a client type and explicit operations. Stopping hosting clears all grants.
 
 ## Connected folders and cross-device access (Deferred)
 

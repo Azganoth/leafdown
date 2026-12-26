@@ -1,0 +1,12 @@
+import { invoke } from "@tauri-apps/api/core";
+
+import type { HostingAccess, HostingAccessSummary, IssuedGrant } from "@/features/storage";
+
+import { onWindowEvent } from "./windowEvent";
+
+export const hostingAccess: HostingAccess = {
+  summary: () => invoke<HostingAccessSummary | null>("hosting_access"),
+  grant: (request) => invoke<IssuedGrant>("grant_hosting_access", { request }),
+  revoke: (id) => invoke<void>("revoke_hosting_access", { id }),
+  onChanged: onWindowEvent<void>("leafdown://hosting-changed"),
+};

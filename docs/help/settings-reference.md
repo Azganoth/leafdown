@@ -58,7 +58,7 @@ Choose **Files > Clear all history** in Preferences and confirm to remove the sa
 
 In **Preferences > Files**, scroll to **Document hosting** on Windows. Choose a folder on a local drive. Leave both permissions off for read-only access. **Allow moves and deletion** permits permanent deletion without using the Recycle Bin. Choose **Start hosting** and check which permissions are active. Drives that cannot protect a write against other programs stay read-only.
 
-Only a compatible client on this computer can use this HTTPS service. Give it the API address and the certificate fingerprint. Verify the fingerprint before sharing the access token. The token grants access to the selected folder until you stop hosting. Keep it out of links and documents.
+Only clients on this computer can connect. Under **Connected folder access**, check the folder and name the client. Start with read access and turn on only the operations it needs. Choose **Grant access**. Compare the certificate fingerprint with the client before entering the credential. The credential appears once. Keep it out of links and documents. Choose **Revoke** to disconnect that client. Grants last up to 24 hours and end when hosting stops or the certificate expires.
 
 Closing the last window leaves Leafdown in the system tray. Open Leafdown there to return to the editor. Choose **Stop hosting** in the tray or Preferences to disconnect clients. Leafdown exits if no window is open. Cancelling **Quit** keeps hosting active. Clients lose access during sleep and after shutdown. A new launch starts with hosting off.
 

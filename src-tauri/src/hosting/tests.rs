@@ -38,7 +38,7 @@ use std::{
     time::Duration,
 };
 
-use super::{HostError, Hosting, Settings, Status};
+use super::{HostError, Hosting, HostingSecurity, Settings};
 use reqwest::{Client, Method, StatusCode, header};
 
 fn settings(dir: &TestDirectory) -> Settings {
@@ -52,20 +52,39 @@ fn settings(dir: &TestDirectory) -> Settings {
     }
 }
 
-fn start(host: &Hosting, dir: &TestDirectory) -> Status {
-    host.start(
-        &settings(dir),
-        Root::new(dir.path.clone()).unwrap(),
-        0,
-        || Ok(()),
-    )
-    .unwrap()
+struct TestClient {
+    url: String,
+    token: String,
+    certificate: Vec<u8>,
 }
 
-fn client() -> Client {
+fn start(host: &Hosting, dir: &TestDirectory) -> TestClient {
+    start_client(host, dir, &settings(dir))
+}
+
+fn start_client(host: &Hosting, dir: &TestDirectory, config: &Settings) -> TestClient {
+    let security = HostingSecurity::default();
+    let status = host
+        .start(
+            &security,
+            config,
+            Root::new(dir.path.clone()).unwrap(),
+            0,
+            || Ok(()),
+        )
+        .unwrap();
+    let token = security.test_credential();
+    TestClient {
+        url: status.url,
+        token,
+        certificate: security.test_certificate(),
+    }
+}
+
+pub(crate) fn trusted_client(certificate: &[u8]) -> Client {
     Client::builder()
         .no_proxy()
-        .tls_danger_accept_invalid_certs(true)
+        .tls_certs_only([reqwest::Certificate::from_der(certificate).unwrap()])
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap()
@@ -73,13 +92,13 @@ fn client() -> Client {
 
 fn request(
     client: &Client,
-    status: &Status,
+    status: &TestClient,
     method: Method,
     path: &str,
 ) -> reqwest::RequestBuilder {
     client
         .request(method, format!("{}/{path}", status.url))
-        .bearer_auth(status.token)
+        .bearer_auth(&status.token)
 }
 
 #[test]
@@ -109,8 +128,10 @@ fn one_listener_only_after_tray_and_shutdown_closes_connections() {
     assert!(matches!(result, Err(HostError::Transport)));
     assert!(TcpListener::bind(failed_address.unwrap()).is_ok());
     assert!(host.status().is_none());
+    let admin = HostingSecurity::default();
     let launch = |tray: fn() -> Result<(), HostError>| {
         host.start(
+            &admin,
             &settings(&dir),
             Root::new(dir.path.clone()).unwrap(),
             addr.port(),
@@ -121,6 +142,7 @@ fn one_listener_only_after_tray_and_shutdown_closes_connections() {
         launch(|| Err(HostError::Tray)),
         Err(HostError::Tray)
     ));
+    assert!(!admin.active_for_test());
     let other = TcpListener::bind(addr).unwrap();
     assert!(matches!(launch(|| Ok(())), Err(HostError::Listener)));
     assert!(host.status().is_none());
@@ -130,7 +152,9 @@ fn one_listener_only_after_tray_and_shutdown_closes_connections() {
     let open = TcpStream::connect(addr).unwrap();
     assert!(matches!(launch(|| Ok(())), Err(HostError::AlreadyRunning)));
     assert_eq!(status.url, host.status().unwrap().url);
+    assert!(admin.active_for_test());
     host.drain();
+    assert!(!admin.active_for_test());
     assert!(matches!(
         launch(|| panic!("tray still installed")),
         Err(HostError::AlreadyRunning)
@@ -147,7 +171,7 @@ fn authenticated_https_preserves_bytes_links_and_conditional_mutations() {
     let dir = TestDirectory::new("host-https");
     let host = Hosting::default();
     let status = start(&host, &dir);
-    let http = client();
+    let http = trusted_client(&status.certificate);
     let bytes = b"\xef\xbb\xbf# Heading\r\n![Map](../map.png)\r\n";
     let image = include_bytes!("../../icons/32x32.png");
     dir.write_file_with_content("map.png", image);
@@ -270,10 +294,8 @@ fn rejects_unauthenticated_and_escaping_requests_without_disclosing_names() {
     let mut config = settings(&dir);
     config.write = false;
     config.organize = false;
-    let status = host
-        .start(&config, Root::new(dir.path.clone()).unwrap(), 0, || Ok(()))
-        .unwrap();
-    let http = client();
+    let status = start_client(&host, &dir, &config);
+    let http = trusted_client(&status.certificate);
     tauri::async_runtime::block_on(async {
         for (method, path) in [
             (Method::GET, "directories"),
@@ -344,7 +366,7 @@ fn service_edit_races_native_move_and_confirmed_copy() {
     let history = History::new(Some(local.path("history")));
     let host = Hosting::default();
     let status = start(&host, &dir);
-    let http = client();
+    let http = trusted_client(&status.certificate);
     let path = dir.write_file_with_content("notes.md", "base");
     let archive = dir.create_directory("archive");
     let race = |native: &mut dyn FnMut()| {
@@ -445,10 +467,11 @@ fn shutdown_drains_accepted_publication_before_dropping_security() {
     let root = Root::new(dir.path.clone()).unwrap();
     let bound = Bound::bind(0).unwrap();
     let address = bound.address;
-    let security = super::HostingSecurity::default()
+    let admin = HostingSecurity::default();
+    let security = admin
         .start(
             address,
-            vec![super::development::SharedRoot {
+            vec![super::SharedRoot {
                 id: root.host_id(),
                 name: "test".into(),
                 write: true,
@@ -456,7 +479,7 @@ fn shutdown_drains_accepted_publication_before_dropping_security() {
             }],
         )
         .unwrap();
-    let policy = Arc::downgrade(&security.grant);
+    let policy = admin.clone();
     let (accepted, ready) = mpsc::channel();
     let (resume, wait) = mpsc::channel();
     let gate = Arc::new(std::sync::Mutex::new(wait));
@@ -467,7 +490,7 @@ fn shutdown_drains_accepted_publication_before_dropping_security() {
             tokio::task::spawn_blocking(move || {
                 accepted.send(()).unwrap();
                 gate.lock().unwrap().recv().unwrap();
-                assert!(policy.upgrade().is_some());
+                assert!(policy.active_for_test());
                 root.scope()
                     .unwrap()
                     .resolve("saved.md", false)
@@ -480,9 +503,10 @@ fn shutdown_drains_accepted_publication_before_dropping_security() {
         }),
     );
     let server = bound.serve(router, security.acceptor()).unwrap();
+    let http = trusted_client(&admin.test_certificate());
     let client_thread = std::thread::spawn(move || {
         let _ = tauri::async_runtime::block_on(async {
-            client().get(format!("https://{address}/")).send().await
+            http.get(format!("https://{address}/")).send().await
         });
     });
     ready.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -498,6 +522,7 @@ fn shutdown_drains_accepted_publication_before_dropping_security() {
     assert!(!stop.is_finished());
     resume.send(()).unwrap();
     stop.join().unwrap();
+    assert!(!admin.active_for_test());
     client_thread.join().unwrap();
     assert_eq!(fs::read(dir.path("saved.md")).unwrap(), b"saved");
 }
@@ -517,7 +542,7 @@ fn desktop_copy_holds_publication_until_the_complete_directory_is_visible() {
     let target = dir.create_directory("copies");
     let host = Hosting::default();
     let status = start(&host, &dir);
-    let http = client();
+    let http = trusted_client(&status.certificate);
     let response = tauri::async_runtime::block_on(async {
         request(&http, &status, Method::GET, "documents?path=book/a.md")
             .send()
@@ -571,4 +596,45 @@ fn desktop_copy_holds_publication_until_the_complete_directory_is_visible() {
     assert!(!dir.path("book/a.md").exists());
     assert!(dir.path("book/sub/a.md").exists());
     host.shutdown();
+}
+
+pub(crate) fn security_fixture(
+    root: Root,
+    admin: &HostingSecurity,
+) -> (
+    super::SecureHost,
+    uuid::Uuid,
+    axum::Router,
+    std::net::SocketAddr,
+    impl FnOnce() + use<>,
+) {
+    use super::{
+        Bound, SharedRoot,
+        api::{self, Service},
+        browser,
+    };
+    let bound = Bound::bind(0).unwrap();
+    let address = bound.address;
+    let id = root.host_id();
+    let secure = admin
+        .start(
+            address,
+            vec![SharedRoot {
+                id,
+                name: "Books".into(),
+                write: root.writable,
+                organize: root.writable,
+            }],
+        )
+        .unwrap();
+    let router = secure.wrap(
+        api::router(Service {
+            id,
+            root,
+            security: secure.policy(),
+        })
+        .fallback(browser::asset),
+    );
+    let server = bound.serve(router.clone(), secure.acceptor()).unwrap();
+    (secure, id, router, address, move || server.shutdown())
 }

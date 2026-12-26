@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { SessionPlatform } from "@/features/storage";
 import { isWindowsPlatform } from "@/lib/platform";
 
+import { hostingAccess } from "./hostingAccessApi";
 import { hosting } from "./hostingApi";
 import * as keptSession from "./keptSessionApi";
 import * as launchDocument from "./launchDocumentApi";
@@ -13,6 +14,7 @@ import { onWindowEvent } from "./windowEvent";
 
 export const desktopSessions: SessionPlatform = {
   hosting: isWindowsPlatform() ? hosting : undefined,
+  hostingAccess: isWindowsPlatform() ? hostingAccess : undefined,
   windowLabel: () => getCurrentWindow().label,
   isFocused: () => getCurrentWindow().isFocused(),
   onFocusChanged: (listener) =>

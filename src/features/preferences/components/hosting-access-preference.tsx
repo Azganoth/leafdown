@@ -1,0 +1,297 @@
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import type {
+  HostingAccess,
+  HostingAccessSummary,
+  HostingClient,
+  HostingPermissions,
+  IssuedGrant,
+} from "@/features/storage";
+import { useLocalization, type MessageId } from "@/lib/i18n";
+
+import { PreferenceChoice, PreferenceSwitch } from "./preference-controls";
+
+const READ_ONLY: HostingPermissions = {
+  read: true,
+  write: false,
+  moveEntries: false,
+  delete: false,
+};
+const PERMISSIONS = ["read", "write", "moveEntries", "delete"] as const;
+const CLIENTS = ["browser", "desktop", "assistant"] as const;
+const ACCESS_REFRESH_MS = 5000;
+
+const grantFailure = (error: unknown): MessageId => {
+  const kind = error && typeof error === "object" && "kind" in error && error.kind;
+  switch (kind) {
+    case "invalidGrant":
+    case "hostChanged":
+    case "certificateExpired":
+    case "limitReached":
+      return `access.${kind}`;
+    default:
+      return "access.issueFailed";
+  }
+};
+
+export function HostingAccessPreference({ access }: { access: HostingAccess }) {
+  const { t, locale } = useLocalization();
+  const [summary, setSummary] = useState<HostingAccessSummary | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const requests = useRef({ generation: 0 });
+
+  const refresh = async () => {
+    const request = ++requests.current.generation;
+    try {
+      const current = await access.summary();
+      if (request === requests.current.generation) {
+        setSummary(current);
+        setExpired(!!current && current.certificateExpiresAt * 1000 <= Date.now());
+        setFailed(false);
+      }
+    } catch {
+      if (request === requests.current.generation) {
+        setFailed(true);
+        setSummary(null);
+      }
+    }
+  };
+
+  const refreshAccess = useEffectEvent(refresh);
+  useEffect(() => {
+    let disposed = false;
+    const pending = requests.current;
+    const subscription = access
+      .onChanged(() => {
+        if (!disposed) void refreshAccess();
+      })
+      .then((stop) => {
+        if (disposed) stop();
+        else return stop;
+      })
+      .catch(() => {
+        if (!disposed) setFailed(true);
+      });
+    const focus = () => void refreshAccess();
+    window.addEventListener("focus", focus);
+    void subscription.then(() => {
+      if (!disposed) void refreshAccess();
+    });
+    return () => {
+      disposed = true;
+      pending.generation++;
+      window.removeEventListener("focus", focus);
+      void subscription.then((stop) => stop?.());
+    };
+  }, [access]);
+
+  const host = summary?.host;
+  useEffect(() => {
+    if (!host || expired) return;
+    const timer = window.setInterval(() => void refreshAccess(), ACCESS_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [host, expired]);
+
+  if (!summary && !failed) return null;
+  return (
+    <section className="flex flex-col gap-3 border-t pt-4" aria-label={t("access.title")}>
+      <div className="flex items-center justify-between gap-3">
+        <FieldTitle>{t("access.title")}</FieldTitle>
+        <Button variant="outline" size="sm" onClick={() => void refresh()}>
+          {t("access.refresh")}
+        </Button>
+      </div>
+      {failed && <p role="alert">{t("access.failed")}</p>}
+      {summary && (
+        <>
+          <FieldDescription>{t("access.description")}</FieldDescription>
+          <code className="text-sm">{summary.origin}</code>
+          <FieldDescription>
+            {t("access.certificateDeadline", {
+              date: new Date(summary.certificateExpiresAt * 1000).toLocaleString(locale),
+            })}
+          </FieldDescription>
+          <details className="text-sm">
+            <summary className="cursor-pointer">{t("access.fingerprint")}</summary>
+            <code className="block py-2 text-xs select-all">{summary.fingerprint}</code>
+            <FieldDescription>{t("access.trust")}</FieldDescription>
+            <details className="mt-2">
+              <summary className="cursor-pointer">{t("access.certificate")}</summary>
+              <code className="block py-2 text-xs select-all">{summary.certificate}</code>
+            </details>
+          </details>
+          {expired ? (
+            <p role="alert">{t("access.certificateExpired")}</p>
+          ) : (
+            summary.roots.map((root) => (
+              <FolderGrants
+                key={summary.host + root.id}
+                access={access}
+                summary={summary}
+                root={root}
+                refresh={refresh}
+              />
+            ))
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+interface FolderGrantsProps {
+  access: HostingAccess;
+  summary: HostingAccessSummary;
+  root: HostingAccessSummary["roots"][number];
+  refresh: () => Promise<void>;
+}
+
+function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
+  const { t, formatList, locale } = useLocalization();
+  const nameId = useId();
+  const [name, setName] = useState("");
+  const [client, setClient] = useState<HostingClient>("browser");
+  const [permissions, setPermissions] = useState(READ_ONLY);
+  const [issued, setIssued] = useState<IssuedGrant | null>(null);
+  const [failure, setFailure] = useState<MessageId | null>(null);
+  const [busy, setBusy] = useState(false);
+  const grants = summary.grants.filter((grant) => grant.request.root === root.id);
+  const visible =
+    issued &&
+    grants.some((grant) => grant.id === issued.grant.id && grant.pairing === issued.grant.pairing);
+
+  const issue = async () => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      const result = await access.grant({
+        host: summary.host,
+        root: root.id,
+        client,
+        name: name.trim(),
+        permissions,
+      });
+      setIssued(result);
+      setName("");
+      setClient("browser");
+      setPermissions(READ_ONLY);
+    } catch (error) {
+      setFailure(grantFailure(error));
+    } finally {
+      await refresh();
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (id: string) => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await access.revoke(id);
+      if (issued?.grant.id === id) setIssued(null);
+    } catch {
+      setFailure("access.revokeFailed");
+    } finally {
+      await refresh();
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3 border-t pt-3">
+      <FieldTitle>{root.name}</FieldTitle>
+      <code className="text-xs text-muted-foreground select-all">{root.id}</code>
+      {grants.map(({ id, request, pairing, expiresAt }) => (
+        <div className="flex items-center gap-3" key={id}>
+          <div className="min-w-0 flex-1 text-sm">
+            <strong>{request.name}</strong> ({t(`access.${request.client}`)})
+            <FieldDescription>
+              {formatList(
+                PERMISSIONS.filter((key) => request.permissions[key]).map((key) =>
+                  t(`access.${key}`),
+                ),
+              )}
+            </FieldDescription>
+            {pairing && <FieldDescription>{t("access.pending")}</FieldDescription>}
+            <FieldDescription>
+              {t("access.expires", { date: new Date(expiresAt * 1000).toLocaleString(locale) })}
+            </FieldDescription>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            aria-label={t("access.revokeName", { name: request.name })}
+            onClick={() => void revoke(id)}
+          >
+            {t("access.revoke")}
+          </Button>
+        </div>
+      ))}
+      {failure && (
+        <p role="alert" className="text-sm text-destructive">
+          {t(failure)}
+        </p>
+      )}
+      {visible && issued ? (
+        <Field>
+          <FieldTitle>{t(issued.grant.pairing ? "access.code" : "access.token")}</FieldTitle>
+          <FieldDescription>{t("access.secret")}</FieldDescription>
+          {issued.grant.pairing && <FieldDescription>{t("access.pair")}</FieldDescription>}
+          <code tabIndex={0} className="rounded-md bg-muted p-3 text-sm select-all">
+            {issued.credential}
+          </code>
+          <Button variant="outline" onClick={() => setIssued(null)}>
+            {t("access.dismiss")}
+          </Button>
+        </Field>
+      ) : (
+        <fieldset className="flex min-w-0 flex-col gap-3" disabled={busy}>
+          <Field>
+            <FieldLabel htmlFor={nameId}>{t("access.name")}</FieldLabel>
+            <Input
+              id={nameId}
+              value={name}
+              maxLength={128}
+              onChange={(event) => setName(event.currentTarget.value)}
+            />
+          </Field>
+          <PreferenceChoice
+            label={t("access.client")}
+            value={client}
+            onValueChange={setClient}
+            options={CLIENTS.map((value) => ({ value, label: t(`access.${value}`) }))}
+          />
+          {client === "assistant" && (
+            <FieldDescription>{t("access.assistantHint")}</FieldDescription>
+          )}
+          {root.write || root.organize ? (
+            PERMISSIONS.filter(
+              (key) => key === "read" || (key === "write" ? root.write : root.organize),
+            ).map((key) => (
+              <PreferenceSwitch
+                key={key}
+                checked={permissions[key]}
+                label={t(`access.${key}`)}
+                onCheckedChange={(value) => setPermissions({ ...permissions, [key]: value })}
+              />
+            ))
+          ) : (
+            <FieldDescription>{t("access.readOnly")}</FieldDescription>
+          )}
+          <Button
+            className="self-start"
+            disabled={!name.trim() || !Object.values(permissions).some(Boolean)}
+            onClick={() => void issue()}
+          >
+            {t("access.issue")}
+          </Button>
+        </fieldset>
+      )}
+    </div>
+  );
+}

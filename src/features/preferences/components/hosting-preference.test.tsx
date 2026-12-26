@@ -12,7 +12,6 @@ const status: HostingStatus = {
   folder: "C:/Notes",
   url: "https://127.0.0.1:5555/api/v1/id",
   certificateSha256: "fingerprint",
-  token: "session-token",
   write: true,
   organize: false,
 };
@@ -25,7 +24,7 @@ const host = (): Hosting => ({
 });
 
 describe("hosting controls", () => {
-  it("starts only after folder selection and explicit consent, hides the token and stops", async () => {
+  it("starts only after folder selection and explicit consent, keeps credentials out of status and stops", async () => {
     const hosting = host();
     vi.mocked(open).mockResolvedValue(status.folder);
     const { user } = renderWithUser(<HostingPreference hosting={hosting} />);
@@ -43,13 +42,11 @@ describe("hosting controls", () => {
       quitLabel: "Quit Leafdown",
     });
     expect(await screen.findByText(status.url)).toBeVisible();
-    expect(screen.queryByText(status.token)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Show access token" }));
-    expect(screen.getByText(status.token)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Show access token" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Stop hosting" }));
     expect(hosting.stop).toHaveBeenCalledOnce();
     expect(await screen.findByRole("button", { name: "Choose folder" })).toBeVisible();
-    expect(screen.queryByText(status.token)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show access token" })).toBeNull();
   });
 
   it("keeps the selected folder after a failed start and refreshes on a tray action", async () => {

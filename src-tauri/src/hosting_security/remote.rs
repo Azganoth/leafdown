@@ -53,7 +53,7 @@ fn pem(path: &Path, root: &Path) -> Option<Vec<u8>> {
     {
         return None;
     }
-    let path = dunce::canonicalize(path).ok()?;
+    let path = path.canonicalize().ok()?;
     if path.starts_with(root) || !path.is_file() {
         return None;
     }
@@ -97,7 +97,8 @@ impl RemoteSettings {
         if !matches!(name, ServerName::DnsName(_)) || url.domain()? != host {
             return None;
         }
-        let chain = CertificateDer::pem_slice_iter(&pem(&self.chain, root)?)
+        let root = root.canonicalize().ok()?;
+        let chain = CertificateDer::pem_slice_iter(&pem(&self.chain, &root)?)
             .collect::<Result<Vec<_>, _>>()
             .ok()?;
         let (leaf, rest) = chain.split_first()?;
@@ -112,7 +113,7 @@ impl RemoteSettings {
             .ok()?;
         let expires = parsed.validity().not_after.timestamp().try_into().ok()?;
         let certificate = leaf.to_vec();
-        let key = PrivateKeyDer::from_pem_slice(&pem(&self.key, root)?).ok()?;
+        let key = PrivateKeyDer::from_pem_slice(&pem(&self.key, &root)?).ok()?;
         let config = ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
             .with_protocol_versions(&[&TLS13])
             .ok()?
@@ -209,6 +210,8 @@ mod tests {
             Some("books.example.test")
         );
         assert!(settings.verify_with(&dir.path, verifier.as_ref()).is_none());
+        let alias = root.join("..");
+        assert!(settings.verify_with(&alias, verifier.as_ref()).is_none());
         for address in [
             Ipv4Addr::UNSPECIFIED,
             Ipv4Addr::LOCALHOST,

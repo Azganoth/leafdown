@@ -1,4 +1,5 @@
 import { $, browser, expect } from "@wdio/globals";
+import { withExecuteOptions } from "@wdio/tauri-service";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -117,7 +118,13 @@ describe("desktop multiple windows", () => {
     await browser.switchToWindow(connected);
     await $('input[type="url"]').setValue(address!);
     await $('input[name="certificate"]').waitForDisplayed();
-    // Keep the one-time credential inside the WebView, out of WebDriver logs.
+    const labels = await browser.tauri.execute(
+      async ({ core }) => (await core.invoke("plugin:window|get_all_windows")) as string[],
+    );
+    const windowLabel = labels.find((label) => label.startsWith("connected-"));
+    if (!windowLabel) throw new Error("Missing connected window");
+    // Direct evaluation targets the main WebView even after WebDriver switches windows.
+    // Fill the form in the connected WebView to keep the credential out of driver logs.
     await browser.tauri.execute(async ({ core }) => {
       const summary = (await core.invoke("hosting_access")) as {
         host: string;
@@ -136,7 +143,7 @@ describe("desktop multiple windows", () => {
       document.querySelector<HTMLInputElement>("input[name=certificate]")!.value =
         summary.certificate;
       document.querySelector<HTMLInputElement>("input[name=token]")!.value = grant.credential;
-    });
+    }, withExecuteOptions({ windowLabel }));
     await $("button=Connect").click();
     await expect($("button=Disconnect")).toBeDisplayed();
     await $(`aria/${folder.initialFileName}`).click();
@@ -144,7 +151,7 @@ describe("desktop multiple windows", () => {
     await expect($("button=Save")).not.toExist();
     await browser.tauri.execute(
       ({ core }, label: string) => core.invoke("plugin:window|close", { label }),
-      connected,
+      windowLabel,
     );
     await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1);
     await browser.switchToWindow(mainWindow);

@@ -6,6 +6,7 @@ const CSRF = "X-Leafdown-CSRF";
 const SESSION = "/auth/session";
 
 export interface Access {
+  offlineVersion?: number;
   root: string;
   name: string;
   permissions: HostingPermissions;
@@ -25,6 +26,12 @@ export class ConnectionError extends Error {
       | "offline"
       | "large"
       | "storage"
+      | "cache"
+      | "unlock"
+      | "exists"
+      | "asset"
+      | "scope"
+      | "uncached"
       | "busy",
   ) {
     super(reason);
@@ -52,6 +59,8 @@ const check = (status: number) => {
       throw new ConnectionError("missing");
     case 412:
       throw new ConnectionError("conflict");
+    case 409:
+      throw new ConnectionError("asset");
     case 413:
       throw new ConnectionError("large");
     case 415:
@@ -123,11 +132,13 @@ export const pairBrowser = async (token: string) => {
   let proof = csrf;
   const transport: ConnectedTransport = {
     origin: location.origin,
-    async request({ kind, path, destination, method, revision, body }) {
+    async request({ kind, path, destination, method, revision, body, operation, assets }) {
       if (!proof) throw new ConnectionError("expired");
       const query = new URLSearchParams({ path });
       if (destination) query.set("destination", destination);
       const headers = new Headers({ [CSRF]: proof });
+      if (operation) headers.set("X-Leafdown-Operation", operation);
+      if (assets) headers.set("X-Leafdown-Assets", assets);
       if (revision) headers.set(revision === "*" ? "If-None-Match" : "If-Match", revision);
       const target =
         kind === "session"
@@ -136,6 +147,7 @@ export const pairBrowser = async (token: string) => {
       const reply = await fetchHost(target, { method, headers, body });
       return {
         status: reply.status,
+        replayed: reply.headers.get("x-leafdown-replayed") === "true",
         revision: reply.headers.get("etag"),
         paired: reply.headers.get("x-leafdown-drawing") === "paired",
         body: new Uint8Array(await reply.arrayBuffer()),

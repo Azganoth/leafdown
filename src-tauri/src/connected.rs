@@ -47,6 +47,8 @@ pub(crate) struct Request {
     path: String,
     destination: Option<String>,
     revision: Option<String>,
+    operation: Option<Uuid>,
+    assets: Option<String>,
     body: Option<String>,
 }
 
@@ -54,6 +56,7 @@ pub(crate) struct Request {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Reply {
     status: u16,
+    replayed: bool,
     revision: Option<String>,
     paired: bool,
     body: String,
@@ -136,6 +139,15 @@ impl ClientSession {
                 call.header(header::IF_MATCH, revision)
             };
         }
+        if let Some(id) = request.operation {
+            call = call.header("x-leafdown-operation", id.to_string());
+        }
+        if let Some(assets) = request.assets {
+            if assets.len() > 8192 || STANDARD.decode(&assets).is_err() {
+                return Err(Failure::Invalid);
+            }
+            call = call.header("x-leafdown-assets", assets);
+        }
         if let Some(body) = request.body {
             if body.len() > MAX_RESPONSE {
                 return Err(Failure::TooLarge);
@@ -144,6 +156,10 @@ impl ClientSession {
         }
         let mut response = call.send().await.map_err(|_| Failure::Unavailable)?;
         let status = response.status().as_u16();
+        let replayed = response
+            .headers()
+            .get("x-leafdown-replayed")
+            .is_some_and(|value| value == "true");
         let revision = response
             .headers()
             .get(header::ETAG)
@@ -164,6 +180,7 @@ impl ClientSession {
         }
         Ok(Reply {
             status,
+            replayed,
             revision,
             paired,
             body: STANDARD.encode(bytes),

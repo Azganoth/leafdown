@@ -70,7 +70,11 @@ Closing the last window leaves Leafdown in the system tray. Open Leafdown there 
 
 On Windows, use **Preferences > Files > Connect to another host**. Enter the API address and a Desktop token. If connecting to this computer over loopback, copy the public certificate from the host's fingerprint details too. In a browser, visit the host's trusted HTTPS address and enter a Browser code within ten minutes.
 
-Use **Save** to send your changes to the host. **Refresh access** checks for other edits. Right-click an entry to see available actions. Use paths such as `Notes/Trip.md` inside the shared folder. Moving a document leaves links unchanged. If another client changed the file, compare the new text with your draft or use **Save as new file**. If the host is unavailable, use **Copy Markdown** to keep your text before closing, reloading or disconnecting. Unsaved drafts last only in this window.
+Use **Save** to send your changes to the host. **Refresh access** checks for other edits. Right-click an entry to see available actions. Use paths such as `Notes/Trip.md` inside the shared folder. Moving a document leaves links unchanged. If another client changed the file, compare the new text with your draft or use **Save as new file**. Unsaved drafts last only in this window.
+
+Select **Keep an offline copy on this device** when connecting to keep opened documents and loaded images. Choose a local name and a separate passphrase you can remember. The passphrase cannot be reset. Choose **Save** and wait for **Saved on this device** or **Synced** before closing.
+
+After a restart, choose your copy on the connection screen and enter its passphrase. **Open offline copy** lets you edit saved documents without contacting the host. **Reconnect** with a new grant for the same address and folder to send pending saves. If the file moved or changed, select your draft above the navigator. **Export draft** keeps a separate Markdown file even if access ends. Browser storage can be cleared, so keep a separate copy of important edits.
 
 ## Editor
 

@@ -35,6 +35,9 @@ import { notifyWarning } from "@/lib/toast";
 import type { ConnectedFolder } from "../services/provider";
 import { ConnectedSession, type Action } from "../services/session";
 import { DestinationFolder } from "./destination-folder";
+import { OfflineStatus } from "./offline-status";
+
+const RETRY_INTERVAL_MS = 30_000;
 
 export interface Workspace {
   connection: ConnectedFolder;
@@ -49,7 +52,7 @@ interface Props extends Workspace {
 }
 
 export function ConnectedEditor({
-  connection,
+  connection: initialConnection,
   folder,
   desktop,
   actions,
@@ -57,9 +60,12 @@ export function ConnectedEditor({
   closeGuard,
 }: Props) {
   const { t } = useLocalization();
-  const [session] = useState(() => new ConnectedSession(connection, folder));
+  const [session] = useState(() => new ConnectedSession(initialConnection, folder));
   const { editor } = session;
+  const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const {
+    connection,
+    connectionState,
     active,
     failure,
     busy,
@@ -67,17 +73,19 @@ export function ConnectedEditor({
     drafts,
     folder: listing,
     articles,
-  } = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  } = snapshot;
+  const online = connectionState === "online";
   const { access, transport, relative, root } = connection;
   const { permissions } = access;
   const [destination, setDestination] = useState("");
   const [disconnecting, setDisconnecting] = useState(false);
   const changed = active?.changed;
   const current = active?.base;
+  const canSave = active?.dirty && !changed && !busy && (online || !!connection.cache.copy);
   const layout = useBrowserLayout(!!current, !!desktop);
   const open = async (path: string, heading?: string) => {
     const opened = await session.run(() => session.open(path, heading));
-    if (opened) layout.edit();
+    if (opened || session.active?.base.path === path) layout.edit();
     return opened;
   };
   const refresh = () => void session.run(() => session.refresh());
@@ -112,7 +120,7 @@ export function ConnectedEditor({
     void session.run(() => session.prepare(action, path, directory));
   };
   const onFocus = useEffectEvent(() => {
-    if (!session.pending) refresh();
+    if (!session.pending && session.connectionState !== "reauthenticate") refresh();
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (desktop && isSuppressedWebviewShortcut(event)) {
@@ -131,11 +139,16 @@ export function ConnectedEditor({
       current.paired
     )
       return;
-    if (event.shiftKey) prepare("copy", current.path, false);
-    else if (active?.dirty && !changed) save();
+    if (event.shiftKey) {
+      if (online) prepare("copy", current.path, false);
+    } else if (canSave) save();
   });
   useEffect(() => {
     const focus = () => onFocus();
+    const offline = () => session.offline();
+    const retry = window.setInterval(() => {
+      if (session.connectionState === "offline" && navigator.onLine) onFocus();
+    }, RETRY_INTERVAL_MS);
     const key = (event: KeyboardEvent) => onKey(event);
     const unload = (event: BeforeUnloadEvent) => {
       if (session.dirty) {
@@ -143,10 +156,15 @@ export function ConnectedEditor({
       }
     };
     window.addEventListener("focus", focus);
+    window.addEventListener("online", focus);
+    window.addEventListener("offline", offline);
     window.addEventListener("keydown", key, true);
     if (!desktop) window.addEventListener("beforeunload", unload);
     return () => {
       window.removeEventListener("focus", focus);
+      window.removeEventListener("online", focus);
+      window.removeEventListener("offline", offline);
+      window.clearInterval(retry);
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("beforeunload", unload);
     };
@@ -155,6 +173,7 @@ export function ConnectedEditor({
     if (active?.heading) editor.current?.navigateToHeading?.(active.heading);
   }, [active?.heading, active?.key, editor]);
   const entryMenu = (path: string, kind: "root" | "directory" | "file") => {
+    if (!online) return null;
     const directory = kind !== "file";
     const safe = kind !== "root" && connection.canOrganize(path, directory);
     return (
@@ -204,7 +223,13 @@ export function ConnectedEditor({
           {transport.origin}
         </span>
         {!permissions.write && <span className="text-sm">{t("hosting.readOnly")}</span>}
-        <Button size="sm" variant="ghost" disabled={busy} onClick={refresh}>
+        <OfflineStatus desktop={desktop} snapshot={snapshot} session={session} />
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={busy || connectionState === "reauthenticate"}
+          onClick={refresh}
+        >
           <RefreshCwIcon />
           {t("access.refresh")}
         </Button>
@@ -215,10 +240,21 @@ export function ConnectedEditor({
       {!pending && warning}
       {!!drafts.size && (
         <div className="web-drafts flex items-center gap-2 overflow-auto px-2 text-sm">
-          <span>{t("connected.drafts")}</span>
+          <span>{t(snapshot.pendingCount ? "connected.localDrafts" : "connected.drafts")}</span>
           {Array.from(drafts.keys(), (path) => (
-            <Button key={path} size="sm" variant="secondary" onClick={() => void open(path)}>
-              {relative(path)}
+            <Button
+              key={path}
+              size="sm"
+              variant={drafts.get(path)?.changed ? "outline" : "secondary"}
+              disabled={busy}
+              onClick={() => void open(path)}
+            >
+              <span className="web-draft-path" title={relative(path)}>
+                {relative(path)}
+              </span>
+              {drafts.get(path)?.changed && (
+                <span className="shrink-0 text-destructive">{t("connected.conflicted")}</span>
+              )}
             </Button>
           ))}
         </div>
@@ -228,7 +264,7 @@ export function ConnectedEditor({
           inert={layout.narrow && !layout.browsing}
           className="flex w-64 flex-col gap-2 max-sm:h-52 max-sm:w-full"
         >
-          {permissions.write && (
+          {online && permissions.write && (
             <div className="flex gap-2">
               <Button
                 size="sm"
@@ -262,7 +298,10 @@ export function ConnectedEditor({
             folderContext={listing}
             activeArticlePath={current?.path ?? null}
             onOpenArticle={(path) => void open(path)}
-            unsavedArticlePaths={[...drafts.keys(), ...(active?.dirty ? [active.base.path] : [])]}
+            unsavedArticlePaths={[
+              ...drafts.keys(),
+              ...(active?.dirty || active?.queued ? [active.base.path] : []),
+            ]}
           />
         </aside>
         <main
@@ -284,6 +323,12 @@ export function ConnectedEditor({
                 )}
                 <span className="mr-auto truncate font-medium">{relative(current.path)}</span>
                 {active.dirty && <span>{t("connected.dirty")}</span>}
+                {active.queued && (
+                  <span>{t(changed ? "connected.conflicted" : "connected.queued")}</span>
+                )}
+                {online && !active.dirty && !active.queued && !changed && (
+                  <span>{t("connected.synced")}</span>
+                )}
                 {current.paired && <span>{t("connected.paired")}</span>}
                 {typeof navigator.clipboard?.writeText === "function" && (
                   <Button
@@ -300,15 +345,17 @@ export function ConnectedEditor({
                 )}
                 {permissions.write && !current.paired && (
                   <>
-                    <Button
-                      disabled={busy}
-                      variant="outline"
-                      size="sm"
-                      onClick={() => prepare("copy", current.path, false)}
-                    >
-                      {t("connected.copy")}
-                    </Button>
-                    <Button size="sm" disabled={busy || !!changed || !active.dirty} onClick={save}>
+                    {online && (
+                      <Button
+                        disabled={busy}
+                        variant="outline"
+                        size="sm"
+                        onClick={() => prepare("copy", current.path, false)}
+                      >
+                        {t("connected.copy")}
+                      </Button>
+                    )}
+                    <Button size="sm" disabled={!canSave} onClick={save}>
                       {t("connected.save")}
                     </Button>
                   </>
@@ -317,14 +364,26 @@ export function ConnectedEditor({
               {changed && (
                 <section className="grid max-h-[40%] gap-2 overflow-auto border-b bg-muted p-3 text-sm">
                   <p role="alert">
-                    {t(changed === "missing" ? "connected.missing" : "connected.conflict")}
+                    {t(typeof changed === "string" ? `connected.${changed}` : "connected.conflict")}
                   </p>
-                  {changed !== "missing" && (
+                  {snapshot.cachedImages.map((path) => (
+                    <Button
+                      key={path}
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      className="justify-self-start"
+                      onClick={() => void session.run(() => session.exportImage(path))}
+                    >
+                      {t("connected.exportImage", { path: relative(path) })}
+                    </Button>
+                  ))}
+                  {typeof changed !== "string" && (
                     <>
                       <pre className="max-h-40 overflow-auto rounded bg-card p-3 whitespace-pre-wrap select-text">
                         {changed.content}
                       </pre>
-                      {permissions.write && !changed.paired && !current.paired && (
+                      {online && permissions.write && !changed.paired && !current.paired && (
                         <Button
                           variant="outline"
                           className="justify-self-start"
@@ -349,7 +408,7 @@ export function ConnectedEditor({
                   onOpenMarkdownPath={open}
                   onContentChanged={() => session.changed()}
                   onReadMarkdownPath={async (path) =>
-                    drafts.get(path)?.initial ?? (await connection.open(path)).content
+                    drafts.get(path)?.initial ?? (await session.readDocument(path)).content
                   }
                   wikiCompletionPaths={articles}
                 />

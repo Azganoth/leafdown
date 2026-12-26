@@ -4,11 +4,14 @@ export interface ConnectedRequest {
   path: string;
   destination?: string;
   revision?: string;
+  operation?: string;
+  assets?: string;
   body?: Uint8Array<ArrayBuffer>;
 }
 
 export interface ConnectedResponse {
   status: number;
+  replayed?: boolean;
   revision: string | null;
   paired: boolean;
   body: Uint8Array<ArrayBuffer>;

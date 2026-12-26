@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Keep a passphrase-protected offline copy of connected documents. Save while disconnected, reopen pending drafts, and reconnect to sync or recover changes alongside the host version.
 - Connect an assistant to a hosted Markdown folder over HTTPS with Streamable HTTP MCP. Start with read access and optionally allow revision-checked edits, new documents, folders and saved copies.
 - Install Leafdown Web from a supported browser, reopen its application shell offline, and use touch controls to select entries and choose a destination on phones and tablets.
 - Try Leafdown in a standalone browser build with two editable Markdown examples. Copy your Markdown before reloading to keep changes.

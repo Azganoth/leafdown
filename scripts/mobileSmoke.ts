@@ -100,7 +100,12 @@ const checkLargeFolder = async (page: Page, origin: string) => {
   await page.close();
 };
 
-export const exerciseMobile = async (spki: string, origin: string, code: string) => {
+export const exerciseMobile = async (
+  spki: string,
+  origin: string,
+  code: string,
+  reconnectCode: string,
+) => {
   const safariEngine = process.env.LEAFDOWN_TEST_WEBKIT === "1";
   const phone = { width: 375, height: 667 };
   const device = { viewport: phone, isMobile: true, hasTouch: true };
@@ -121,6 +126,7 @@ export const exerciseMobile = async (spki: string, origin: string, code: string)
     await page.goto(origin);
     await page.getByLabel("One-time pairing code").waitFor();
     await checkWidth(page);
+    const offline = process.env.LEAFDOWN_TEST_OFFLINE === "1";
     let beforePairing: string[] | undefined;
     if (!safariEngine) {
       const client = await context.newCDPSession(page);
@@ -130,9 +136,10 @@ export const exerciseMobile = async (spki: string, origin: string, code: string)
       );
       beforePairing = await checkShell(page, origin);
       await checkLargeFolder(await context.newPage(), origin);
+    } else if (offline) {
+      beforePairing = await checkShell(page, origin);
     }
     await page.getByLabel("One-time pairing code").fill(code);
-    const offline = process.env.LEAFDOWN_TEST_OFFLINE === "1";
     const passphrase = "mobile restart test";
     if (offline) {
       await page.getByLabel("Keep an offline copy on this device").check();
@@ -266,12 +273,40 @@ export const exerciseMobile = async (spki: string, origin: string, code: string)
       await button("Pocket").tap();
       await page.getByLabel("Offline passphrase").fill(passphrase);
       await button("Open offline copy").tap();
-      await row("Welcome.md").tap();
+      await page.getByText("Local drafts", { exact: true }).waitFor();
+      await button("Welcome.md").tap();
       await editor.getByText(/keep me/u).waitFor();
       await page.getByText("1 pending save").waitFor();
       await button("Article navigator").tap();
       await button("Actions for Welcome.md").tap();
+      await menu.waitFor();
       assert.equal(await page.getByRole("menuitem", { name: "Move or rename" }).count(), 0);
+      await page.keyboard.press("Escape");
+      await button("Back to document").tap();
+      await page.getByText("Saved on this device", { exact: true }).waitFor();
+      await context.setOffline(false);
+      await button("Reconnect").tap();
+      await dialog.getByLabel("One-time pairing code").fill(reconnectCode);
+      await checkWidth(page);
+      await button("Pair this browser").tap();
+      await page.getByText("Synced", { exact: true }).waitFor();
+      assert.equal(await page.getByText("1 pending save").count(), 0);
+      assert.match(await editor.innerText(), /Last line/u);
+      assert.deepEqual(await shellPaths(page, origin), beforePairing);
+    } else {
+      await page.setViewportSize(phone);
+      await button("Article navigator").tap();
+      await row("Guide.md").tap();
+      await page.locator(".ProseMirror[contenteditable=false]").waitFor();
+      await button("Article navigator").tap();
+      await context.setOffline(true);
+      await page.getByText("Offline", { exact: true }).waitFor();
+      await row("Pair.md").tap();
+      await page.getByRole("alert").filter({ hasText: "Cannot reach the host" }).waitFor();
+      await row("Pair.md").waitFor();
+      await button("Welcome.md").tap();
+      await editor.getByText(/keep me/u).waitFor();
+      assert.ok(await button("Save").isDisabled());
     }
   } finally {
     await context.close();

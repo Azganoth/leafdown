@@ -23,7 +23,15 @@ Choose **Grant access** under **Connected folder access**. Leave Read enabled. U
 
 Open a document from the navigator and choose **Save**. Focus the window or choose **Refresh access** to see changes. Use the navigator's context menu to create, move, rename or permanently delete where permitted. Enter paths relative to the shared folder with forward slashes and a Markdown extension for files. A destination must be unused. Authored links stay unchanged. Batch transfers, automatic link edits and host shell actions are unavailable.
 
-Unsaved drafts live in the current window. If another client saves first, compare the saved text above the editor with your draft. **Replace this version with my draft** checks the displayed revision again. **Save as new file** keeps both versions. If a file disappears, access ends or the host goes offline, use **Copy Markdown** to keep unsaved text before disconnecting or reloading. There is no offline save queue.
+If another client saves first, compare the saved text above the editor with your draft. **Replace this version with my draft** checks the displayed revision again. **Save as new file** keeps both versions. Unsaved text lives only in this window. Use **Export draft** or **Copy Markdown** before closing if you cannot save.
+
+### Work offline
+
+When connecting on a trusted device, select **Keep an offline copy on this device**. Give the copy a local name and a separate passphrase of at least 12 characters. The name appears on the connection screen. The passphrase stays local and cannot be reset. Open the documents and load the linked images you will need. Paired documents remain read-only.
+
+Choose **Save** after each edit you want to keep. Wait for **Saved on this device** or **Synced** before closing. Leafdown retries pending saves when the host returns. If the application has reloaded, choose the local name and **Open offline copy** with your passphrase. Opening the copy requires the application shell to be available. Select a pending draft above the navigator even if the host has moved or deleted it. **Reconnect** requires a new grant for the same origin and root, including write permission for a writable copy. A new port is a different origin.
+
+For an image conflict, export the saved image and draft before choosing another file name. Moving or deleting entries and saving a new file require a connection. **Disconnect** leaves the offline copy encrypted on the device. Revoking access stops host requests but cannot retract local copies. Browser storage can be evicted or cleared. Export important drafts separately.
 
 Grants and paired sessions last up to 24 hours. **Revoke** ends one grant. Stopping hosting ends them all. After a restart, check the address and new certificate fingerprint before issuing new credentials.
 
@@ -53,6 +61,8 @@ Append the route to the API address. Encode `path` and `destination` as query va
 | `DELETE /documents?path=a.md` | Remove permanently using `If-Match`. Use `/directories` for folders. |
 
 Markdown is limited to 5 MiB in UTF-8 or BOM-marked UTF-16. Preserve the original encoding, byte order mark, line endings and authored links. A move leaves links unchanged. Any subsequent link edit requires an independently authorized conditional PUT. Changes affect saved files only. Unsaved tabs and host-side revision history stay private.
+
+Session responses advertise `offlineVersion: 1`. A queued update sends its UUID in `X-Leafdown-Operation` and, for loaded images, `X-Leafdown-Assets` containing Base64-encoded JSON pairs of relative path and unquoted SHA-256 digest (up to 32 pairs and 8 KiB encoded). A missing or changed image returns 409. Reusing the UUID with different input returns 412. An identical retry returns the recorded ETag and `X-Leafdown-Replayed: true`. Check the current revision before treating that receipt as current. Receipts remain in the host’s private application data outside the shared directory.
 
 Folder listings inspect up to 10,000 entries. The connected navigator loads up to 10,000 entries across the root. Only folders with a complete revision can move or be removed. The revision covers descendants, including hidden files, with a limit of 2,048 entries and 64 MiB of Markdown. Unsupported children, drawings or denied access prevent a complete directory revision. A document with a drawing companion returns `X-Leafdown-Drawing: paired`. It can move with its verified drawing but cannot be saved or deleted remotely. Document moves return the destination ETag. Moves create new entries and remove the originals in one transaction. Native filesystem metadata and retained desktop drafts do not follow a remote move.
 

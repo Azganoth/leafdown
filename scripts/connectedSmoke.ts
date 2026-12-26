@@ -11,11 +11,18 @@ const lines = input[Symbol.asyncIterator]();
 const {
   origin,
   code,
+  movePath,
   mobileCode,
+  mobileReconnectCode,
   certificate,
-}: { origin: string; code: string; mobileCode: string; certificate: string } = JSON.parse(
-  (await lines.next()).value ?? "",
-);
+}: {
+  origin: string;
+  code: string;
+  movePath: string;
+  mobileCode: string;
+  mobileReconnectCode: string;
+  certificate: string;
+} = JSON.parse((await lines.next()).value ?? "");
 assert.equal(new URL(origin).hostname, "127.0.0.1");
 const leaf = new X509Certificate(Buffer.from(certificate, "base64"));
 const spki = createHash("sha256")
@@ -26,7 +33,7 @@ const browser = await chromium.launch({
   args: ["--ignore-certificate-errors-spki-list=" + spki],
 });
 try {
-  await exerciseMobile(spki, origin, mobileCode);
+  await exerciseMobile(spki, origin, mobileCode, mobileReconnectCode);
   const page = await browser.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -39,6 +46,10 @@ try {
   await page.goto(origin);
   assert.equal(await page.evaluate(() => "__TAURI_INTERNALS__" in window), false);
   await page.getByLabel("One-time pairing code").fill(code);
+  const passphrase = "temporary offline test";
+  await page.getByLabel("Keep an offline copy on this device").check();
+  await page.getByLabel("Local name").fill("Travel");
+  await page.getByLabel("Offline passphrase").fill(passphrase);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Pair this browser").click();
   const entry = (name: string) => page.getByRole("treeitem", { name, exact: true });
@@ -88,7 +99,7 @@ try {
   };
   await append(" Browser edit");
   await button("Save").click();
-  await page.getByText("Unsaved", { exact: true }).waitFor({ state: "hidden" });
+  await page.getByText("Synced", { exact: true }).waitFor();
   await append(" Keep draft");
   await page.getByText("Unsaved", { exact: true }).waitFor();
   process.stdout.write("saved\n");
@@ -96,6 +107,7 @@ try {
   await button("Save").click();
   await page.locator("pre").filter({ hasText: "Desktop version" }).waitFor();
   assert.match(await editor.innerText(), /Keep draft/u);
+  await button("Save as new file").and(page.locator(":enabled")).waitFor();
   await page.keyboard.press("Control+Shift+s");
   const dialog = page.getByRole("dialog");
   assert.equal(writes.length, 2);
@@ -120,7 +132,7 @@ try {
   await image.evaluate((element: HTMLImageElement) => element.decode());
   await append(" In archive");
   await button("Save").click();
-  await page.getByText("Unsaved", { exact: true }).waitFor({ state: "hidden" });
+  await page.getByText("Synced", { exact: true }).waitFor();
   await organize("Archive", "Move or rename", "NotesArchive");
   await entry("NotesArchive").waitFor();
   await organize("NotesArchive", "Delete permanently");
@@ -131,11 +143,77 @@ try {
   await entry("Draft.md").waitFor();
   await append(" New article");
   await page.keyboard.press("Control+s");
-  await page.getByText("Unsaved", { exact: true }).waitFor({ state: "hidden" });
+  await page.getByText("Synced", { exact: true }).waitFor();
   let release!: () => void;
   const allowed = new Promise<void>((resolve) => {
     release = resolve;
   });
+  await page.context().setOffline(true);
+  await page.getByText("Offline", { exact: true }).waitFor();
+  await append(" First offline");
+  await button("Save").click();
+  await page.getByText("1 pending save").waitFor();
+  await page.goto("about:blank");
+  await page.context().setOffline(false);
+  const count = writes.length;
+  await page.goto(origin);
+  await page.context().setOffline(true);
+  await button("Travel").click();
+  await page.getByLabel("Offline passphrase").fill("incorrect local password");
+  await button("Open offline copy").click();
+  await page.getByRole("alert").filter({ hasText: "Could not unlock" }).waitFor();
+  await page.getByLabel("Offline passphrase").fill(passphrase);
+  await button("Open offline copy").click();
+  await entry("Draft.md").click();
+  await editor.getByText(/First offline/u).waitFor();
+  await append(" Second offline");
+  await button("Save").click();
+  await page.getByText("2 pending saves").waitFor();
+  await page.context().setOffline(false);
+  assert.equal(writes.length, count);
+  await button("Reconnect").click();
+  await page.getByLabel("One-time pairing code").fill((await lines.next()).value ?? "");
+  await button("Pair this browser").click();
+  await page.getByText("Synced", { exact: true }).waitFor();
+  assert.equal(writes.length, count + 2);
+  assert.match(await editor.innerText(), /Second offline/u);
+  await entry("Pair.md").click();
+  await editor.getByRole("heading", { name: "Pair" }).waitFor();
+  await entry(movePath).click();
+  await editor.getByRole("heading", { name: "Move" }).waitFor();
+  await page.context().setOffline(true);
+  await page.getByText("Offline", { exact: true }).waitFor();
+  await append(" before the move");
+  await button("Save").click();
+  await page.getByText("1 pending save").waitFor();
+  await entry("Pair.md").click();
+  await editor.getByRole("heading", { name: "Pair" }).waitFor();
+  await append(" before the drawing");
+  await button("Save").click();
+  await page.getByText("2 pending saves").waitFor();
+  process.stdout.write("pending\n");
+  assert.equal((await lines.next()).value, "ready");
+  await page.context().setOffline(false);
+  await page.locator("pre").filter({ hasText: "# Pair" }).waitFor();
+  assert.equal(await button("Replace this version with my draft").count(), 0);
+  assert.match(await editor.innerText(), /before the drawing/u);
+  await page.setViewportSize({ width: 375, height: 667 });
+  const draft = page.locator(".web-drafts button").filter({ hasText: movePath });
+  await draft.scrollIntoViewIfNeeded();
+  assert.ok(
+    await draft.getByText("Conflict").evaluate((label) => {
+      const box = label.getBoundingClientRect();
+      const bounds = label.closest("button")!.getBoundingClientRect();
+      return box.left >= bounds.left && box.right <= bounds.right && box.right <= innerWidth;
+    }),
+  );
+  await draft.click();
+  await page.getByText("The saved file is missing.", { exact: false }).waitFor();
+  assert.match(await editor.innerText(), /before the move/u);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const download = page.waitForEvent("download");
+  await button("Export draft").click();
+  assert.equal((await download).suggestedFilename(), movePath);
   await page.route("**/auth/session", async (route) => {
     await allowed;
     await route.continue();

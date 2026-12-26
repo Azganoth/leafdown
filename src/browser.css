@@ -63,7 +63,10 @@
     @apply shrink-0 whitespace-nowrap;
   }
   .web-drafts button {
-    @apply block max-w-[70vw] truncate;
+    @apply max-w-[70vw];
+  }
+  .web-draft-path {
+    @apply truncate;
   }
   .web-page .leafdown-editor {
     @apply px-2;
@@ -84,7 +87,9 @@
   .web-workspace {
     @apply gap-1 p-1;
   }
-  .web-workspace[data-browsing="false"] > header > :is(button, .text-xs) {
+  .web-workspace[data-browsing="false"]
+    > header
+    > :is(button:not([aria-haspopup="dialog"]), .text-xs) {
     @apply hidden;
   }
   .web-panes {

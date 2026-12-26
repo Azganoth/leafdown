@@ -279,32 +279,44 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
         </div>
       )}
       {grants.map(({ id, request, pairing: awaitingCode, expiresAt }) => (
-        <div className="flex items-center gap-3" key={id}>
-          <div className="min-w-0 flex-1 text-sm">
-            <strong>{request.name}</strong> ({t(`access.${request.client}`)})
-            <FieldDescription>
-              {formatList(
-                PERMISSIONS.filter((key) => request.permissions[key]).map((key) =>
-                  request.client === "assistant"
-                    ? t(key === "read" ? "access.assistantRead" : "access.assistantWrite")
-                    : t(`access.${key}`),
-                ),
-              )}
-            </FieldDescription>
-            {awaitingCode && <FieldDescription>{t("access.pending")}</FieldDescription>}
-            <FieldDescription>
-              {t("access.expires", { date: new Date(expiresAt * 1000).toLocaleString(locale) })}
-            </FieldDescription>
+        <div key={id}>
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1 text-sm">
+              <strong>{request.name}</strong> ({t(`access.${request.client}`)})
+              <FieldDescription>
+                {formatList(
+                  PERMISSIONS.filter((key) => request.permissions[key]).map((key) =>
+                    request.client === "assistant"
+                      ? t(key === "read" ? "access.assistantRead" : "access.assistantWrite")
+                      : t(`access.${key}`),
+                  ),
+                )}
+              </FieldDescription>
+              {awaitingCode && <FieldDescription>{t("access.pending")}</FieldDescription>}
+              <FieldDescription>
+                {t("access.expires", { date: new Date(expiresAt * 1000).toLocaleString(locale) })}
+              </FieldDescription>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              aria-label={t("access.revokeName", { name: request.name })}
+              onClick={() => void revoke(id)}
+            >
+              {t("access.revoke")}
+            </Button>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            aria-label={t("access.revokeName", { name: request.name })}
-            onClick={() => void revoke(id)}
-          >
-            {t("access.revoke")}
-          </Button>
+          {request.client === "assistant" && !(visible && issued?.grant.id === id) && (
+            <details className="mt-2 text-sm">
+              <summary className="cursor-pointer">{t("access.assistantConnection")}</summary>
+              <AssistantConnectionDetails
+                origin={summary.origin}
+                rootId={root.id}
+                write={request.permissions.write}
+              />
+            </details>
+          )}
         </div>
       ))}
       {failure && (
@@ -316,10 +328,12 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
         <Field>
           {issued.grant.request.client === "assistant" ? (
             <>
-              <FieldTitle>{t("access.endpoint")}</FieldTitle>
-              <code tabIndex={0} className="text-sm break-all select-all">
-                {`${summary.origin}/mcp/${root.id}`}
-              </code>
+              <AssistantConnectionDetails
+                origin={summary.origin}
+                rootId={root.id}
+                write={issued.grant.request.permissions.write}
+              />
+              <FieldDescription>{t("access.assistantHint")}</FieldDescription>
               <FieldTitle>{t("access.clientId")}</FieldTitle>
               <code tabIndex={0} className="text-sm break-all select-all">
                 {issued.grant.id}
@@ -363,12 +377,15 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
           {client === "assistant" ? (
             <>
               <FieldDescription>{t("access.assistantHint")}</FieldDescription>
-              {root.write && (
+              <FieldDescription>{t("assistantSetup.readAccess")}</FieldDescription>
+              {root.write ? (
                 <PreferenceSwitch
                   checked={permissions.write}
                   label={t("access.assistantWrite")}
                   onCheckedChange={(write) => setPermissions({ ...READ_ONLY, write })}
                 />
+              ) : (
+                <FieldDescription>{t("access.readOnly")}</FieldDescription>
               )}
             </>
           ) : (
@@ -380,6 +397,37 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
         </fieldset>
       )}
     </div>
+  );
+}
+
+function AssistantConnectionDetails({
+  origin,
+  rootId,
+  write,
+}: {
+  origin: string;
+  rootId: string;
+  write: boolean;
+}) {
+  const { t } = useLocalization();
+  const fields = [
+    ["access.endpoint", `${origin}/mcp/${rootId}`],
+    ["access.issuer", origin],
+    ["access.scope", write ? "read write" : "read"],
+  ] as const;
+  return (
+    <dl className="grid gap-1 text-sm">
+      {fields.map(([label, value]) => (
+        <div key={label}>
+          <dt className="font-medium">{t(label)}</dt>
+          <dd>
+            <code tabIndex={0} className="wrap-anywhere select-all">
+              {value}
+            </code>
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

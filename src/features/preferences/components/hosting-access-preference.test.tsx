@@ -234,6 +234,8 @@ describe("connected folder access", () => {
     await user.click(write);
     await user.click(screen.getByRole("button", { name: "Grant access" }));
     expect(await screen.findByText("https://127.0.0.1:4444/mcp/books-id")).toBeVisible();
+    expect(screen.getByText("Expected OAuth issuer")).toBeVisible();
+    expect(screen.getByText("read write")).toBeVisible();
     expect(screen.getByText("grant-id")).toBeVisible();
     expect(screen.getByText("OAuth client secret")).toBeVisible();
     expect(screen.getByText("test-token")).toBeVisible();
@@ -246,6 +248,8 @@ describe("connected folder access", () => {
     );
     await user.click(screen.getByRole("button", { name: "Hide credential" }));
     expect(screen.queryByText("test-token")).not.toBeInTheDocument();
+    await user.click(screen.getByText("Assistant connection settings"));
+    expect(screen.getByText("https://127.0.0.1:4444/mcp/books-id")).toBeVisible();
     expect(screen.getByRole("switch", { name: "Delete" })).not.toBeChecked();
   });
 

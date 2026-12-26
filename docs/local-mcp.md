@@ -4,9 +4,15 @@ On Windows, choose a folder you are comfortable sharing with the assistant. Star
 
 ## Connect a client
 
-For an assistant that connects to Desktop through HTTPS, use [remote MCP](./remote-mcp.md). Each connection needs its own grant.
+1. Open **Preferences > Files > Assistant setup** and choose **Local (stdio)**. Use this when a client on the same Windows computer can start its own MCP process. Leave Document hosting off. For an assistant that connects through HTTPS, use [remote MCP](./remote-mcp.md).
+2. Choose the folder. Leafdown shows the folder and starts with permission to list, search and read saved Markdown. Leave the optional changes off for your first test. If the drive cannot protect changes from concurrent writers, it only supports reading.
+3. Choose **VS Code** or **Claude Desktop**, then choose **Copy configuration**. The JSON uses the running Leafdown executable and the selected folder. Each path is a single JSON string even if it has spaces.
+4. For **VS Code (Copilot)**, paste into a new `%USERPROFILE%\.copilot\mcp-config.json` or add the `leafdown` entry under `mcpServers` in your existing file. If you set `COPILOT_HOME`, use that directory. In VS Code, select **Copilot**, start a new chat and check **MCP Servers** under **Chat: Open Customizations**. Review any server trust prompt. Restart VS Code if an open session still has the previous configuration. See [MCP servers in VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers).
+5. In **Claude Desktop**, open **Settings > Developer > Edit Config**. Paste into an empty `claude_desktop_config.json` or add the `leafdown` entry under `mcpServers`. Quit Claude Desktop completely, then reopen it. See [local servers in Claude Desktop](https://modelcontextprotocol.io/docs/2026-07-28/develop/connect-local-servers).
 
-In the client's MCP settings, add a stdio server. Use the absolute path to your Leafdown executable and the exact spelling of an existing folder on a local fixed drive. For a development build, run `cargo build --manifest-path src-tauri/Cargo.toml --bin leafdown` from the [configured checkout](../CONTRIBUTING.md#local-development) and use the resulting `src-tauri\target\debug\leafdown.exe`. Adjust the paths in this example for your machine.
+Keep the entries already in your client’s configuration. If you already use the name `leafdown` and want both connections, give the new entry a distinct name. Copilot expands environment variables in its configuration, so use paths without dollar signs for Copilot. For other clients that can launch stdio processes, use the generated `command` and `args` in their configuration format. A client that only accepts a server URL needs a compatible [hosted connection](./remote-mcp.md).
+
+For manual setup without opening Desktop, use the absolute path to the Leafdown executable and the exact spelling of the folder. For a development build, run `cargo build --manifest-path src-tauri/Cargo.toml --bin leafdown` from the [configured checkout](../CONTRIBUTING.md#local-development) and use the resulting `src-tauri\target\debug\leafdown.exe`.
 
 ```json
 {
@@ -19,9 +25,15 @@ In the client's MCP settings, add a stdio server. Use the absolute path to your 
 }
 ```
 
-Keep the configuration outside the shared folder. Use one server entry per folder and client. Restart the server after changing the arguments. Stop it and remove its entry to revoke access. Opening a folder in the editor grants nothing. These permissions govern this server only. A client with its own filesystem or shell tools has separate access.
+Keep the configuration outside the shared folder. Use one server entry per folder and client. Restart the server after changing the arguments. To remove access, stop the Leafdown server or quit the client completely, remove that server entry, and restart the client. Check that the Leafdown tools are gone. Repeat in each client that has an entry for the folder. A client with its own filesystem or shell tools has separate access.
 
-Ask the assistant to list the root, search for a phrase and read a matching file. Paths are relative to the granted folder, use `/` between names and must match the spelling on disk. Pass an empty string for the root. The server excludes links, junctions, hard-linked files, staging entries and the default ignored directories, including `.git` and `node_modules`. It rejects drive roots, network shares and paths containing parent steps.
+## Verify in the client
+
+Save `MCP check.md` in the chosen folder with a short phrase. Ask the assistant to use only Leafdown to list the folder and report the phrase from that file. Check that the Leafdown `list` and `read` calls succeeded and the phrase matches. You can do the same from a tool inspector by calling `list` with `{"path":""}` and `read` with `{"path":"MCP check.md"}`. With a read-only entry the write tools are unavailable. A direct `create` call will be denied and leave the folder unchanged.
+
+The generated configuration was verified on Windows with the MCP TypeScript SDK 2.6.0 stdio client and a folder path containing spaces. Complete the test in your own Copilot or Claude Desktop chat to verify server startup, any tool approvals and the assistant’s calls.
+
+Paths are relative to the granted folder, use `/` between names and must match the spelling on disk. Pass an empty string for the root. The server excludes links, junctions, hard-linked files, staging entries and the default ignored directories, including `.git` and `node_modules`. It rejects drive roots, network shares and paths containing parent steps.
 
 ## Choose permissions
 

@@ -5,6 +5,7 @@ import { error, info, warn } from "@tauri-apps/plugin-log";
 import type { SessionPlatform } from "@/features/storage";
 import { isWindowsPlatform } from "@/lib/platform";
 
+import { prepareLocalAssistant } from "./assistantSetupApi";
 import { hostingAccess } from "./hostingAccessApi";
 import { hosting } from "./hostingApi";
 import * as keptSession from "./keptSessionApi";
@@ -17,6 +18,7 @@ import { onWindowEvent } from "./windowEvent";
 export const GET_DIAGNOSTICS_SUMMARY_COMMAND = "get_diagnostics_summary";
 
 export const desktopSessions: SessionPlatform = {
+  localAssistantSetup: isWindowsPlatform() ? prepareLocalAssistant : undefined,
   diagnostics: {
     log: { error, info, warn },
     summary: () => invoke(GET_DIAGNOSTICS_SUMMARY_COMMAND),

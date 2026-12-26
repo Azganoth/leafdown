@@ -14,6 +14,8 @@ Items marked `Deferred` describe approved future behavior. They are not implemen
 
 ## Local assistant access
 
+On Windows, **Preferences > Files > Assistant setup** explains when to use local stdio or hosted HTTPS. For local access, it validates the chosen folder and generates a client configuration from the running Leafdown executable, the selected folder and optional permissions. It works with hosting off. New configurations start read-only, and folders on drives without transaction support offer only read access.
+
 On Windows, a local MCP client can start Leafdown with [one explicit folder grant](./local-mcp.md). It can list, search and read saved Markdown while the desktop editor is open or closed. The grant starts read-only. On a transaction-capable local NTFS drive the owner may independently allow creation, replacement of a specific revision, and organization through new folders and saved copies. Documents with drawing companions remain read-only. The server never moves or deletes entries, follows links, or accesses the clipboard, shell, editor buffers or session snapshots.
 
 Assistant edits are external file changes. A dirty tab keeps its edits and original save version. Save checks the saved bytes even when size and timestamp match. An overwrite confirmation applies only to the observed contents and a later change requires another decision.
@@ -27,6 +29,8 @@ Closing the last editor window while hosting leaves the service running in the t
 ### Assistant access over HTTPS
 
 For [remote MCP](./remote-mcp.md), choose **Assistant** in **Connected folder access**. A compatible Streamable HTTP client exchanges its client ID and secret for a short-lived access token for one folder. It can list, search and read saved Markdown. On a writable folder the owner can also allow creating documents and folders, updating a saved revision and copying a saved revision to an unused name. The same drawing, conflict and draft rules apply as for local MCP. Assistant grants never include moves, deletion, asset reads or access to the document API. Access follows the hosting session, including time in the tray.
+
+The Assistant grant shows the MCP endpoint and resource, expected issuer and allowed scope. Those connection details remain available after the one-time credential is hidden. Assistant setup explains how to verify access by listing the chosen folder and reading a saved test document from the client.
 
 ## Connected folders and cross-device access
 

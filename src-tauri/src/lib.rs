@@ -201,6 +201,8 @@ pub fn run() {
             document::drawing::validate_drawing_scene,
             image::resolve_markdown_image_target,
             #[cfg(windows)]
+            mcp::local_assistant_setup,
+            #[cfg(windows)]
             hosting_security::hosting_access,
             #[cfg(windows)]
             hosting_security::update_browser_pairing,

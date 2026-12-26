@@ -61,6 +61,7 @@ import {
   type DropBehavior,
   useSettingsStore,
 } from "../stores/settings";
+import { AssistantSetupPreference } from "./assistant-setup-preference";
 import { HostingAccessPreference } from "./hosting-access-preference";
 import { HostingPreference } from "./hosting-preference";
 import {
@@ -499,6 +500,9 @@ function FilePreferences() {
         onItemsChange={(items) => updateSetting("ignoredDirectories", items)}
       />
       <HistoryPreference />
+      {sessionPlatform.localAssistantSetup && (
+        <AssistantSetupPreference prepareLocal={sessionPlatform.localAssistantSetup} />
+      )}
       {sessionPlatform.hosting && <HostingPreference hosting={sessionPlatform.hosting} />}
       {sessionPlatform.hostingAccess && (
         <HostingAccessPreference access={sessionPlatform.hostingAccess} />

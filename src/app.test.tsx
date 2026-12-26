@@ -563,6 +563,7 @@ describe("App", () => {
     const appWindow = getCurrentWindow();
     mockTauriApi({
       takeLaunchDocumentPaths: () => [TEST_MARKDOWN_FILE_PATH],
+      inspectDroppedPath: ({ path }) => ({ kind: "markdownFile", path }),
       openMarkdownFile: () => createOpenedMarkdownDocument(),
       scanMarkdownFolder: () => createEmptyFolderContext(),
     });
@@ -596,6 +597,7 @@ describe("App", () => {
     setDefaultSettings({ sidebarVisible: true });
     mockTauriApi({
       takeLaunchDocumentPaths: () => [launchDocumentPath],
+      inspectDroppedPath: ({ path }) => ({ kind: "markdownFile", path }),
       openMarkdownFile: () =>
         createOpenedMarkdownDocument({
           path: launchDocumentPath,
@@ -641,6 +643,7 @@ describe("App", () => {
     const routedPaths: string[][] = [[]];
     mockTauriApi({
       takeLaunchDocumentPaths: () => routedPaths.shift() ?? [],
+      inspectDroppedPath: ({ path }) => ({ kind: "markdownFile", path }),
       openMarkdownFile: () => createOpenedMarkdownDocument(),
       scanMarkdownFolder: () => createEmptyFolderContext(),
     });
@@ -679,6 +682,7 @@ describe("App", () => {
       .mockRejectedValue(new Error("Persisted settings are unreadable."));
     mockTauriApi({
       takeLaunchDocumentPaths: () => [TEST_MARKDOWN_FILE_PATH],
+      inspectDroppedPath: ({ path }) => ({ kind: "markdownFile", path }),
       openMarkdownFile: () => createOpenedMarkdownDocument(),
       scanMarkdownFolder: () => createEmptyFolderContext(),
     });

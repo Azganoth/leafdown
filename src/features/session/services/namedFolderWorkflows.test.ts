@@ -227,6 +227,7 @@ describe("named folder workflows", () => {
     mocks({
       open_new_window: () => undefined,
       take_launch_document_paths: () => [file.path],
+      inspect_dropped_path: () => ({ kind: "markdownFile", path: file.path }),
       claim_window_document: () => ({ kind: "ownedByContext", contextId: folder.id }),
       select_named_folder: () => ({
         kind: "selected",

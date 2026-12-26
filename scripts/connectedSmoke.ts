@@ -48,6 +48,7 @@ try {
   page.setDefaultTimeout(10000);
   await page.goto(origin);
   assert.equal(await page.evaluate(() => "__TAURI_INTERNALS__" in window), false);
+  await page.getByRole("button", { name: "Use a one-time code" }).click();
   await page.getByLabel("One-time pairing code").fill(code);
   const passphrase = "temporary offline test";
   await page.getByLabel("Keep an offline copy on this device").check();
@@ -230,6 +231,7 @@ try {
     });
   });
   await button("Reconnect").click();
+  await button("Use a one-time code").click();
   await page.getByLabel("One-time pairing code").fill((await lines.next()).value ?? "");
   await button("Pair this browser").click();
   await page
@@ -309,7 +311,7 @@ try {
   await page.keyboard.type("ignored");
   assert.doesNotMatch(await editor.innerText(), /ignored/u);
   release();
-  await button("Pair this browser").waitFor();
+  await button("Request access").waitFor();
   assert.deepEqual(errors, []);
 } finally {
   input.close();

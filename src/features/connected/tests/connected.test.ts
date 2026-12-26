@@ -10,7 +10,13 @@ import { OfflineCopy, offlineData, type OfflineData } from "../services/offline"
 import { offlineCopies, openStorage } from "../services/offlineStorage";
 import { connectProvider, offlineProvider } from "../services/provider";
 import { ConnectedSession } from "../services/session";
-import { connectionError, desktopAccess, pairBrowser, type Access } from "../services/transport";
+import {
+  connectionError,
+  desktopAccess,
+  pairBrowser,
+  requestBrowserAccess,
+  type Access,
+} from "../services/transport";
 
 const access: Access = {
   root: "699852df-3b5d-4197-9db2-054f7add50a3",
@@ -346,6 +352,85 @@ describe("connected documents", () => {
     await expect(connected.scan()).rejects.toThrow("invalid");
     expect(connectionError({ kind: "storage" }).reason).toBe("storage");
   });
+
+  it("polls with a private request token and switches to the session proof for reads", async () => {
+    vi.stubGlobal("location", { origin, protocol: "https:" });
+    const ticket = { token: "A".repeat(43), comparison: "003127" };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(ticket))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }))
+      .mockResolvedValueOnce(Response.json({ ...access, csrf: "proof" }))
+      .mockResolvedValueOnce(new Response("text"));
+    vi.stubGlobal("fetch", fetcher);
+    const show = vi.fn();
+    vi.useFakeTimers();
+    try {
+      const pending = requestBrowserAccess(new AbortController().signal, show);
+      await vi.advanceTimersByTimeAsync(3200);
+      const paired = await pending;
+      expect(show).toHaveBeenCalledExactlyOnceWith("003127");
+      expect(paired.access).toEqual(access);
+      await paired.transport.request({ kind: "documents", method: "GET", path: "One.md" });
+      expect(
+        fetcher.mock.calls.map(([url, options]) => [url, options?.method, options?.headers]),
+      ).toEqual([
+        ["/auth/requests", "POST", { "X-Leafdown-CSRF": "request" }],
+        ...Array.from({ length: 2 }, () => [
+          "/auth/requests",
+          "PUT",
+          { "X-Leafdown-CSRF": "request", Authorization: "Bearer " + ticket.token },
+        ]),
+        [
+          "/api/v1/" + access.root + "/documents?path=One.md",
+          "GET",
+          new Headers({ "X-Leafdown-CSRF": "proof" }),
+        ],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("withdraws a late request when the form closed before its number arrived", async () => {
+    vi.stubGlobal("location", { origin, protocol: "https:" });
+    const controller = new AbortController();
+    const token = "x".repeat(43);
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ token, comparison: "123456" }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetcher);
+    const show = vi.fn();
+    const pending = requestBrowserAccess(controller.signal, show);
+    controller.abort();
+    await expect(pending).rejects.toBe(controller.signal.reason);
+    expect(show).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenLastCalledWith(
+      "/auth/requests",
+      expect.objectContaining({
+        method: "DELETE",
+        headers: { "X-Leafdown-CSRF": "request", Authorization: "Bearer " + token },
+        redirect: "error",
+        cache: "no-store",
+        mode: "same-origin",
+        keepalive: true,
+      }),
+    );
+  });
+
+  it.each([403, 429])(
+    "reports an unavailable pairing window (%i) without starting a poll",
+    async (status) => {
+      vi.stubGlobal("location", { origin, protocol: "https:" });
+      const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status }));
+      vi.stubGlobal("fetch", fetcher);
+      await expect(requestBrowserAccess(new AbortController().signal, vi.fn())).rejects.toThrow(
+        "pairingClosed",
+      );
+      expect(fetcher).toHaveBeenCalledOnce();
+    },
+  );
 
   it("forgets the pairing proof locally even if sign-out cannot reach the host", async () => {
     vi.stubGlobal("location", { origin, protocol: "https:" });

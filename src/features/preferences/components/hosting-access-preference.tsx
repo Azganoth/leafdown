@@ -1,14 +1,17 @@
+import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type {
+  BrowserRequest,
   HostingAccess,
   HostingAccessSummary,
   HostingClient,
   HostingPermissions,
   IssuedGrant,
+  PairingAction,
 } from "@/features/storage";
 import { useLocalization, type MessageId } from "@/lib/i18n";
 
@@ -23,11 +26,13 @@ const READ_ONLY: HostingPermissions = {
 const PERMISSIONS = ["read", "write", "moveEntries", "delete"] as const;
 const CLIENTS = ["browser", "desktop", "assistant"] as const;
 const ACCESS_REFRESH_MS = 5000;
+const PAIRING_REFRESH_MS = 1000;
 
 const grantFailure = (error: unknown): MessageId => {
   const kind = error && typeof error === "object" && "kind" in error && error.kind;
   switch (kind) {
     case "invalidGrant":
+    case "pairingChanged":
     case "hostChanged":
     case "certificateExpired":
     case "limitReached":
@@ -90,11 +95,12 @@ export function HostingAccessPreference({ access }: { access: HostingAccess }) {
   }, [access]);
 
   const host = summary?.host;
+  const refreshInterval = summary?.pairing ? PAIRING_REFRESH_MS : ACCESS_REFRESH_MS;
   useEffect(() => {
     if (!host || expired) return;
-    const timer = window.setInterval(() => void refreshAccess(), ACCESS_REFRESH_MS);
+    const timer = window.setInterval(() => void refreshAccess(), refreshInterval);
     return () => window.clearInterval(timer);
-  }, [host, expired]);
+  }, [host, expired, refreshInterval]);
 
   if (!summary && !failed) return null;
   return (
@@ -109,7 +115,7 @@ export function HostingAccessPreference({ access }: { access: HostingAccess }) {
       {summary && (
         <>
           <FieldDescription>{t("access.description")}</FieldDescription>
-          <code className="text-sm">{summary.origin}</code>
+          <code className="text-sm break-all select-all">{summary.origin}</code>
           <FieldDescription>
             {t("access.certificateDeadline", {
               date: new Date(summary.certificateExpiresAt * 1000).toLocaleString(locale),
@@ -160,6 +166,7 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
   const [failure, setFailure] = useState<MessageId | null>(null);
   const [busy, setBusy] = useState(false);
   const grants = summary.grants.filter((grant) => grant.request.root === root.id);
+  const pairing = summary.pairing?.root === root.id ? summary.pairing : null;
   const visible =
     issued &&
     grants.some((grant) => grant.id === issued.grant.id && grant.pairing === issued.grant.pairing);
@@ -187,6 +194,19 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
     }
   };
 
+  const updatePairing = async (action: PairingAction) => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await access.updatePairing(summary.host, action);
+    } catch (error) {
+      setFailure(grantFailure(error));
+    } finally {
+      await refresh();
+      setBusy(false);
+    }
+  };
+
   const revoke = async (id: string) => {
     setBusy(true);
     setFailure(null);
@@ -205,7 +225,60 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
     <div className="flex flex-col gap-3 border-t pt-3">
       <FieldTitle>{root.name}</FieldTitle>
       <code className="text-xs text-muted-foreground select-all">{root.id}</code>
-      {grants.map(({ id, request, pairing, expiresAt }) => (
+      {!summary.pairing && (
+        <Button
+          className="self-start"
+          disabled={busy}
+          onClick={() => void updatePairing({ kind: "open", root: root.id })}
+        >
+          {t("access.openPairing")}
+        </Button>
+      )}
+      {pairing && (
+        <div className="flex flex-col gap-3 rounded-lg border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <FieldTitle>
+              {t("access.listening", {
+                time: new Date(pairing.expiresAt * 1000).toLocaleTimeString(locale),
+              })}
+            </FieldTitle>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void updatePairing({ kind: "close", window: pairing.id })}
+            >
+              {t("access.closePairing")}
+            </Button>
+          </div>
+          {summary.origin.startsWith("https://127.0.0.1:") ? (
+            <FieldDescription>{t("access.localPairing")}</FieldDescription>
+          ) : (
+            <>
+              <QRCodeSVG
+                value={summary.origin + "/"}
+                size={192}
+                marginSize={4}
+                className="max-w-full self-center forced-color-adjust-none"
+                aria-label={t("access.qr")}
+              />
+              <FieldDescription>{t("access.scan")}</FieldDescription>
+            </>
+          )}
+          <code className="text-sm break-all select-all">{summary.origin}/</code>
+          <FieldDescription>{t("access.compare")}</FieldDescription>
+          {pairing.requests.map((request) => (
+            <WaitingBrowser
+              key={request.id}
+              request={request}
+              root={root}
+              disabled={busy}
+              decide={updatePairing}
+            />
+          ))}
+        </div>
+      )}
+      {grants.map(({ id, request, pairing: awaitingCode, expiresAt }) => (
         <div className="flex items-center gap-3" key={id}>
           <div className="min-w-0 flex-1 text-sm">
             <strong>{request.name}</strong> ({t(`access.${request.client}`)})
@@ -218,7 +291,7 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
                 ),
               )}
             </FieldDescription>
-            {pairing && <FieldDescription>{t("access.pending")}</FieldDescription>}
+            {awaitingCode && <FieldDescription>{t("access.pending")}</FieldDescription>}
             <FieldDescription>
               {t("access.expires", { date: new Date(expiresAt * 1000).toLocaleString(locale) })}
             </FieldDescription>
@@ -298,22 +371,8 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
                 />
               )}
             </>
-          ) : root.write || root.organize ? (
-            <>
-              <FieldDescription>{t("access.read")}</FieldDescription>
-              {PERMISSIONS.filter(
-                (key) => key !== "read" && (key === "write" ? root.write : root.organize),
-              ).map((key) => (
-                <PreferenceSwitch
-                  key={key}
-                  checked={permissions[key]}
-                  label={t(`access.${key}`)}
-                  onCheckedChange={(value) => setPermissions({ ...permissions, [key]: value })}
-                />
-              ))}
-            </>
           ) : (
-            <FieldDescription>{t("access.readOnly")}</FieldDescription>
+            <FolderPermissions root={root} permissions={permissions} onChange={setPermissions} />
           )}
           <Button className="self-start" disabled={!name.trim()} onClick={() => void issue()}>
             {t("access.issue")}
@@ -321,5 +380,86 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
         </fieldset>
       )}
     </div>
+  );
+}
+
+function FolderPermissions({
+  root,
+  permissions,
+  onChange,
+}: {
+  root: FolderGrantsProps["root"];
+  permissions: HostingPermissions;
+  onChange: (permissions: HostingPermissions) => void;
+}) {
+  const { t } = useLocalization();
+  return (
+    <>
+      <FieldDescription>
+        {t(root.write || root.organize ? "access.read" : "access.readOnly")}
+      </FieldDescription>
+      {PERMISSIONS.filter(
+        (key) => key !== "read" && (key === "write" ? root.write : root.organize),
+      ).map((key) => (
+        <PreferenceSwitch
+          key={key}
+          checked={permissions[key]}
+          label={t(`access.${key}`)}
+          onCheckedChange={(value) => onChange({ ...permissions, [key]: value })}
+        />
+      ))}
+    </>
+  );
+}
+
+function WaitingBrowser({
+  request,
+  root,
+  disabled,
+  decide,
+}: {
+  request: BrowserRequest;
+  root: FolderGrantsProps["root"];
+  disabled: boolean;
+  decide: (action: PairingAction) => Promise<void>;
+}) {
+  const { t, formatList } = useLocalization();
+  const [permissions, setPermissions] = useState(READ_ONLY);
+  const { id, comparison, approved } = request;
+  return (
+    <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-2 border-t pt-2">
+      <legend className="font-medium">
+        <code className="mr-2 text-lg tracking-wider">{comparison}</code>
+        {root.name}
+      </legend>
+      {approved ? (
+        <FieldDescription>
+          {t("access.approved", {
+            permissions: formatList(
+              PERMISSIONS.filter((key) => approved[key]).map((key) => t(`access.${key}`)),
+            ),
+          })}
+        </FieldDescription>
+      ) : (
+        <FolderPermissions root={root} permissions={permissions} onChange={setPermissions} />
+      )}
+      <div className="flex flex-wrap gap-2">
+        {!approved && (
+          <Button
+            size="sm"
+            onClick={() => void decide({ kind: "approve", request: id, permissions })}
+          >
+            {t("access.approve", { comparison })}
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void decide({ kind: "deny", request: id })}
+        >
+          {t("access.deny", { comparison })}
+        </Button>
+      </div>
+    </fieldset>
   );
 }

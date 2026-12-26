@@ -99,7 +99,7 @@ fn saves_check_bytes_even_with_matching_metadata_and_after_confirmation() {
 #[cfg(windows)]
 #[test]
 fn hosting_grants_require_explicit_permissions_and_return_safe_error_tags() {
-    use crate::hosting_security::{AdminError, GrantRequest};
+    use crate::hosting_security::{AdminError, GrantRequest, PairingAction};
 
     let mut request = serde_json::json!({
         "host": uuid::Uuid::new_v4(),
@@ -111,6 +111,19 @@ fn hosting_grants_require_explicit_permissions_and_return_safe_error_tags() {
     assert_eq!(
         serialized(serde_json::from_value::<GrantRequest>(request.clone()).unwrap()),
         request
+    );
+    let mut approval = serde_json::json!({
+        "kind":"approve", "request":uuid::Uuid::new_v4(), "permissions":request["permissions"]
+    });
+    assert_eq!(
+        serialized(serde_json::from_value::<PairingAction>(approval.clone()).unwrap()),
+        approval
+    );
+    approval["root"] = request["root"].clone();
+    assert!(serde_json::from_value::<PairingAction>(approval).is_err());
+    assert_eq!(
+        serialized(AdminError::PairingChanged),
+        serde_json::json!({"kind":"pairingChanged"})
     );
     request["permissions"]["organize"] = true.into();
     assert!(serde_json::from_value::<GrantRequest>(request).is_err());

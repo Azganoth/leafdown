@@ -15,9 +15,12 @@ it("sends scoped grant administration only through Desktop commands", async () =
   };
   vi.mocked(invoke).mockResolvedValue(null);
   await hostingAccess.summary();
+  const action = { kind: "approve", request: "waiting", permissions: request.permissions } as const;
+  await hostingAccess.updatePairing("run", action);
   await hostingAccess.grant(request);
   await hostingAccess.revoke("grant");
   expect(invoke).toHaveBeenCalledWith("hosting_access");
+  expect(invoke).toHaveBeenCalledWith("update_browser_pairing", { host: "run", action });
   expect(invoke).toHaveBeenCalledWith("grant_hosting_access", { request });
   expect(invoke).toHaveBeenCalledWith("revoke_hosting_access", { id: "grant" });
 });

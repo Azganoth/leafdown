@@ -675,8 +675,22 @@ pub(crate) fn security_fixture(
     std::net::SocketAddr,
     impl FnOnce() + use<>,
 ) {
+    security_fixture_at(root, admin, ([127, 0, 0, 1], 0).into())
+}
+
+pub(crate) fn security_fixture_at(
+    root: Root,
+    admin: &HostingSecurity,
+    address: std::net::SocketAddr,
+) -> (
+    super::SecureHost,
+    uuid::Uuid,
+    axum::Router,
+    std::net::SocketAddr,
+    impl FnOnce() + use<>,
+) {
     use super::{Bound, SharedRoot};
-    let bound = Bound::bind(([127, 0, 0, 1], 0).into()).unwrap();
+    let bound = Bound::bind(address).unwrap();
     let address = bound.address;
     let id = root.host_id();
     let secure = admin

@@ -16,7 +16,7 @@ use super::{Client, GRANT_LIFETIME, Grant, Policy, SecurityError, digest, now, s
 
 const SESSION: &str = "__Host-Leafdown";
 const ATTRIBUTES: &str = "Path=/; Secure; HttpOnly; SameSite=Strict";
-const CSRF: &str = "x-leafdown-csrf";
+pub(super) const CSRF: &str = "x-leafdown-csrf";
 const SITE: &str = "sec-fetch-site";
 
 type Result<T> = std::result::Result<T, SecurityError>;
@@ -56,7 +56,7 @@ fn cookie(headers: &HeaderMap, id: Uuid) -> Result<&str> {
 }
 
 impl Policy {
-    fn check_origin(&self, headers: &HeaderMap, mutation: bool) -> Result<()> {
+    pub(super) fn check_origin(&self, headers: &HeaderMap, mutation: bool) -> Result<()> {
         let origin = single(headers, "origin")?;
         let site = single(headers, SITE)?;
         if single(headers, "host")? != self.origin.strip_prefix("https://")
@@ -122,10 +122,8 @@ impl Policy {
             return Err(SecurityError::Forbidden);
         }
         let key = digest(credential(headers, "Bearer")?);
-        let token = secret().map_err(|_| SecurityError::Unavailable)?;
-        let nonce = secret().map_err(|_| SecurityError::Unavailable)?;
         self.with_host(|run| {
-            let mut grant = run
+            let grant = run
                 .grants
                 .get(&key)
                 .filter(|grant| {
@@ -133,21 +131,8 @@ impl Policy {
                 })
                 .cloned()
                 .ok_or(SecurityError::Unauthenticated)?;
-            let mut set_cookie =
-                HeaderValue::from_str(&format!("{SESSION}-{}={token}; {ATTRIBUTES}", grant.id))
-                    .map_err(|_| SecurityError::Unavailable)?;
-            set_cookie.set_sensitive(true);
-            let proof = format!("{}.{nonce}", grant.id);
-            grant.pairing = false;
-            grant.browser_proof = Some(digest(&proof));
-            grant.deadline = Instant::now() + GRANT_LIFETIME;
-            grant.expires_at = (now() + GRANT_LIFETIME.as_secs()).min(run.certificate_expires_at);
-            let mut response = session(run, &grant, Some(&proof))?;
-            response
-                .headers_mut()
-                .insert(header::SET_COOKIE, set_cookie);
+            let response = start_session(run, grant.id, grant.request)?;
             run.grants.remove(&key);
-            run.grants.insert(digest(&token), grant);
             Ok(response)
         })
     }
@@ -176,6 +161,33 @@ impl Policy {
             self.with_host(|run| session(run, &grant, None))
         }
     }
+}
+
+pub(super) fn start_session(
+    run: &mut super::ActiveHost,
+    id: Uuid,
+    request: super::GrantRequest,
+) -> Result<Response> {
+    let token = secret().map_err(|_| SecurityError::Unavailable)?;
+    let nonce = secret().map_err(|_| SecurityError::Unavailable)?;
+    let mut set_cookie = HeaderValue::from_str(&format!("{SESSION}-{id}={token}; {ATTRIBUTES}"))
+        .map_err(|_| SecurityError::Unavailable)?;
+    set_cookie.set_sensitive(true);
+    let proof = format!("{id}.{nonce}");
+    let grant = Grant {
+        id,
+        request,
+        pairing: false,
+        browser_proof: Some(digest(&proof)),
+        deadline: Instant::now() + GRANT_LIFETIME,
+        expires_at: (now() + GRANT_LIFETIME.as_secs()).min(run.certificate_expires_at),
+    };
+    let mut response = session(run, &grant, Some(&proof))?;
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, set_cookie);
+    run.grants.insert(digest(&token), grant);
+    Ok(response)
 }
 
 fn session(run: &super::ActiveHost, grant: &Grant, proof: Option<&str>) -> Result<Response> {
@@ -256,7 +268,8 @@ async fn protect_response(
         && (matches!(request.uri().path(), "/" | "/sw.js")
             || request.uri().path().starts_with("/assets/"));
     let mut response = if request.uri().authority().is_some()
-        || (request.uri().path() == "/auth/session" && request.uri().query().is_some())
+        || (matches!(request.uri().path(), "/auth/session" | "/auth/requests")
+            && request.uri().query().is_some())
     {
         StatusCode::BAD_REQUEST.into_response()
     } else if bundled
@@ -313,6 +326,12 @@ async fn protect_response(
 pub(super) fn protect(router: Router, policy: Policy, assistant: Router) -> Router {
     let sessions = Router::new()
         .route("/api/v1/{root}/session", get(desktop_session))
+        .route(
+            "/auth/requests",
+            post(super::pairing::handle)
+                .put(super::pairing::handle)
+                .delete(super::pairing::handle),
+        )
         .route(
             "/auth/session",
             post(browser_session)

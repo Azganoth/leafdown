@@ -5,6 +5,8 @@ const MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 const CSRF = "X-Leafdown-CSRF";
 const SESSION = "/auth/session";
+const REQUESTS = "/auth/requests";
+const POLL_INTERVAL_MS = 1500;
 
 export interface Access {
   offlineVersion?: number;
@@ -19,6 +21,8 @@ export class ConnectionError extends Error {
   constructor(
     readonly reason:
       | "expired"
+      | "pairingClosed"
+      | "requestEnded"
       | "denied"
       | "missing"
       | "conflict"
@@ -116,6 +120,11 @@ const fetchHost = async (path: string, init: RequestInit, remoteImage = false) =
     redirect: "error",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
+  if (path === REQUESTS) {
+    if (response.status === 429 || response.status === 403)
+      throw new ConnectionError("pairingClosed");
+    if (response.status === 401) throw new ConnectionError("requestEnded");
+  }
   if (!remoteImage) check(response.status);
   if (
     Number(response.headers.get("content-length")) >
@@ -131,6 +140,62 @@ export const pairBrowser = async (token: string) => {
     method: "POST",
     headers: { Authorization: "Bearer " + token, [CSRF]: "pair" },
   });
+  return browserSession(response);
+};
+
+const waitForPoll = (signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, POLL_INTERVAL_MS);
+    signal.addEventListener("abort", finish);
+  });
+
+export const requestBrowserAccess = async (
+  signal: AbortSignal,
+  show: (comparison: string) => void,
+) => {
+  if (location.protocol !== "https:") throw new ConnectionError("invalid");
+  const response = await fetchHost(REQUESTS, { method: "POST", headers: { [CSRF]: "request" } });
+  const { token, comparison } = await response.json();
+  if (
+    typeof token !== "string" ||
+    !/^[\w-]{43}$/u.test(token) ||
+    typeof comparison !== "string" ||
+    !/^\d{6}$/u.test(comparison)
+  ) {
+    throw new ConnectionError("invalid");
+  }
+  const headers = { [CSRF]: "request", Authorization: "Bearer " + token };
+  const cancel = () => {
+    void fetchHost(REQUESTS, { method: "DELETE", headers, keepalive: true }).catch(() => {});
+  };
+  if (signal.aborted) {
+    cancel();
+    signal.throwIfAborted();
+  }
+  signal.addEventListener("abort", cancel);
+  try {
+    show(comparison);
+    while (true) {
+      await waitForPoll(signal);
+      signal.throwIfAborted();
+      const result = await fetchHost(REQUESTS, { method: "PUT", headers });
+      if (result.status !== 202) return await browserSession(result);
+      signal.throwIfAborted();
+    }
+  } catch (error) {
+    if (!signal.aborted) cancel();
+    throw error;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
+};
+
+const browserSession = async (response: Response) => {
   const { csrf, ...access } = parseAccess(await response.json());
   if (typeof csrf !== "string" || !csrf) throw new ConnectionError("invalid");
   let proof = csrf;

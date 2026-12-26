@@ -187,14 +187,14 @@ const saveDocumentNow = async (version: TabVersion) => {
   return saveExistingMarkdownDocument(document, serializeDocumentForSave(document), version);
 };
 
-const saveDocumentAsNow = async (version: TabVersion, mode: "as" | "copy" = "as") => {
+const saveDocumentAsNow = async (version: TabVersion, mode: "as" | "copy" | "recover" = "as") => {
   const document = getCurrentDocument(version);
 
   if (!document) {
     return false;
   }
 
-  const defaultPath = await getSaveAsDefaultPath(document, mode);
+  const defaultPath = await getSaveAsDefaultPath(document, mode === "copy" ? "copy" : "as");
   const selectedPath = await selectMarkdownSavePath(defaultPath, mode === "copy");
 
   if (!selectedPath) {
@@ -239,7 +239,10 @@ const saveDocumentAsNow = async (version: TabVersion, mode: "as" | "copy" = "as"
   }
 
   try {
-    return await saveDocumentToNewPath(version, path);
+    const missing =
+      mode === "recover" ||
+      (document.status === "saved" && document.externalChange?.kind === "missing");
+    return await saveDocumentToNewPath(version, path, missing);
   } finally {
     claim.dispose();
   }
@@ -336,7 +339,12 @@ const writeDocumentCopy = async (version: TabVersion, path: string) => {
   return false;
 };
 
-const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise<boolean> => {
+const saveDocumentToNewPath = async (
+  version: TabVersion,
+  path: string,
+  missing: boolean,
+  confirmedFingerprint?: string,
+): Promise<boolean> => {
   const latestDocument = getCurrentDocument(version);
 
   if (!latestDocument) {
@@ -357,7 +365,7 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
   );
   const edits = watchEditsDuringSave(getActiveDocumentKey(latestDocument));
   const source =
-    latestDocument.status === "saved" && isSamePath(latestDocument.path, path)
+    !missing && latestDocument.status === "saved" && isSamePath(latestDocument.path, path)
       ? latestDocument
       : undefined;
   let result;
@@ -371,20 +379,33 @@ const saveDocumentToNewPath = async (version: TabVersion, path: string): Promise
         serializedDocument.encoding,
         {
           ...(latestDocument.drawing?.scene && {
-            drawing: drawingChange(latestDocument.drawing, source?.fingerprint),
+            drawing: drawingChange(
+              latestDocument.drawing,
+              source ? (confirmedFingerprint ?? source.fingerprint) : undefined,
+              !!confirmedFingerprint,
+            ),
           }),
           newLineage: !source?.drawing?.scene,
+          expectedFingerprint: confirmedFingerprint ?? source?.fingerprint,
           originalEncoding: source?.fileEncoding,
           originalFingerprint: source?.fingerprint,
         },
       );
     } catch (error) {
+      if (
+        isSaveMarkdownFileError(error) &&
+        error.kind === "externalModification" &&
+        error.currentFingerprint
+      ) {
+        if (!getCurrentDocument(version) || !(await confirmOverwrite())) return false;
+        return saveDocumentToNewPath(version, path, missing, error.currentFingerprint);
+      }
       if (!isUnrepresentableCharactersError(error)) {
         throw error;
       }
 
       return handleUnrepresentableCharacters(error, version, () =>
-        saveDocumentToNewPath(version, path),
+        saveDocumentToNewPath(version, path, missing, confirmedFingerprint),
       );
     }
 
@@ -533,6 +554,7 @@ const saveExistingMarkdownDocument = async (
           ),
         }),
         expectedMetadata: document.metadata,
+        expectedFingerprint: confirmedFingerprint ?? document.fingerprint,
         overwrite,
         originalEncoding: document.fileEncoding,
         originalFingerprint: overwrite ? document.fingerprint : undefined,
@@ -631,6 +653,7 @@ export const saveDocumentWithoutPrompts = (documentKey: string) =>
             drawing: drawingChange(document.drawing, document.fingerprint),
           }),
           expectedMetadata: document.metadata,
+          expectedFingerprint: document.fingerprint,
           originalEncoding: document.fileEncoding,
         },
       ).finally(edits.dispose);
@@ -704,18 +727,19 @@ const handleMissingSavedFile = async (version: TabVersion) => {
     return false;
   }
 
-  return saveDocumentAsNow(version);
+  return saveDocumentAsNow(version, "recover");
 };
 
-const handleExternalModification = async (version: TabVersion, currentFingerprint?: string) => {
-  const shouldOverwrite = await requestConfirmation({
+const confirmOverwrite = () =>
+  requestConfirmation({
     title: t("session.externalModification.title"),
     message: t("session.externalModification.message"),
     confirmLabel: t("session.externalModification.confirm"),
     cancelLabel: t("session.externalModification.cancel"),
   });
 
-  if (!shouldOverwrite) {
+const handleExternalModification = async (version: TabVersion, currentFingerprint?: string) => {
+  if (!(await confirmOverwrite())) {
     return false;
   }
 

@@ -503,6 +503,7 @@ describe("document workflows", () => {
         content: "# Saved\r\n",
         encoding: { name: "UTF-8", bom: true },
         expectedMetadata: activeDocument.metadata,
+        capture: { expectedFingerprint: activeDocument.fingerprint },
         overwrite: false,
       });
       expect(useSessionStore.getState().activeDocument).toMatchObject({
@@ -675,6 +676,48 @@ describe("document workflows", () => {
   });
 
   describe("save as", () => {
+    it("can recreate an intentionally selected missing file without confirming an old version", async () => {
+      const document = createSavedDocument({ isDirty: true });
+      setDefaultSession({ activeDocument: document, folderContext: notesFolderContext });
+      const saveFile = vi
+        .fn()
+        .mockRejectedValueOnce({ kind: "missingFile", path: document.path })
+        .mockResolvedValueOnce(createSavedMarkdownDocumentResult());
+      mockTauriApi({ saveMarkdownFile: saveFile, scanMarkdownFolder: () => updatedFolderContext });
+      vi.mocked(requestConfirmation).mockResolvedValue(true);
+      vi.mocked(save).mockResolvedValue(document.path);
+      await expect(saveActiveMarkdownDocument()).resolves.toBe(true);
+      expect(getLastTauriApiArgs("saveMarkdownFile").capture).toEqual({ newLineage: true });
+    });
+
+    it("asks again if the destination changes while an overwrite is being confirmed", async () => {
+      const document = createSavedDocument({ isDirty: true });
+      setDefaultSession({ activeDocument: document });
+      vi.mocked(save).mockResolvedValue(DRAFT_MARKDOWN_PATH);
+      const conflict = (currentFingerprint: string) => ({
+        kind: "externalModification",
+        path: DRAFT_MARKDOWN_PATH,
+        currentMetadata: document.metadata,
+        currentFingerprint,
+      });
+      const saveFile = vi
+        .fn()
+        .mockRejectedValueOnce(conflict("first"))
+        .mockRejectedValueOnce(conflict("second"));
+      mockTauriApiCommand("saveMarkdownFile", saveFile);
+      vi.mocked(requestConfirmation).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+      await expect(saveActiveMarkdownDocumentAs()).resolves.toBe(false);
+      expect(requestConfirmation).toHaveBeenCalledTimes(2);
+      expect(getLastTauriApiArgs("saveMarkdownFile")).toMatchObject({
+        capture: { expectedFingerprint: "first" },
+      });
+      expect(useSessionStore.getState().activeDocument).toMatchObject({
+        path: document.path,
+        isDirty: true,
+      });
+    });
+
     it("carries the verified source encoding when saving back to the same path", async () => {
       const document = createSavedDocument({ encoding: { name: "windows-1252", bom: false } });
       setDefaultSession({ activeDocument: document, folderContext: notesFolderContext });
@@ -1236,7 +1279,7 @@ describe("document workflows", () => {
         expect.objectContaining({
           content: "# Done ✓ 日\n",
           encoding: { name: "UTF-8", bom: false },
-          capture: { originalEncoding: windows1252 },
+          capture: { originalEncoding: windows1252, expectedFingerprint: expect.any(String) },
         }),
       );
       expect(useSessionStore.getState().activeDocument).toMatchObject({
@@ -1410,6 +1453,7 @@ describe("document workflows", () => {
           kind: "externalModification",
           path: TEST_MARKDOWN_FILE_PATH,
           currentMetadata: { ...activeDocument.metadata, sizeBytes: 10 },
+          currentFingerprint: "observed",
         })
         .mockResolvedValueOnce(
           createSavedMarkdownDocumentResult({
@@ -1435,6 +1479,7 @@ describe("document workflows", () => {
         expectedMetadata: activeDocument.metadata,
         overwrite: true,
         capture: {
+          expectedFingerprint: "observed",
           originalEncoding: activeDocument.fileEncoding,
           originalFingerprint: activeDocument.fingerprint,
         },

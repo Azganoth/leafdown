@@ -124,6 +124,9 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
             history.rename(
                 source,
                 |root| {
+                    #[cfg(windows)]
+                    let _guard =
+                        crate::mutation::acquire().map_err(|e| entry_io_error(e, source))?;
                     sessions.relocate_documents(
                         &path_to_string(source),
                         &path_to_string(&display),

@@ -34,6 +34,7 @@ pub(crate) struct History {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct CaptureOptions {
+    pub(crate) expected_fingerprint: Option<String>,
     pub(crate) drawing: Option<drawing::Change>,
     pub(crate) new_lineage: bool,
     pub(crate) original_encoding: Option<DocumentEncoding>,
@@ -81,6 +82,8 @@ fn drawing_root(store: &Store) -> PathBuf {
 }
 
 fn recover_publication(store: &Store, path: &Path) -> io::Result<Option<PathBuf>> {
+    #[cfg(windows)]
+    let _guard = crate::mutation::acquire()?;
     drawing::recover_with_history(&drawing_root(store), path, |target, staged, digest| {
         // A replay has a new staging identity, even when the journaled bytes match.
         report_maintenance_failure(store.prepare(target, staged, None).and_then(|capture| {
@@ -219,6 +222,8 @@ impl History {
         inspect_staged: impl FnOnce(&Path) -> T,
     ) -> Result<Publication<T>, E> {
         self.with_store(|store| {
+            #[cfg(windows)]
+            let _guard = crate::mutation::acquire().map_err(&write_error)?;
             let target = resolve_symlinked_target(path);
             let recovery_path = if let Some(store) = store
                 && options.is_some()

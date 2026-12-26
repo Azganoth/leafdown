@@ -569,6 +569,8 @@ fn write_markdown_file_with_history(
                 .or(expected_metadata.map(|_| encoding))
         };
     }
+    let expected_fingerprint = capture.expected_fingerprint.take();
+    let save_as = capture.new_lineage;
     let publication = history.save(
         path,
         SavedBytes {
@@ -581,7 +583,14 @@ fn write_markdown_file_with_history(
             SaveCondition::Document {
                 expected_metadata,
                 overwrite,
-            } => verify_file_freshness(path, &serialized_path, expected_metadata, overwrite),
+            } => verify_file_freshness(
+                path,
+                &serialized_path,
+                expected_metadata,
+                expected_fingerprint.as_deref(),
+                overwrite,
+                save_as,
+            ),
             SaveCondition::Copy { confirmed } => {
                 if let Some(recovery) = recovery {
                     return Err(SaveMarkdownFileError::CopyRecoveryRequired {
@@ -617,19 +626,35 @@ fn verify_file_freshness(
     path: &Path,
     serialized_path: &str,
     expected_metadata: Option<FileMetadataSnapshot>,
+    expected_fingerprint: Option<&str>,
     overwrite: bool,
+    save_as: bool,
 ) -> Result<(), SaveMarkdownFileError> {
-    let Some(expected_metadata) = expected_metadata else {
+    if !save_as && expected_metadata.is_none() && expected_fingerprint.is_none() {
         return Ok(());
+    }
+    let current_metadata = match read_file_metadata(path) {
+        Err(FileMetadataReadError::MissingFile) if save_as && expected_fingerprint.is_none() => {
+            return Ok(());
+        }
+        result => result.map_err(|error| save_metadata_error(error, serialized_path))?,
     };
-    let current_metadata =
-        read_file_metadata(path).map_err(|error| save_metadata_error(error, serialized_path))?;
-
-    if !overwrite && current_metadata != expected_metadata {
+    let current_fingerprint = if expected_fingerprint.is_some() || save_as {
+        Some(
+            fs::File::open(path)
+                .and_then(fingerprint_reader)
+                .map_err(|error| save_write_error(error, path, serialized_path))?,
+        )
+    } else {
+        None
+    };
+    if (!overwrite && expected_metadata.is_some_and(|expected| expected != current_metadata))
+        || current_fingerprint.as_deref() != expected_fingerprint
+    {
         return Err(SaveMarkdownFileError::ExternalModification {
             path: serialized_path.to_owned(),
             current_metadata,
-            current_fingerprint: None,
+            current_fingerprint,
         });
     }
 
@@ -790,7 +815,7 @@ pub(crate) fn fingerprint_reader(mut reader: impl Read) -> io::Result<String> {
     }
 }
 
-fn detect_line_ending(content: &str) -> Option<LineEnding> {
+pub(crate) fn detect_line_ending(content: &str) -> Option<LineEnding> {
     let bytes = content.as_bytes();
     let mut crlf_count = 0;
     let mut lf_count = 0;

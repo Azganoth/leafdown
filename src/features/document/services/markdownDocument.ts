@@ -44,6 +44,7 @@ export interface WriteMarkdownDocumentOptions {
   drawing?: DrawingChange;
   copy?: { sourcePath: string | null; confirmation?: { path: string; fingerprint: string } };
   expectedMetadata?: FileMetadataSnapshot | null;
+  expectedFingerprint?: string;
   overwrite?: boolean;
   newLineage?: boolean;
   originalEncoding?: DocumentEncoding;
@@ -115,8 +116,9 @@ export const saveMarkdownDocument = async (
       ? options.originalEncoding
       : undefined;
   const capture =
-    options.newLineage || originalEncoding || options.drawing
+    options.newLineage || originalEncoding || options.drawing || options.expectedFingerprint
       ? {
+          expectedFingerprint: options.expectedFingerprint,
           ...(options.drawing && { drawing: options.drawing }),
           newLineage: options.newLineage,
           originalEncoding,

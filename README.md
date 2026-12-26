@@ -12,6 +12,7 @@ The initial internal alpha has been released. Leafdown remains under active deve
 - Saves clean Markdown back to disk while preserving Markdown semantics.
 - Handles dirty documents, recent files and folders, local links, local images, and filesystem watcher refreshes.
 - Runs offline without accounts, telemetry, cloud sync, or project metadata in opened folders.
+- Offers optional [local MCP access](./docs/local-mcp.md) to selected Markdown folders on Windows.
 
 ## Screenshots
 

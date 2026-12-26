@@ -8,6 +8,7 @@
 - [Decisions](./decisions.md): accepted product and technical decisions.
 - [Reference](./reference.md): settings, menus, shortcuts, contextual availability, and checked state.
 - [Help](./help/getting-started.md): bundled user-facing guides for getting started, Markdown, file and folder workflows, and settings.
+- [Local MCP](./local-mcp.md) explains how to connect an assistant and choose its folder and permissions.
 
 If product documents overlap or appear to conflict, prefer them in this order: Decisions, Specification, Architecture. Reference owns the detailed settings and command inventory: it lists what exists, while Specification states how it behaves. A surface's keyboard behavior belongs to Specification even though Reference inventories its shortcuts.
 

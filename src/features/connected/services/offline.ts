@@ -2,7 +2,7 @@ import { readImageDestinations } from "@/features/editor";
 import type { ConnectedResponse, ScanMarkdownFolderResult } from "@/features/storage";
 import { encodeBase64 } from "@/lib/base64";
 
-import { encodeMarkdown, linkedPath, relativePath } from "./markdown";
+import { encodeMarkdown, linkedPath, relativePath, within } from "./markdown";
 import type { ConnectedDocument, ConnectedFolder } from "./provider";
 import { ConnectionError, connectionError, type Access } from "./transport";
 
@@ -37,6 +37,7 @@ export interface OfflineData {
   folder: ScanMarkdownFolderResult;
   sequence: number;
   documents: Record<string, CachedDocument>;
+  unfinished?: string[];
 }
 
 interface Storage {
@@ -61,22 +62,31 @@ export const offlineData = (
 
 const cached = (base: ConnectedDocument): CachedDocument => ({ base, assets: {}, edits: [] });
 
-const imageChecks = (root: string, doc: CachedDocument, content: string) => {
+export const imageChecks = (root: string, doc: CachedDocument, paths: Set<string>) => {
+  const checks = Array.from(paths, (path) => [
+    relativePath("/" + root, path),
+    doc.assets[path].revision,
+  ]);
+  if (!checks.length) return;
+  if (checks.length > MAX_IMAGE_CHECKS) return false;
+  const encoded = encodeBase64(new TextEncoder().encode(JSON.stringify(checks)));
+  return encoded.length > MAX_IMAGE_HEADER ? false : encoded;
+};
+
+const checkedAssets = (root: string, doc: CachedDocument, content: string) => {
   if (!Object.keys(doc.assets).length) return;
   const paths = new Set<string>();
   for (const target of readImageDestinations(content)) {
     const path = linkedPath("/" + root, { documentPath: doc.base.path, target });
     if (path && doc.assets[path]) paths.add(path);
   }
-  const checks = Array.from(paths, (path) => [
-    relativePath("/" + root, path),
-    doc.assets[path].revision,
-  ]);
-  if (!checks.length) return;
-  const encoded = encodeBase64(new TextEncoder().encode(JSON.stringify(checks)));
-  if (checks.length > MAX_IMAGE_CHECKS || encoded.length > MAX_IMAGE_HEADER)
-    throw new ConnectionError("large");
-  return encoded;
+  const result = imageChecks(root, doc, paths);
+  if (result === false) throw new ConnectionError("large");
+  return result;
+};
+
+const finishDownload = (data: OfflineData, path: string) => {
+  if (data.unfinished?.length) data.unfinished = data.unfinished.filter((item) => item !== path);
 };
 
 export class OfflineCopy {
@@ -115,17 +125,49 @@ export class OfflineCopy {
     );
   }
 
-  listing(folder: ScanMarkdownFolderResult, write = this.data.write) {
+  listing(folder: ScanMarkdownFolderResult, write = this.data.write, preparing: string[] = []) {
     return this.update((next) => {
       next.folder = folder;
       next.write = write;
+      if (preparing.length)
+        next.unfinished = [...new Set([...(next.unfinished ?? []), ...preparing])];
+    });
+  }
+
+  storeDownload(
+    base: ConnectedDocument,
+    assets: CachedDocument["assets"],
+    complete: boolean,
+    protectedPath: (path: string) => boolean,
+  ) {
+    return this.update((next) => {
+      const old = next.documents[base.path];
+      if (old?.edits.length || old?.changed || protectedPath(base.path))
+        throw new ConnectionError("conflict");
+      next.documents[base.path] = { ...cached(base), assets };
+      if (complete) finishDownload(next, base.path);
+    });
+  }
+
+  removeDownloads(scope: string, protectedPath: (path: string) => boolean) {
+    return this.update((next) => {
+      for (const [path, doc] of Object.entries(next.documents)) {
+        if (within(path, scope) && !doc.edits.length && !doc.changed && !protectedPath(path))
+          delete next.documents[path];
+      }
+      next.unfinished = next.unfinished?.filter(
+        (path) => !within(path, scope) || protectedPath(path),
+      );
     });
   }
 
   remember(base: ConnectedDocument) {
-    return this.update(({ documents }) => {
+    return this.update((next) => {
+      const { documents } = next;
       const old = documents[base.path];
-      if (!old?.edits.length && old?.base.fingerprint !== base.fingerprint)
+      if (old?.edits.length) return;
+      finishDownload(next, base.path);
+      if (old?.base.fingerprint !== base.fingerprint || old.base.paired !== base.paired)
         documents[base.path] = cached(base);
     });
   }
@@ -163,7 +205,7 @@ export class OfflineCopy {
       if (asset?.revision !== revision)
         await this.update(({ documents }) => {
           const current = documents[documentPath];
-          if (current?.base.fingerprint === doc.base.fingerprint && !current.edits.length) {
+          if (current?.base === doc.base && !current.edits.length) {
             documents[documentPath] = {
               ...current,
               assets: {
@@ -192,8 +234,9 @@ export class OfflineCopy {
         order: ++next.sequence,
         content,
         ...(predecessor ? { after: predecessor.id } : { expected: base.fingerprint }),
-        assets: imageChecks(next.root, doc, content),
+        assets: checkedAssets(next.root, doc, content),
       };
+      finishDownload(next, base.path);
       next.documents[base.path] = { ...doc, edits: [...doc.edits, edit] };
     });
   }

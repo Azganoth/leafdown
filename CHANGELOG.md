@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Download a connected document, folder or entire project with its linked images for offline use. Check what’s available, retry incomplete downloads and free device space while keeping pending edits and conflicts.
 - Approve a browser from Leafdown Desktop. Scan or type the trusted HTTPS address, compare the six digits on both screens and choose what that browser can do. A one-time pairing code is still available.
 - Open a folder from the command line, including its configured index file, by passing its path to Leafdown.
 - Keep a passphrase-protected offline copy of connected documents. Save while disconnected, reopen pending drafts, and reconnect to sync or recover changes alongside the host version.

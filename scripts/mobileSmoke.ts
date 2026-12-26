@@ -160,6 +160,17 @@ export const exerciseMobile = async (
       await page.getByLabel("Offline passphrase").fill(passphrase);
     }
     await button("Pair this browser").tap();
+    if (offline) {
+      await button("Actions for sub").tap();
+      await page.getByRole("menuitem", { name: "Offline access" }).tap();
+      await dialog.getByText(/0 of 2 documents available offline/u).waitFor();
+      await checkWidth(page);
+      await button("Download").tap();
+      await dialog.getByText("2 documents available offline", { exact: true }).waitFor();
+      await dialog.getByText(/1 external image/u).waitFor();
+      await checkWidth(page);
+      await button("Close").tap();
+    }
     await button("Actions for Guide.md").tap();
     await page.getByRole("menuitem", { name: "Move or rename" }).waitFor();
     assert.equal(await page.getByRole("menuitem", { name: "Delete permanently" }).count(), 0);
@@ -396,6 +407,19 @@ export const exerciseMobile = async (
       await page.getByLabel("Offline passphrase").fill(passphrase);
       await button("Open offline copy").tap();
       await page.getByText("Local drafts", { exact: true }).waitFor();
+      if ((await row("sub").getAttribute("aria-expanded")) === "false") await row("sub").tap();
+      await row("Trip.md").tap();
+      await editor.getByRole("heading", { name: "Trip" }).waitFor();
+      await editor.locator("img[alt=Route]").evaluate((image: HTMLImageElement) => image.decode());
+      await button("Article navigator").tap();
+      await button("Offline access").tap();
+      await dialog.getByText(/1 protected draft/u).waitFor();
+      await button("Remove downloads").tap();
+      await button("Remove from device").tap();
+      await dialog.getByText("Downloads removed from this device.").waitFor();
+      await button("Close").tap();
+      await row("Notes.md").tap();
+      await page.getByRole("alert").filter({ hasText: "unavailable offline" }).waitFor();
       await button("Welcome.md").tap();
       await editor.getByText(/keep me/u).waitFor();
       await page.getByText("2 pending saves").waitFor();

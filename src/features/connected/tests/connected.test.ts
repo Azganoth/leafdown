@@ -2,9 +2,11 @@ import { IDBFactory } from "fake-indexeddb";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ConnectedResponse, ConnectedTransport } from "@/features/storage";
+import { CancellationToken, CancellationTokenSource } from "@/lib/cancellation";
 import { createMilkdownEditorBridge } from "@/test/factories/editor";
 import { setDefaultSettings } from "@/test/utils/appStores";
 
+import { downloadSummary, type DownloadProgress } from "../services/downloads";
 import { decodeMarkdown, encodeMarkdown } from "../services/markdown";
 import { OfflineCopy, offlineData, type OfflineData } from "../services/offline";
 import { offlineCopies, openStorage } from "../services/offlineStorage";
@@ -512,6 +514,220 @@ const offlineSetup = async (initial = access) => {
     request.mock.calls.map(([input]) => input).filter((input) => input.method === "PUT");
   return { ...setupState, save, copy, edit, restart, renew, writes, stored: () => durable };
 };
+
+describe("offline downloads", () => {
+  it("reloads the clean editor when only the image changes or disappears, and closes it on removal", async () => {
+    const { session, request, stored } = await offlineSetup();
+    const read = request.getMockImplementation()!;
+    let image = reply("original");
+    request.mockImplementation(async (input) => {
+      if (input.kind === "documents") return reply("![Map](../map.png)", newer);
+      if (input.kind === "assets") return image;
+      return read(input);
+    });
+    const refresh = () => session.download(path, CancellationToken.None, vi.fn());
+    await refresh();
+    const original = session.active?.key;
+    await refresh();
+    expect(session.active?.key).toBe(original);
+    image = reply("replaced", newer);
+    await refresh();
+    const replaced = session.active?.key;
+    expect(replaced).not.toBe(original);
+    expect(stored().documents[path].assets[root + "/map.png"].revision).toBe(newer.slice(1, -1));
+    image = reply("", null, 404);
+    await refresh();
+    expect(session.active?.key).not.toBe(replaced);
+    expect(stored().unfinished).toEqual([path]);
+    await session.removeDownloads(path);
+    expect(session.active).toBeUndefined();
+  });
+
+  it("clears an interrupted download after opening normally, with readiness gated on the actual image", async () => {
+    const { session, copy, request, connected, stored, folder, provider } = await offlineSetup();
+    await copy.listing(folder, true, [second]);
+    request.mockResolvedValueOnce(reply("![Map](map.png)"));
+    await session.open(second);
+    const ready = () =>
+      downloadSummary(stored(), connected.articles(), second, session.protectedPath).ready;
+    expect(ready()).toBe(0);
+    await provider.readMarkdownImage({
+      documentPath: second,
+      folderContextPath: root,
+      target: "map.png",
+      allowOutsideFolder: false,
+    });
+    expect(ready()).toBe(1);
+    expect(stored().unfinished).toEqual([]);
+  });
+
+  it("flags documents that can be read offline but exceed the host image check budget", async () => {
+    const { session, request, connected, stored, edit } = await offlineSetup();
+    const read = request.getMockImplementation()!;
+    const text = Array.from({ length: 33 }, (_, index) => "![Picture](" + index + ".png)").join(
+      "\n",
+    );
+    request.mockImplementation(async (input) =>
+      input.kind === "documents" ? reply(text, newer) : read(input),
+    );
+    await session.download(path, CancellationToken.None, vi.fn());
+    expect(
+      downloadSummary(stored(), connected.articles(), path, session.protectedPath),
+    ).toMatchObject({ ready: 1, limitedFiles: [path] });
+    expect(await edit(text + "\nA change")).toBe(false);
+    expect(session.failure).toBe("large");
+    expect(session.active?.dirty).toBe(true);
+  });
+
+  it("prepares unvisited Markdown and reference images only inside the project, including read-only pairs", async () => {
+    const { request, connected, folder } = await setup();
+    const read = request.getMockImplementation()!;
+    request.mockImplementation(async (input) => {
+      if (input.kind === "documents")
+        return {
+          ...reply(
+            "![A][ref]\n\n[ref]: ../map%201.png\n\n![B](../map%201.png) ![C](https://other.test/a.png) ![D](../../a.jpg) ![E](clip.svg)",
+          ),
+          paired: true,
+        };
+      if (input.kind === "assets") return reply("pixels");
+      return read(input);
+    });
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const initial = offlineData(origin, access, folder);
+    const copy = new OfflineCopy(await openStorage("trip", "offline for travel", initial));
+    connected.restore(copy);
+    const session = new ConnectedSession(connected, folder);
+    const progress = vi.fn<(state: DownloadProgress) => void>();
+    await session.download(root + "/notes", CancellationToken.None, progress);
+    expect(progress).toHaveBeenLastCalledWith({
+      done: 1,
+      bytes: copy.data.documents[path].base.metadata.sizeBytes + 6,
+      total: 1,
+      failures: [],
+      path,
+    });
+    expect(
+      request.mock.calls
+        .filter(([input]) => input.kind !== "directories")
+        .map(([input]) => input.path),
+    ).toEqual(["notes/One.md", "map 1.png"]);
+    const restored = new OfflineCopy(await openStorage("trip", "offline for travel"));
+    const local = offlineProvider(restored);
+    const next = new ConnectedSession(local, restored.data.folder);
+    expect(
+      downloadSummary(restored.data, local.articles(), root, next.protectedPath),
+    ).toMatchObject({
+      total: 2,
+      ready: 1,
+      saved: 1,
+      paired: 1,
+      external: 1,
+      unsupported: 2,
+    });
+    await next.open(path);
+    expect(next.active?.base.paired).toBe(true);
+    await expect(next.save()).rejects.toThrow("conflict");
+    await expect(next.open(second)).rejects.toThrow("uncached");
+    const bytes = await local.provider.readMarkdownImage({
+      documentPath: path,
+      folderContextPath: root,
+      allowOutsideFolder: false,
+      target: "../map%201.png",
+    });
+    expect(new TextDecoder().decode(bytes)).toBe("pixels");
+    await next.removeDownloads(root + "/notes");
+    expect((await openStorage("trip", "offline for travel")).data.documents).toEqual({});
+  });
+
+  it("reports denied files and missing images, then retries without treating a partial folder as complete", async () => {
+    const { session, connected, request, stored } = await offlineSetup();
+    const read = request.getMockImplementation()!;
+    request.mockImplementation(async (input) => {
+      if (input.kind === "documents")
+        return input.path === "Two words.md"
+          ? reply("", null, 403)
+          : reply("![Map](../map.jpg)", newer);
+      if (input.kind === "assets") return reply("", null, 404);
+      return read(input);
+    });
+    const progress = vi.fn<(state: DownloadProgress) => void>();
+    await session.download(root, CancellationToken.None, progress);
+    expect(progress.mock.calls.at(-1)?.[0].failures).toEqual([
+      { path: second, reason: "denied" },
+      { path: root + "/map.jpg", reason: "missing" },
+    ]);
+    const summary = () =>
+      downloadSummary(stored(), connected.articles(), root, session.protectedPath);
+    expect(summary()).toMatchObject({ ready: 0, saved: 1, total: 2 });
+    expect(session.active?.base.fingerprint).toBe(newer);
+    request.mockImplementation(read);
+    await session.download(root, CancellationToken.None, progress);
+    expect(summary()).toMatchObject({ ready: 2, saved: 2 });
+    expect(request.mock.calls.every(([input]) => input.method === "GET")).toBe(true);
+  });
+
+  it("preserves finished records and ignores a late response after cancellation", async () => {
+    const { session, request, stored } = await offlineSetup();
+    const read = request.getMockImplementation()!;
+    const source = new CancellationTokenSource();
+    const delayed = Promise.withResolvers<ConnectedResponse>();
+    request.mockImplementation(async (input) => {
+      if (input.path === "notes/One.md") {
+        source.cancel();
+        return delayed.promise;
+      }
+      return read(input);
+    });
+    await expect(session.download(root, source.token, vi.fn())).rejects.toThrow("cancelled");
+    delayed.resolve(reply("stale", newer));
+    expect(stored().documents[second]).toBeDefined();
+    expect(stored().documents[path].base.fingerprint).toBe(first);
+    expect(stored().unfinished).toEqual([path]);
+    await session.download(path, CancellationToken.None, vi.fn());
+    expect(stored().unfinished).toEqual([]);
+    expect(stored().documents[path].base.fingerprint).toBe(newer);
+  });
+
+  it("preserves conflicts and dirty buffers during a failed download, refresh and scoped removal", async () => {
+    const { session, request, edit, stored, save, writes } = await offlineSetup();
+    request.mockResolvedValueOnce(reply("", null, 412)).mockResolvedValueOnce(reply("host", newer));
+    await edit("keep this");
+    const before = stored().documents[path];
+    expect(before.changed).toMatchObject({ content: "host" });
+    const persist = save.getMockImplementation()!;
+    save.mockImplementationOnce(persist).mockRejectedValueOnce(new Error("quota"));
+    expect(await session.run(() => session.download(root, CancellationToken.None, vi.fn()))).toBe(
+      false,
+    );
+    expect(session.failure).toBe("cache");
+    expect(stored().documents[second]).toBeUndefined();
+    await session.download(root, CancellationToken.None, vi.fn());
+    await session.open(second);
+    session.changed();
+    await session.removeDownloads(root);
+    expect(stored().documents[second]).toBeDefined();
+    expect(stored().documents[path]).toEqual(before);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it("keeps pending saves through loss of access, interrupted refresh and local removal", async () => {
+    const { session, request, copy, stored, writes } = await offlineSetup();
+    await copy.enqueue(stored().documents[path].base, "pending");
+    const before = stored().documents[path];
+    const read = request.getMockImplementation()!;
+    request.mockImplementation(async (input) => {
+      if (input.kind === "documents") throw new Error("lost");
+      return read(input);
+    });
+    await expect(session.download(root, CancellationToken.None, vi.fn())).rejects.toThrow(
+      "offline",
+    );
+    await session.removeDownloads(root);
+    expect(stored().documents[path]).toEqual(before);
+    expect(writes()).toHaveLength(0);
+  });
+});
 
 describe("offline connected documents", () => {
   it("unlocks an encrypted copy without credentials, fails closed in another tab and never replaces a saved queue", async () => {

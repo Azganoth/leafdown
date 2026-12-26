@@ -80,6 +80,10 @@ Switching documents keeps your draft and its undo history in the current window.
 
 Select **Keep an offline copy on this device** when connecting to keep opened documents and loaded images from the folder. Choose a local name and a separate passphrase you can remember. The passphrase cannot be reset. Choose **Save** and wait for **Saved on this device** or **Synced** before closing.
 
+Before a trip, choose **Offline access** in the header for the whole project or in a folder or document’s actions menu for a smaller download. Choose **Download** or **Refresh downloads**. Check for incomplete files before disconnecting. Linked project PNG, JPEG and WebP images travel with the text. External images and drawings stay out. Documents with drawings are read-only.
+
+Choose **Remove downloads** to free space on this device. Host files stay in place. Refresh and removal skip unsaved drafts, pending saves and conflicts.
+
 After a restart, choose your copy on the connection screen and enter its passphrase. **Open offline copy** lets you edit saved documents without contacting the host. **Reconnect** with a new grant for the same address and folder to send pending saves. Once you connect with write access, use a writable grant to reconnect. If the file moved or changed, select your draft above the navigator. **Export draft** keeps a separate Markdown file even if access ends. Browser storage can be cleared, so keep a separate copy of important edits.
 
 ## Editor

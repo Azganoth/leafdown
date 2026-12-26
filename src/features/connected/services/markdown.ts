@@ -41,6 +41,9 @@ export const validSegment = (name: string) =>
   !/[\\/:]/u.test(name) &&
   !/\p{Cc}/u.test(name);
 
+export const within = (path: string, scope: string) =>
+  path === scope || path.startsWith(scope + "/");
+
 export const relativePath = (root: string, path: string) => {
   if (root === path) return "";
   if (!path.startsWith(root + "/")) throw new ConnectionError("invalid");
@@ -71,4 +74,12 @@ export const linkedPath = (
   } catch {
     return null;
   }
+};
+
+export const projectImagePath = (
+  root: string,
+  args: Pick<ResolveMarkdownLinkTargetArgs, "documentPath" | "target">,
+) => {
+  const path = linkedPath(root, args);
+  return path && /\.(png|jpe?g|webp)$/iu.test(path) ? path : null;
 };

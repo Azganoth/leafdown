@@ -3,8 +3,10 @@ import { createRef } from "react";
 import { browserSessions } from "@/features/browser";
 import type { MilkdownEditorBridge } from "@/features/editor";
 import { installStorage, type ScanMarkdownFolderResult } from "@/features/storage";
+import type { CancellationToken } from "@/lib/cancellation";
 
-import { encodeMarkdown } from "./markdown";
+import { downloadArticles, type DownloadProgress } from "./downloads";
+import { encodeMarkdown, within } from "./markdown";
 import type { Remote } from "./offline";
 import type { ConnectedDocument, ConnectedFolder } from "./provider";
 import { ConnectionError, connectionError } from "./transport";
@@ -27,7 +29,6 @@ export interface PendingAction {
   revision?: string;
 }
 
-const within = (path: string, entry: string) => path === entry || path.startsWith(entry + "/");
 const DOWNLOAD_RELEASE_MS = 1000;
 const download = (path: string, blob: Blob) => {
   const link = document.createElement("a");
@@ -42,6 +43,7 @@ export class ConnectedSession {
   active?: BufferState;
   readonly drafts = new Map<string, BufferState>();
   pending?: PendingAction;
+  private downloadScope?: string;
   failure?: ConnectionError["reason"];
   busy = false;
   private key = 0;
@@ -86,6 +88,8 @@ export class ConnectedSession {
       connection: this.connection,
       connectionState: this.connectionState,
       pendingCount: this.pendingCount,
+      downloadScope: this.downloadScope,
+      offlineData: this.copy?.data,
       cachedImages:
         this.active?.changed === "asset"
           ? Object.keys(this.copy?.data.documents[this.active.base.path]?.assets ?? {})
@@ -113,6 +117,13 @@ export class ConnectedSession {
 
   cancel() {
     this.pending = undefined;
+    this.downloadScope = undefined;
+    this.failure = undefined;
+    this.notify();
+  }
+
+  manageDownloads(scope: string) {
+    this.downloadScope = scope;
     this.failure = undefined;
     this.notify();
   }
@@ -275,7 +286,8 @@ export class ConnectedSession {
     if (!active || active.queued || (this.copy && this.connectionState !== "online")) return;
     try {
       const latest = await this.connection.open(active.base.path);
-      if (latest.fingerprint === active.base.fingerprint) active.changed = undefined;
+      if (latest.fingerprint === active.base.fingerprint && latest.paired === active.base.paired)
+        active.changed = undefined;
       else if (active.dirty) active.changed = latest;
       else {
         await this.copy?.remember(latest);
@@ -295,6 +307,63 @@ export class ConnectedSession {
     await this.copy?.listing(this.folder);
     await this.sync();
     await this.revalidate();
+  }
+
+  protectedPath = (path: string) => {
+    const buffer = this.active?.base.path === path ? this.active : this.drafts.get(path);
+    const doc = this.copy?.data.documents[path];
+    return !!(
+      buffer?.dirty ||
+      buffer?.queued ||
+      buffer?.changed ||
+      doc?.edits.length ||
+      doc?.changed
+    );
+  };
+
+  async download(
+    scope: string,
+    token: CancellationToken,
+    progress: (state: DownloadProgress) => void,
+  ) {
+    const copy = this.copy;
+    if (!copy || this.connectionState !== "online") throw new ConnectionError("offline");
+    const folder = await this.connection.scan(token);
+    this.folder = folder;
+    const paths = this.connection.articles().filter((path) => within(path, scope));
+    await copy.listing(
+      folder,
+      copy.data.write,
+      paths.filter((path) => !this.protectedPath(path)),
+    );
+    await downloadArticles({
+      connection: this.connection,
+      copy,
+      paths,
+      token,
+      progress,
+      protectedPath: this.protectedPath,
+      onStored: (base, imagesChanged) => {
+        const current = this.active?.base;
+        if (
+          current?.path === base.path &&
+          !this.protectedPath(base.path) &&
+          (imagesChanged ||
+            base.fingerprint !== current.fingerprint ||
+            base.paired !== current.paired)
+        )
+          this.show(base);
+      },
+    });
+  }
+
+  async removeDownloads(scope: string) {
+    const copy = this.copy;
+    if (!copy) return;
+    await copy.removeDownloads(scope, this.protectedPath);
+    const path = this.active?.base.path;
+    if (path && within(path, scope) && !copy.data.documents[path] && !this.protectedPath(path))
+      this.active = undefined;
   }
 
   async save(reviewed?: ConnectedDocument, copy?: string) {

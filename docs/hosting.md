@@ -41,7 +41,15 @@ If another client saves first, compare the saved text above the editor with your
 
 ### Work offline
 
-When connecting on a trusted device, select **Keep an offline copy on this device**. Give the copy a local name and a separate passphrase of at least 12 characters. The name appears on the connection screen. The passphrase stays local and cannot be reset. Open the documents and load the linked images you will need. Paired documents remain read-only.
+When connecting on a trusted device, select **Keep an offline copy on this device**. Give the copy a local name and a separate passphrase of at least 12 characters. The name appears on the connection screen. The passphrase stays local and cannot be reset.
+
+1. Choose **Offline access** in the header for the whole project, or right-click a document or folder and choose **Offline access**. On touch screens use the entry’s actions menu. Check how many documents are available and the estimated space used by saved records. The host lists names without sizes, so the final size is unknown until the files arrive.
+2. Choose **Download** or **Refresh downloads**. Leafdown checks the folder again and saves Markdown and linked PNG, JPEG and WebP images anywhere inside the shared project. External images, unsupported formats, links outside the project and drawings stay out. Documents with drawings remain read-only.
+3. Check for **Incomplete** before leaving. **Cancel download** keeps completed files. Check any reported paths and restore access or free space before retrying. After an interruption, open **Offline access** again and download or refresh the selection. Opening documents and loading project images also saves them individually.
+
+**Remove downloads** closes a clean document in the selection and removes the selected documents and their images from this device after confirmation. The host files, local name and folder listing stay in place. Refresh and removal skip unsaved drafts, pending saves and conflicts. Open those drafts to export them or finish recovery. Browser storage has a quota and may be cleared even when you have pending changes.
+
+Offline access lists documents that exceed the host’s limit of 32 image checks or 8 KiB of encoded checks. You can read these documents offline. Use **Export draft** for edits that exceed the limit.
 
 Choose **Save** after each edit you want to keep. Wait for **Saved on this device** or **Synced** before closing. Leafdown retries pending saves when the host returns. If the application has reloaded, choose the local name and **Open offline copy** with your passphrase. Opening the copy requires the application shell to be available. Select a pending draft above the navigator even if the host has moved or deleted it.
 

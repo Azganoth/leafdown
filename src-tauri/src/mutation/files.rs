@@ -18,8 +18,8 @@ use windows_sys::Win32::{
         BY_HANDLE_FILE_INFORMATION, CREATE_NEW, CommitTransaction, CreateDirectoryTransactedW,
         CreateFileTransactedW, CreateTransaction, DeleteFileTransactedW,
         FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, GetDriveTypeW,
-        GetFileInformationByHandle, GetFinalPathNameByHandleW, GetVolumeInformationByHandleW,
-        OPEN_EXISTING,
+        GetFileInformationByHandle, GetFinalPathNameByHandleW, GetShortPathNameW,
+        GetVolumeInformationByHandleW, OPEN_EXISTING,
     },
     System::{SystemServices::FILE_SUPPORTS_TRANSACTIONS, WindowsProgramming::DRIVE_FIXED},
 };
@@ -76,6 +76,16 @@ fn actual_path(file: &File) -> Result<PathBuf> {
     Ok(OsString::from_wide(&name[..n]).into())
 }
 
+fn short_path(path: &Path) -> Result<PathBuf> {
+    let mut name = vec![0; 32768];
+    let n = unsafe { GetShortPathNameW(wide(path).as_ptr(), name.as_mut_ptr(), name.len() as u32) }
+        as usize;
+    if n == 0 || n >= name.len() {
+        return Err(Error::Denied);
+    }
+    Ok(OsString::from_wide(&name[..n]).into())
+}
+
 fn identity(file: &File, directory: bool) -> Result<(u32, u32, u32)> {
     let metadata = file.metadata()?;
     if is_link(&metadata) || directory != metadata.is_dir() || (!directory && !metadata.is_file()) {
@@ -94,16 +104,23 @@ fn identity(file: &File, directory: bool) -> Result<(u32, u32, u32)> {
     ))
 }
 
+fn pin(path: &Path, directory: bool) -> Result<File> {
+    pin_component(path, directory, false)
+}
+
 // Pin each component before opening the next. Denying share-write and share-delete
 // prevents redirecting an already checked directory or swapping out a source file.
-fn pin(path: &Path, directory: bool) -> Result<File> {
+fn pin_component(path: &Path, directory: bool, allow_short_name: bool) -> Result<File> {
     let file = OpenOptions::new()
         .read(true)
         .share_mode(FILE_SHARE_READ)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)?;
     identity(&file, directory)?;
-    if actual_path(&file)?.file_name() != path.file_name() {
+    let actual = actual_path(&file)?;
+    if actual.file_name() != path.file_name()
+        && (!allow_short_name || short_path(&actual)?.file_name() != path.file_name())
+    {
         return Err(Error::Denied);
     }
     Ok(file)
@@ -177,7 +194,11 @@ fn pin_root(path: &Path) -> Result<Vec<File>> {
         .take_while(|p| p.parent().is_some())
         .collect();
     ancestors.reverse();
-    ancestors.into_iter().map(|p| pin(p, true)).collect()
+    // Windows can supply an 8.3 profile name in TEMP. Require exact names from the grant down.
+    ancestors
+        .into_iter()
+        .map(|p| pin_component(p, true, p != path))
+        .collect()
 }
 
 impl Scope {
@@ -428,5 +449,35 @@ impl Transaction {
             return Err(io::Error::last_os_error().into());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_utils::{TestDirectory, create_directory_symlink};
+
+    #[test]
+    fn windows_short_names_are_accepted_only_above_the_granted_folder() {
+        let root = TestDirectory::new("short-profile");
+        let profile = root.create_directory("Long Profile Name");
+        let notes = root.create_directory("Long Profile Name/Notes");
+        root.write_file("Long Profile Name/Notes/Example.md");
+        let short = short_path(&profile).unwrap();
+        let grant = Root::new(short.join("Notes")).unwrap();
+        let scope = grant.scope().unwrap();
+        assert_eq!(scope.path, notes.canonicalize().unwrap());
+        assert!(scope.resolve("Example.md", false).unwrap().read().is_ok());
+        assert!(scope.resolve("example.md", false).unwrap().read().is_err());
+        if short.file_name() != profile.file_name() {
+            assert!(Root::new(short.clone()).is_err());
+            let outer = Root::new(root.path.clone()).unwrap();
+            let alias = short.file_name().unwrap().to_str().unwrap();
+            assert!(outer.scope().unwrap().directory(alias).is_err());
+        }
+        let redirect = root.path("redirect");
+        if create_directory_symlink(&profile, &redirect).is_ok() {
+            assert!(Root::new(redirect.join("Notes")).is_err());
+        }
     }
 }

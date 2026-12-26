@@ -55,12 +55,14 @@ const open = async (write: boolean, keep = false) => {
   }));
   const { user } = renderWithUser(<ConnectedScreen desktop={{ connect, onClose }} />);
   const url = origin + "/api/v1/" + access.root;
-  await user.type(screen.getByLabelText("API address"), url);
+  await user.click(screen.getByLabelText("API address"));
+  await user.paste(url);
   await user.type(screen.getByLabelText("Access token"), "secret");
   if (keep) {
     await user.click(screen.getByLabelText("Keep an offline copy on this device"));
     await user.type(screen.getByLabelText(/Local name/u), "Travel");
-    await user.type(screen.getByLabelText(/Offline passphrase/u), phrase);
+    await user.click(screen.getByLabelText(/Offline passphrase/u));
+    await user.paste(phrase);
   }
   await user.click(screen.getByRole("button", { name: "Connect" }));
   await screen.findByText(origin);
@@ -74,6 +76,35 @@ const open = async (write: boolean, keep = false) => {
 };
 
 describe("connected desktop window", () => {
+  it("cancels, retries and removes a read-only project download without changing the host", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const { user, request, select } = await open(false, true);
+    await user.click(screen.getByRole("button", { name: "Offline access" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const click = async (name: string) => user.click(await dialog.findByRole("button", { name }));
+    expect(dialog.getByText(/1 of 2 documents available offline/u)).toBeVisible();
+    const delayed = Promise.withResolvers<Awaited<ReturnType<ConnectedTransport["request"]>>>();
+    request.mockImplementationOnce(() => delayed.promise);
+    await click("Refresh downloads");
+    await click("Cancel download");
+    expect(await dialog.findByText(/Download cancelled/u)).toBeVisible();
+    delayed.reject(new Error("disconnected"));
+    await click("Retry download");
+    expect(await dialog.findByText("2 documents available offline")).toBeVisible();
+    await click("Remove downloads");
+    await click("Cancel");
+    await click("Remove downloads");
+    await click("Remove from device");
+    expect(await dialog.findByText(/0 of 2 documents available offline/u)).toBeVisible();
+    await click("Download");
+    await dialog.findByText("2 documents available offline");
+    await click("Close");
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    await select("Two.md");
+    expect(request.mock.calls.every(([input]) => input.method === "GET")).toBe(true);
+  });
   it("unlocks pending work after disconnect without restoring host access and syncs only with a new grant", async () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     const { user, request, close } = await open(true, true);

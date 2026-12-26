@@ -13,8 +13,16 @@ import {
   type ResolveMarkdownLinkTargetResult,
   type ScanMarkdownFolderResult,
 } from "@/features/storage";
+import { CancellationToken, raceWithCancellation } from "@/lib/cancellation";
 
-import { decodeMarkdown, encodeMarkdown, linkedPath, relativePath, validSegment } from "./markdown";
+import {
+  decodeMarkdown,
+  encodeMarkdown,
+  linkedPath,
+  projectImagePath,
+  relativePath,
+  validSegment,
+} from "./markdown";
 import type { OfflineCopy } from "./offline";
 import { checked, ConnectionError, type Access } from "./transport";
 
@@ -63,8 +71,10 @@ export const connectProvider = (
   };
 
   let paired = new Set<string>();
-  const open = async (path: string): Promise<ConnectedDocument> => {
-    const response = await call({ kind: "documents", path, method: "GET" });
+  const open = async (path: string, token = CancellationToken.None): Promise<ConnectedDocument> => {
+    const response = await raceWithCancellation(token, () =>
+      call({ kind: "documents", path, method: "GET" }),
+    );
     if (response.paired) paired.add(path);
     else paired.delete(path);
     return {
@@ -101,13 +111,15 @@ export const connectProvider = (
 
   let entries = new Map<string, boolean>();
   let directories = new Map<string, string>();
-  const scan = async (): Promise<ScanMarkdownFolderResult> => {
+  const scan = async (token = CancellationToken.None): Promise<ScanMarkdownFolderResult> => {
     const seen = new Map<string, boolean>();
     const revisions = new Map<string, string>();
     const companions = new Set<string>();
     const walk = async (path: string, depth: number): Promise<ArticleTreeNode[]> => {
       if (depth > 64) throw new ConnectionError("large");
-      const response = await call({ kind: "directories", path, method: "GET" });
+      const response = await raceWithCancellation(token, () =>
+        call({ kind: "directories", path, method: "GET" }),
+      );
       if (response.revision) revisions.set(path, tag(response));
       const children: { path: string; directory: boolean; paired?: boolean }[] = JSON.parse(
         new TextDecoder().decode(response.body),
@@ -225,6 +237,10 @@ export const connectProvider = (
       throw errors[reply.status] ?? { kind: "network" };
     },
   };
+  const asset = async (path: string) => {
+    const response = await call({ kind: "assets", method: "GET", path });
+    return { body: response.body, revision: tag(response).slice(1, -1).toLowerCase() };
+  };
   const provider: DocumentProvider = {
     ...browserProvider,
     capabilities: { ...browserProvider.capabilities, assetReads: true, linkUpdates: false },
@@ -269,10 +285,8 @@ export const connectProvider = (
         const host = url?.protocol === "https:" && !url.username && !url.password ? url.host : null;
         return { kind: "remoteBlocked", host };
       }
-      const path = linkedPath(root, args);
-      return path && /\.(png|jpe?g|webp)$/iu.test(path)
-        ? { kind: "renderable", path }
-        : { kind: "unsupportedTarget" };
+      const path = projectImagePath(root, args);
+      return path ? { kind: "renderable", path } : { kind: "unsupportedTarget" };
     },
     async readMarkdownImage(args) {
       const path = linkedPath(root, args);
@@ -286,6 +300,7 @@ export const connectProvider = (
   };
   return {
     cache,
+    asset,
     localOnly,
     publish,
     root,

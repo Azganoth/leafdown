@@ -265,6 +265,10 @@ fn connected_browser_smoke() {
         "# Notes\n\n![Map](../map.png)\n\nOriginal\n",
     );
     dir.write_file_with_content("map.png", include_bytes!("../../icons/32x32.png"));
+    dir.write_file_with_content(
+        "sub/Trip.md",
+        "# Trip\n\n![Route][map]\n\n[map]: ../map.png\n\n![External](https://127.0.0.1/test.png)\n",
+    );
     dir.write_file_with_content("Guide.md", "---\ntitle: Original\n---\n\n# Guide\n\n::: details Read more\nVisible on request.\n:::\n\n- [ ] Task\n\n[[sub/Notes#Notes]]\n");
     dir.write_file_with_content("Guide.md.drawing.json",
         br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"Guide.md","frames":[],"objects":[],"assets":[]}"#);

@@ -42,6 +42,7 @@ import { notifyWarning } from "@/lib/toast";
 import type { ConnectedFolder } from "../services/provider";
 import { ConnectedSession, type Action } from "../services/session";
 import { DestinationFolder } from "./destination-folder";
+import { OfflineDownloads } from "./offline-downloads";
 import { OfflineStatus } from "./offline-status";
 
 const RETRY_INTERVAL_MS = 30_000;
@@ -77,6 +78,7 @@ export function ConnectedEditor({
     failure,
     busy,
     pending,
+    downloadScope: scope,
     drafts,
     folder: listing,
     articles,
@@ -127,7 +129,7 @@ export function ConnectedEditor({
     void session.run(() => session.prepare(action, path, directory));
   };
   const onFocus = useEffectEvent(() => {
-    if (!session.pending && session.connectionState !== "reauthenticate") refresh();
+    if (!scope && !session.pending && session.connectionState !== "reauthenticate") refresh();
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (desktop && isSuppressedWebviewShortcut(event)) {
@@ -140,6 +142,7 @@ export function ConnectedEditor({
       event.altKey ||
       hasNonPrimaryModifierEvent(event) ||
       !current ||
+      scope ||
       pending ||
       busy ||
       !permissions.write ||
@@ -180,11 +183,17 @@ export function ConnectedEditor({
     if (active?.heading) editor.current?.navigateToHeading?.(active.heading);
   }, [active?.heading, active?.key, editor]);
   const entryMenu = (path: string, kind: "root" | "directory" | "file") => {
-    if (!online) return null;
+    const downloads = connection.cache.copy && (
+      <ContextMenuItem disabled={busy} onClick={() => session.manageDownloads(path)}>
+        {t("connected.downloads")}
+      </ContextMenuItem>
+    );
+    if (!online) return downloads;
     const directory = kind !== "file";
     const safe = kind !== "root" && connection.canOrganize(path, directory);
     return (
       <>
+        {downloads}
         {directory && permissions.write && (
           <>
             <ContextMenuItem disabled={busy} onClick={() => prepare("create", path, true)}>
@@ -235,6 +244,17 @@ export function ConnectedEditor({
           </span>
           {!permissions.write && <span className="text-sm">{t("hosting.readOnly")}</span>}
           <OfflineStatus desktop={desktop} snapshot={snapshot} session={session} />
+          {connection.cache.copy && (
+            <Button
+              size="sm"
+              variant="outline"
+              aria-haspopup="dialog"
+              disabled={busy}
+              onClick={() => session.manageDownloads(root)}
+            >
+              {t("connected.downloads")}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -255,7 +275,7 @@ export function ConnectedEditor({
             {t("connected.disconnect")}
           </Button>
         </header>
-        {!pending && warning}
+        {!scope && !pending && warning}
         {!!drafts.size && (
           <div className="web-drafts flex items-center gap-2 overflow-auto px-2 text-sm">
             <span>{t(snapshot.pendingCount ? "connected.localDrafts" : "connected.drafts")}</span>
@@ -418,39 +438,41 @@ export function ConnectedEditor({
                   )}
                 </section>
               )}
-              {[active, ...Array.from(drafts.values()).filter((draft) => draft.key)].map(
-                (buffer) => (
-                  <div
-                    key={buffer.key}
-                    hidden={buffer !== active}
-                    className="web-page min-h-0 flex-1 overflow-auto"
-                  >
-                    <MilkdownEditor
-                      ref={buffer === active ? editor : undefined}
-                      readOnly={!permissions.write || buffer.base.paired}
-                      initialMarkdown={buffer.initial}
-                      documentPath={buffer.base.path}
-                      folderContextPath={root}
-                      onOpenMarkdownPath={open}
-                      onContentChanged={() => {
-                        if (session.active?.key === buffer.key) session.changed();
-                      }}
-                      onReadMarkdownPath={async (path) =>
-                        drafts.get(path)?.initial ?? (await session.readDocument(path)).content
-                      }
-                      wikiCompletionPaths={articles}
-                    />
-                  </div>
-                ),
-              )}
             </>
           ) : (
             <p className="m-auto max-w-sm p-6 text-center text-muted-foreground">
               {t("connected.select")}
             </p>
           )}
+          {[
+            ...(active ? [active] : []),
+            ...Array.from(drafts.values()).filter((draft) => draft.key),
+          ].map((buffer) => (
+            <div
+              key={buffer.key}
+              hidden={buffer !== active}
+              className="web-page min-h-0 flex-1 overflow-auto"
+            >
+              <MilkdownEditor
+                ref={buffer === active ? editor : undefined}
+                readOnly={!permissions.write || buffer.base.paired}
+                initialMarkdown={buffer.initial}
+                documentPath={buffer.base.path}
+                folderContextPath={root}
+                onOpenMarkdownPath={open}
+                onContentChanged={() => {
+                  if (session.active?.key === buffer.key) session.changed();
+                }}
+                onReadMarkdownPath={async (path) =>
+                  drafts.get(path)?.initial ?? (await session.readDocument(path)).content
+                }
+                wikiCompletionPaths={articles}
+              />
+            </div>
+          ))}
         </main>
       </div>
+      {scope && <OfflineDownloads session={session} snapshot={snapshot} scope={scope} />}
       {pending && (
         <Dialog
           open

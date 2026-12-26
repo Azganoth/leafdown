@@ -8,7 +8,12 @@ import {
   ContextMenuSubTrigger,
 } from "@/components/ui/context-menu";
 import { useLocalization } from "@/lib/i18n";
-import { getRelativePath, isPosixPath, isSameOrParentPath } from "@/lib/path";
+import {
+  getMarkdownLinkTarget,
+  getRelativePath,
+  isPosixPath,
+  isSameOrParentPath,
+} from "@/lib/path";
 
 import type { ArticleNavigatorRow } from "../utils/articleNavigatorRows";
 
@@ -16,6 +21,7 @@ type CopyEntry = Exclude<ArticleNavigatorRow, { kind: "draft" }>;
 
 interface NavigatorCopyMenuProps {
   actions: NavigatorCopyActions;
+  allowHostPaths: boolean;
   documentPath: string | null;
   entries: CopyEntry[];
   folderPath: string;
@@ -44,6 +50,7 @@ const projectRelativePath = (folderPath: string, path: string) => {
 
 function NavigatorCopyOptions({
   actions,
+  allowHostPaths,
   documentPath,
   entries,
   folderPath,
@@ -54,20 +61,30 @@ function NavigatorCopyOptions({
   const nameKind = directories === entries.length ? "folder" : directories === 0 ? "file" : "mixed";
   const nameItems = [
     { label: t("articleNavigator.menu.copyName", { kind: nameKind }), text: names },
-    { label: t("articleNavigator.menu.path"), text: copyLines(entries.map(({ path }) => path)) },
+    {
+      label: t("articleNavigator.menu.path"),
+      text: allowHostPaths ? copyLines(entries.map(({ path }) => path)) : null,
+    },
     {
       label: t("articleNavigator.menu.relativePath"),
       text: copyLines(entries.map(({ path }) => projectRelativePath(folderPath, path))),
     },
   ];
+  const safeLinks =
+    allowHostPaths ||
+    (documentPath &&
+      isSameOrParentPath(folderPath, documentPath) &&
+      entries.every(({ path }) => isSameOrParentPath(folderPath, path)));
   const markdown = entries.map((entry) =>
-    entry.kind === "unsupportedFile" && entry.restriction === "possibleDrawing"
+    !safeLinks ||
+    (!allowHostPaths && getMarkdownLinkTarget(documentPath, entry.path).startsWith("file:")) ||
+    (entry.kind === "unsupportedFile" && entry.restriction === "possibleDrawing")
       ? null
       : actions.prepareMarkdownLink(entry.name, entry.path, documentPath),
   );
   const hasMarkdown = markdown.every((render) => render !== null);
   const wiki =
-    documentPath && entries.every((entry) => entry.kind === "file")
+    safeLinks && documentPath && entries.every((entry) => entry.kind === "file")
       ? actions.formatWikiLinks(
           entries.map(({ path }) => path),
           documentPath,

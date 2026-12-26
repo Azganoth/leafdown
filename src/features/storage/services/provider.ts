@@ -13,6 +13,7 @@ type Subscribe<T> = (listener: (payload: T) => void) => Promise<() => void>;
 
 export interface DocumentProvider {
   readonly capabilities: {
+    readonly nativePaths: boolean;
     readonly directories: boolean;
     readonly changeNotifications: boolean;
     readonly assetReads: boolean;
@@ -99,6 +100,7 @@ type FileDrop =
   | { type: "leave" };
 
 export interface FilePlatform {
+  readonly nativeFiles: boolean;
   pickPath(options: PickerOptions & { directory: boolean }): Promise<string | null>;
   savePath(options: PickerOptions): Promise<string | null>;
   extname(path: string): Promise<string>;
@@ -145,6 +147,10 @@ export interface Hosting {
 export interface SessionPlatform {
   readonly hosting?: Hosting;
   readonly hostingAccess?: HostingAccess;
+  readonly diagnostics?: {
+    log: Record<"error" | "info" | "warn", (message: string) => Promise<void>>;
+    summary: () => Promise<Sessions.DiagnosticsSummary>;
+  };
   windowLabel(): string;
   isFocused(): Promise<boolean>;
   onFocusChanged: Subscribe<boolean>;
@@ -203,6 +209,11 @@ export interface SessionPlatform {
 export let sessionPlatform: SessionPlatform;
 export let documentProvider: DocumentProvider;
 export let filePlatform: FilePlatform;
+
+export const supportsNativeFiles = () => {
+  if (!filePlatform) return false;
+  return filePlatform.nativeFiles && documentProvider.capabilities.nativePaths;
+};
 
 export const installStorage = (
   provider: DocumentProvider,

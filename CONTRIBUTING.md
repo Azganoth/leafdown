@@ -79,6 +79,14 @@ pnpm tauri dev
 
 > `pnpm dev` starts only the web frontend and cannot exercise Leafdown's native filesystem and shell behavior.
 
+### Standalone browser preview
+
+Run `pnpm build:browser`, then `pnpm preview:browser` and open the printed local URL. The browser build in `dist-browser/` is separate from the desktop build in `dist/`. It opens two bundled Markdown examples. Edit one, switch articles with the navigator, and return to see your changes. Use **Copy Markdown** to keep the text before reloading. Reloading resets both examples.
+
+Run `pnpm test:browser` with Google Chrome installed. The frontend CI job also runs this smoke test. It rebuilds the standalone app, starts a temporary loopback preview, and drives headless Chrome without a Tauri runtime. Clipboard writes are captured in the test. The [browser limits](./docs/specification.md#standalone-browser-preview) describe which operations are available.
+
+### Verification
+
 Verify a fresh development environment with:
 
 ```powershell

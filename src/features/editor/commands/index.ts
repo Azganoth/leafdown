@@ -2,6 +2,8 @@ import { type Editor } from "@milkdown/kit/core";
 import type { EditorState } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
+import { supportsNativeFiles } from "@/features/storage";
+
 import { canMoveSelectedBlocks, moveSelectedBlocks } from "../plugins/blockSelectionOperations";
 import { canToggleCodeBlockCollapse, toggleCodeBlockCollapse } from "../plugins/codeBlockCollapse";
 import { requestDrawing } from "../plugins/drawing";
@@ -53,6 +55,11 @@ const editorCommand = (
 ): EditorCommand => ({
   run,
   canRun,
+});
+
+const nativeFileCommand = (command: EditorCommand): EditorCommand => ({
+  canRun: (state) => supportsNativeFiles() && command.canRun(state),
+  run: (editor) => supportsNativeFiles() && command.run(editor),
 });
 
 const formatHeadingCommand = (level: HeadingLevel) =>
@@ -124,8 +131,10 @@ export const EDITOR_COMMANDS = {
   "edit.renameFootnote": viewCommand(selection.renameFootnote, selection.canRenameFootnote),
   "edit.copyLinkDestination": viewCommand(link.copyLinkDestination, link.canCopyLinkDestination),
   "edit.removeLink": viewCommand(link.removeLink, link.canRemoveLink),
-  "edit.chooseLinkFile": editorCommand(link.chooseLinkFile, link.canChooseLinkFile),
-  "edit.replaceImage": editorCommand(image.replaceImage, image.canReplaceImage),
+  "edit.chooseLinkFile": nativeFileCommand(
+    editorCommand(link.chooseLinkFile, link.canChooseLinkFile),
+  ),
+  "edit.replaceImage": nativeFileCommand(editorCommand(image.replaceImage, image.canReplaceImage)),
   "edit.find": viewCommand((view) => search.openSearch(view, "find")),
   "edit.findNext": viewCommand(search.findNext, search.canFindAdjacentMatch),
   "edit.findPrevious": viewCommand(search.findPrevious, search.canFindAdjacentMatch),
@@ -213,8 +222,8 @@ export const EDITOR_COMMANDS = {
   "insert.heading4": insertHeadingCommand(4),
   "insert.heading5": insertHeadingCommand(5),
   "insert.heading6": insertHeadingCommand(6),
-  "view.drawing": viewCommand((view) => requestDrawing(view, "overview")),
-  "insert.drawing": viewCommand((view) => requestDrawing(view, "insert")),
+  "view.drawing": nativeFileCommand(viewCommand((view) => requestDrawing(view, "overview"))),
+  "insert.drawing": nativeFileCommand(viewCommand((view) => requestDrawing(view, "insert"))),
   "insert.image": viewCommand(blockInsertion.insertImage),
   "insert.orderedList": viewCommand(blockInsertion.insertOrderedList),
   "insert.unorderedList": viewCommand(blockInsertion.insertUnorderedList),

@@ -1,6 +1,7 @@
 import { defineConfig } from "oxlint";
 
 const leafFeatures = [
+  "browser",
   "desktop",
   "storage",
   "diagnostics",

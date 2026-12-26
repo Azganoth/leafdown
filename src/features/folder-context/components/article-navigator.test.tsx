@@ -5,7 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { prepareMarkdownFileLink, formatWikiFileLinks } from "@/features/editor";
 import type { FolderContextState } from "@/features/folder-context";
-import type { ClipboardFiles, FolderClipboardAction } from "@/features/storage";
+import {
+  documentProvider,
+  filePlatform,
+  installStorage,
+  sessionPlatform,
+  type ClipboardFiles,
+  type FolderClipboardAction,
+} from "@/features/storage";
 import {
   createArticleTree,
   createEmptyFolderContext,
@@ -17,6 +24,7 @@ import {
   TEST_NESTED_DIRECTORY_PATH,
   TEST_NOTES_FOLDER_PATH,
 } from "@/test/fixtures/paths";
+import { setupClipboardMock } from "@/test/mocks/clipboard";
 import {
   act,
   render,
@@ -1336,6 +1344,73 @@ const renderNavigatorWithActions = (actions = createEntryActions()) => ({
       onOpenArticle={vi.fn()}
     />,
   ),
+});
+
+describe("navigator capabilities", () => {
+  setupClipboardMock();
+
+  it.each([
+    { nativeFiles: false, nativePaths: true },
+    { nativeFiles: true, nativePaths: false },
+  ])("keeps only browsing and relative copying with %o", async ({ nativeFiles, nativePaths }) => {
+    const folderClipboard = vi.fn();
+    installStorage(
+      { ...documentProvider, capabilities: { ...documentProvider.capabilities, nativePaths } },
+      { ...filePlatform, nativeFiles, folderClipboard },
+      sessionPlatform,
+    );
+    const actions = createEntryActions();
+    actions.confirmClipboardCopy = vi.fn(async () => true);
+    actions.importEntries = vi.fn(async () => {});
+    const { user } = renderWithUser(
+      <ArticleNavigator
+        actions={actions}
+        activeArticlePath="C:/Notes/plan.md"
+        folderContext={folderContext}
+        onOpenArticle={vi.fn()}
+      />,
+    );
+    const row = screen.getByRole("treeitem", { name: "readme.md" });
+    row.focus();
+    await user.keyboard("{Control>}cxdv{/Control}{Delete}{F2}{Shift>}{F10}{/Shift}");
+    const menu = await screen.findByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Select", "Selection", "Open", "Copy as"]);
+    await user.keyboard("{End}{ArrowRight}");
+    const formats = await screen.findByRole("menu", { name: "Copy as" });
+    expect(copyMenuItems(formats)).toEqual([
+      "Filename",
+      "Relative path",
+      "separator",
+      "Markdown link",
+      "Wiki link",
+    ]);
+    await user.keyboard("{End}{ArrowUp}{Enter}");
+    expect(actions.copyText).toHaveBeenCalledExactlyOnceWith("[readme.md](readme.md)");
+    expect(actions.deleteEntries).not.toHaveBeenCalled();
+    expect(actions.duplicateEntries).not.toHaveBeenCalled();
+    expect(folderClipboard).not.toHaveBeenCalled();
+  });
+
+  it("withholds deletion when the provider cannot recover removed files", async () => {
+    installStorage(
+      {
+        ...documentProvider,
+        capabilities: { ...documentProvider.capabilities, recoverableRemoval: false },
+      },
+      filePlatform,
+      sessionPlatform,
+    );
+    const { actions, user } = renderNavigatorWithActions();
+    screen.getByRole("treeitem", { name: "docs" }).focus();
+    await user.keyboard("{Delete}{Shift>}{F10}{/Shift}");
+    expect(await screen.findByRole("menuitem", { name: "Rename" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    expect(actions.deleteEntries).not.toHaveBeenCalled();
+  });
 });
 
 const expectMenuGroups = (groups: string[][], selection = ["Select", "Selection"]) => {

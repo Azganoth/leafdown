@@ -1,4 +1,6 @@
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { error, info, warn } from "@tauri-apps/plugin-log";
 
 import type { SessionPlatform } from "@/features/storage";
 import { isWindowsPlatform } from "@/lib/platform";
@@ -12,7 +14,13 @@ import * as windowClose from "./windowCloseApi";
 import * as windowDocuments from "./windowDocumentsApi";
 import { onWindowEvent } from "./windowEvent";
 
+export const GET_DIAGNOSTICS_SUMMARY_COMMAND = "get_diagnostics_summary";
+
 export const desktopSessions: SessionPlatform = {
+  diagnostics: {
+    log: { error, info, warn },
+    summary: () => invoke(GET_DIAGNOSTICS_SUMMARY_COMMAND),
+  },
   hosting: isWindowsPlatform() ? hosting : undefined,
   hostingAccess: isWindowsPlatform() ? hostingAccess : undefined,
   windowLabel: () => getCurrentWindow().label,

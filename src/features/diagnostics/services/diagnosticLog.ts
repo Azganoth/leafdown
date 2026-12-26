@@ -1,9 +1,4 @@
-import {
-  error as writeLogError,
-  info as writeLogInfo,
-  warn as writeLogWarn,
-} from "@tauri-apps/plugin-log";
-
+import { sessionPlatform } from "@/features/storage";
 import {
   addUnexpectedErrorReporter,
   type UnexpectedErrorLogEntry,
@@ -146,18 +141,12 @@ export const writeDiagnosticSlowOperation = ({
   return true;
 };
 
-const DIAGNOSTIC_WRITERS = {
-  error: writeLogError,
-  info: writeLogInfo,
-  warn: writeLogWarn,
-} satisfies Record<DiagnosticLogLevel, (message: string) => Promise<void>>;
-
 const formatDiagnosticEvent = (payload: DiagnosticEventPayload) =>
   JSON.stringify(normalizeDiagnosticPayload(payload));
 
 const writeDiagnosticEvent = async (level: DiagnosticLogLevel, payload: DiagnosticEventPayload) => {
   try {
-    await DIAGNOSTIC_WRITERS[level](formatDiagnosticEvent(payload));
+    await sessionPlatform.diagnostics?.log[level](formatDiagnosticEvent(payload));
   } catch {
     // Diagnostics must never break the app workflow that triggered them.
   }

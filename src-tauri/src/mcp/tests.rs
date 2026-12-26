@@ -25,6 +25,12 @@ fn read(server: &Server, path: &str) -> Value {
     server.call("read", &json!({"path":path})).unwrap()
 }
 
+impl Server {
+    fn call(&self, name: &str, args: &Value) -> super::Result<Value> {
+        self.session().call(name, args)
+    }
+}
+
 #[test]
 fn handshake_precedes_tool_calls_and_only_configured_grants_are_advertised() {
     let root = TestDirectory::new("mcp-stdio");
@@ -184,12 +190,12 @@ fn search_budgets_failed_decodes_and_skips_companion_reads() {
     let server = server(&root.path, &[]);
     root.write_file_with_content("one.md", [0xff; 4]);
     root.write_file_with_content("two.md", [0xff; 4]);
-    let result = super::discover(&server.root, "", Some("ok"), 7).unwrap();
+    let result = super::discover(&server.session(), "", Some("ok"), 7).unwrap();
     assert_eq!(result["truncated"], true);
     assert_eq!(result["skipped"], 1);
     root.write_file_with_content("notes/file.md", "ok");
     root.create_directory("notes/file.md.drawing.json");
-    let result = super::discover(&server.root, "notes", Some("ok"), 2).unwrap();
+    let result = super::discover(&server.session(), "notes", Some("ok"), 2).unwrap();
     assert_eq!(result["truncated"], false);
     assert_eq!(
         result["entries"],

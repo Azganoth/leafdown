@@ -6,13 +6,14 @@ use std::{
 
 use serde_json::{Value, json};
 
+use crate::hosting::contract::Operation;
 use crate::mutation::files::{Error, Result, Root};
 use crate::{document::detect_line_ending, folder::allowed_assistant_name, mutation};
 
 #[cfg(test)]
 mod tests;
 
-const MAX_REQUEST: u64 = 32 * 1024 * 1024;
+pub(super) const MAX_REQUEST: u64 = 32 * 1024 * 1024;
 const MAX_ENTRIES: usize = 10_000;
 const SEARCH_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -95,6 +96,12 @@ struct Server {
     grants: Vec<Grant>,
 }
 
+struct Tools<'a> {
+    root: &'a Root,
+    grants: &'a [Grant],
+    authorize: &'a dyn Fn(Operation, &str) -> Result<()>,
+}
+
 impl Server {
     fn new(mut args: impl Iterator<Item = OsString>) -> Result<Self> {
         let root = Root::new(args.next().ok_or(Error::Denied)?.into())?;
@@ -111,6 +118,16 @@ impl Server {
         Ok(Self { root, grants })
     }
 
+    fn session(&self) -> Tools<'_> {
+        Tools {
+            root: &self.root,
+            grants: &self.grants,
+            authorize: &|_, _| Ok(()),
+        }
+    }
+}
+
+impl Tools<'_> {
     fn tools(&self) -> impl Iterator<Item = &'static Tool> {
         TOOLS.iter().filter(|tool| {
             (tool.grant == Grant::Read || self.root.writable) && self.grants.contains(&tool.grant)
@@ -130,16 +147,27 @@ impl Server {
         let arg = |key: &str| args[key].as_str().ok_or(Error::InvalidArguments);
         let path = arg("path")?;
         match name {
-            "list" => return discover(&self.root, path, None, 0),
-            "search" => return discover(&self.root, path, Some(arg("query")?), SEARCH_BYTES),
+            "list" => return discover(self, path, None, 0),
+            "search" => return discover(self, path, Some(arg("query")?), SEARCH_BYTES),
             _ => (),
         }
         let _guard = mutation::acquire()?;
+        let operation = match name {
+            "read" | "copy" => Operation::Read,
+            "create_folder" => Operation::CreateDirectory,
+            "create" => Operation::Create,
+            "update" => Operation::Update,
+            _ => return Err(Error::Denied),
+        };
+        (self.authorize)(operation, path)?;
         let scope = self.root.scope()?;
         match name {
             "read" => {
                 let entry = scope.resolve(path, false)?;
                 let doc = entry.read()?;
+                if doc.companion {
+                    (self.authorize)(Operation::Read, &format!("{path}.drawing.json"))?;
+                }
                 Ok(
                     json!({"path":path, "content":doc.decoded.text, "revision":doc.revision,
                     "lineEnding":detect_line_ending(&doc.decoded.text), "encoding":doc.decoded.encoding,
@@ -165,6 +193,7 @@ impl Server {
             "copy" => {
                 let entry = scope.resolve(path, false)?;
                 let destination = arg("destination")?;
+                (self.authorize)(Operation::Create, destination)?;
                 let revision =
                     entry.copy_to(&scope.resolve(destination, false)?, arg("revision")?)?;
                 Ok(json!({"path":destination,"revision":revision}))
@@ -174,7 +203,12 @@ impl Server {
     }
 }
 
-fn discover(root: &Root, path: &str, query: Option<&str>, mut remaining: u64) -> Result<Value> {
+fn discover(
+    tools: &Tools<'_>,
+    path: &str,
+    query: Option<&str>,
+    mut remaining: u64,
+) -> Result<Value> {
     if query == Some("") {
         return Err(Error::InvalidArguments);
     }
@@ -186,7 +220,8 @@ fn discover(root: &Root, path: &str, query: Option<&str>, mut remaining: u64) ->
     'scan: while let Some(relative) = pending.pop() {
         // Pinned handles deny rename and replacement. Let desktop writers run between folders.
         let _guard = mutation::acquire()?;
-        let scope = root.scope()?;
+        (tools.authorize)(Operation::List, &relative)?;
+        let scope = tools.root.scope()?;
         let (items, _directory) = match scope
             .directory(&relative)
             .and_then(|dir| Ok((fs::read_dir(&dir.path)?, dir)))
@@ -224,6 +259,14 @@ fn discover(root: &Root, path: &str, query: Option<&str>, mut remaining: u64) ->
             } else {
                 format!("{relative}/{name}")
             };
+            (tools.authorize)(
+                if folder {
+                    Operation::List
+                } else {
+                    Operation::Read
+                },
+                &child,
+            )?;
             if folder {
                 if scope.directory(&child).is_err() {
                     skipped += 1;
@@ -267,9 +310,11 @@ enum Phase {
     Start,
     Negotiated,
     Ready,
+    Stateless,
 }
 
 fn serve(server: &Server, mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
+    let tools = server.session();
     let mut phase = Phase::Start;
     let mut line = Vec::new();
     loop {
@@ -288,7 +333,7 @@ fn serve(server: &Server, mut input: impl BufRead, mut out: impl Write) -> io::R
             }
             failure(&Value::Null, -32600, "Request too large")
         } else if let Ok(request) = serde_json::from_slice(&line) {
-            let Some(response) = respond(server, &mut phase, request) else {
+            let Some(response) = respond(&tools, &mut phase, request) else {
                 continue;
             };
             response
@@ -305,7 +350,34 @@ fn failure(id: &Value, code: i32, message: &str) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
 }
 
-fn respond(server: &Server, phase: &mut Phase, request: Value) -> Option<Value> {
+pub(super) fn requires_write(message: &Value) -> bool {
+    message["method"] == "tools/call"
+        && message.get("id").is_some()
+        && TOOLS
+            .iter()
+            .any(|tool| tool.grant != Grant::Read && message["params"]["name"] == tool.name)
+}
+
+pub(super) fn stateless(
+    root: &Root,
+    write: bool,
+    authorize: &dyn Fn(Operation, &str) -> Result<()>,
+    request: Value,
+) -> Option<Value> {
+    let grants: &[Grant] = if write {
+        &[Grant::Read, Grant::Create, Grant::Update, Grant::Organize]
+    } else {
+        &[Grant::Read]
+    };
+    let tools = Tools {
+        root,
+        grants,
+        authorize,
+    };
+    respond(&tools, &mut Phase::Stateless, request)
+}
+
+fn respond(server: &Tools<'_>, phase: &mut Phase, request: Value) -> Option<Value> {
     if request["jsonrpc"] != "2.0" || !request["method"].is_string() {
         return Some(failure(&Value::Null, -32600, "Invalid request"));
     }
@@ -321,9 +393,10 @@ fn respond(server: &Server, phase: &mut Phase, request: Value) -> Option<Value> 
         return Some(failure(&Value::Null, -32600, "Invalid request id"));
     }
     let result = match method {
-        "initialize" if *phase == Phase::Start => {
+        "initialize" if matches!(phase, Phase::Start | Phase::Stateless) => {
             let version = match params["protocolVersion"].as_str() {
-                Some(v @ ("2025-06-18" | "2025-03-26" | "2024-11-05")) => v,
+                Some("2025-06-18") => "2025-06-18",
+                Some(v @ ("2025-03-26" | "2024-11-05")) if *phase == Phase::Start => v,
                 Some(_) => "2025-11-25",
                 None => return Some(failure(id, -32602, "Missing protocol version")),
             };
@@ -332,7 +405,9 @@ fn respond(server: &Server, phase: &mut Phase, request: Value) -> Option<Value> 
                 "serverInfo":{"name":"leafdown","version":env!("CARGO_PKG_VERSION")}})
         }
         "ping" => json!({}),
-        _ if *phase != Phase::Ready => return Some(failure(id, -32600, "Initialization required")),
+        _ if !matches!(phase, Phase::Ready | Phase::Stateless) => {
+            return Some(failure(id, -32600, "Initialization required"));
+        }
         "tools/list" => json!({"tools":server.tools().map(Tool::schema).collect::<Vec<_>>()}),
         "tools/call" => {
             let Some(name) = params["name"].as_str() else {

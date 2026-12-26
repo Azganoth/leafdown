@@ -41,11 +41,11 @@ struct Parameters {
     destination: Option<String>,
 }
 
-pub(super) fn router(service: Service) -> Router {
+pub(super) fn router(service: Arc<Service>) -> Router {
     Router::new()
         .route("/api/v1/{root}/{kind}", any(request))
         .layer(DefaultBodyLimit::max(MAX_MARKDOWN_FILE_SIZE_BYTES as usize))
-        .with_state(Arc::new(service))
+        .with_state(service)
 }
 
 async fn request(

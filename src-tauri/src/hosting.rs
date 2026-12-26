@@ -1,7 +1,7 @@
 use std::{
     net::SocketAddr,
     path::PathBuf,
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,7 @@ use crate::{
 mod api;
 mod browser;
 pub(crate) mod contract;
+mod mcp;
 mod server;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -143,12 +144,7 @@ impl Hosting {
                 organize,
             }],
         )?;
-        let routes = api::router(Service {
-            id,
-            root,
-            security: security.policy(),
-        });
-        let router = security.wrap(routes.fallback(browser::asset));
+        let router = routes(&security, root);
         tray()?;
         let server = bound.serve(router, security.acceptor())?;
         let status = Status {
@@ -187,6 +183,16 @@ impl Hosting {
         self.drain();
         self.finish_stop(|| {});
     }
+}
+
+fn routes(security: &SecureHost, root: Root) -> axum::Router {
+    let service = Arc::new(Service {
+        id: root.host_id(),
+        root,
+        security: security.policy(),
+    });
+    let documents = api::router(service.clone()).fallback(browser::asset);
+    security.wrap_with_mcp(documents, service.id, mcp::endpoint(service))
 }
 
 fn install_tray(app: &AppHandle, settings: &Settings) -> Result<(), HostError> {

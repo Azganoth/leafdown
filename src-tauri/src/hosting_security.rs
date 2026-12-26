@@ -15,6 +15,8 @@ use uuid::Uuid;
 
 use crate::hosting::contract::{Access, Operation, Security, SecurityError};
 
+mod assistant;
+pub(crate) use assistant::AssistantAccess;
 mod browser;
 #[cfg(test)]
 mod tests;
@@ -147,6 +149,7 @@ struct ActiveHost {
     certificate_expires_at: u64,
     roots: Vec<SharedRoot>,
     grants: HashMap<[u8; 32], Grant>,
+    tokens: HashMap<[u8; 32], assistant::Token>,
 }
 
 #[derive(Default, Clone)]
@@ -201,6 +204,7 @@ impl HostingSecurity {
             certificate_expires_at,
             roots,
             grants: HashMap::new(),
+            tokens: HashMap::new(),
         });
         Ok(SecureHost {
             tls,
@@ -254,6 +258,7 @@ impl HostingSecurity {
             || !(p.read || p.write || p.move_entries || p.delete)
             || (p.write && !root.write)
             || ((p.move_entries || p.delete) && !root.organize)
+            || (request.client == Client::Assistant && (!p.read || p.move_entries || p.delete))
         {
             return Err(AdminError::InvalidGrant);
         }
@@ -291,6 +296,10 @@ impl HostingSecurity {
 }
 
 impl SecureHost {
+    pub(crate) fn origin(&self) -> &str {
+        &self.policy.origin
+    }
+
     pub(crate) fn fingerprint(&self) -> &str {
         &self.fingerprint
     }
@@ -310,8 +319,19 @@ impl SecureHost {
         })
     }
 
-    pub(crate) fn wrap(&self, router: Router) -> Router {
-        browser::protect(router, self.policy.clone())
+    #[cfg(test)]
+    fn wrap(&self, router: Router) -> Router {
+        browser::protect(router, self.policy.clone(), Router::new())
+    }
+
+    pub(crate) fn wrap_with_mcp(
+        &self,
+        router: Router,
+        root: Uuid,
+        mcp: axum::routing::MethodRouter,
+    ) -> Router {
+        let assistant = assistant::routes(self, root, mcp);
+        browser::protect(router, self.policy.clone(), assistant)
     }
 }
 
@@ -362,6 +382,7 @@ impl Security for Policy {
             (_, None) => true,
         };
         if grant.request.root == access.root
+            && !(self.audience == Client::Assistant && access.operation == Operation::Asset)
             && grant.request.permissions.allows(access.operation)
             && (relative(access.path)
                 || (access.path.is_empty() && access.operation == Operation::List))

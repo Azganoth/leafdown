@@ -10,7 +10,7 @@ Every editor window shows the same service. Close the last window to keep hostin
 
 Use the API address shown in Preferences, of the form `https://127.0.0.1:<port>/api/v1/<root>`. Pin the SHA-256 digest of the server's DER certificate to the displayed fingerprint before sending a credential. Choose **Grant access** under **Connected folder access**. For a Desktop grant, send `Authorization: Bearer <token>` on each request without browser headers. Keep credentials out of URLs, logs, Markdown and command history.
 
-For a Browser grant, exchange the code within ten minutes using the [browser session endpoint](./architecture.md#scoped-host-security). Send the returned proof with every protected fetch. Assistant grants are reserved for a separate MCP endpoint. They do not authorize document requests or change [local MCP access](./local-mcp.md).
+For a Browser grant, exchange the code within ten minutes using the [browser session endpoint](./architecture.md#scoped-host-security). Send the returned proof with every protected fetch. For an assistant, follow [Connect an MCP assistant](./remote-mcp.md). Its credentials work only with MCP.
 
 Grants and paired sessions last up to 24 hours. **Revoke** ends one grant. Stopping hosting ends them all. After a restart, check the address and new certificate fingerprint before issuing new credentials.
 

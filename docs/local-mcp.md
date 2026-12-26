@@ -4,6 +4,8 @@ On Windows, choose a folder you are comfortable sharing with the assistant. Star
 
 ## Connect a client
 
+For an assistant that connects to Desktop through HTTPS, use [remote MCP](./remote-mcp.md). Each connection needs its own grant.
+
 In the client's MCP settings, add a stdio server. Use the absolute path to your Leafdown executable and the exact spelling of an existing folder on a local fixed drive. For a development build, run `cargo build --manifest-path src-tauri/Cargo.toml --bin leafdown` from the [configured checkout](../CONTRIBUTING.md#local-development) and use the resulting `src-tauri\target\debug\leafdown.exe`. Adjust the paths in this example for your machine.
 
 ```json

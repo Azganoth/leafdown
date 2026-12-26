@@ -24,6 +24,10 @@ On Windows, **Preferences > Files > Document hosting** starts a [local HTTPS ser
 
 Closing the last editor window while hosting leaves the service running in the tray. Open Leafdown restores the kept session once. A file launch also opens the requested file. Stopping with no window open exits the application. A cancelled quit leaves the same listener and current grants active. Each grant is limited to one root, a client type and explicit operations. Stopping hosting clears all grants.
 
+### Assistant access over HTTPS
+
+For [remote MCP](./remote-mcp.md), choose **Assistant** in **Connected folder access**. A compatible Streamable HTTP client exchanges its client ID and secret for a short-lived access token for one folder. It can list, search and read saved Markdown. On a writable folder the owner can also allow creating documents and folders, updating a saved revision and copying a saved revision to an unused name. The same drawing, conflict and draft rules apply as for local MCP. Assistant grants never include moves, deletion, asset reads or access to the document API. Access follows the hosting session, including time in the tray.
+
 ## Connected folders and cross-device access (Deferred)
 
 A local desktop folder opens and saves directly, including offline. Opening a folder, bookmarking it, or restoring its tabs grants no access to another device or assistant. Hosting is off by default.

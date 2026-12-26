@@ -127,6 +127,33 @@ describe("connected folder access", () => {
     await waitFor(() => expect(screen.queryByText("test-token")).not.toBeInTheDocument());
   });
 
+  it("starts assistants read-only and shows only supported tools and OAuth credentials", async () => {
+    const { access } = fixture();
+    const { user } = renderWithUser(<HostingAccessPreference access={access} />);
+    await user.type(await screen.findByRole("textbox"), "Notes");
+    await user.click(screen.getByRole("switch", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Assistant" }));
+    const write = screen.getByRole("switch", { name: /Create, copy and edit/u });
+    expect(write).not.toBeChecked();
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
+    await user.click(write);
+    await user.click(screen.getByRole("button", { name: "Grant access" }));
+    expect(await screen.findByText("https://127.0.0.1:4444/mcp/books-id")).toBeVisible();
+    expect(screen.getByText("grant-id")).toBeVisible();
+    expect(screen.getByText("OAuth client secret")).toBeVisible();
+    expect(screen.getByText("test-token")).toBeVisible();
+    expect(screen.queryByText("Access token")).not.toBeInTheDocument();
+    expect(access.grant).toHaveBeenCalledWith(
+      expect.objectContaining({
+        client: "assistant",
+        permissions: { read: true, write: true, moveEntries: false, delete: false },
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Hide credential" }));
+    expect(screen.queryByText("test-token")).not.toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Delete" })).not.toBeChecked();
+  });
+
   it("reports stale configuration without revealing internal errors", async () => {
     const { access } = fixture();
     access.grant.mockRejectedValueOnce({ kind: "hostChanged" });

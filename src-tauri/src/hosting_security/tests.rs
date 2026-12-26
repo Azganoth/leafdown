@@ -13,6 +13,8 @@ use tower::ServiceExt;
 
 use super::*;
 
+mod assistant;
+
 const ADDRESS: &str = "127.0.0.1:8787";
 const ORIGIN: &str = "https://127.0.0.1:8787";
 const READ: Permissions = Permissions {
@@ -235,8 +237,8 @@ fn grants_are_bound_to_their_client_and_a_live_host() {
             client == Client::Desktop
         );
         assert_eq!(
-            assistant.authorize(&headers, read).is_ok(),
-            client == Client::Assistant
+            assistant.authorize(&headers, read),
+            Err(SecurityError::Unauthenticated)
         );
         let summary = serde_json::to_string(&f.app.summary().unwrap()).unwrap();
         assert!(!summary.contains(&issued.credential));

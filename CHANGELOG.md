@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Connect an assistant to a hosted Markdown folder over HTTPS with Streamable HTTP MCP. Start with read access and optionally allow revision-checked edits, new documents, folders and saved copies.
 - Try Leafdown in a standalone browser build with two editable Markdown examples. Copy your Markdown before reloading to keep changes.
 - Give a local AI assistant read-only access to a chosen Markdown folder on Windows through MCP. On supported NTFS drives, separately allow new files, updates, or organization into folders.
 - On Windows, share a folder with a local HTTPS client from Preferences > Files. Hosting is off by default and can stay active in the system tray. Grant clients separate read, write, move and delete permissions and revoke them individually.

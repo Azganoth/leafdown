@@ -212,7 +212,9 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
             <FieldDescription>
               {formatList(
                 PERMISSIONS.filter((key) => request.permissions[key]).map((key) =>
-                  t(`access.${key}`),
+                  request.client === "assistant"
+                    ? t(key === "read" ? "access.assistantRead" : "access.assistantWrite")
+                    : t(`access.${key}`),
                 ),
               )}
             </FieldDescription>
@@ -239,10 +241,24 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
       )}
       {visible && issued ? (
         <Field>
-          <FieldTitle>{t(issued.grant.pairing ? "access.code" : "access.token")}</FieldTitle>
+          {issued.grant.request.client === "assistant" ? (
+            <>
+              <FieldTitle>{t("access.endpoint")}</FieldTitle>
+              <code tabIndex={0} className="text-sm break-all select-all">
+                {`${summary.origin}/mcp/${root.id}`}
+              </code>
+              <FieldTitle>{t("access.clientId")}</FieldTitle>
+              <code tabIndex={0} className="text-sm break-all select-all">
+                {issued.grant.id}
+              </code>
+              <FieldTitle>{t("access.clientSecret")}</FieldTitle>
+            </>
+          ) : (
+            <FieldTitle>{t(issued.grant.pairing ? "access.code" : "access.token")}</FieldTitle>
+          )}
           <FieldDescription>{t("access.secret")}</FieldDescription>
           {issued.grant.pairing && <FieldDescription>{t("access.pair")}</FieldDescription>}
-          <code tabIndex={0} className="rounded-md bg-muted p-3 text-sm select-all">
+          <code tabIndex={0} className="rounded-md bg-muted p-3 text-sm break-all select-all">
             {issued.credential}
           </code>
           <Button variant="outline" onClick={() => setIssued(null)}>
@@ -263,13 +279,26 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
           <PreferenceChoice
             label={t("access.client")}
             value={client}
-            onValueChange={setClient}
+            onValueChange={(value) => {
+              if (value !== client) {
+                setClient(value);
+                if (client === "assistant" || value === "assistant") setPermissions(READ_ONLY);
+              }
+            }}
             options={CLIENTS.map((value) => ({ value, label: t(`access.${value}`) }))}
           />
-          {client === "assistant" && (
-            <FieldDescription>{t("access.assistantHint")}</FieldDescription>
-          )}
-          {root.write || root.organize ? (
+          {client === "assistant" ? (
+            <>
+              <FieldDescription>{t("access.assistantHint")}</FieldDescription>
+              {root.write && (
+                <PreferenceSwitch
+                  checked={permissions.write}
+                  label={t("access.assistantWrite")}
+                  onCheckedChange={(write) => setPermissions({ ...READ_ONLY, write })}
+                />
+              )}
+            </>
+          ) : root.write || root.organize ? (
             PERMISSIONS.filter(
               (key) => key === "read" || (key === "write" ? root.write : root.organize),
             ).map((key) => (

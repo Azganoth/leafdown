@@ -216,7 +216,7 @@ The result is one HTML page that works in a browser offline. Local images, math,
 
 Use **File > Save** (`Mod+S`) for the current file, or **File > Save as...** (`Mod+Shift+S`) for another path. Save as cannot overwrite a file open in another tab and does not switch the navigator's folder.
 
-If you replace an existing file, Leafdown checks its contents again before writing. A change during confirmation asks you to decide again. This also applies when a local assistant changes the file through MCP. The assistant sees only the saved file. Choose **Keep editing** to preserve your draft or **Save as** to give it another name.
+If you replace an existing file, Leafdown checks its contents again before writing. A change during confirmation asks you to decide again. This also applies when a local or connected assistant changes the file through MCP. The assistant sees only the saved file. Choose **Keep editing** to preserve your draft or **Save as** to give it another name.
 
 Choose **File > Save a copy…** to keep working in the original. To copy another tab without switching to it, right-click that tab and choose **Save a copy…**. Choose a different name in the save dialog. The copy includes unsaved edits and the full drawing, even frames you haven’t used. It has its own history and stays closed. An untitled draft stays untitled, and you still need to save any changes to the original.
 

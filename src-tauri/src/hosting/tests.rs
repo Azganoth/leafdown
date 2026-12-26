@@ -608,11 +608,7 @@ pub(crate) fn security_fixture(
     std::net::SocketAddr,
     impl FnOnce() + use<>,
 ) {
-    use super::{
-        Bound, SharedRoot,
-        api::{self, Service},
-        browser,
-    };
+    use super::{Bound, SharedRoot};
     let bound = Bound::bind(0).unwrap();
     let address = bound.address;
     let id = root.host_id();
@@ -627,14 +623,7 @@ pub(crate) fn security_fixture(
             }],
         )
         .unwrap();
-    let router = secure.wrap(
-        api::router(Service {
-            id,
-            root,
-            security: secure.policy(),
-        })
-        .fallback(browser::asset),
-    );
+    let router = super::routes(&secure, root);
     let server = bound.serve(router.clone(), secure.acceptor()).unwrap();
     (secure, id, router, address, move || server.shutdown())
 }

@@ -21,7 +21,7 @@ const SITE: &str = "sec-fetch-site";
 
 type Result<T> = std::result::Result<T, SecurityError>;
 
-fn single<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>> {
+pub(super) fn single<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>> {
     let mut values = headers.get_all(name).iter();
     let first = values.next();
     if values.next().is_some() {
@@ -32,9 +32,12 @@ fn single<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>> {
         .transpose()
 }
 
-fn bearer(headers: &HeaderMap) -> Result<&str> {
+pub(super) fn credential<'a>(headers: &'a HeaderMap, scheme: &str) -> Result<&'a str> {
     single(headers, "authorization")?
-        .and_then(|value| value.strip_prefix("Bearer "))
+        .and_then(|value| value.split_once(' '))
+        .filter(|(name, _)| name.eq_ignore_ascii_case(scheme))
+        .map(|(_, token)| token.trim_start_matches(' '))
+        .filter(|token| !token.is_empty())
         .ok_or(SecurityError::Unauthenticated)
 }
 
@@ -76,7 +79,7 @@ impl Policy {
             {
                 return Err(SecurityError::Unauthenticated);
             }
-            (bearer(headers)?, self.audience)
+            (credential(headers, "Bearer")?, self.audience)
         } else {
             if self.audience == Client::Assistant {
                 return Err(SecurityError::Unauthenticated);
@@ -94,6 +97,9 @@ impl Policy {
         };
         let key = digest(token);
         self.with_host(|run| {
+            if client == Client::Assistant {
+                return run.assistant_grant(&key);
+            }
             let grant = run
                 .grants
                 .get(&key)
@@ -115,7 +121,7 @@ impl Policy {
         if single(headers, CSRF)? != Some("pair") {
             return Err(SecurityError::Forbidden);
         }
-        let key = digest(bearer(headers)?);
+        let key = digest(credential(headers, "Bearer")?);
         let token = secret().map_err(|_| SecurityError::Unavailable)?;
         let nonce = secret().map_err(|_| SecurityError::Unavailable)?;
         self.with_host(|run| {
@@ -182,7 +188,7 @@ fn session(grant: &Grant, proof: Option<&str>) -> Response {
     .into_response()
 }
 
-fn status(error: SecurityError) -> StatusCode {
+pub(super) fn status(error: SecurityError) -> StatusCode {
     match error {
         SecurityError::Unauthenticated => StatusCode::UNAUTHORIZED,
         SecurityError::Forbidden => StatusCode::FORBIDDEN,
@@ -235,8 +241,19 @@ async fn protect_response(
     } else {
         next.run(request).await
     };
-    if !response.status().is_success() {
-        response = response.status().into_response();
+    if !response.status().is_success()
+        && response
+            .extensions()
+            .get::<super::assistant::OAuthError>()
+            .is_none()
+    {
+        let mut empty = response.status().into_response();
+        for name in [header::WWW_AUTHENTICATE, header::ALLOW] {
+            if let Some(value) = response.headers_mut().remove(&name) {
+                empty.headers_mut().insert(name, value);
+            }
+        }
+        response = empty;
     }
     let headers = response.headers_mut();
     headers.remove(header::ACCESS_CONTROL_ALLOW_ORIGIN);
@@ -268,7 +285,7 @@ async fn protect_response(
     response
 }
 
-pub(super) fn protect(router: Router, policy: Policy) -> Router {
+pub(super) fn protect(router: Router, policy: Policy, assistant: Router) -> Router {
     let sessions = Router::new()
         .route(
             "/auth/session",
@@ -283,5 +300,6 @@ pub(super) fn protect(router: Router, policy: Policy) -> Router {
             require_access,
         ))
         .merge(sessions)
+        .merge(assistant)
         .layer(middleware::from_fn_with_state(policy, protect_response))
 }

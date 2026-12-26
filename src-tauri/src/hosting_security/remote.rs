@@ -17,6 +17,7 @@ use tokio_rustls::{
         version::TLS13,
     },
 };
+use uuid::Uuid;
 use x509_parser::parse_x509_certificate;
 
 use super::AdminError;
@@ -34,11 +35,12 @@ pub(crate) struct RemoteSettings {
 }
 
 pub(crate) struct VerifiedRemote {
+    pub(crate) easy_configuration: Option<Uuid>,
     pub(super) address: SocketAddr,
     pub(super) origin: String,
     pub(super) tls: TlsAcceptor,
-    pub(super) certificate: Vec<u8>,
-    pub(super) expires: u64,
+    pub(crate) certificate: Vec<u8>,
+    pub(crate) expires: u64,
 }
 
 impl VerifiedRemote {
@@ -67,6 +69,22 @@ fn pem(path: &Path, root: &Path) -> Option<Vec<u8>> {
 }
 
 impl RemoteSettings {
+    pub(crate) fn managed(
+        address: Ipv4Addr,
+        port: u16,
+        hostname: String,
+        directory: &Path,
+    ) -> Self {
+        let folder = directory.join("certs").join(&hostname);
+        Self {
+            address,
+            port,
+            hostname,
+            chain: folder.join("fullchain.pem"),
+            key: folder.join("privkey.pem"),
+        }
+    }
+
     pub(crate) fn verify(&self, root: &Path) -> Result<VerifiedRemote, AdminError> {
         let verifier =
             rustls_platform_verifier::Verifier::new(Arc::new(aws_lc_rs::default_provider()))
@@ -75,7 +93,7 @@ impl RemoteSettings {
             .ok_or(AdminError::Unavailable)
     }
 
-    fn verify_with(
+    pub(crate) fn verify_with(
         &self,
         root: &Path,
         verifier: &dyn ServerCertVerifier,
@@ -121,6 +139,7 @@ impl RemoteSettings {
             .with_single_cert(chain, key)
             .ok()?;
         Some(VerifiedRemote {
+            easy_configuration: None,
             address: (self.address, self.port).into(),
             origin: url.origin().ascii_serialization(),
             tls: TlsAcceptor::from(Arc::new(config)),

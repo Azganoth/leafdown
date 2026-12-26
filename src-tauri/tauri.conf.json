@@ -33,6 +33,7 @@
     "targets": ["nsis", "msi"],
     "resources": {
       "../public/blocksuite-notices.txt": "blocksuite-notices.txt",
+      "windows/lancert/": "lancert/",
       "icons/document.ico": "document.ico"
     },
     "windows": {

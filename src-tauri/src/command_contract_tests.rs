@@ -170,6 +170,51 @@ fn hosting_uses_desktop_only_settings_and_stable_errors() {
 
 #[cfg(windows)]
 #[test]
+fn easy_hosting_requires_explicit_consent_and_fixed_configuration_identifiers() {
+    use crate::hosting::{
+        HostError, Settings,
+        easy::{Action, Error},
+    };
+
+    let id = uuid::Uuid::new_v4();
+    let mut action = serde_json::json!({
+        "kind":"prepare", "folder":"C:/Notes", "endpoint":{"adapter":id, "address":"192.168.0.2", "port":8443},
+        "publishAddress":true
+    });
+    assert!(serde_json::from_value::<Action>(action.clone()).is_err());
+    action["acceptTerms"] = true.into();
+    assert!(serde_json::from_value::<Action>(action.clone()).is_ok());
+    for key in [
+        "apiUrl",
+        "configDir",
+        "hostname",
+        "key",
+        "executable",
+        "caCert",
+    ] {
+        let mut injection = action.clone();
+        injection[key] = "attacker".into();
+        assert!(serde_json::from_value::<Action>(injection).is_err());
+    }
+    assert!(
+        serde_json::from_value::<Action>(serde_json::json!({"kind":"retire","configuration":id}))
+            .is_err()
+    );
+    let mut settings = serde_json::json!({"folder":"C:/Notes","write":false,"organize":false,
+        "openLabel":"Open","stopLabel":"Stop","quitLabel":"Quit","easyConfiguration":id});
+    assert!(serde_json::from_value::<Settings>(settings.clone()).is_ok());
+    settings["easyConfiguration"] = "../other".into();
+    assert!(serde_json::from_value::<Settings>(settings).is_err());
+    assert_eq!(
+        serialized(HostError::Easy {
+            reason: Error::AddressChanged
+        }),
+        serde_json::json!({"kind":"easy","reason":{"kind":"addressChanged"}})
+    );
+}
+
+#[cfg(windows)]
+#[test]
 fn clipboard_actions_and_file_intent_use_the_navigator_contract() {
     use folder::clipboard::{Action, Files};
 

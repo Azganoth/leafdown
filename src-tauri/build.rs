@@ -11,7 +11,74 @@ fn main() {
     generate_installer_markdown_file_extensions(&extensions);
     #[cfg(windows)]
     embed_browser_build();
+    #[cfg(windows)]
+    bundle_lancert();
     tauri_build::build()
+}
+
+#[cfg(windows)]
+fn bundle_lancert() {
+    use std::process::Command;
+
+    use sha2::{Digest, Sha256};
+
+    const ZIP: &str = "lancert_0.7.0_windows_amd64.zip";
+    const ARCHIVE_HASH: &str = "cc446481a779fdd325f73b5eaa80fd3741006c7d69f83a595462e659d95f56c8";
+    const EXE_HASH: &str = "7694da36a11ac3eccc3c20102f8951885ce1c1eff07d44242728a77a1df2b4a7";
+    println!("cargo:rustc-env=LANCERT_SHA256={EXE_HASH}");
+    println!("cargo:rerun-if-env-changed=LEAFDOWN_LANCERT_ARCHIVE");
+    let hash = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+    let directory = PathBuf::from("windows/lancert");
+    let exe = directory.join("lancert.exe");
+    let archive = if let Some(path) = env::var_os("LEAFDOWN_LANCERT_ARCHIVE") {
+        let path = PathBuf::from(path);
+        println!("cargo:rerun-if-changed={}", path.display());
+        path
+    } else {
+        if env::var("PROFILE").as_deref() != Ok("release")
+            || fs::read(&exe).is_ok_and(|bytes| hash(&bytes) == EXE_HASH)
+        {
+            return;
+        }
+        let path = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo build output")).join(ZIP);
+        let url = format!("https://github.com/lucor/lancert-cli/releases/download/v0.7.0/{ZIP}");
+        assert!(
+            Command::new("curl.exe")
+                .args([
+                    "--fail",
+                    "--location",
+                    "--silent",
+                    "--show-error",
+                    "--proto",
+                    "=https",
+                    "--output"
+                ])
+                .arg(&path)
+                .arg(url)
+                .status()
+                .is_ok_and(|s| s.success()),
+            "Cannot download Lancert. Set LEAFDOWN_LANCERT_ARCHIVE for offline packaging."
+        );
+        path
+    };
+    assert_eq!(
+        hash(&fs::read(&archive).expect("Lancert archive")),
+        ARCHIVE_HASH
+    );
+    if !fs::read(&exe).is_ok_and(|bytes| hash(&bytes) == EXE_HASH) {
+        assert!(
+            Command::new("tar.exe")
+                .arg("-xf")
+                .arg(archive)
+                .arg("-C")
+                .arg(directory)
+                .arg("lancert.exe")
+                .status()
+                .is_ok_and(|s| s.success()),
+            "Cannot extract Lancert"
+        );
+    }
+    assert_eq!(hash(&fs::read(&exe).expect("Lancert helper")), EXE_HASH);
 }
 
 #[cfg(windows)]

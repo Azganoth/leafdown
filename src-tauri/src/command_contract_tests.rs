@@ -77,6 +77,30 @@ fn saves_check_bytes_even_with_matching_metadata_and_after_confirmation() {
 
 #[cfg(windows)]
 #[test]
+fn hosting_grants_require_explicit_permissions_and_return_safe_error_tags() {
+    use crate::hosting_security::{AdminError, GrantRequest};
+
+    let mut request = serde_json::json!({
+        "host": uuid::Uuid::new_v4(),
+        "root": uuid::Uuid::new_v4(),
+        "name": "Personal browser",
+        "client": "browser",
+        "permissions": {"read":true, "write":false, "moveEntries":true, "delete":false},
+    });
+    assert_eq!(
+        serialized(serde_json::from_value::<GrantRequest>(request.clone()).unwrap()),
+        request
+    );
+    request["permissions"]["organize"] = true.into();
+    assert!(serde_json::from_value::<GrantRequest>(request).is_err());
+    assert_eq!(
+        serialized(AdminError::HostChanged),
+        serde_json::json!({"kind":"hostChanged"})
+    );
+}
+
+#[cfg(windows)]
+#[test]
 fn hosting_uses_desktop_only_settings_and_stable_errors() {
     use crate::hosting::{HostError, Settings};
     let mut settings = serde_json::json!({"folder":"C:/Notes", "write":false, "organize":false,

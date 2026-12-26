@@ -1,6 +1,6 @@
 # Desktop hosting
 
-On Windows, open **Preferences > Files > Document hosting**, choose one folder on a local fixed drive and select **Start hosting**. Hosting starts off on every launch. A failed start releases the port and leaves the editor available. The host listens only on `127.0.0.1`. This development API supports local clients. Connections from another device and browser sign-in are still pending.
+On Windows, open **Preferences > Files > Document hosting**, choose one folder on a local fixed drive and select **Start hosting**. Hosting starts off on every launch. A failed start releases the port and leaves the editor available. The host listens only on `127.0.0.1`. Connections from another device remain disabled.
 
 Read access includes saved Markdown and supported linked images. **Allow creating and editing** adds document creation, updates and folder creation. **Allow moves and deletion** separately enables renaming, moving and permanent deletion. Choose permissions before starting. Only a filesystem supporting Windows transactions can offer changes. There is no unchecked fallback if a transaction fails. Back up your files before testing deletion.
 
@@ -8,7 +8,11 @@ Every editor window shows the same service. Close the last window to keep hostin
 
 ## Connect a local client
 
-Use the API address shown in Preferences, of the form `https://127.0.0.1:<port>/api/v1/<root>`. Pin the SHA-256 digest of the server's DER certificate to the displayed fingerprint before sending a credential. Use **Show access token** to obtain the bearer token. Send `Authorization: Bearer <token>` on each request. Keep it out of URLs, logs, Markdown and command history. Stop hosting to invalidate it. Starting again selects a new port, certificate and token. Clients that send an Origin header cannot use this development grant.
+Use the API address shown in Preferences, of the form `https://127.0.0.1:<port>/api/v1/<root>`. Pin the SHA-256 digest of the server's DER certificate to the displayed fingerprint before sending a credential. Choose **Grant access** under **Connected folder access**. For a Desktop grant, send `Authorization: Bearer <token>` on each request without browser headers. Keep credentials out of URLs, logs, Markdown and command history.
+
+For a Browser grant, exchange the code within ten minutes using the [browser session endpoint](./architecture.md#scoped-host-security). Send the returned proof with every protected fetch. Assistant grants are reserved for a separate MCP endpoint. They do not authorize document requests or change [local MCP access](./local-mcp.md).
+
+Grants and paired sessions last up to 24 hours. **Revoke** ends one grant. Stopping hosting ends them all. After a restart, check the address and new certificate fingerprint before issuing new credentials.
 
 Only the optional standalone build in `dist-browser/` is bundled for the web origin. Build it before compiling Desktop. Without that build, the home page returns 404 and the API still works. The server has no routes for desktop commands, preferences or host administration.
 

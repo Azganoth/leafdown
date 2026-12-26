@@ -15,6 +15,8 @@ mod file_utils;
 mod folder;
 #[cfg(windows)]
 mod hosting;
+#[cfg(windows)]
+mod hosting_security;
 mod image;
 #[cfg(test)]
 mod installer_tests;
@@ -75,7 +77,7 @@ pub fn run() {
     #[cfg(windows)]
     let builder = builder
         .manage(hosting::Hosting::default())
-        .manage(hosting::HostingSecurity::default())
+        .manage(hosting_security::HostingSecurity::default())
         .on_menu_event(hosting::on_menu);
 
     #[cfg(not(feature = "desktop-e2e"))]
@@ -193,6 +195,12 @@ pub fn run() {
             document::drawing::validate_drawing_image,
             document::drawing::validate_drawing_scene,
             image::resolve_markdown_image_target,
+            #[cfg(windows)]
+            hosting_security::hosting_access,
+            #[cfg(windows)]
+            hosting_security::grant_hosting_access,
+            #[cfg(windows)]
+            hosting_security::revoke_hosting_access,
             #[cfg(windows)]
             hosting::hosting_status,
             #[cfg(windows)]

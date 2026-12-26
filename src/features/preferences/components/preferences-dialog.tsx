@@ -61,6 +61,7 @@ import {
   type DropBehavior,
   useSettingsStore,
 } from "../stores/settings";
+import { HostingAccessPreference } from "./hosting-access-preference";
 import { HostingPreference } from "./hosting-preference";
 import {
   type ChoiceOption,
@@ -499,6 +500,9 @@ function FilePreferences() {
       />
       <HistoryPreference />
       {sessionPlatform.hosting && <HostingPreference hosting={sessionPlatform.hosting} />}
+      {sessionPlatform.hostingAccess && (
+        <HostingAccessPreference access={sessionPlatform.hostingAccess} />
+      )}
     </>
   );
 }

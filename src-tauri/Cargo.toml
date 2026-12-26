@@ -23,6 +23,8 @@ tauri-build = { version = "2.7.2", features = [] }
 serde_json = "1.0.157"
 
 [dependencies]
+getrandom = "0.4.3"
+subtle = "2.6.1"
 base64 = "0.22.1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 tauri = { version = "2.12.3", features = ["devtools", "protocol-asset", "tray-icon"] }
@@ -56,6 +58,10 @@ encoding_rs = "0.8.42"
 sha2 = "0.10.9"
 semver = "1.0.28"
 uuid = { version = "1.28.0", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tower = { version = "0.5.3", features = ["util"] }
+tokio = { version = "1.53.2", features = ["io-util"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.5", features = ["fs"] }

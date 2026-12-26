@@ -98,6 +98,16 @@ describe("desktop multiple windows", () => {
     await expect(preferences.$("button=Stop hosting")).toExist();
     const address = await hostingAddress();
     expect(address).toMatch(/^https:\/\/127\.0\.0\.1:\d+\//u);
+    const client = preferences.$('section[aria-label="Connected folder access"] input');
+    await expect(client).toExist();
+    await client.scrollIntoView();
+    await client.setValue("Reading browser");
+    await preferences.$("button=Grant access").scrollIntoView();
+    await preferences.$("button=Grant access").click();
+    await expect(preferences.$("button=Hide credential")).toExist();
+    await preferences.$("button=Hide credential").scrollIntoView();
+    await preferences.$("button=Hide credential").click();
+    await expect($("aria/Revoke access for Reading browser")).toExist();
     await browser.keys(Key.Escape);
     await expect(preferences).not.toExist();
 
@@ -110,6 +120,17 @@ describe("desktop multiple windows", () => {
 
     const secondWindow = await openNewWindow();
     expect(await hostingAddress()).toBe(address);
+    await selectFileMenuItem("Preferences");
+    const secondPreferences = $(OPEN_DIALOG);
+    await secondPreferences.$("button=Files").click();
+    const revoke = $("aria/Revoke access for Reading browser");
+    await expect(revoke).toExist();
+    await revoke.scrollIntoView();
+    await expect(secondPreferences.$("button=Hide credential")).not.toExist();
+    await revoke.click();
+    await expect(revoke).not.toExist();
+    await browser.keys(Key.Escape);
+    await expect(secondPreferences).not.toExist();
     expect(await countDocumentTabs()).toBe(0);
     await $("aria/New document").click();
     await appendToActiveEditor("Second window edit");

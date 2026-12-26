@@ -29,7 +29,6 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
   const [organize, setOrganize] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<MessageId | null>(null);
-  const [revealed, setRevealed] = useState(false);
 
   useEffect(() => {
     let disposed = false;
@@ -40,7 +39,6 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
         const current = await hosting.status();
         if (!disposed && generation === request) {
           setStatus(current);
-          setRevealed(false);
         }
       } catch {
         if (!disposed) setFailure("hosting.statusFailed");
@@ -99,7 +97,6 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
 
   const stop = async () => {
     await hosting.stop();
-    setRevealed(false);
     setStatus(null);
   };
 
@@ -123,11 +120,7 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
             <dt className="text-muted-foreground">{t("hosting.pin")}</dt>
             <dd className="font-mono select-text">{status.certificateSha256}</dd>
           </dl>
-          {revealed && <code className="text-xs select-text">{status.token}</code>}
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setRevealed(!revealed)}>
-              {t(revealed ? "hosting.hide" : "hosting.reveal")}
-            </Button>
             <Button disabled={busy} onClick={() => void run(stop)}>
               {t("hosting.stop")}
             </Button>

@@ -3,6 +3,7 @@ import type { DrawingAsset, DrawingScene } from "@/features/document";
 import type * as Documents from "../types/documents";
 import type { DroppedPath, InspectDroppedPathArgs } from "../types/drops";
 import type * as Folders from "../types/folders";
+import type { HostingAccess } from "../types/hostingAccess";
 import type * as Images from "../types/images";
 import type * as Links from "../types/links";
 import type * as Search from "../types/search";
@@ -130,7 +131,6 @@ export interface HostingStatus {
   folder: string;
   url: string;
   certificateSha256: string;
-  token: string;
   write: boolean;
   organize: boolean;
 }
@@ -144,6 +144,7 @@ export interface Hosting {
 
 export interface SessionPlatform {
   readonly hosting?: Hosting;
+  readonly hostingAccess?: HostingAccess;
   windowLabel(): string;
   isFocused(): Promise<boolean>;
   onFocusChanged: Subscribe<boolean>;

@@ -1,0 +1,287 @@
+use std::time::Instant;
+
+use axum::{
+    Json, Router,
+    extract::{Request, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::post,
+};
+use serde_json::json;
+use subtle::ConstantTimeEq;
+use uuid::Uuid;
+
+use super::{Client, GRANT_LIFETIME, Grant, Policy, SecurityError, digest, now, secret};
+
+const SESSION: &str = "__Host-Leafdown";
+const ATTRIBUTES: &str = "Path=/; Secure; HttpOnly; SameSite=Strict";
+const CSRF: &str = "x-leafdown-csrf";
+const SITE: &str = "sec-fetch-site";
+
+type Result<T> = std::result::Result<T, SecurityError>;
+
+fn single<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next();
+    if values.next().is_some() {
+        return Err(SecurityError::Forbidden);
+    }
+    first
+        .map(|value| value.to_str().map_err(|_| SecurityError::Forbidden))
+        .transpose()
+}
+
+fn bearer(headers: &HeaderMap) -> Result<&str> {
+    single(headers, "authorization")?
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .ok_or(SecurityError::Unauthenticated)
+}
+
+fn cookie(headers: &HeaderMap, id: Uuid) -> Result<&str> {
+    let name = format!("{SESSION}-{id}");
+    let mut values = single(headers, "cookie")?
+        .unwrap_or_default()
+        .split(';')
+        .filter_map(|pair| pair.trim().split_once('='))
+        .filter_map(|(key, value)| (key == name).then_some(value));
+    let token = values.next().ok_or(SecurityError::Unauthenticated)?;
+    if values.next().is_some() {
+        return Err(SecurityError::Unauthenticated);
+    }
+    Ok(token)
+}
+
+impl Policy {
+    fn check_origin(&self, headers: &HeaderMap, mutation: bool) -> Result<()> {
+        let origin = single(headers, "origin")?;
+        let site = single(headers, SITE)?;
+        if single(headers, "host")? != self.origin.strip_prefix("https://")
+            || site.is_some_and(|site| site != "same-origin")
+            || origin.is_some_and(|origin| origin != self.origin)
+            || (origin.is_none() && (mutation || site.is_none()))
+        {
+            return Err(SecurityError::Forbidden);
+        }
+        Ok(())
+    }
+
+    pub(super) fn authenticate(&self, headers: &HeaderMap, mutation: bool) -> Result<Grant> {
+        let (token, client) = if headers.contains_key(header::AUTHORIZATION) {
+            if self.audience == Client::Browser
+                || headers.contains_key(header::COOKIE)
+                || headers.contains_key(header::ORIGIN)
+                || headers.contains_key(SITE)
+                || single(headers, "host")? != self.origin.strip_prefix("https://")
+            {
+                return Err(SecurityError::Unauthenticated);
+            }
+            (bearer(headers)?, self.audience)
+        } else {
+            if self.audience == Client::Assistant {
+                return Err(SecurityError::Unauthenticated);
+            }
+            if !headers.contains_key(header::COOKIE) {
+                return Err(SecurityError::Unauthenticated);
+            }
+            self.check_origin(headers, mutation)?;
+            // Cookies span ports. Require the independent proof even for reads.
+            let id = single(headers, CSRF)?
+                .and_then(|proof| proof.split_once('.'))
+                .and_then(|(id, _)| Uuid::parse_str(id).ok())
+                .ok_or(SecurityError::Forbidden)?;
+            (cookie(headers, id)?, Client::Browser)
+        };
+        let key = digest(token);
+        self.with_host(|run| {
+            let grant = run
+                .grants
+                .get(&key)
+                .filter(|g| g.live() && !g.pairing && g.request.client == client)
+                .ok_or(SecurityError::Unauthenticated)?;
+            if client == Client::Browser {
+                let expected = grant.browser_proof.ok_or(SecurityError::Unauthenticated)?;
+                let proof = single(headers, CSRF)?.ok_or(SecurityError::Forbidden)?;
+                if !bool::from(expected.ct_eq(&digest(proof))) {
+                    return Err(SecurityError::Forbidden);
+                }
+            }
+            Ok(grant.clone())
+        })
+    }
+
+    fn pair(&self, headers: &HeaderMap) -> Result<Response> {
+        self.check_origin(headers, true)?;
+        if single(headers, CSRF)? != Some("pair") {
+            return Err(SecurityError::Forbidden);
+        }
+        let key = digest(bearer(headers)?);
+        let token = secret().map_err(|_| SecurityError::Unavailable)?;
+        let nonce = secret().map_err(|_| SecurityError::Unavailable)?;
+        self.with_host(|run| {
+            let mut grant = run
+                .grants
+                .get(&key)
+                .filter(|grant| {
+                    grant.live() && grant.pairing && grant.request.client == Client::Browser
+                })
+                .cloned()
+                .ok_or(SecurityError::Unauthenticated)?;
+            let mut set_cookie =
+                HeaderValue::from_str(&format!("{SESSION}-{}={token}; {ATTRIBUTES}", grant.id))
+                    .map_err(|_| SecurityError::Unavailable)?;
+            set_cookie.set_sensitive(true);
+            let proof = format!("{}.{nonce}", grant.id);
+            grant.pairing = false;
+            grant.browser_proof = Some(digest(&proof));
+            grant.deadline = Instant::now() + GRANT_LIFETIME;
+            grant.expires_at = (now() + GRANT_LIFETIME.as_secs()).min(run.certificate_expires_at);
+            let mut response = session(&grant, Some(&proof));
+            response
+                .headers_mut()
+                .insert(header::SET_COOKIE, set_cookie);
+            run.grants.remove(&key);
+            run.grants.insert(digest(&token), grant);
+            Ok(response)
+        })
+    }
+
+    fn session(&self, method: Method, headers: &HeaderMap) -> Result<Response> {
+        if method == Method::POST {
+            return self.pair(headers);
+        }
+        if headers.contains_key(header::AUTHORIZATION) {
+            return Err(SecurityError::Unauthenticated);
+        }
+        let grant = self.authenticate(headers, method == Method::DELETE)?;
+        if method == Method::DELETE {
+            self.security
+                .revoke(grant.id)
+                .map_err(|_| SecurityError::Unavailable)?;
+            Ok((
+                [(
+                    header::SET_COOKIE,
+                    format!("{SESSION}-{}=; Max-Age=0; {ATTRIBUTES}", grant.id),
+                )],
+                StatusCode::NO_CONTENT,
+            )
+                .into_response())
+        } else {
+            Ok(session(&grant, None))
+        }
+    }
+}
+
+fn session(grant: &Grant, proof: Option<&str>) -> Response {
+    Json(json!({
+        "root": grant.request.root,
+        "permissions": grant.request.permissions,
+        "expiresAt": grant.expires_at,
+        "csrf": proof,
+    }))
+    .into_response()
+}
+
+fn status(error: SecurityError) -> StatusCode {
+    match error {
+        SecurityError::Unauthenticated => StatusCode::UNAUTHORIZED,
+        SecurityError::Forbidden => StatusCode::FORBIDDEN,
+        SecurityError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+
+async fn browser_session(
+    State(policy): State<Policy>,
+    method: Method,
+    headers: HeaderMap,
+) -> std::result::Result<Response, StatusCode> {
+    if method == Method::DELETE {
+        return tokio::task::spawn_blocking(move || policy.session(method, &headers))
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+            .map_err(status);
+    }
+    policy.session(method, &headers).map_err(status)
+}
+
+async fn require_access(State(policy): State<Policy>, request: Request, next: Next) -> Response {
+    let mutation = !matches!(*request.method(), Method::GET | Method::HEAD);
+    match policy.authenticate(request.headers(), mutation) {
+        Ok(_) => next.run(request).await,
+        Err(error) => status(error).into_response(),
+    }
+}
+
+async fn protect_response(
+    State(policy): State<Policy>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    for (name, value) in request.headers_mut() {
+        if matches!(name.as_str(), "authorization" | "cookie" | CSRF) {
+            value.set_sensitive(true);
+        }
+    }
+    let bundled = request.method() == Method::GET
+        && (request.uri().path() == "/" || request.uri().path().starts_with("/assets/"));
+    let mut response = if request.uri().authority().is_some()
+        || (request.uri().path() == "/auth/session" && request.uri().query().is_some())
+    {
+        StatusCode::BAD_REQUEST.into_response()
+    } else if bundled
+        && single(request.headers(), "host") != Ok(policy.origin.strip_prefix("https://"))
+    {
+        StatusCode::FORBIDDEN.into_response()
+    } else {
+        next.run(request).await
+    };
+    if !response.status().is_success() {
+        response = response.status().into_response();
+    }
+    let headers = response.headers_mut();
+    headers.remove(header::ACCESS_CONTROL_ALLOW_ORIGIN);
+    headers.remove(header::ACCESS_CONTROL_ALLOW_CREDENTIALS);
+    for (name, value) in [
+        ("cache-control", "no-store"),
+        (
+            "content-security-policy",
+            if bundled {
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            } else {
+                "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox"
+            },
+        ),
+        ("cross-origin-resource-policy", "same-origin"),
+        (
+            "referrer-policy",
+            if bundled {
+                "same-origin"
+            } else {
+                "no-referrer"
+            },
+        ),
+        ("x-content-type-options", "nosniff"),
+        ("x-frame-options", "DENY"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    response
+}
+
+pub(super) fn protect(router: Router, policy: Policy) -> Router {
+    let sessions = Router::new()
+        .route(
+            "/auth/session",
+            post(browser_session)
+                .get(browser_session)
+                .delete(browser_session),
+        )
+        .with_state(policy.clone());
+    router
+        .route_layer(middleware::from_fn_with_state(
+            policy.clone(),
+            require_access,
+        ))
+        .merge(sessions)
+        .layer(middleware::from_fn_with_state(policy, protect_response))
+}

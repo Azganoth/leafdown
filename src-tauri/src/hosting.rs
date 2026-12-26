@@ -10,23 +10,24 @@ use tauri::{
     menu::{Menu, MenuEvent, MenuItem},
     tray::TrayIconBuilder,
 };
-use uuid::Uuid;
 
 use self::{
     api::Service,
-    development::{SecureHost, SharedRoot},
     server::{Bound, Server},
 };
-use crate::{launch, mutation::files::Root, window};
-pub(crate) use development::HostingSecurity;
+use crate::{
+    hosting_security::{HostingSecurity, SecureHost, SharedRoot},
+    launch,
+    mutation::files::Root,
+    window,
+};
 
 mod api;
 mod browser;
 pub(crate) mod contract;
-mod development;
 mod server;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 const TRAY: &str = "document-host";
 const CHANGED: &str = "leafdown://hosting-changed";
@@ -63,7 +64,6 @@ pub(crate) struct Status {
     folder: PathBuf,
     url: String,
     certificate_sha256: String,
-    token: Uuid,
     write: bool,
     organize: bool,
 }
@@ -93,6 +93,7 @@ impl Hosting {
     #[cfg(test)]
     fn start(
         &self,
+        security: &HostingSecurity,
         settings: &Settings,
         root: Root,
         port: u16,
@@ -102,7 +103,11 @@ impl Hosting {
             settings,
             root,
             port,
-            |address, roots| HostingSecurity::default().start(address, roots),
+            |address, roots| {
+                security
+                    .start(address, roots)
+                    .map_err(|_| HostError::Transport)
+            },
             tray,
         )
     }
@@ -150,7 +155,6 @@ impl Hosting {
             folder: settings.folder.clone(),
             url: format!("https://{address}/api/v1/{id}"),
             certificate_sha256: security.fingerprint().to_owned(),
-            token: security.grant.token,
             write,
             organize,
         };

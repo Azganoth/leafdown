@@ -19,6 +19,10 @@ mod installer_tests;
 mod kept_session;
 mod launch;
 mod link;
+#[cfg(windows)]
+mod mcp;
+#[cfg(windows)]
+mod mutation;
 mod navigation;
 mod path_utils;
 mod remote_image;
@@ -41,6 +45,15 @@ const TITLEBAR_BUTTON_HOVER_BACKGROUND: &str = "color-mix(in srgb, currentColor 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 // Public because src/main.rs is a separate binary crate that enters through the library crate.
 pub fn run() {
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mcp-stdio")) {
+        if mcp::run(std::env::args_os().skip(2)).is_err() {
+            eprintln!("Leafdown MCP requires an accessible local folder and valid grants.");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     let diagnostics_runtime = diagnostics::DiagnosticsRuntime::new();
     let diagnostics_run_id = diagnostics_runtime.run_id().to_owned();
 

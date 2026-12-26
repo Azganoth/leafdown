@@ -12,6 +12,12 @@ Items marked `Deferred` describe approved future behavior. They are not implemen
 - The document surface is one hybrid WYSIWYG Markdown editor.
 - Leafdown does not use a permanent source/preview split or separate read/edit modes.
 
+## Local assistant access
+
+On Windows, a local MCP client can start Leafdown with [one explicit folder grant](./local-mcp.md). It can list, search and read saved Markdown while the desktop editor is open or closed. The grant starts read-only. On a transaction-capable local NTFS drive the owner may independently allow creation, replacement of a specific revision, and organization through new folders and saved copies. Documents with drawing companions remain read-only. The server never moves or deletes entries, follows links, or accesses the clipboard, shell, editor buffers or session snapshots.
+
+Assistant edits are external file changes. A dirty tab keeps its edits and original save version. Save checks the saved bytes even when size and timestamp match. An overwrite confirmation applies only to the observed contents and a later change requires another decision.
+
 ## Connected folders and cross-device access (Deferred)
 
 A local desktop folder opens and saves directly, including offline. Opening a folder, bookmarking it, or restoring its tabs grants no access to another device or assistant. Hosting is off by default.
@@ -699,7 +705,7 @@ For drops from outside Leafdown:
 
 ### Save As
 
-- Write the document to the chosen path.
+- Write the document to the chosen path. Confirm replacement of an existing destination against its saved contents.
 - The native picker offers every supported Markdown extension. A chosen name with a supported extension keeps it; a name without one receives the `Default extension for new documents`, and any other extension is refused.
 - A path open in another tab or window is refused with an error naming that document, and nothing is written, since two tabs would then hold one file. Saving a document again at its own path is allowed.
 - Update the active document path.

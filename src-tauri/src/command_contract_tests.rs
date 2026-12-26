@@ -9,6 +9,72 @@ use crate::{
     text_encoding::{DocumentEncoding, TextEncoding},
 };
 
+#[test]
+fn save_as_cannot_recreate_a_target_removed_during_confirmation() {
+    let root = TestDirectory::new("save-as-confirmation");
+    let path = root.write_file("target.md");
+    let history = History::new(Some(root.path("history")));
+    let save = |expected_fingerprint| {
+        tauri::async_runtime::block_on(document::save_with_history(
+            history.clone(),
+            path_string(&path),
+            "draft".into(),
+            DocumentEncoding::UTF8,
+            None,
+            None,
+            Some(crate::revision_history::CaptureOptions {
+                new_lineage: true,
+                expected_fingerprint,
+                ..Default::default()
+            }),
+        ))
+    };
+    let error = serialized(save(None).unwrap_err());
+    let observed = json_string(&error, "currentFingerprint").to_owned();
+    fs::rename(&path, root.path("moved.md")).unwrap();
+    assert_eq!(
+        serialized(save(Some(observed)).unwrap_err())["kind"],
+        "missingFile"
+    );
+    assert!(!path.exists());
+    save(None).unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), "draft");
+}
+
+#[test]
+fn saves_check_bytes_even_with_matching_metadata_and_after_confirmation() {
+    let root = TestDirectory::new("save-revision");
+    let path = root.write_file_with_content("note.md", "base");
+    let history = History::new(Some(root.path("history")));
+    let save = |expected: &str, overwrite| {
+        let capture = serde_json::from_value(serde_json::json!({
+            "expectedFingerprint": document::fingerprint_bytes(expected.as_bytes())
+        }))
+        .unwrap();
+        tauri::async_runtime::block_on(document::save_with_history(
+            history.clone(),
+            path_string(&path),
+            "draft".into(),
+            DocumentEncoding::UTF8,
+            Some(document::read_markdown_file_metadata(&path).unwrap()),
+            Some(overwrite),
+            Some(capture),
+        ))
+    };
+    for (old, new, overwrite) in [("base", "next", false), ("next", "last", true)] {
+        fs::write(&path, new).unwrap();
+        let error = serialized(save(old, overwrite).unwrap_err());
+        assert_eq!(error["kind"], "externalModification");
+        assert_eq!(
+            error["currentFingerprint"],
+            document::fingerprint_bytes(new.as_bytes())
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), new);
+    }
+    save("last", true).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "draft");
+}
+
 #[cfg(windows)]
 #[test]
 fn clipboard_actions_and_file_intent_use_the_navigator_contract() {

@@ -600,6 +600,8 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         if !directory && is_supported_markdown_path(path) {
             let history = self.history.clone();
             let paired = history.with_document_copy(|root| -> Result<_, Error> {
+                #[cfg(windows)]
+                let _guard = crate::mutation::acquire().map_err(|e| entry_io_error(e, target))?;
                 let Some(pair) = drawing::independent_pair(path, target)
                     .map_err(|e| entry_io_error(e, &drawing::sibling(path)))?
                 else {
@@ -675,6 +677,8 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         if !self.proceed(source) {
             return Ok(false);
         }
+        #[cfg(windows)]
+        let _guard = crate::mutation::acquire().map_err(|e| entry_io_error(e, target))?;
         assets::check_destination(target)?;
         if let Some(expected) = replacing {
             let current = self.replacement_version(source, target)?;

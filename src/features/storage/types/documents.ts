@@ -56,6 +56,7 @@ export interface SaveMarkdownFileArgs {
   expectedMetadata: FileMetadataSnapshot | null;
   overwrite: boolean;
   capture?: {
+    expectedFingerprint?: string;
     drawing?: DrawingChange;
     newLineage?: boolean;
     originalEncoding?: DocumentEncoding;

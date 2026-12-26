@@ -122,6 +122,8 @@ pub(super) fn create_folder_file(
 
     let path = parent_path.join(file_name.as_str());
 
+    #[cfg(windows)]
+    let _guard = crate::mutation::acquire().map_err(|e| entry_io_error(e, &path))?;
     assets::check_destination(&path)?;
     fs::OpenOptions::new()
         .write(true)
@@ -145,6 +147,8 @@ pub(super) fn create_article_directory(
 
     let path = parent_path.join(name);
 
+    #[cfg(windows)]
+    let _guard = crate::mutation::acquire().map_err(|e| entry_io_error(e, &path))?;
     fs::create_dir(path.as_path()).map_err(|error| entry_io_error(error, path.as_path()))?;
 
     Ok(FolderEntryResult {
@@ -309,7 +313,7 @@ fn parse_markdown_extension(extension: &str) -> Result<&str, FolderEntryError> {
     }
 }
 
-fn validate_entry_name(name: &str) -> Result<(), FolderEntryError> {
+pub(super) fn validate_entry_name(name: &str) -> Result<(), FolderEntryError> {
     let invalid = |reason| {
         Err(FolderEntryError::InvalidName {
             name: name.to_owned(),

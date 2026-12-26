@@ -124,6 +124,7 @@ fn save_as_starts_a_new_lineage_even_when_replacing_a_destination_with_history()
         None,
         Some(CaptureOptions {
             new_lineage: true,
+            expected_fingerprint: Some(fingerprint_bytes(b"previous target")),
             ..CaptureOptions::default()
         }),
     ))
@@ -282,6 +283,7 @@ fn save_as_captures_the_destination_bytes_after_reconciling_an_interrupted_save(
         None,
         Some(CaptureOptions {
             new_lineage: true,
+            expected_fingerprint: Some(fingerprint_bytes(b"interrupted save")),
             ..CaptureOptions::default()
         }),
     ))

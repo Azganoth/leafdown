@@ -24,6 +24,18 @@ mod scan;
 mod search;
 mod watch;
 
+#[cfg(windows)]
+pub(crate) fn allowed_assistant_name(name: &str, directory: bool) -> bool {
+    entries::validate_entry_name(name).is_ok()
+        && !crate::file_utils::is_staging_path(Path::new(name))
+        && if directory {
+            !scan::is_ignored_directory(name, &defaults::ignored_directories())
+                && !name.to_ascii_lowercase().ends_with(".drawing.json")
+        } else {
+            crate::document::is_supported_markdown_path(Path::new(name))
+        }
+}
+
 pub(crate) use assets::verified_drawing_owner;
 pub(crate) use entries::{FolderEntryError, FolderEntryResult};
 pub(crate) use replace::{FolderReplacementFile, FolderReplacementOutcome};
@@ -394,6 +406,9 @@ pub(crate) fn rename_entry_with_history(
     history.rename(
         path,
         |root| {
+            #[cfg(windows)]
+            let _guard =
+                crate::mutation::acquire().map_err(|e| entries::entry_io_error(e, path))?;
             entries::rename_with_recovery(
                 Path::new(folder_path),
                 path,
@@ -427,6 +442,9 @@ pub(crate) async fn trash_entry_with_history(
     run_folder_entry_operation(path.clone(), move || {
         let path = Path::new(&path);
         history.delete(path, || {
+            #[cfg(windows)]
+            let _guard =
+                crate::mutation::acquire().map_err(|e| entries::entry_io_error(e, path))?;
             entries::trash_folder_entry(Path::new(&folder_path), path, directory)
         })
     })

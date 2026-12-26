@@ -1,12 +1,50 @@
 import { $, $$, browser, expect } from "@wdio/globals";
+import { execFileSync } from "node:child_process";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { basename, dirname } from "node:path";
 import { Key } from "webdriverio";
 
 import { waitForDiagnosticRecord } from "../support/diagnostics.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
+import { APP_BINARY_PATH } from "../support/suite.js";
 import { dismissToasts, getSaveMenuItem, openRecentPath } from "../support/ui.js";
 
 const WATCHER_SETTLE_MS = 1_000;
+
+const assistantEdit = (file: string, content: string) => {
+  const call = (name: string, args: Record<string, string>) => {
+    const input = [
+      {
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name: "watcher", version: "1" },
+        },
+      },
+      { method: "notifications/initialized" },
+      { id: 2, method: "tools/call", params: { name, arguments: args } },
+    ]
+      .map((request) => JSON.stringify({ jsonrpc: "2.0", ...request }) + "\n")
+      .join("");
+    const output = execFileSync(APP_BINARY_PATH, ["--mcp-stdio", dirname(file), "--update"], {
+      input,
+      encoding: "utf8",
+      timeout: 15_000,
+      windowsHide: true,
+    });
+    const { result } = JSON.parse(output.trim().split("\n")[1]) as {
+      result: { isError: boolean; content: { text: string }[] };
+    };
+    expect(result.isError).toBe(false);
+    return JSON.parse(result.content[0].text) as { content: string; revision: string };
+  };
+  const path = basename(file);
+  const saved = call("read", { path });
+  expect(saved.content).toBe("Replaced by rename.\n");
+  call("update", { path, revision: saved.revision, content });
+};
 
 const editor = () => $('[data-testid=active-document-host] [contenteditable="true"]');
 
@@ -94,7 +132,7 @@ describe("desktop active document watcher", () => {
 
     await expect(documentState()).toHaveText("Unsaved");
 
-    await writeFile(documentWatcher.path, "External edit.\n");
+    assistantEdit(documentWatcher.path, "External edit.\n");
 
     await expect(prompt()).toHaveText(expect.stringContaining("discard your unsaved changes"));
     expect(

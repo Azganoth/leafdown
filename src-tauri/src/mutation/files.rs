@@ -368,6 +368,16 @@ impl Entry<'_> {
         expected: Option<&str>,
         encoding: Option<DocumentEncoding>,
     ) -> Result<String> {
+        self.write_with_receipt(content, expected, encoding, None)
+    }
+
+    pub(crate) fn write_with_receipt(
+        &self,
+        content: &str,
+        expected: Option<&str>,
+        encoding: Option<DocumentEncoding>,
+        receipt: Option<(&Path, &str)>,
+    ) -> Result<String> {
         if content.contains('\0') {
             return Err(Error::Encoding);
         }
@@ -399,6 +409,10 @@ impl Entry<'_> {
         file.set_len(0)?;
         file.write_all(&bytes)?;
         drop(file);
+        if let Some((path, digest)) = receipt {
+            // TxF publishes the outcome and the document together, even across a host restart.
+            write!(tx.open(path, true)?, "{digest}:{revision}")?;
+        }
         tx.commit()?;
         Ok(revision)
     }

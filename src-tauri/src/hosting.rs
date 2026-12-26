@@ -105,6 +105,7 @@ impl Hosting {
             settings,
             root,
             (Ipv4Addr::LOCALHOST, port).into(),
+            None,
             |address, roots| {
                 security
                     .start(address, roots)
@@ -119,6 +120,7 @@ impl Hosting {
         settings: &Settings,
         root: Root,
         requested: SocketAddr,
+        receipts: Option<PathBuf>,
         secure: impl FnOnce(SocketAddr, Vec<SharedRoot>) -> Result<SecureHost, HostError>,
         tray: impl FnOnce() -> Result<(), HostError>,
     ) -> Result<Status, HostError> {
@@ -149,7 +151,7 @@ impl Hosting {
                 organize,
             }],
         )?;
-        let router = routes(&security, root);
+        let router = routes(&security, root, receipts);
         tray()?;
         let bound = match local {
             Some(bound) => bound,
@@ -194,11 +196,12 @@ impl Hosting {
     }
 }
 
-fn routes(security: &SecureHost, root: Root) -> axum::Router {
+fn routes(security: &SecureHost, root: Root, receipts: Option<PathBuf>) -> axum::Router {
     let service = Arc::new(Service {
         id: root.host_id(),
         root,
         security: security.policy(),
+        receipts,
     });
     let documents = api::router(service.clone()).fallback(browser::asset);
     security.wrap_with_mcp(documents, service.id, mcp::endpoint(service))
@@ -272,6 +275,12 @@ pub(crate) async fn start_hosting(app: AppHandle, settings: Settings) -> Result<
             .map(|config| config.verify(root.path()))
             .transpose()
             .map_err(|_| HostError::Transport)?;
+        let receipts = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|_| HostError::Unavailable)?
+            .join("connected-receipts")
+            .join(root.host_id().to_string());
         let address = remote.as_ref().map_or_else(
             || (Ipv4Addr::LOCALHOST, 0).into(),
             |remote| remote.address(),
@@ -284,6 +293,7 @@ pub(crate) async fn start_hosting(app: AppHandle, settings: Settings) -> Result<
                 &settings,
                 root,
                 address,
+                Some(receipts),
                 |address, roots| {
                     let security = handle.state::<HostingSecurity>();
                     match remote {

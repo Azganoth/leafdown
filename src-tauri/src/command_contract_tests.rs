@@ -13,6 +13,10 @@ use crate::{
 #[cfg(windows)]
 fn connected_transport_contract() {
     use crate::connected::{Connection, Failure, Request};
+    let mut update = serde_json::json!({"kind":"documents","path":"one.md","method":"PUT","operation":uuid::Uuid::new_v4(),"assets":"W10="});
+    assert!(serde_json::from_value::<Request>(update.clone()).is_ok());
+    update["operation"] = serde_json::json!("invalid");
+    assert!(serde_json::from_value::<Request>(update).is_err());
     let _: Connection =
         serde_json::from_value(serde_json::json!({"url":"https://example.test","token":"example"}))
             .unwrap();

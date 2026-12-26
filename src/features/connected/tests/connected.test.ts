@@ -1,3 +1,4 @@
+import { IDBFactory } from "fake-indexeddb";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ConnectedResponse, ConnectedTransport } from "@/features/storage";
@@ -5,7 +6,9 @@ import { createMilkdownEditorBridge } from "@/test/factories/editor";
 import { setDefaultSettings } from "@/test/utils/appStores";
 
 import { decodeMarkdown, encodeMarkdown } from "../services/markdown";
-import { connectProvider } from "../services/provider";
+import { OfflineCopy, offlineData, type OfflineData } from "../services/offline";
+import { offlineCopies, openStorage } from "../services/offlineStorage";
+import { connectProvider, offlineProvider } from "../services/provider";
 import { ConnectedSession } from "../services/session";
 import { connectionError, desktopAccess, pairBrowser, type Access } from "../services/transport";
 
@@ -158,7 +161,7 @@ describe("connected documents", () => {
     await session.run(() => session.save());
     expect(session.active).toMatchObject({ key, dirty: true, base: { fingerprint: first } });
     const reviewed = session.active?.changed;
-    if (!reviewed || reviewed === "missing") throw new Error("Expected conflict");
+    if (!reviewed || typeof reviewed === "string") throw new Error("Expected conflict");
     expect(reviewed.content).toBe("from desktop");
     await expect(session.save()).rejects.toThrow("conflict");
     request
@@ -308,5 +311,302 @@ describe("connected documents", () => {
       });
     }
     expect(new Headers(fetcher.mock.calls[2][1]?.headers).get("If-Match")).toBe(first);
+  });
+});
+
+const offlineSetup = async () => {
+  const setupState = await setup();
+  const { connected, session, folder, request } = setupState;
+  let durable = offlineData(origin, { ...access, csrf: "private" }, folder);
+  const save = vi.fn(async (next: OfflineData) => {
+    durable = structuredClone(next);
+  });
+  const load = () => new OfflineCopy({ data: structuredClone(durable), save, persistent: true });
+  const copy = load();
+  connected.restore(copy);
+  await session.open(path);
+  const edit = async (text: string, target = session) => {
+    target.editor.current = createMilkdownEditorBridge({ getMarkdown: () => text });
+    target.changed();
+    return target.run(() => target.save());
+  };
+  const restart = async () => {
+    const local = offlineProvider(load());
+    const next = new ConnectedSession(local, durable.folder);
+    await next.run(() => next.open(path));
+    return next;
+  };
+  const renew = (target: ConnectedSession, grant = access) =>
+    target.run(() => target.resume(connectProvider(setupState.transport, grant), folder));
+  const writes = () =>
+    request.mock.calls.map(([input]) => input).filter((input) => input.method === "PUT");
+  return { ...setupState, save, copy, edit, restart, renew, writes, stored: () => durable };
+};
+
+describe("offline connected documents", () => {
+  it("unlocks an encrypted copy without credentials, fails closed in another tab and never replaces a saved queue", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const { folder, connected } = await setup();
+    const data = offlineData(origin, { ...access, csrf: "secret" }, folder);
+    const alias = "Travel";
+    const phrase = "local phrase only";
+    const original = new OfflineCopy(await openStorage(alias, phrase, data));
+    expect(await offlineCopies()).toEqual([alias]);
+    expect(original.persistent).toBe(false);
+    const base = await connected.open(path);
+    await original.remember(base);
+    const stale = new OfflineCopy(await openStorage(alias, phrase));
+    await original.enqueue(base, "retained");
+    await expect(stale.enqueue(base, "stale")).rejects.toThrow("cache");
+    await expect(openStorage(alias, phrase, data)).rejects.toThrow("exists");
+    await expect(openStorage(alias, "wrong")).rejects.toThrow("unlock");
+    await expect(openStorage("other", phrase)).rejects.toThrow("unlock");
+    const restored = new OfflineCopy(await openStorage(alias, phrase));
+    expect(restored.data.documents[path].edits[0].content).toBe("retained");
+    expect(JSON.stringify(restored.data)).not.toMatch(/secret|csrf|expiresAt|local phrase only/u);
+    const other = new ConnectedSession(offlineProvider(original), folder);
+    await restored.reorganize(path);
+    expect((await openStorage(alias, phrase)).data.documents).toEqual({});
+    const publish = vi.spyOn(connected, "publish");
+    expect(await other.run(() => other.resume(connected, folder))).toBe(false);
+    expect(other.failure).toBe("cache");
+    expect(publish).not.toHaveBeenCalled();
+  });
+  it("saves twice offline across restart and uses the first receipt as the second precondition", async () => {
+    const { session, edit, restart, renew, writes, stored, request } = await offlineSetup();
+    session.offline();
+    await edit("A\n");
+    expect(session.getSnapshot()).toMatchObject({
+      pendingCount: 1,
+      active: { queued: true, dirty: false },
+    });
+    expect(session.dirty).toBe(false);
+    request.mockClear();
+    const next = await restart();
+    expect(next.getSnapshot()).toMatchObject({
+      connectionState: "reauthenticate",
+      active: { initial: "A\r\n", queued: true },
+    });
+    expect(next.connection.articles()).toContain(second);
+    await expect(next.open(second)).rejects.toThrow("uncached");
+    await expect(next.prepare("move", path, false)).rejects.toThrow("offline");
+    await expect(next.refresh()).rejects.toThrow("expired");
+    await edit("B\n", next);
+    const [one, two] = stored().documents[path].edits;
+    expect(two.after).toBe(one.id);
+    expect(request).not.toHaveBeenCalled();
+    request.mockResolvedValueOnce(reply("", newer)).mockResolvedValueOnce(reply("", newer));
+    await renew(next);
+    expect(writes()).toMatchObject([
+      { revision: first, operation: one.id },
+      { revision: newer, operation: two.id },
+    ]);
+    expect(writes().map((input) => new TextDecoder().decode(input.body))).toEqual([
+      "A\r\n",
+      "B\r\n",
+    ]);
+    expect(next.pendingCount).toBe(0);
+    expect(stored().documents[path].edits).toEqual([]);
+  });
+  it("retries an interrupted upload with the same ID and leaves a keystroke made in flight dirty", async () => {
+    const { session, edit, restart, renew, writes, request } = await offlineSetup();
+    request.mockRejectedValueOnce(new Error("connection lost"));
+    await edit("text");
+    expect(session.getSnapshot()).toMatchObject({ connectionState: "offline", pendingCount: 1 });
+    const next = await restart();
+    request.mockImplementationOnce(async () => {
+      next.changed();
+      return reply("", newer);
+    });
+    await renew(next);
+    expect(writes()[1]).toEqual(writes()[0]);
+    expect(next.active).toMatchObject({
+      dirty: true,
+      queued: false,
+      base: { content: "text", fingerprint: newer },
+    });
+    expect(next.active?.changed).toMatchObject({ fingerprint: first });
+  });
+  it("pauses on an intervening edit but continues an independent save and persists both versions", async () => {
+    const { session, edit, restart, renew, writes, request, stored } = await offlineSetup();
+    await session.open(second);
+    await session.open(path);
+    session.offline();
+    await edit("one");
+    await edit("two");
+    await edit("three");
+    await session.open(second);
+    await edit("independent");
+    const next = await restart();
+    request
+      .mockResolvedValueOnce(reply("", newer))
+      .mockResolvedValueOnce(reply("", null, 412))
+      .mockResolvedValueOnce(reply("another client", first));
+    await renew(next);
+    expect(writes().map((input) => input.path)).toEqual([
+      "notes/One.md",
+      "notes/One.md",
+      "Two words.md",
+    ]);
+    expect(next.pendingCount).toBe(2);
+    expect(stored().documents[path].edits[0]).toMatchObject({ expected: newer, content: "two" });
+    const again = await restart();
+    expect(again.active).toMatchObject({
+      initial: "three",
+      changed: { content: "another client" },
+    });
+    await renew(again);
+    expect(writes()).toHaveLength(3);
+    const reviewed = again.active?.changed;
+    if (!reviewed || typeof reviewed === "string") throw new Error("Expected comparison");
+    again.editor.current = createMilkdownEditorBridge({ getMarkdown: () => "resolved" });
+    await again.save(reviewed);
+    expect(writes().at(-1)).toMatchObject({ revision: first });
+    expect(again.pendingCount).toBe(0);
+  });
+  it.each(["moved", "deleted", "drawing"] as const)(
+    "preserves a draft after a remote %s change",
+    async (kind) => {
+      const { session, edit, restart, renew, request, writes } = await offlineSetup();
+      session.offline();
+      await edit("local only");
+      const next = await restart();
+      request
+        .mockResolvedValueOnce(reply("", null, 412))
+        .mockResolvedValueOnce(
+          kind === "drawing" ? { ...reply("remote", newer), paired: true } : reply("", null, 404),
+        );
+      await renew(next);
+      const recovered = await restart();
+      expect(recovered.active?.initial).toBe("local only");
+      const pair = expect.objectContaining({ paired: true, fingerprint: newer });
+      expect(recovered.active?.changed).toEqual(kind === "drawing" ? pair : "missing");
+      await expect(recovered.save()).rejects.toThrow("conflict");
+      expect(writes()).toHaveLength(1);
+      await renew(recovered);
+      recovered.editor.current = createMilkdownEditorBridge({ getMarkdown: () => "local only" });
+      await recovered.prepare("copy", path, false);
+      await recovered.apply("Recovered.md");
+      expect(writes().at(-1)).toMatchObject({ revision: "*", path: "Recovered.md" });
+      expect(recovered.pendingCount).toBe(0);
+    },
+  );
+  it("retains the image used offline when the host rejects its changed or missing revision", async () => {
+    const { session, edit, restart, renew, request, writes, provider } = await offlineSetup();
+    const args = {
+      documentPath: path,
+      folderContextPath: root,
+      allowOutsideFolder: false,
+      target: "../map.png",
+    };
+    const image = await provider.readMarkdownImage(args);
+    session.offline();
+    await edit("![Map](../map.png)");
+    const next = await restart();
+    expect(await next.connection.provider.readMarkdownImage(args)).toEqual(image);
+    await expect(
+      next.connection.provider.readMarkdownImage({ ...args, target: "other.jpg" }),
+    ).rejects.toThrow("uncached");
+    request.mockResolvedValueOnce(reply("", null, 409));
+    await renew(next);
+    expect(JSON.parse(atob(writes()[0].assets ?? ""))).toEqual([["map.png", first.slice(1, -1)]]);
+    expect(next.active?.changed).toBe("asset");
+    expect((await restart()).active?.changed).toBe("asset");
+  });
+  it("keeps the draft's image preconditions when replacing reviewed Markdown", async () => {
+    const { session, edit, request, writes, provider, restart } = await offlineSetup();
+    const args = {
+      documentPath: path,
+      folderContextPath: root,
+      allowOutsideFolder: false,
+      target: "../map.png",
+    };
+    const image = await provider.readMarkdownImage(args);
+    request
+      .mockResolvedValueOnce(reply("", null, 412))
+      .mockResolvedValueOnce(reply("other", newer));
+    await edit("draft");
+    const reviewed = session.active?.changed;
+    if (!reviewed || typeof reviewed === "string") throw new Error("Expected comparison");
+    request.mockResolvedValueOnce(reply("", null, 409));
+    await session.run(() => session.save(reviewed));
+    expect(writes()[1]).toMatchObject({ revision: newer, assets: writes()[0].assets });
+    expect(session.getSnapshot().cachedImages).toEqual([root + "/map.png"]);
+    const next = await restart();
+    expect(await next.connection.provider.readMarkdownImage(args)).toEqual(image);
+  });
+  it("does not dispatch on storage failure or another root, and pauses after expiry", async () => {
+    const { session, save, request, edit, copy, stored, restart, renew, writes } =
+      await offlineSetup();
+    save.mockRejectedValueOnce(new Error("quota"));
+    expect(await edit("first")).toBe(false);
+    expect(session.failure).toBe("cache");
+    expect(session.pendingCount).toBe(0);
+    expect(session.dirty).toBe(true);
+    expect(writes()).toHaveLength(0);
+    request.mockResolvedValueOnce(reply("", null, 401));
+    await edit("first");
+    expect(session.connectionState).toBe("reauthenticate");
+    expect(stored().documents[path].edits).toHaveLength(1);
+    expect(() => copy.check("https://other.test", access.root)).toThrow("scope");
+    const next = await restart();
+    expect(await renew(next, { ...access, root: "other" })).toBe(false);
+    expect(
+      await renew(next, { ...access, permissions: { ...access.permissions, write: false } }),
+    ).toBe(false);
+    expect(writes()).toHaveLength(1);
+    expect(next.pendingCount).toBe(1);
+  });
+  it("isolates a path-specific denial from later independent uploads", async () => {
+    const { session, edit, request, writes, stored, restart, renew } = await offlineSetup();
+    await session.open(second);
+    session.offline();
+    await edit("denied");
+    await session.open(path);
+    await edit("other");
+    const next = await restart();
+    request.mockResolvedValueOnce(reply("", null, 403));
+    await renew(next);
+    expect(writes().map((input) => input.path)).toEqual(["Two words.md", "notes/One.md"]);
+    expect(stored().documents[second]).toMatchObject({
+      changed: "unavailable",
+      edits: [{ content: "denied" }],
+    });
+    expect(stored().documents[path].edits).toEqual([]);
+  });
+  it("keeps an unacknowledged payload when storage fails during acknowledgement", async () => {
+    const { session, edit, save, restart, renew, writes, request } = await offlineSetup();
+    session.offline();
+    await edit("one");
+    await edit("two");
+    const send = request.getMockImplementation();
+    if (!send) throw new Error("Expected transport");
+    request.mockImplementation(async (input) => {
+      if (input.method === "PUT") {
+        save.mockRejectedValueOnce(new Error("quota"));
+        request.mockImplementation(send);
+      }
+      return send(input);
+    });
+    await session.run(() => session.refresh());
+    expect(session.failure).toBe("cache");
+    const next = await restart();
+    expect(next.pendingCount).toBe(2);
+    await renew(next);
+    expect(writes()[1]).toEqual(writes()[0]);
+    expect(writes()[2].revision).toBe(newer);
+  });
+  it("does not retire the last pending draft if a lost receipt predates another edit", async () => {
+    const { edit, restart, renew, request } = await offlineSetup();
+    request.mockRejectedValueOnce(new Error("lost acknowledgement"));
+    await edit("mine");
+    const next = await restart();
+    request.mockResolvedValueOnce({ ...reply("", newer, 204), replayed: true });
+    await renew(next);
+    expect(next.pendingCount).toBe(1);
+    expect((await restart()).active).toMatchObject({
+      initial: "mine",
+      changed: { content: "saved\r\n" },
+    });
   });
 });

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { IDBFactory } from "fake-indexeddb";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -15,10 +16,15 @@ import { act, renderWithUser, screen, waitFor, within } from "@/test/utils/react
 import { ConnectedScreen } from "./connected-screen";
 
 const original = [documentProvider, filePlatform, sessionPlatform] as const;
-afterEach(() => installStorage(...original));
+afterEach(() => {
+  installStorage(...original);
+  vi.unstubAllGlobals();
+});
 
-const open = async (write: boolean) => {
+const phrase = "local travel passphrase";
+const open = async (write: boolean, keep = false) => {
   const access = {
+    offlineVersion: 1,
     root: "699852df-3b5d-4197-9db2-054f7add50a3",
     name: "My books",
     permissions: { read: true, write, moveEntries: false, delete: false },
@@ -51,6 +57,11 @@ const open = async (write: boolean) => {
   const url = origin + "/api/v1/" + access.root;
   await user.type(screen.getByLabelText("API address"), url);
   await user.type(screen.getByLabelText("Access token"), "secret");
+  if (keep) {
+    await user.click(screen.getByLabelText("Keep an offline copy on this device"));
+    await user.type(screen.getByLabelText(/Local name/u), "Travel");
+    await user.type(screen.getByLabelText(/Offline passphrase/u), phrase);
+  }
   await user.click(screen.getByRole("button", { name: "Connect" }));
   await screen.findByText(origin);
   expect(connect).toHaveBeenCalledWith({ url, token: "secret", certificate: undefined });
@@ -63,6 +74,47 @@ const open = async (write: boolean) => {
 };
 
 describe("connected desktop window", () => {
+  it("unlocks pending work after disconnect without restoring host access and syncs only with a new grant", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    const { user, request, close } = await open(true, true);
+    const click = async (name: string) => user.click(await screen.findByRole("button", { name }));
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    expect(screen.queryByRole("button", { name: "New document" })).toBeNull();
+    await user.click(screen.getByText("Task"));
+    await user.keyboard("{Control>}s{/Control}");
+    await screen.findByText("Saved on this device");
+    expect(await close()).toBe(true);
+    request.mockClear();
+    await click("Disconnect");
+    await click("Travel");
+    await click("Back to connection options");
+    await click("Travel");
+    await user.type(screen.getByLabelText(/Offline passphrase/u), phrase);
+    await click("Open offline copy");
+    await screen.findByText("1 pending save");
+    await click("One.md");
+    await screen.findByText("Task");
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(request).not.toHaveBeenCalled();
+    await click("Reconnect");
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText("Access token"), "fresh");
+    await user.click(dialog.getByRole("button", { name: "Connect" }));
+    await screen.findByText("Synced");
+    expect(request.mock.calls.filter(([input]) => input.method === "PUT")).toEqual([
+      [
+        expect.objectContaining({
+          path: "One.md",
+          operation: expect.any(String),
+          revision: '"' + "a".repeat(64) + '"',
+        }),
+      ],
+    ]);
+  });
   it("keeps a read-only grant selectable without editing controls or save requests", async () => {
     const { user, request, disconnect, close } = await open(false);
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
@@ -79,6 +131,18 @@ describe("connected desktop window", () => {
     await user.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(disconnect).toHaveBeenCalledOnce();
     await screen.findByLabelText("Access token");
+  });
+  it("keeps both Save and its shortcut inactive offline without a local copy", async () => {
+    const { user, request } = await open(true);
+    await user.click(screen.getByText("Task"));
+    await screen.findByText("Unsaved");
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    request.mockClear();
+    await user.keyboard("{Control>}s{/Control}");
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("blocks reload with active and parked drafts and routes Save As to a new path", async () => {

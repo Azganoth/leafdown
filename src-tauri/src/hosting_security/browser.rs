@@ -188,6 +188,7 @@ fn session(run: &super::ActiveHost, grant: &Grant, proof: Option<&str>) -> Resul
         "name": root.name,
         "root": grant.request.root,
         "permissions": grant.request.permissions,
+        "offlineVersion": 1,
         "expiresAt": grant.expires_at,
         "csrf": proof,
     }))

@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Approve a browser from Leafdown Desktop. Scan or type the trusted HTTPS address, compare the six digits on both screens and choose what that browser can do. A one-time pairing code is still available.
 - Keep a passphrase-protected offline copy of connected documents. Save while disconnected, reopen pending drafts, and reconnect to sync or recover changes alongside the host version.
 - Connect an assistant to a hosted Markdown folder over HTTPS with Streamable HTTP MCP. Start with read access and optionally allow revision-checked edits, new documents, folders and saved copies.
 - Install Leafdown Web from a supported browser, reopen its application shell offline, and use touch controls to select entries and choose a destination on phones and tablets.

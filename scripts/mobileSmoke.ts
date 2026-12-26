@@ -42,11 +42,12 @@ const checkShell = async (page: Page, origin: string) => {
   try {
     const reply = await page.reload();
     assert.ok(reply?.fromServiceWorker());
-    await page.getByLabel("One-time pairing code").waitFor();
+    await page.getByRole("button", { name: "Request access" }).waitFor();
     assert.ok(
       await page.evaluate(async () => {
         const probes = [
           "/auth/session",
+          "/auth/requests",
           "/api/v1/example/documents",
           "/?private",
           "/assets/unknown.js",
@@ -87,6 +88,7 @@ const checkLargeFolder = async (page: Page, origin: string) => {
     });
   });
   await page.goto(origin);
+  await page.getByRole("button", { name: "Use a one-time code" }).tap();
   await page.getByLabel("One-time pairing code").fill("fixture");
   await page.getByRole("button", { name: "Pair this browser" }).tap();
   const rows = page.locator('[role="treeitem"]');
@@ -134,7 +136,7 @@ export const exerciseMobile = async (
       page.locator(".web-page:not([hidden]) .ProseMirror[contenteditable=true]");
     let editor = currentEditor();
     await page.goto(origin);
-    await page.getByLabel("One-time pairing code").waitFor();
+    await button("Request access").waitFor();
     await checkWidth(page);
     const offline = process.env.LEAFDOWN_TEST_OFFLINE === "1";
     let beforePairing: string[] | undefined;
@@ -149,6 +151,7 @@ export const exerciseMobile = async (
     } else if (offline) {
       beforePairing = await checkShell(page, origin);
     }
+    await button("Use a one-time code").tap();
     await page.getByLabel("One-time pairing code").fill(code);
     const passphrase = "mobile restart test";
     if (offline) {
@@ -406,6 +409,7 @@ export const exerciseMobile = async (
       await page.getByText("Saved on this device", { exact: true }).waitFor();
       await context.setOffline(false);
       await button("Reconnect").tap();
+      await button("Use a one-time code").tap();
       await dialog.getByLabel("One-time pairing code").fill(reconnectCode);
       await checkWidth(page);
       await button("Pair this browser").tap();

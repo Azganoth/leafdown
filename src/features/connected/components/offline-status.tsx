@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +23,7 @@ interface Props {
 export function OfflineStatus({ desktop, session, snapshot }: Props) {
   const { t } = useLocalization();
   const [pairing, setPairing] = useState(false);
+  const cancelRequest = useRef<() => void>(null);
   const { active, connection, connectionState, pendingCount, busy } = snapshot;
   const { copy } = connection.cache;
   const needsAccess = connectionState === "reauthenticate";
@@ -42,13 +43,20 @@ export function OfflineStatus({ desktop, session, snapshot }: Props) {
           <Button size="sm" aria-haspopup="dialog" disabled={busy} onClick={() => setPairing(true)}>
             {t("connected.reconnect")}
           </Button>
-          <Dialog open={pairing} onOpenChange={setPairing}>
+          <Dialog
+            open={pairing}
+            onOpenChange={(open) => {
+              if (!open) cancelRequest.current?.();
+              setPairing(open);
+            }}
+          >
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>{t("connected.reconnect")}</DialogTitle>
                 <DialogDescription>{t("connected.renew")}</DialogDescription>
               </DialogHeader>
               <ConnectionForm
+                cancelRequest={cancelRequest}
                 desktop={desktop}
                 resume={copy}
                 onConnected={(next, folder) => {

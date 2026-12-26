@@ -203,6 +203,8 @@ pub fn run() {
             #[cfg(windows)]
             hosting_security::hosting_access,
             #[cfg(windows)]
+            hosting_security::update_browser_pairing,
+            #[cfg(windows)]
             hosting_security::grant_hosting_access,
             #[cfg(windows)]
             hosting_security::revoke_hosting_access,

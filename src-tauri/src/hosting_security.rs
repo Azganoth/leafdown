@@ -18,6 +18,8 @@ use crate::hosting::contract::{Access, Operation, Security, SecurityError};
 mod assistant;
 pub(crate) use assistant::AssistantAccess;
 mod browser;
+mod pairing;
+pub(crate) use pairing::PairingAction;
 mod remote;
 pub(crate) use remote::{RemoteSettings, VerifiedRemote};
 #[cfg(test)]
@@ -47,7 +49,7 @@ pub(crate) enum Client {
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Permissions {
+pub(crate) struct Permissions {
     read: bool,
     write: bool,
     move_entries: bool,
@@ -55,6 +57,10 @@ struct Permissions {
 }
 
 impl Permissions {
+    fn within(self, root: &SharedRoot) -> bool {
+        (!self.write || root.write) && (!(self.move_entries || self.delete) || root.organize)
+    }
+
     fn allows(self, operation: Operation) -> bool {
         match operation {
             Operation::List | Operation::Read | Operation::Asset => self.read,
@@ -128,6 +134,7 @@ pub(crate) struct AccessSummary {
     certificate_expires_at: u64,
     roots: Vec<SharedRoot>,
     grants: Vec<Grant>,
+    pairing: Option<pairing::Window>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -138,6 +145,7 @@ pub(crate) struct AccessSummary {
 )]
 pub(crate) enum AdminError {
     InvalidGrant,
+    PairingChanged,
     HostChanged,
     LimitReached,
     CertificateExpired,
@@ -151,6 +159,7 @@ struct ActiveHost {
     certificate_expires_at: u64,
     roots: Vec<SharedRoot>,
     grants: HashMap<[u8; 32], Grant>,
+    pairing: Option<pairing::Window>,
     tokens: HashMap<[u8; 32], assistant::Token>,
 }
 
@@ -233,6 +242,7 @@ impl HostingSecurity {
             certificate_expires_at,
             roots,
             grants: HashMap::new(),
+            pairing: None,
             tokens: HashMap::new(),
         });
         Ok(SecureHost {
@@ -261,6 +271,7 @@ impl HostingSecurity {
                 certificate_expires_at: run.certificate_expires_at,
                 roots: run.roots.clone(),
                 grants,
+                pairing: run.pairing().cloned(),
             }
         }))
     }
@@ -285,16 +296,12 @@ impl HostingSecurity {
             || request.name.len() > 128
             || request.name.chars().any(char::is_control)
             || !(p.read || p.write || p.move_entries || p.delete)
-            || (p.write && !root.write)
-            || ((p.move_entries || p.delete) && !root.organize)
+            || !p.within(root)
             || (request.client == Client::Assistant && (!p.read || p.move_entries || p.delete))
         {
             return Err(AdminError::InvalidGrant);
         }
-        run.grants.retain(|_, grant| grant.live());
-        if run.grants.len() >= MAX_GRANTS {
-            return Err(AdminError::LimitReached);
-        }
+        run.require_grant_slot()?;
         let credential = secret()?;
         let pairing = request.client == Client::Browser;
         let lifetime = if pairing {
@@ -429,6 +436,15 @@ pub(crate) fn hosting_access(
     security: State<'_, HostingSecurity>,
 ) -> Result<Option<AccessSummary>, AdminError> {
     security.summary()
+}
+
+#[tauri::command]
+pub(crate) fn update_browser_pairing(
+    security: State<'_, HostingSecurity>,
+    host: Uuid,
+    action: PairingAction,
+) -> Result<(), AdminError> {
+    security.update_pairing(host, action)
 }
 
 #[tauri::command]

@@ -14,6 +14,7 @@ use tower::ServiceExt;
 use super::*;
 
 mod assistant;
+mod pairing;
 
 const ADDRESS: &str = "127.0.0.1:8787";
 const ORIGIN: &str = "https://127.0.0.1:8787";

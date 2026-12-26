@@ -15,9 +15,21 @@ Every editor window shows the same service. Close the last window to keep hostin
 
 ## Connect and edit
 
-Choose **Grant access** under **Connected folder access**. Browser and Desktop grants include read access. Enable additional operations only as needed. Use a separate grant for each client. Keep credentials out of URLs, logs, Markdown and command history.
+### Approve a browser from Desktop
 
-- In a browser, open the displayed HTTPS origin and enter a **Browser** pairing code within ten minutes. The [session endpoint](./architecture.md#scoped-host-security) exchanges the single-use code for a secure cookie and an in-memory proof sent with every protected request. **Disconnect** clears the proof and requests sign-out. Reloading requires a fresh code. If sign-out fails or you abandon a session, revoke the grant on the host. Use a trusted DNS certificate for browser access. Never bypass a browser certificate warning.
+1. In **Preferences > Files > Connected folder access**, check the shared folder and choose **Open browser pairing**. Pairing stays open for two minutes. Only this computer can reach a loopback address. For a phone, first [allow another device](#allow-another-device).
+2. Scan the QR code with the phone camera or type the HTTPS address. Leafdown generates the QR code locally. It contains only the address and a trailing slash. Compare the name and port with Desktop. Stop on a certificate warning.
+3. You can [install Leafdown Web](#install-leafdown-web) now. Open the installed app before requesting access, or stay in your browser. To keep drafts across restarts, set up an [offline copy](#work-offline) first.
+4. Choose **Request access**. Compare all six digits on the device with the request on Desktop. Only approve a match you can check on the waiting device. Check the folder and leave the switches off for read-only access. Enable only the additional operations you need, then choose **Approve** beside the matching number. Each request has its own permissions.
+5. Choose **Deny** for an unfamiliar request or **Cancel request** in the browser to withdraw it. After your folder opens, choose **Close pairing** to discard other waiting requests. Closing early also cancels approvals the browser has yet to collect. If the window expires or fills up, open a new one and request access again.
+
+The number identifies the browser in the grant list. **Disconnect** signs out. If you lose the device, abandon a session or cannot sign out, choose **Revoke** beside that grant on Desktop. Reloading requires fresh approval. After a host restart, first start hosting the same folder and verify the address and certificate again. Return to the installed app or the same address without rescanning.
+
+### Use a code or connect another client
+
+Under **Connected folder access**, name the client, select its type and choose **Grant access**. Browser and Desktop grants include read access. Enable additional operations only as needed. Use a separate grant for each client. Keep credentials out of URLs, logs, Markdown and command history.
+
+- For a **Browser** code, open the trusted HTTPS address, choose **Use a one-time code**, enter the code within ten minutes and choose **Pair this browser**. This works even when the pairing window is closed. Both methods create the same [temporary session](./architecture.md#scoped-host-security).
 - On another Windows desktop, choose **Preferences > Files > Connect to another host**. Enter the full API address (`https://books.example.org:8443/api/v1/<root>`) and a **Desktop** access token. The connected window uses Windows certificate trust. For a same-machine loopback connection only, also copy the public Base64 DER certificate directly from the host's certificate details. Windows Credential Manager holds the token for that window. Disconnecting or closing the window removes the local credential. Revoke the grant on the host to invalidate the token.
 - For an assistant, follow [Connect an MCP assistant](./remote-mcp.md). Assistant credentials work only with MCP. They cannot open the document API or change [local MCP access](./local-mcp.md).
 
@@ -31,7 +43,9 @@ If another client saves first, compare the saved text above the editor with your
 
 When connecting on a trusted device, select **Keep an offline copy on this device**. Give the copy a local name and a separate passphrase of at least 12 characters. The name appears on the connection screen. The passphrase stays local and cannot be reset. Open the documents and load the linked images you will need. Paired documents remain read-only.
 
-Choose **Save** after each edit you want to keep. Wait for **Saved on this device** or **Synced** before closing. Leafdown retries pending saves when the host returns. If the application has reloaded, choose the local name and **Open offline copy** with your passphrase. Opening the copy requires the application shell to be available. Select a pending draft above the navigator even if the host has moved or deleted it. **Reconnect** requires a new grant for the same origin and root, including write permission for a writable copy. Reconnecting with a writable grant also enables editing when you next unlock that copy offline. A new port is a different origin.
+Choose **Save** after each edit you want to keep. Wait for **Saved on this device** or **Synced** before closing. Leafdown retries pending saves when the host returns. If the application has reloaded, choose the local name and **Open offline copy** with your passphrase. Opening the copy requires the application shell to be available. Select a pending draft above the navigator even if the host has moved or deleted it.
+
+Choose **Reconnect** and request fresh approval or use a new code. A writable copy or pending save needs **Create folders and write documents** for the original folder at the same HTTPS address and port. If approval fails, the folder changes or the grant is insufficient, the draft stays on the device. Export it or reconnect with the correct permissions. Confirm the pending count clears. Reconnecting with a writable grant also enables editing when you next unlock that copy offline.
 
 For an image conflict, export the saved image and draft before choosing another file name. Moving or deleting entries and saving a new file require a connection. **Disconnect** leaves the offline copy encrypted on the device. Revoking access stops host requests but cannot retract local copies. Browser storage can be evicted or cleared. Export important drafts separately.
 

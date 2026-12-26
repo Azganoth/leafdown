@@ -60,7 +60,9 @@ In **Preferences > Files**, scroll to **Document hosting** on Windows. Choose a 
 
 Only this computer can connect by default. To share on a private network, enable **Allow other devices on a private network** before starting. Enter the host's DNS name, private IPv4 address and port. Choose a trusted PEM certificate chain for that name and the matching private key outside the shared folder. Keep the key on the host. Check that the client trusts the certificate and the address matches exactly. Stop if there is a certificate warning.
 
-Under **Connected folder access**, check the folder and name the client. Browser and Desktop clients can read the folder. Turn on only the additional operations they need. Choose **Grant access**. The credential appears once. Keep it out of links and documents. Choose **Revoke** to disconnect that client. Grants last up to 24 hours and end when hosting stops or the certificate expires.
+Under **Connected folder access**, check the folder and choose **Open browser pairing**. On your phone, scan or type the trusted address. If you want to install Leafdown, do that first and launch the app. Choose **Request access**. Compare all six digits on both screens. On Desktop, leave the switches off for read-only access or select the changes this browser can make. Choose **Approve** for the matching number. Deny unfamiliar requests. Pairing closes after two minutes. After a reload or host restart, return to the same address and request access again.
+
+For a one-time Browser code or a Desktop token, name the client, check its permissions and choose **Grant access**. The credential appears once. Keep it out of links and documents. In the browser choose **Use a one-time code** within ten minutes. Choose **Revoke** on Desktop to disconnect a client. Grants last up to 24 hours and end when hosting stops or the certificate expires.
 
 For an assistant that supports Streamable HTTP and OAuth client credentials, choose **Assistant**. It can search and read saved Markdown. Turn on **Create, copy and edit documents and create folders** only if you want it to change files. Enter the MCP endpoint, client ID and client secret in the assistant's connection settings. Use the displayed HTTPS origin as the issuer. Choose **Hide credential** when finished. Assistants cannot move or delete files.
 
@@ -68,7 +70,9 @@ Closing the last window leaves Leafdown in the system tray. Open Leafdown there 
 
 ### Connect to a shared folder
 
-On Windows, use **Preferences > Files > Connect to another host**. Enter the API address and a Desktop token. If connecting to this computer over loopback, copy the public certificate from the host's fingerprint details too. In a browser, visit the host's trusted HTTPS address and enter a Browser code within ten minutes.
+On Windows, use **Preferences > Files > Connect to another host**. Enter the API address and a Desktop token. If connecting to this computer over loopback, copy the public certificate from the host's fingerprint details too.
+
+In a browser, open the trusted HTTPS address and choose **Request access** while pairing is open on Desktop. Compare the number with the owner before they approve. If you received a Browser code instead, choose **Use a one-time code** and enter it within ten minutes.
 
 Use **Save** to send your changes to the host. **Refresh access** checks for other edits. Right-click an entry to see available actions. Use paths such as `Notes/Trip.md` inside the shared folder. Moving a document leaves links unchanged. If another client changed the file, compare the new text with your draft or use **Save as new file**. Unsaved drafts last only in this window.
 

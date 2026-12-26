@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 
+import { QRCodeSVG } from "qrcode.react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { GrantRequest, HostingAccess, HostingAccessSummary } from "@/features/storage";
-import { act, renderWithUser, screen, waitFor } from "@/test/utils/react";
+import { act, renderWithUser, screen, waitFor, within } from "@/test/utils/react";
 
 import { HostingAccessPreference } from "./hosting-access-preference";
 
@@ -14,10 +15,12 @@ const fixture = (writable = true) => {
     roots: [{ id: "books-id", name: "Books", write: writable, organize: writable }],
     certificateExpiresAt: 4102444800,
     grants: [],
+    pairing: null,
     fingerprint: "fingerprint",
     certificate: "cert",
   };
   const access = {
+    updatePairing: vi.fn<HostingAccess["updatePairing"]>(async () => {}),
     summary: vi.fn<HostingAccess["summary"]>(async () => current),
     grant: vi.fn(async (request: GrantRequest) => {
       const grant = {
@@ -38,6 +41,95 @@ const fixture = (writable = true) => {
 };
 
 describe("connected folder access", () => {
+  it("shares only the address and approves the matching request with its own permissions", async () => {
+    const { access, current } = fixture();
+    current.origin = "https://books.example.org:8443";
+    access.updatePairing.mockImplementation(async (_, action) => {
+      if (action.kind === "open") {
+        current.pairing = {
+          id: "window",
+          root: action.root,
+          expiresAt: 4102444800,
+          requests: [
+            { id: "first", comparison: "012345", approved: null },
+            { id: "second", comparison: "678910", approved: null },
+          ],
+        };
+      } else if (action.kind === "close") current.pairing = null;
+      else if (current.pairing) {
+        const requests = current.pairing.requests;
+        if (action.kind === "deny")
+          current.pairing.requests = requests.filter((item) => item.id !== action.request);
+        else {
+          const request = requests.find((item) => item.id === action.request);
+          if (request) request.approved = action.permissions;
+        }
+      }
+    });
+    const { user } = renderWithUser(
+      <>
+        <HostingAccessPreference access={access} />
+        <QRCodeSVG aria-label="Expected" value="https://books.example.org:8443/" marginSize={4} />
+      </>,
+    );
+    const button = (name: string) => screen.getByRole("button", { name });
+    await user.click(await screen.findByRole("button", { name: "Open browser pairing" }));
+    expect(access.updatePairing).toHaveBeenCalledWith("active-host", {
+      kind: "open",
+      root: "books-id",
+    });
+    expect(screen.getByText("https://books.example.org:8443/")).toBeVisible();
+    expect(screen.getByRole("img", { name: "QR code for the HTTPS address" }).innerHTML).toEqual(
+      screen.getByRole("img", { name: "Expected" }).innerHTML,
+    );
+    const first = within(screen.getByRole("group", { name: /012345/u }));
+    const second = within(screen.getByRole("group", { name: /678910/u }));
+    for (const toggle of first.getAllByRole("switch")) expect(toggle).not.toBeChecked();
+    await user.click(first.getByRole("switch", { name: "Create folders and write documents" }));
+    for (const toggle of second.getAllByRole("switch")) expect(toggle).not.toBeChecked();
+    await user.click(button("Approve 012345"));
+    expect(access.updatePairing).toHaveBeenCalledWith("active-host", {
+      kind: "approve",
+      request: "first",
+      permissions: { read: true, write: true, moveEntries: false, delete: false },
+    });
+    expect(first.getByText(/Waiting for the browser/u)).toBeVisible();
+    await user.click(button("Deny 678910"));
+    expect(access.updatePairing).toHaveBeenCalledWith("active-host", {
+      kind: "deny",
+      request: "second",
+    });
+    expect(screen.queryByText("678910")).toBeNull();
+    await user.click(button("Close pairing"));
+    expect(access.updatePairing).toHaveBeenCalledWith("active-host", {
+      kind: "close",
+      window: "window",
+    });
+    expect(screen.queryByText("012345")).toBeNull();
+    expect(access.grant).not.toHaveBeenCalled();
+  });
+
+  it("keeps loopback pairing local and reports stale approvals", async () => {
+    const { access, current } = fixture(false);
+    current.pairing = {
+      id: "window",
+      root: "books-id",
+      expiresAt: 4102444800,
+      requests: [{ id: "request", comparison: "001122", approved: null }],
+    };
+    access.updatePairing.mockRejectedValueOnce({ kind: "pairingChanged" });
+    const { user } = renderWithUser(<HostingAccessPreference access={access} />);
+    await user.click(await screen.findByRole("button", { name: "Approve 001122" }));
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(access.updatePairing).toHaveBeenCalledWith("active-host", {
+      kind: "approve",
+      request: "request",
+      permissions: { read: true, write: false, moveEntries: false, delete: false },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Pairing changed/u);
+  });
+
   it("refreshes consumed codes, logout and certificate expiry without refocusing", async () => {
     const { access, current } = fixture();
     current.roots[0].organize = false;

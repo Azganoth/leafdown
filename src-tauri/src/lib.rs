@@ -13,6 +13,8 @@ mod drop;
 mod export;
 mod file_utils;
 mod folder;
+#[cfg(windows)]
+mod hosting;
 mod image;
 #[cfg(test)]
 mod installer_tests;
@@ -69,6 +71,12 @@ pub fn run() {
     };
 
     let builder = builder.plugin(diagnostics::build_log_plugin(diagnostics_run_id));
+
+    #[cfg(windows)]
+    let builder = builder
+        .manage(hosting::Hosting::default())
+        .manage(hosting::HostingSecurity::default())
+        .on_menu_event(hosting::on_menu);
 
     #[cfg(not(feature = "desktop-e2e"))]
     let builder = builder
@@ -185,6 +193,12 @@ pub fn run() {
             document::drawing::validate_drawing_image,
             document::drawing::validate_drawing_scene,
             image::resolve_markdown_image_target,
+            #[cfg(windows)]
+            hosting::hosting_status,
+            #[cfg(windows)]
+            hosting::start_hosting,
+            #[cfg(windows)]
+            hosting::stop_hosting,
             kept_session::clear_kept_session,
             kept_session::enable_kept_session,
             kept_session::report_window_session,
@@ -227,9 +241,15 @@ pub fn run() {
             window_documents::notify_documents_moved,
             window_documents::notify_documents_removed
         ])
-        .run(context)
+        .build(context)
         .unwrap_or_else(|error| {
             log::error!("error while running tauri application: {error}");
             panic!("error while running tauri application: {error}");
+        })
+        .run(|app, event| {
+            #[cfg(windows)]
+            hosting::on_run(app, event);
+            #[cfg(not(windows))]
+            let _ = (app, event);
         });
 }

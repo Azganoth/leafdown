@@ -586,6 +586,22 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         target: &Path,
         replacing: Option<&str>,
     ) -> Result<Outcome, Error> {
+        let history = self.history.clone();
+        history.with_document_copy(|root| {
+            #[cfg(windows)]
+            let _guard = crate::mutation::acquire().map_err(|e| entry_io_error(e, target))?;
+            self.publish_copy(request, parent, target, replacing, root)
+        })
+    }
+
+    fn publish_copy(
+        &mut self,
+        request: &Request,
+        parent: &Path,
+        target: &Path,
+        replacing: Option<&str>,
+        root: Option<PathBuf>,
+    ) -> Result<Outcome, Error> {
         let Request {
             path, directory, ..
         } = request;
@@ -597,38 +613,29 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         let copied = || Outcome::Copied {
             path: path_to_string(&display_target),
         };
-        if !directory && is_supported_markdown_path(path) {
-            let history = self.history.clone();
-            let paired = history.with_document_copy(|root| -> Result<_, Error> {
-                #[cfg(windows)]
-                let _guard = crate::mutation::acquire().map_err(|e| entry_io_error(e, target))?;
-                let Some(pair) = drawing::independent_pair(path, target)
-                    .map_err(|e| entry_io_error(e, &drawing::sibling(path)))?
-                else {
-                    return Ok(None);
-                };
-                self.bytes += (pair.text.len() + pair.drawing.len()) as u64;
-                if !self.proceed(path) {
-                    return Ok(Some(Outcome::Cancelled));
-                }
-                let root =
-                    root.ok_or_else(|| entry_io_error(io::ErrorKind::NotFound.into(), target))?;
-                if let Err(error) = drawing::publish_copy(&root, target, &pair, replacing) {
-                    let companion = drawing::sibling(target);
-                    if exists(&companion)? {
-                        return Err(Error::PartialCopy {
-                            path: path_to_string(target),
-                            remaining_path: path_to_string(&companion),
-                            completed: false,
-                        });
-                    }
-                    return Err(entry_io_error(error, target));
-                }
-                Ok(Some(copied()))
-            })?;
-            if let Some(outcome) = paired {
-                return Ok(outcome);
+        if !directory
+            && is_supported_markdown_path(path)
+            && let Some(pair) = drawing::independent_pair(path, target)
+                .map_err(|e| entry_io_error(e, &drawing::sibling(path)))?
+        {
+            self.bytes += (pair.text.len() + pair.drawing.len()) as u64;
+            if !self.proceed(path) {
+                return Ok(Outcome::Cancelled);
             }
+            let root =
+                root.ok_or_else(|| entry_io_error(io::ErrorKind::NotFound.into(), target))?;
+            if let Err(error) = drawing::publish_copy(&root, target, &pair, replacing) {
+                let companion = drawing::sibling(target);
+                if exists(&companion)? {
+                    return Err(Error::PartialCopy {
+                        path: path_to_string(target),
+                        remaining_path: path_to_string(&companion),
+                        completed: false,
+                    });
+                }
+                return Err(entry_io_error(error, target));
+            }
+            return Ok(copied());
         }
         let stage = parent.join(format!("{STAGING_PREFIX}{}.leafdown-tmp", Uuid::new_v4()));
         fs::create_dir(&stage).map_err(|e| entry_io_error(e, target))?;
@@ -677,8 +684,6 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
         if !self.proceed(source) {
             return Ok(false);
         }
-        #[cfg(windows)]
-        let _guard = crate::mutation::acquire().map_err(|e| entry_io_error(e, target))?;
         assets::check_destination(target)?;
         if let Some(expected) = replacing {
             let current = self.replacement_version(source, target)?;
@@ -747,15 +752,15 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
                 {
                     continue;
                 } else if is_supported_markdown_path(&path) {
-                    let pair = self.history.with_document_copy(|_| {
-                        let sibling = drawing::sibling(&path);
-                        if assets::restriction(&sibling) != Some(assets::Restriction::OwnedDrawing)
-                        {
-                            return Ok(None);
-                        }
+                    let sibling = drawing::sibling(&path);
+                    let pair = if assets::restriction(&sibling)
+                        == Some(assets::Restriction::OwnedDrawing)
+                    {
                         drawing::independent_pair(&path, &to)
-                            .map_err(|e| entry_io_error(e, &sibling))
-                    })?;
+                            .map_err(|e| entry_io_error(e, &sibling))?
+                    } else {
+                        None
+                    };
                     if let Some(pair) = pair {
                         write_new(&to, &pair.text).map_err(|e| entry_io_error(e, &path))?;
                         write_new(&drawing::sibling(&to), &pair.drawing)
@@ -798,6 +803,15 @@ fn write_new(path: &Path, data: &[u8]) -> io::Result<()> {
     let mut file = File::create_new(path)?;
     file.write_all(data)?;
     file.sync_all()
+}
+
+#[cfg(all(test, windows))]
+pub(crate) fn transfer_for_test(
+    request: Request,
+    history: History,
+    report: impl FnMut(&Path, u64, u64) -> bool,
+) -> Result<Outcome, Error> {
+    CopyJob::new(history, report).run(&request, &Default::default(), &Default::default())
 }
 
 #[cfg(test)]

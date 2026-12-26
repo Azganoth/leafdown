@@ -117,7 +117,33 @@ export interface FilePlatform {
   validateDrawingImage(data: string): Promise<DrawingAsset>;
 }
 
+export interface HostingSettings {
+  folder: string;
+  write: boolean;
+  organize: boolean;
+  openLabel: string;
+  stopLabel: string;
+  quitLabel: string;
+}
+
+export interface HostingStatus {
+  folder: string;
+  url: string;
+  certificateSha256: string;
+  token: string;
+  write: boolean;
+  organize: boolean;
+}
+
+export interface Hosting {
+  status(): Promise<HostingStatus | null>;
+  start(settings: HostingSettings): Promise<HostingStatus>;
+  stop(): Promise<void>;
+  onChanged: Subscribe<void>;
+}
+
 export interface SessionPlatform {
+  readonly hosting?: Hosting;
   windowLabel(): string;
   isFocused(): Promise<boolean>;
   onFocusChanged: Subscribe<boolean>;

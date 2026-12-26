@@ -1,3 +1,6 @@
+mod hosted;
+mod tree;
+
 use std::{
     ffi::OsString,
     fs::{File, OpenOptions},

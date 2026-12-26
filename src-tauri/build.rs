@@ -9,7 +9,53 @@ fn main() {
 
     generate_markdown_file_extensions(&extensions);
     generate_installer_markdown_file_extensions(&extensions);
+    #[cfg(windows)]
+    embed_browser_build();
     tauri_build::build()
+}
+
+#[cfg(windows)]
+fn embed_browser_build() {
+    let directory = PathBuf::from("../dist-browser");
+    let output =
+        PathBuf::from(env::var_os("OUT_DIR").expect("Cargo build output")).join("browser.rs");
+    println!("cargo:rerun-if-changed=../dist-browser");
+    let mut files = Vec::new();
+    if directory.join("index.html").is_file() {
+        let mut pending = vec![directory.clone()];
+        while let Some(folder) = pending.pop() {
+            for entry in fs::read_dir(folder).expect("browser output must be readable") {
+                let entry = entry.expect("browser asset");
+                let kind = entry.file_type().expect("browser asset type");
+                let path = entry.path();
+                if kind.is_dir() {
+                    pending.push(path);
+                } else if kind.is_file() {
+                    let name = path
+                        .strip_prefix(&directory)
+                        .expect("browser path")
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    if name != "index.html" && !name.starts_with("assets/") {
+                        continue;
+                    }
+                    let absolute = path.canonicalize().expect("browser asset path");
+                    let route = format!("/{name}");
+                    files.push(format!("{route:?} => Some(include_bytes!({absolute:?})),"));
+                }
+            }
+        }
+    }
+    files.sort();
+    let source = if files.is_empty() {
+        "fn bundled(_: &str) -> Option<&'static [u8]> { None }".to_string()
+    } else {
+        let body = files.join("\n");
+        format!(
+            "fn bundled(path: &str) -> Option<&'static [u8]> {{ match path {{ {body} _ => None }} }}"
+        )
+    };
+    fs::write(output, source).expect("browser asset table");
 }
 
 fn read_markdown_file_extensions() -> Vec<String> {

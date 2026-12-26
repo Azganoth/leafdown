@@ -305,13 +305,23 @@ pub(crate) fn forget_close_request<R: Runtime>(window: &Window<R>) {
 /// Quits by closing every window in turn, starting with the one that asked, as `Close window` would
 /// close each. Closing the last window ends the application.
 #[tauri::command]
-pub(crate) fn quit_application(
-    app: AppHandle,
-    window: Window,
-    documents: State<'_, WindowDocuments>,
-    quit: State<'_, QuitSequence>,
-) {
-    let mut labels = vec![window.label().to_owned()];
+pub(crate) fn quit_application(app: AppHandle, window: Window) {
+    begin_quit(&app, window.label().to_owned());
+}
+
+#[cfg(windows)]
+pub(crate) fn quit_from_tray(app: &AppHandle) {
+    if let Some(label) = app.webview_windows().into_keys().next() {
+        begin_quit(app, label);
+    } else {
+        app.exit(0);
+    }
+}
+
+fn begin_quit(app: &AppHandle, first: String) {
+    let mut labels = vec![first];
+    let documents = app.state::<WindowDocuments>();
+    let quit = app.state::<QuitSequence>();
 
     for label in documents
         .window_labels()
@@ -323,13 +333,20 @@ pub(crate) fn quit_application(
         }
     }
 
-    close_next_window(&app, quit.start(labels));
+    close_next_window(app, quit.start(labels));
 }
 
 pub(crate) fn continue_quit<R: Runtime>(window: &Window<R>) {
-    let next = window.state::<QuitSequence>().window_closed(window.label());
+    let quit = window.state::<QuitSequence>();
+    #[cfg(windows)]
+    let quitting = quit.is_active();
+    let next = quit.window_closed(window.label());
 
     close_next_window(window.app_handle(), next);
+    #[cfg(windows)]
+    if quitting && !quit.is_active() {
+        crate::hosting::quit_completed(window);
+    }
 }
 
 fn close_next_window<R: Runtime>(app: &AppHandle<R>, mut next: Option<String>) {

@@ -8,6 +8,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow, Window};
 
 use crate::{
+    kept_session::KeptSession,
     path_utils::path_to_string,
     window::{self, MAIN_WINDOW_LABEL, WindowFocusOrder, WindowNumbering},
     window_documents::WindowDocuments,
@@ -76,6 +77,15 @@ fn launch_document_path(
     std::path::absolute(working_directory.join(argument)).ok()
 }
 
+#[cfg(windows)]
+pub(crate) fn show_editor(app: &AppHandle) {
+    if let Some(window) = recent_windows(app).next() {
+        window::bring_forward(&window);
+    } else {
+        route_launch(app, vec![], String::new());
+    }
+}
+
 /// Opens what a second launch asked for in this process, which the launch exits for. A document
 /// goes to the window that holds it, or otherwise to the most recently focused window, which
 /// comes forward; a launch without one opens a new window.
@@ -96,6 +106,12 @@ pub(crate) fn route_launch<R: Runtime>(
     let Some(target) = target else {
         let reference = recent_windows(app).next();
         let label = app.state::<WindowNumbering>().next_label();
+        if reference.is_none()
+            && let Some(opening) = app.state::<KeptSession>().reserve_reopen(&label)
+        {
+            launches.queue(&opening, path, true);
+            return;
+        }
 
         launches.queue(label.as_str(), path, true);
 
@@ -107,6 +123,7 @@ pub(crate) fn route_launch<R: Runtime>(
             if let Err(error) = window::create_window(&app, label.clone(), reference.as_ref()) {
                 log::error!("failed to open a window for a launch: {error:?}");
                 app.state::<LaunchDocuments>().take(label.as_str());
+                app.state::<KeptSession>().cancel_reopen(&label);
             }
         });
 

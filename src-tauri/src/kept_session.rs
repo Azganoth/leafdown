@@ -114,9 +114,26 @@ struct Inner {
     superseded_paths: HashMap<String, HashMap<String, String>>,
     revision: u64,
     restore_session: bool,
+    reopening: Option<String>,
 }
 
 impl KeptSession {
+    pub(crate) fn reserve_reopen(&self, label: &str) -> Option<String> {
+        let mut inner = self.inner();
+        if let Some(existing) = &inner.reopening {
+            return Some(existing.clone());
+        }
+        inner.reopening = Some(label.to_owned());
+        None
+    }
+
+    pub(crate) fn cancel_reopen(&self, label: &str) {
+        let mut inner = self.inner();
+        if inner.reopening.as_deref() == Some(label) {
+            inner.reopening = None;
+        }
+    }
+
     fn load(&self, directory: PathBuf) {
         let mut inner = self.inner();
 
@@ -249,7 +266,18 @@ impl KeptSession {
         let mut inner = self.inner();
         let mut new_window_labels = Vec::new();
 
-        if window_label == MAIN_WINDOW_LABEL {
+        let reopening = inner.reopening.as_deref() == Some(window_label);
+        if reopening {
+            inner.reopening = None;
+            if inner.restore_session {
+                for entry in &mut inner.entries {
+                    if entry.owner == Owner::Closed {
+                        entry.owner = Owner::Loaded;
+                    }
+                }
+            }
+        }
+        if window_label == MAIN_WINDOW_LABEL || reopening {
             let had_loaded = inner
                 .entries
                 .iter()
@@ -309,6 +337,7 @@ impl KeptSession {
     /// Keeps a closed window's part for the next launch, or lets it go with the snapshots only it
     /// referred to.
     fn window_closed(&self, window_label: &str, keep: bool) -> Result<(), KeptSessionError> {
+        self.cancel_reopen(window_label);
         let mut inner = self.inner();
         let owner = Owner::Window(window_label.to_owned());
 
@@ -802,6 +831,33 @@ mod tests {
             next += 1;
             label
         }
+    }
+
+    #[test]
+    fn reopening_from_the_tray_reserves_one_window_and_obeys_restore_session() {
+        let directory = TestDirectory::new("tray-restore");
+        let session = loaded(&directory);
+        session
+            .report(
+                "main",
+                kept_window("main", &["a"]),
+                vec![snapshot("a", "draft")],
+            )
+            .unwrap();
+        session.window_closed("main", true).unwrap();
+        assert_eq!(session.reserve_reopen("window-2"), None);
+        assert_eq!(
+            session.reserve_reopen("window-3").as_deref(),
+            Some("window-2")
+        );
+        let (first, others) = session.take("window-2", labels_from(4));
+        assert_eq!(first.unwrap().snapshots["a"], "draft");
+        assert!(others.is_empty());
+        assert_eq!(session.take("window-3", labels_from(4)), (None, vec![]));
+        session.window_closed("window-2", true).unwrap();
+        session.clear().unwrap();
+        session.reserve_reopen("window-4");
+        assert_eq!(session.take("window-4", labels_from(5)), (None, vec![]));
     }
 
     #[test]

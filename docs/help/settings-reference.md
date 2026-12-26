@@ -54,6 +54,14 @@ Drag an entry from the navigator onto editable text to insert a link at the indi
 
 Choose **Files > Clear all history** in Preferences and confirm to remove the saved revisions Leafdown kept on this computer. History can contain older document paths and text you removed from your notes. Clearing history leaves your Markdown files intact. Clear it before uninstalling if you want to remove those older copies.
 
+### Host documents on this computer
+
+In **Preferences > Files**, scroll to **Document hosting** on Windows. Choose a folder on a local drive. Leave both permissions off for read-only access. **Allow moves and deletion** permits permanent deletion without using the Recycle Bin. Choose **Start hosting** and check which permissions are active. Drives that cannot protect a write against other programs stay read-only.
+
+Only a compatible client on this computer can use this HTTPS service. Give it the API address and the certificate fingerprint. Verify the fingerprint before sharing the access token. The token grants access to the selected folder until you stop hosting. Keep it out of links and documents.
+
+Closing the last window leaves Leafdown in the system tray. Open Leafdown there to return to the editor. Choose **Stop hosting** in the tray or Preferences to disconnect clients. Leafdown exits if no window is open. Cancelling **Quit** keeps hosting active. Clients lose access during sleep and after shutdown. A new launch starts with hosting off.
+
 ## Editor
 
 ### Reduce typing

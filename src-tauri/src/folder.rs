@@ -25,6 +25,11 @@ mod search;
 mod watch;
 
 #[cfg(windows)]
+pub(crate) fn valid_entry_name(name: &str) -> bool {
+    entries::validate_entry_name(name).is_ok()
+}
+
+#[cfg(windows)]
 pub(crate) fn allowed_assistant_name(name: &str, directory: bool) -> bool {
     entries::validate_entry_name(name).is_ok()
         && !crate::file_utils::is_staging_path(Path::new(name))

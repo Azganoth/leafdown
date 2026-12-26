@@ -1,7 +1,9 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import type { SessionPlatform } from "@/features/storage";
+import { isWindowsPlatform } from "@/lib/platform";
 
+import { hosting } from "./hostingApi";
 import * as keptSession from "./keptSessionApi";
 import * as launchDocument from "./launchDocumentApi";
 import * as namedFolders from "./namedFoldersApi";
@@ -10,6 +12,7 @@ import * as windowDocuments from "./windowDocumentsApi";
 import { onWindowEvent } from "./windowEvent";
 
 export const desktopSessions: SessionPlatform = {
+  hosting: isWindowsPlatform() ? hosting : undefined,
   windowLabel: () => getCurrentWindow().label,
   isFocused: () => getCurrentWindow().isFocused(),
   onFocusChanged: (listener) =>

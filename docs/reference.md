@@ -44,6 +44,7 @@ Global settings persist across application launches unless specified otherwise.
 - **Index file names for automatic folder open:** ordered list of file base names. Default: `readme`, `index`.
 - **Ignored directories for folder scans:** directory name list. Default: `.git`, `.hg`, `.svn`, `node_modules`, `target`, `dist`, `build`, `.cache`.
   - Directory name matching is case-sensitive on Unix-like systems and case-insensitive on Windows. Matching directories and their contents are recursively skipped.
+- **Document hosting** (Windows) starts off. Choose a folder, optionally allow creating and editing or moves and deletion, then start hosting. While active, view connection details or stop hosting. The tray offers Open Leafdown, Stop hosting and Quit Leafdown.
 - **Restore session:** On or Off. Default: On.
   - Automatically reopens windows left at quit or crash, including their assigned retained folder sessions. Turning it off clears automatic restart state and unnamed sessions; bookmarks and retained folder drafts remain available. See [Kept Session](./specification.md#kept-session).
 - **When dropping a folder:** Open or Insert folder link. Default: Open.

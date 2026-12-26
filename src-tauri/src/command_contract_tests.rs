@@ -77,6 +77,21 @@ fn saves_check_bytes_even_with_matching_metadata_and_after_confirmation() {
 
 #[cfg(windows)]
 #[test]
+fn hosting_uses_desktop_only_settings_and_stable_errors() {
+    use crate::hosting::{HostError, Settings};
+    let mut settings = serde_json::json!({"folder":"C:/Notes", "write":false, "organize":false,
+        "stopLabel":"Stop", "openLabel":"Open", "quitLabel":"Quit"});
+    assert!(serde_json::from_value::<Settings>(settings.clone()).is_ok());
+    settings["bindAddress"] = "0.0.0.0".into();
+    assert!(serde_json::from_value::<Settings>(settings).is_err());
+    assert_eq!(
+        serialized(HostError::InvalidRoot),
+        serde_json::json!({"kind":"invalidRoot"})
+    );
+}
+
+#[cfg(windows)]
+#[test]
 fn clipboard_actions_and_file_intent_use_the_navigator_contract() {
     use folder::clipboard::{Action, Files};
 

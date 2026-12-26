@@ -38,7 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type LineEnding, type NewDocumentExtension } from "@/features/document";
 import type { DocumentFont, DocumentLineSpacing, DocumentTypography } from "@/features/editor";
 import type { ArticleSortOrder, FileIconStyle } from "@/features/folder-context";
-import { documentProvider } from "@/features/storage";
+import { documentProvider, sessionPlatform } from "@/features/storage";
 import { notifyOperationFailure } from "@/lib/errors";
 import {
   getAvailableLocales,
@@ -61,6 +61,7 @@ import {
   type DropBehavior,
   useSettingsStore,
 } from "../stores/settings";
+import { HostingPreference } from "./hosting-preference";
 import {
   type ChoiceOption,
   ListPreferenceField,
@@ -497,6 +498,7 @@ function FilePreferences() {
         onItemsChange={(items) => updateSetting("ignoredDirectories", items)}
       />
       <HistoryPreference />
+      {sessionPlatform.hosting && <HostingPreference hosting={sessionPlatform.hosting} />}
     </>
   );
 }

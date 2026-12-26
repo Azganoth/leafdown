@@ -1,4 +1,5 @@
 import { $, browser, expect } from "@wdio/globals";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Key } from "webdriverio";
@@ -15,6 +16,12 @@ import {
 
 const ACTIVE_EDITOR = "[data-testid=active-document-host] .ProseMirror";
 const OPEN_DIALOG = '[data-slot="dialog-content"][data-open]';
+
+const hostingAddress = () =>
+  browser.tauri.execute(async ({ core }) => {
+    const status = (await core.invoke("hosting_status")) as { url: string } | null;
+    return status?.url ?? null;
+  });
 
 const isProcessRunning = (processId: number) => {
   try {
@@ -74,10 +81,25 @@ describe("desktop multiple windows", () => {
   it("keeps a file in one window, closes a window on its own, and quits window by window", async () => {
     const diagnostics = await getDiagnosticsSummary();
     const processId = Number(diagnostics.runId.slice(diagnostics.runId.lastIndexOf("-") + 1));
-    const { callouts, citations } = await getDesktopE2ERunContext();
+    const { callouts, citations, dialogResponsePath, folder } = await getDesktopE2ERunContext();
     const calloutsName = path.basename(callouts.path);
     const citationsName = path.basename(citations.path);
     const mainWindow = await browser.getWindowHandle();
+
+    expect(await hostingAddress()).toBeNull();
+    await selectFileMenuItem("Preferences");
+    const preferences = $(OPEN_DIALOG);
+    await preferences.$("button=Files").click();
+    await writeFile(dialogResponsePath, JSON.stringify(folder.path));
+    await preferences.$("button=Choose folder").scrollIntoView();
+    await preferences.$("button=Choose folder").click();
+    await preferences.$("button=Start hosting").scrollIntoView();
+    await preferences.$("button=Start hosting").click();
+    await expect(preferences.$("button=Stop hosting")).toExist();
+    const address = await hostingAddress();
+    expect(address).toMatch(/^https:\/\/127\.0\.0\.1:\d+\//u);
+    await browser.keys(Key.Escape);
+    await expect(preferences).not.toExist();
 
     for (const filePath of [callouts.path, citations.path]) {
       await openRecentPath(filePath);
@@ -87,6 +109,7 @@ describe("desktop multiple windows", () => {
     await appendToActiveEditor("Main window edit");
 
     const secondWindow = await openNewWindow();
+    expect(await hostingAddress()).toBe(address);
     expect(await countDocumentTabs()).toBe(0);
     await $("aria/New document").click();
     await appendToActiveEditor("Second window edit");
@@ -125,6 +148,7 @@ describe("desktop multiple windows", () => {
     expect(await browser.getWindowHandles()).toEqual([mainWindow]);
     await browser.keys(Key.Escape);
     await expect(quitPrompt).not.toExist();
+    expect(await hostingAddress()).toBe(address);
     expect(await countDocumentTabs()).toBe(2);
     expect(isProcessRunning(processId)).toBe(true);
 

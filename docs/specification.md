@@ -18,6 +18,12 @@ On Windows, a local MCP client can start Leafdown with [one explicit folder gran
 
 Assistant edits are external file changes. A dirty tab keeps its edits and original save version. Save checks the saved bytes even when size and timestamp match. An overwrite confirmation applies only to the observed contents and a later change requires another decision.
 
+## Desktop hosting
+
+On Windows, **Preferences > Files > Document hosting** starts a [local HTTPS service](./hosting.md) for one selected folder. It starts read-only unless the owner grants changes and the filesystem can enforce them. A session lasts until Stop hosting or a completed quit. Only clients on the host computer can connect. Choosing a folder in the navigator never starts hosting.
+
+Closing the last editor window while hosting leaves the service running in the tray. Open Leafdown restores the kept session once. A file launch also opens the requested file. Stopping with no window open exits the application. A cancelled quit leaves the same listener and access token active.
+
 ## Connected folders and cross-device access (Deferred)
 
 A local desktop folder opens and saves directly, including offline. Opening a folder, bookmarking it, or restoring its tabs grants no access to another device or assistant. Hosting is off by default.
@@ -159,7 +165,7 @@ Every open document has its own state, kept while its tab is inactive: its edito
 - `Reopen closed tab` uses [Open File](#open-file) for the newest saved document closed in this window through `Close document`, a tab's close mark, a middle click, or `Close` in the tab menu. A newly opened tab is ordinary and active, at its former position or at the end of the strip if that position is past the remaining tabs. If the file is already open, activate its existing tab and window. If opening fails, show the open error and drop that entry so the next use reaches the preceding one.
 - Each window keeps its own closed-tab list for the current run, newest first, with one entry per saved path. The command removes the entry when it reopens the file. The list holds paths and tab positions only, so discarded edits stay discarded. Untitled tabs, replaced previews, bulk tab closes, and tabs closed with a folder or window do not add entries. Recent-item recording and `Clear recent items` are independent of this list.
 - `Close folder` closes an unnamed folder context and every tab, returning to the welcome screen. A retained folder session is parked instead, as [Bookmarks](#bookmarks) describes.
-- `Close window` closes the current window and its tabs, asking only about that window's unsaved documents. Closing the last window quits Leafdown by default. [Hosting a connected folder](#connected-folders-and-cross-device-access-deferred) adds a tray exception (Deferred).
+- `Close window` closes the current window and its tabs, asking only about that window's unsaved documents. Closing the last window quits Leafdown unless [desktop hosting](#desktop-hosting) is active.
 - `Quit` closes every window in turn, starting with the window it was chosen in. A window with unsaved documents comes to the front and shows its unsaved-documents dialog; a window without them closes without asking. `Cancel` stops quitting and leaves that window and every window not yet asked open, while windows already closed stay closed.
 - While `Restore session` is on, quitting and closing the last window keep each window's unsaved documents for the next launch instead of asking about them, as [Kept Session](#kept-session) describes.
 - `New window` opens a window on the welcome screen, offset down and to the right of the window it was opened from, or at the top left of the screen when it would not fit there. The first window opens at the size and position it was last closed at; windows opened later do not keep theirs.

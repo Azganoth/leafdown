@@ -72,6 +72,10 @@ The following contracts apply to the local desktop provider and guide the planne
 
 ### Embedded desktop host
 
+The [Windows hosting API](./hosting.md) binds loopback first, initializes security with the bound address, wraps the document and browser routes, and installs the tray before accepting requests. One dedicated runtime owns the listener. Shutdown closes connections and drains blocking filesystem work before releasing the security session. Root mappings and the development credential live only in process memory. The browser build and grants for other devices are separate delivery steps.
+
+The service takes the Windows publication guard in `mutation` on a blocking thread before resolving a fresh scope. Native operations take it inside the history lock where both are needed. Service code never enters history while holding the guard. Windows filesystem transactions protect conditional mutation against independent writers and roll back interrupted work. Documents with drawing companions stay read-only over this API. Desktop paired writes keep their existing recovery journal.
+
 The Tauri application process owns one optional Rust server across all windows. With hosting off, the server opens no listening socket. Local editing and connecting to another host both work independently of running a server. To start hosting, the owner selects folders and enables access. Establish tray controls before accepting connections so the owner can stop hosting after the last window closes. A failed start releases any listener and leaves the editor usable.
 
 The desktop release packages two builds of the shared React and Milkdown frontend. The desktop build uses Tauri. The embedded server serves the browser build, document API, and optional remote MCP endpoint from one HTTPS origin. Browser and mobile clients receive only web assets and scoped API access. Native commands, settings, session snapshots, and host administration stay behind the desktop boundary. The packaged desktop webview keeps its own local origin and navigation restrictions.
@@ -338,7 +342,7 @@ The listener is registered before the first take, so a document routed during st
 
 `Quit` asks the backend to quit -> Backend orders the windows, the caller first -> Backend sends the next window a close request -> With the session kept, its frontend reports a final snapshot and destroys the window; otherwise, or when the snapshot fails, it comes forward when it has unsaved documents and asks about them, then destroys the window or declines -> A destroyed window moves the quit on, and a declined request ends it -> A completed quit shuts down the process.
 
-Normally, closing the last window also ends the process. The planned [embedded desktop host](#embedded-desktop-host) keeps the process alive on last-window close only while hosting is active. An explicit quit from the tray follows the same shutdown path, even with no editor windows.
+Normally, closing the last window also ends the process. The [embedded desktop host](#embedded-desktop-host) keeps the process alive on last-window close only while hosting is active. An explicit quit from the tray follows the same shutdown path, even with no editor windows.
 
 ### Kept Session Workflow
 

@@ -4,6 +4,7 @@
 
 - [Specification](./specification.md): product behavior, states, editor behavior, workflows, and common rules.
 - [Architecture](./architecture.md): stack, responsibilities, data contracts, data flow, security, and test focus.
+- [Desktop hosting](./hosting.md) covers local HTTPS configuration, the document API and its current limits.
 - [Engineering Patterns](./patterns.md): recurring implementation patterns, when to use them, and the mistakes they prevent.
 - [Decisions](./decisions.md): accepted product and technical decisions.
 - [Reference](./reference.md): settings, menus, shortcuts, contextual availability, and checked state.

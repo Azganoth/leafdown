@@ -1063,6 +1063,8 @@ pub(crate) async fn recover_document_drawing(
         history.observe_read(
             path,
             || {
+                #[cfg(windows)]
+                let _guard = crate::mutation::acquire().map_err(|_| DrawingError::Unavailable)?;
                 recover_companion(path, &markdown, &ids, confirmed.as_deref())
                     .map_err(|_| DrawingError::Unavailable)
             },
@@ -1086,6 +1088,8 @@ pub(crate) async fn trash_document_drawing(
         history.observe_read(
             &path,
             || {
+                #[cfg(windows)]
+                let _guard = crate::mutation::acquire().map_err(|_| DrawingError::Unavailable)?;
                 if fingerprint_bytes(
                     &read(&path, MAX_MARKDOWN_FILE_SIZE_BYTES)
                         .map_err(|_| DrawingError::Unavailable)?

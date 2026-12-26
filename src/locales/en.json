@@ -1120,6 +1120,7 @@
   "editor.image.permissionDenied": "Image access denied.",
   "editor.image.metadataFailed": "Image metadata unavailable.",
   "editor.remoteImageError.fallback": "Image could not be loaded.",
+  "editor.remoteImageError.unsavedImage": "Save this image link in the document before loading it from the host.",
   "editor.remoteImageError.invalidTarget": "Image address is not allowed.",
   "editor.remoteImageError.insecureScheme": "Only HTTPS images can load.",
   "editor.remoteImageError.blockedDestination": "Local and private network addresses are blocked.",

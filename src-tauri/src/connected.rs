@@ -114,7 +114,7 @@ impl ClientSession {
         let method = match (request.method.as_str(), request.kind.as_str()) {
             ("GET", "session" | "documents" | "directories" | "assets") => Method::GET,
             ("PUT", "documents" | "directories") => Method::PUT,
-            ("POST", "documents" | "directories") => Method::POST,
+            ("POST", "documents" | "directories" | "remote-images") => Method::POST,
             ("DELETE", "documents" | "directories") => Method::DELETE,
             _ => return Err(Failure::Invalid),
         };
@@ -169,10 +169,15 @@ impl ClientSession {
             .headers()
             .get("x-leafdown-drawing")
             .is_some_and(|h| h == "paired");
+        let limit = if request.kind == "remote-images" {
+            crate::remote_image::MAX_IMAGE_BYTES
+        } else {
+            MAX_RESPONSE
+        };
         let mut bytes = Vec::new();
         if response.status().is_success() {
             while let Some(chunk) = response.chunk().await.map_err(|_| Failure::Unavailable)? {
-                if bytes.len() + chunk.len() > MAX_RESPONSE {
+                if bytes.len() + chunk.len() > limit {
                     return Err(Failure::TooLarge);
                 }
                 bytes.extend_from_slice(&chunk);

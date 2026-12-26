@@ -323,6 +323,14 @@ impl Entry<'_> {
         ))
     }
 
+    pub(crate) fn has_companion(&self) -> Result<bool> {
+        match pin(&drawing::sibling(&self.path), false) {
+            Ok(_) => Ok(true),
+            Err(Error::Missing) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     pub(crate) fn inspect(&self) -> Result<()> {
         pin(&self.path, false).map(drop)
     }

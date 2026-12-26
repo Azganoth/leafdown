@@ -10,7 +10,11 @@ import { isPrimaryModifierEvent } from "@/lib/input";
 import { isSamePath } from "@/lib/path";
 import { notifyWarning } from "@/lib/toast";
 
-import { activateMarkdownLink, type MarkdownLinkContext } from "../utils/linkActivation";
+import {
+  activateMarkdownLink,
+  touchLinkHandlers,
+  type MarkdownLinkContext,
+} from "../utils/linkActivation";
 import {
   findWikiHeading,
   findWikiHeadingFromState,
@@ -99,6 +103,11 @@ export const createLeafdownWikiLinkNavigationPlugin = (getContext: () => Markdow
       key: leafdownWikiLinkNavigationPluginKey,
       props: {
         handleDOMEvents: {
+          ...touchLinkHandlers(
+            (view, target) =>
+              parseWikiLink(getWikiLinkElement(view.dom, target)?.dataset.source ?? ""),
+            (view, link) => void activate(view, link),
+          ),
           // Selecting the link on mousedown would replace it with its source before click.
           mousedown: (view, event) => {
             if (

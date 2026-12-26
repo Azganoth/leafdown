@@ -33,7 +33,10 @@ const browser = await chromium.launch({
   args: ["--ignore-certificate-errors-spki-list=" + spki],
 });
 try {
-  await exerciseMobile(spki, origin, mobileCode, mobileReconnectCode);
+  await exerciseMobile(spki, origin, mobileCode, mobileReconnectCode, async () => {
+    process.stdout.write("mobile\n");
+    assert.equal((await lines.next()).value, "mobile updated");
+  });
   const page = await browser.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -53,6 +56,25 @@ try {
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Pair this browser").click();
   const entry = (name: string) => page.getByRole("treeitem", { name, exact: true });
+  const activePage = page.locator(".web-page:not([hidden])");
+  const externalRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/remote-images")) externalRequests.push(request.url());
+    if (request.url() === "https://127.0.0.1/test.png") errors.push("Direct external request");
+  });
+  await entry("Links.md").click();
+  await button("Load image").waitFor();
+  assert.equal(externalRequests.length, 0);
+  await button("Load image").click();
+  await button("Retry").waitFor();
+  assert.equal(externalRequests.length, 1);
+  assert.equal(externalRequests[0].includes("test.png"), false);
+  for (const selector of ["a", '[data-type="wiki-link"]']) {
+    await activePage.getByRole("heading", { name: "Links" }).waitFor();
+    await activePage.locator(selector).click({ modifiers: ["ControlOrMeta"] });
+    await activePage.getByRole("heading", { name: "Percent" }).waitFor();
+    await entry("Links.md").click();
+  }
   await entry("Guide.md").click();
   const readOnly = page.locator(".ProseMirror[contenteditable=false]");
   const properties = readOnly.locator(".leafdown-frontmatter");
@@ -86,7 +108,7 @@ try {
   await readOnly.locator('[data-type="wiki-link"]').click({ modifiers: ["ControlOrMeta"] });
   await page.getByRole("heading", { name: "Notes" }).waitFor();
   await entry("Welcome.md").click();
-  const editor = page.locator(".ProseMirror[contenteditable=true]");
+  const editor = activePage.locator(".ProseMirror[contenteditable=true]");
   await editor.getByRole("link", { name: "Notes" }).click({ modifiers: ["ControlOrMeta"] });
   await editor.getByRole("heading", { name: "Notes" }).waitFor();
   const image = editor.locator("img[alt=Map]");
@@ -107,6 +129,20 @@ try {
   await button("Save").click();
   await page.locator("pre").filter({ hasText: "Desktop version" }).waitFor();
   assert.match(await editor.innerText(), /Keep draft/u);
+  await entry("Welcome.md").click();
+  await editor.getByRole("heading", { name: "Welcome" }).waitFor();
+  await entry("Notes.md").click();
+  await editor.getByText(/Keep draft/u).waitFor();
+  await editor.click();
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction(
+    () =>
+      !document
+        .querySelector(".web-page:not([hidden]) .ProseMirror")
+        ?.textContent?.includes("Keep draft"),
+  );
+  await page.keyboard.press("Control+y");
+  await editor.getByText(/Keep draft/u).waitFor();
   await button("Save as new file").and(page.locator(":enabled")).waitFor();
   await page.keyboard.press("Control+Shift+s");
   const dialog = page.getByRole("dialog");
@@ -171,11 +207,43 @@ try {
   await page.getByText("2 pending saves").waitFor();
   await page.context().setOffline(false);
   assert.equal(writes.length, count);
+  const uploads: { id: string; expected: string; revision: string; replayed: boolean }[] = [];
+  await page.evaluate(() => {
+    const request = window.fetch;
+    window.fetch = async (resource, init) => {
+      const response = await request(resource, init);
+      if (init?.method === "PUT" && response.status === 204) {
+        window.fetch = request;
+        throw new TypeError("Interrupted acknowledgement");
+      }
+      return response;
+    };
+  });
+  page.on("response", (result) => {
+    const req = result.request();
+    if (req.method() !== "PUT" || !result.url().endsWith("/documents?path=Draft.md")) return;
+    uploads.push({
+      id: req.headers()["x-leafdown-operation"],
+      expected: req.headers()["if-match"],
+      revision: result.headers().etag,
+      replayed: result.headers()["x-leafdown-replayed"] === "true",
+    });
+  });
   await button("Reconnect").click();
   await page.getByLabel("One-time pairing code").fill((await lines.next()).value ?? "");
   await button("Pair this browser").click();
+  await page
+    .locator("header [role=status]")
+    .filter({ hasText: /^Offline/u })
+    .waitFor();
+  await button("Refresh access").click();
   await page.getByText("Synced", { exact: true }).waitFor();
-  assert.equal(writes.length, count + 2);
+  assert.equal(writes.length, count + 3);
+  assert.equal(uploads.length, 3);
+  assert.ok(uploads[0].id && uploads[1].revision);
+  assert.deepEqual(uploads[1], { ...uploads[0], replayed: true });
+  assert.notEqual(uploads[2].id, uploads[1].id);
+  assert.equal(uploads[2].expected, uploads[1].revision);
   assert.match(await editor.innerText(), /Second offline/u);
   await entry("Pair.md").click();
   await editor.getByRole("heading", { name: "Pair" }).waitFor();
@@ -197,6 +265,23 @@ try {
   await page.locator("pre").filter({ hasText: "# Pair" }).waitFor();
   assert.equal(await button("Replace this version with my draft").count(), 0);
   assert.match(await editor.innerText(), /before the drawing/u);
+  for (const [width, height] of [
+    [375, 240],
+    [320, 290],
+    [375, 320],
+    [820, 310],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(() => {
+      const box = document.querySelector(".web-page:not([hidden])")?.getBoundingClientRect();
+      const panel = document.querySelector(".web-comparison")?.getBoundingClientRect();
+      return box && panel && box.height >= 48 && box.bottom <= innerHeight && panel.height >= 40;
+    });
+    await editor.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.insertText("!");
+    assert.match(await editor.innerText(), /before the drawing!/u);
+  }
   await page.setViewportSize({ width: 375, height: 667 });
   const draft = page.locator(".web-drafts button").filter({ hasText: movePath });
   await draft.scrollIntoViewIfNeeded();
@@ -210,16 +295,17 @@ try {
   await draft.click();
   await page.getByText("The saved file is missing.", { exact: false }).waitFor();
   assert.match(await editor.innerText(), /before the move/u);
-  await page.setViewportSize({ width: 1280, height: 720 });
   const download = page.waitForEvent("download");
   await button("Export draft").click();
   assert.equal((await download).suggestedFilename(), movePath);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.route("**/auth/session", async (route) => {
     await allowed;
     await route.continue();
   });
   await button("Disconnect").click();
-  await page.locator("[inert] .ProseMirror").waitFor();
+  await button("Discard drafts").click();
+  await page.locator("[inert] .web-page:not([hidden]) .ProseMirror").waitFor();
   await page.keyboard.type("ignored");
   assert.doesNotMatch(await editor.innerText(), /ignored/u);
   release();

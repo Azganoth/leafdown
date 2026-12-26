@@ -1,6 +1,7 @@
 import type { ConnectedResponse, ConnectedTransport, HostingPermissions } from "@/features/storage";
 
 const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 const CSRF = "X-Leafdown-CSRF";
 const SESSION = "/auth/session";
@@ -106,7 +107,7 @@ export const desktopAccess = async (transport: ConnectedTransport, url: string) 
   return access;
 };
 
-const fetchHost = async (path: string, init: RequestInit) => {
+const fetchHost = async (path: string, init: RequestInit, remoteImage = false) => {
   const response = await fetch(path, {
     ...init,
     mode: "same-origin",
@@ -115,8 +116,11 @@ const fetchHost = async (path: string, init: RequestInit) => {
     redirect: "error",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  check(response.status);
-  if (Number(response.headers.get("content-length")) > MAX_BYTES)
+  if (!remoteImage) check(response.status);
+  if (
+    Number(response.headers.get("content-length")) >
+    (remoteImage ? MAX_REMOTE_IMAGE_BYTES : MAX_BYTES)
+  )
     throw new ConnectionError("large");
   return response;
 };
@@ -144,7 +148,7 @@ export const pairBrowser = async (token: string) => {
         kind === "session"
           ? SESSION
           : "/api/v1/" + access.root + "/" + kind + "?" + query.toString();
-      const reply = await fetchHost(target, { method, headers, body });
+      const reply = await fetchHost(target, { method, headers, body }, kind === "remote-images");
       return {
         status: reply.status,
         replayed: reply.headers.get("x-leafdown-replayed") === "true",

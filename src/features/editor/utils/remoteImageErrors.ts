@@ -3,6 +3,7 @@ import { t } from "@/lib/i18n";
 import { isTaggedPayload } from "@/lib/taggedPayload";
 
 const FETCH_REMOTE_IMAGE_ERROR_KINDS = [
+  "unsavedImage",
   "invalidTarget",
   "insecureScheme",
   "blockedDestination",
@@ -24,6 +25,8 @@ export const getRemoteImageErrorMessage = (error: unknown) => {
   }
 
   switch (error.kind) {
+    case "unsavedImage":
+      return t("editor.remoteImageError.unsavedImage");
     case "invalidTarget":
       return t("editor.remoteImageError.invalidTarget");
 

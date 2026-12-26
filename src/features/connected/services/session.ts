@@ -1,7 +1,8 @@
 import { createRef } from "react";
 
+import { browserSessions } from "@/features/browser";
 import type { MilkdownEditorBridge } from "@/features/editor";
-import type { ScanMarkdownFolderResult } from "@/features/storage";
+import { installStorage, type ScanMarkdownFolderResult } from "@/features/storage";
 
 import { encodeMarkdown } from "./markdown";
 import type { Remote } from "./offline";
@@ -132,13 +133,19 @@ export class ConnectedSession {
 
   async resume(connection: ConnectedFolder, folder: ScanMarkdownFolderResult) {
     if (!this.copy) throw new ConnectionError("scope");
-    if (this.copy.data.write && !connection.access.permissions.write)
+    if (this.copy.requiresWrite && !connection.access.permissions.write)
       throw new ConnectionError("denied");
     connection.restore(this.copy);
+    try {
+      await this.copy.listing(folder, connection.access.permissions.write);
+    } catch (error) {
+      await connection.transport.disconnect().catch(() => {});
+      throw error;
+    }
+    installStorage(connection.provider, connection.files, browserSessions);
     this.connection = connection;
     this.folder = folder;
     this.setState("online");
-    await this.copy.listing(this.folder);
     await this.sync();
     await this.revalidate();
   }
@@ -256,7 +263,7 @@ export class ConnectedSession {
       this.drafts.set(this.active.base.path, { ...this.active, initial: this.text() });
     }
     if (draft) {
-      this.active = { ...draft, key: ++this.key, heading };
+      this.active = { ...draft, key: draft.key || ++this.key, heading };
       this.drafts.delete(path);
       this.notify();
       await this.revalidate();

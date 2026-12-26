@@ -299,24 +299,23 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
               )}
             </>
           ) : root.write || root.organize ? (
-            PERMISSIONS.filter(
-              (key) => key === "read" || (key === "write" ? root.write : root.organize),
-            ).map((key) => (
-              <PreferenceSwitch
-                key={key}
-                checked={permissions[key]}
-                label={t(`access.${key}`)}
-                onCheckedChange={(value) => setPermissions({ ...permissions, [key]: value })}
-              />
-            ))
+            <>
+              <FieldDescription>{t("access.read")}</FieldDescription>
+              {PERMISSIONS.filter(
+                (key) => key !== "read" && (key === "write" ? root.write : root.organize),
+              ).map((key) => (
+                <PreferenceSwitch
+                  key={key}
+                  checked={permissions[key]}
+                  label={t(`access.${key}`)}
+                  onCheckedChange={(value) => setPermissions({ ...permissions, [key]: value })}
+                />
+              ))}
+            </>
           ) : (
             <FieldDescription>{t("access.readOnly")}</FieldDescription>
           )}
-          <Button
-            className="self-start"
-            disabled={!name.trim() || !Object.values(permissions).some(Boolean)}
-            onClick={() => void issue()}
-          >
+          <Button className="self-start" disabled={!name.trim()} onClick={() => void issue()}>
             {t("access.issue")}
           </Button>
         </fieldset>

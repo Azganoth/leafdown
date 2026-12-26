@@ -1,4 +1,11 @@
-import { ArrowLeftIcon, CloudIcon, CopyIcon, PanelLeftIcon, RefreshCwIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  CloudIcon,
+  CopyIcon,
+  FilePlus2Icon,
+  PanelLeftIcon,
+  RefreshCwIcon,
+} from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -85,7 +92,7 @@ export function ConnectedEditor({
   const layout = useBrowserLayout(!!current, !!desktop);
   const open = async (path: string, heading?: string) => {
     const opened = await session.run(() => session.open(path, heading));
-    if (opened || session.active?.base.path === path) layout.edit();
+    if (layout.browsing && (opened || session.active?.base.path === path)) layout.edit();
     return opened;
   };
   const refresh = () => void session.run(() => session.refresh());
@@ -193,15 +200,18 @@ export function ConnectedEditor({
             {t("connected.move")}
           </ContextMenuItem>
         )}
-        {safe && permissions.delete && !(current?.paired && current.path === path) && (
-          <ContextMenuItem
-            disabled={busy}
-            variant="destructive"
-            onClick={() => prepare("remove", path, directory)}
-          >
-            {t("connected.remove")}
-          </ContextMenuItem>
-        )}
+        {safe &&
+          permissions.delete &&
+          !connection.isPaired(path) &&
+          !(current?.paired && current.path === path) && (
+            <ContextMenuItem
+              disabled={busy}
+              variant="destructive"
+              onClick={() => prepare("remove", path, directory)}
+            >
+              {t("connected.remove")}
+            </ContextMenuItem>
+          )}
       </>
     );
   };
@@ -216,49 +226,58 @@ export function ConnectedEditor({
       data-browsing={layout.browsing}
       className="web-workspace flex h-dvh flex-col gap-2 bg-muted/40 p-2"
     >
-      <header className="flex flex-wrap items-center gap-2 px-2">
-        <CloudIcon className="size-5 text-primary" aria-hidden />
-        <strong className="truncate">{access.name}</strong>
-        <span className="mr-auto truncate text-sm text-muted-foreground select-all">
-          {transport.origin}
-        </span>
-        {!permissions.write && <span className="text-sm">{t("hosting.readOnly")}</span>}
-        <OfflineStatus desktop={desktop} snapshot={snapshot} session={session} />
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={busy || connectionState === "reauthenticate"}
-          onClick={refresh}
-        >
-          <RefreshCwIcon />
-          {t("access.refresh")}
-        </Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void disconnect()}>
-          {t("connected.disconnect")}
-        </Button>
-      </header>
-      {!pending && warning}
-      {!!drafts.size && (
-        <div className="web-drafts flex items-center gap-2 overflow-auto px-2 text-sm">
-          <span>{t(snapshot.pendingCount ? "connected.localDrafts" : "connected.drafts")}</span>
-          {Array.from(drafts.keys(), (path) => (
-            <Button
-              key={path}
-              size="sm"
-              variant={drafts.get(path)?.changed ? "outline" : "secondary"}
-              disabled={busy}
-              onClick={() => void open(path)}
-            >
-              <span className="web-draft-path" title={relative(path)}>
-                {relative(path)}
-              </span>
-              {drafts.get(path)?.changed && (
-                <span className="shrink-0 text-destructive">{t("connected.conflicted")}</span>
-              )}
-            </Button>
-          ))}
-        </div>
-      )}
+      <div className="web-status contents">
+        <header className="flex flex-wrap items-center gap-2 px-2">
+          <CloudIcon className="size-5 text-primary" aria-hidden />
+          <strong className="truncate">{access.name}</strong>
+          <span className="mr-auto truncate text-sm text-muted-foreground select-all">
+            {transport.origin}
+          </span>
+          {!permissions.write && <span className="text-sm">{t("hosting.readOnly")}</span>}
+          <OfflineStatus desktop={desktop} snapshot={snapshot} session={session} />
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy || connectionState === "reauthenticate"}
+            className="web-connection-action"
+            onClick={refresh}
+          >
+            <RefreshCwIcon />
+            {t("access.refresh")}
+          </Button>
+          <Button
+            className="web-connection-action"
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void disconnect()}
+          >
+            {t("connected.disconnect")}
+          </Button>
+        </header>
+        {!pending && warning}
+        {!!drafts.size && (
+          <div className="web-drafts flex items-center gap-2 overflow-auto px-2 text-sm">
+            <span>{t(snapshot.pendingCount ? "connected.localDrafts" : "connected.drafts")}</span>
+            {Array.from(drafts.keys(), (path) => (
+              <Button
+                key={path}
+                size="sm"
+                variant={drafts.get(path)?.changed ? "outline" : "secondary"}
+                disabled={busy}
+                onClick={() => void open(path)}
+              >
+                <span className="web-draft-path" title={relative(path)}>
+                  {relative(path)}
+                </span>
+                {drafts.get(path)?.changed && (
+                  <span className="shrink-0 text-destructive">{t("connected.conflicted")}</span>
+                )}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="web-panes flex min-h-0 flex-1 gap-2 max-sm:flex-col">
         <aside
           inert={layout.narrow && !layout.browsing}
@@ -352,7 +371,8 @@ export function ConnectedEditor({
                         size="sm"
                         onClick={() => prepare("copy", current.path, false)}
                       >
-                        {t("connected.copy")}
+                        <FilePlus2Icon className="web-copy-icon hidden" />
+                        <span className="web-copy-name">{t("connected.copy")}</span>
                       </Button>
                     )}
                     <Button size="sm" disabled={!canSave} onClick={save}>
@@ -362,7 +382,7 @@ export function ConnectedEditor({
                 )}
               </div>
               {changed && (
-                <section className="grid max-h-[40%] gap-2 overflow-auto border-b bg-muted p-3 text-sm">
+                <section className="web-comparison grid max-h-[40%] min-h-0 grid-cols-1 gap-2 overflow-auto border-b bg-muted p-3 text-sm">
                   <p role="alert">
                     {t(typeof changed === "string" ? `connected.${changed}` : "connected.conflict")}
                   </p>
@@ -372,7 +392,7 @@ export function ConnectedEditor({
                       variant="outline"
                       size="sm"
                       disabled={busy}
-                      className="justify-self-start"
+                      className="h-auto max-w-full justify-self-start [overflow-wrap:anywhere] whitespace-normal"
                       onClick={() => void session.run(() => session.exportImage(path))}
                     >
                       {t("connected.exportImage", { path: relative(path) })}
@@ -386,7 +406,7 @@ export function ConnectedEditor({
                       {online && permissions.write && !changed.paired && !current.paired && (
                         <Button
                           variant="outline"
-                          className="justify-self-start"
+                          className="h-auto max-w-full justify-self-start [overflow-wrap:anywhere] whitespace-normal"
                           size="sm"
                           disabled={busy}
                           onClick={() => void session.run(() => session.save(changed))}
@@ -398,21 +418,31 @@ export function ConnectedEditor({
                   )}
                 </section>
               )}
-              <div key={active.key} className="web-page min-h-0 flex-1 overflow-auto">
-                <MilkdownEditor
-                  ref={editor}
-                  readOnly={!permissions.write || current.paired}
-                  initialMarkdown={active.initial}
-                  documentPath={current.path}
-                  folderContextPath={root}
-                  onOpenMarkdownPath={open}
-                  onContentChanged={() => session.changed()}
-                  onReadMarkdownPath={async (path) =>
-                    drafts.get(path)?.initial ?? (await session.readDocument(path)).content
-                  }
-                  wikiCompletionPaths={articles}
-                />
-              </div>
+              {[active, ...Array.from(drafts.values()).filter((draft) => draft.key)].map(
+                (buffer) => (
+                  <div
+                    key={buffer.key}
+                    hidden={buffer !== active}
+                    className="web-page min-h-0 flex-1 overflow-auto"
+                  >
+                    <MilkdownEditor
+                      ref={buffer === active ? editor : undefined}
+                      readOnly={!permissions.write || buffer.base.paired}
+                      initialMarkdown={buffer.initial}
+                      documentPath={buffer.base.path}
+                      folderContextPath={root}
+                      onOpenMarkdownPath={open}
+                      onContentChanged={() => {
+                        if (session.active?.key === buffer.key) session.changed();
+                      }}
+                      onReadMarkdownPath={async (path) =>
+                        drafts.get(path)?.initial ?? (await session.readDocument(path)).content
+                      }
+                      wikiCompletionPaths={articles}
+                    />
+                  </div>
+                ),
+              )}
             </>
           ) : (
             <p className="m-auto max-w-sm p-6 text-center text-muted-foreground">

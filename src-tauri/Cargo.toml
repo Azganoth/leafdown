@@ -59,6 +59,7 @@ encoding_rs = "0.8.42"
 sha2 = "0.10.9"
 semver = "1.0.28"
 uuid = { version = "1.28.0", features = ["v4", "serde"] }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 
 [dev-dependencies]
 tower = { version = "0.5.3", features = ["util"] }

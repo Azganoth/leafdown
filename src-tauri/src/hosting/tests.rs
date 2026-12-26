@@ -169,6 +169,70 @@ fn one_listener_only_after_tray_and_shutdown_closes_connections() {
     assert!(TcpListener::bind(addr).is_ok());
 }
 
+#[tokio::test]
+async fn retry_after_host_restart_requires_a_new_grant_and_returns_the_durable_receipt() {
+    let dir = TestDirectory::new("host-restart");
+    let local = TestDirectory::new("persistent-receipts");
+    let file = dir.write_file("one.md");
+    let host = Hosting::default();
+    let admin = HostingSecurity::default();
+    let launch = || {
+        let status = host
+            .start_with(
+                &settings(&dir),
+                Root::new(dir.path.clone()).unwrap(),
+                ([127, 0, 0, 1], 0).into(),
+                Some(local.path("receipts")),
+                |address, roots| {
+                    admin
+                        .start(address, roots)
+                        .map_err(|_| HostError::Transport)
+                },
+                || Ok(()),
+            )
+            .unwrap();
+        TestClient {
+            url: status.url,
+            token: admin.test_credential(),
+            certificate: admin.test_certificate(),
+        }
+    };
+    let path = "documents?path=one.md";
+    let original = launch();
+    let http = trusted_client(&original.certificate);
+    let seen = request(&http, &original, Method::GET, path)
+        .send()
+        .await
+        .unwrap();
+    let id = uuid::Uuid::new_v4().to_string();
+    let update = |http: &Client, client: &TestClient| {
+        request(http, client, Method::PUT, path)
+            .header("x-leafdown-operation", &id)
+            .header(header::IF_MATCH, &seen.headers()[header::ETAG])
+            .body("after")
+    };
+    let response = update(&http, &original).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    host.shutdown();
+    let mut fresh = launch();
+    let http = trusted_client(&fresh.certificate);
+    let token = std::mem::replace(&mut fresh.token, original.token);
+    assert_eq!(
+        update(&http, &fresh).send().await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    fresh.token = token;
+    let retry = update(&http, &fresh).send().await.unwrap();
+    assert_eq!(retry.status(), StatusCode::NO_CONTENT);
+    assert_eq!(retry.headers()["x-leafdown-replayed"], "true");
+    assert_eq!(
+        retry.headers()[header::ETAG],
+        response.headers()[header::ETAG]
+    );
+    assert_eq!(fs::read(file).unwrap(), b"after");
+    host.shutdown();
+}
+
 #[test]
 fn authenticated_https_preserves_bytes_links_and_conditional_mutations() {
     let dir = TestDirectory::new("host-https");

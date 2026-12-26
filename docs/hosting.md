@@ -15,7 +15,7 @@ Every editor window shows the same service. Close the last window to keep hostin
 
 ## Connect and edit
 
-Choose **Grant access** under **Connected folder access**. Leave Read enabled. Use a separate grant for each client. Keep credentials out of URLs, logs, Markdown and command history.
+Choose **Grant access** under **Connected folder access**. Browser and Desktop grants include read access. Enable additional operations only as needed. Use a separate grant for each client. Keep credentials out of URLs, logs, Markdown and command history.
 
 - In a browser, open the displayed HTTPS origin and enter a **Browser** pairing code within ten minutes. The [session endpoint](./architecture.md#scoped-host-security) exchanges the single-use code for a secure cookie and an in-memory proof sent with every protected request. **Disconnect** clears the proof and requests sign-out. Reloading requires a fresh code. If sign-out fails or you abandon a session, revoke the grant on the host. Use a trusted DNS certificate for browser access. Never bypass a browser certificate warning.
 - On another Windows desktop, choose **Preferences > Files > Connect to another host**. Enter the full API address (`https://books.example.org:8443/api/v1/<root>`) and a **Desktop** access token. The connected window uses Windows certificate trust. For a same-machine loopback connection only, also copy the public Base64 DER certificate directly from the host's certificate details. Windows Credential Manager holds the token for that window. Disconnecting or closing the window removes the local credential. Revoke the grant on the host to invalidate the token.
@@ -23,13 +23,15 @@ Choose **Grant access** under **Connected folder access**. Leave Read enabled. U
 
 Open a document from the navigator and choose **Save**. Focus the window or choose **Refresh access** to see changes. Use the navigator's context menu to create, move, rename or permanently delete where permitted. Enter paths relative to the shared folder with forward slashes and a Markdown extension for files. A destination must be unused. Authored links stay unchanged. Batch transfers, automatic link edits and host shell actions are unavailable.
 
+Tap a document link on a touch screen or use **Ctrl** or **Command** while clicking it. For external HTTPS images, save the link first and choose **Load image**. The computer hosting the folder contacts the image server, which can see its network address. External images stay out of the offline copy.
+
 If another client saves first, compare the saved text above the editor with your draft. **Replace this version with my draft** checks the displayed revision again. **Save as new file** keeps both versions. Unsaved text lives only in this window. Use **Export draft** or **Copy Markdown** before closing if you cannot save.
 
 ### Work offline
 
 When connecting on a trusted device, select **Keep an offline copy on this device**. Give the copy a local name and a separate passphrase of at least 12 characters. The name appears on the connection screen. The passphrase stays local and cannot be reset. Open the documents and load the linked images you will need. Paired documents remain read-only.
 
-Choose **Save** after each edit you want to keep. Wait for **Saved on this device** or **Synced** before closing. Leafdown retries pending saves when the host returns. If the application has reloaded, choose the local name and **Open offline copy** with your passphrase. Opening the copy requires the application shell to be available. Select a pending draft above the navigator even if the host has moved or deleted it. **Reconnect** requires a new grant for the same origin and root, including write permission for a writable copy. A new port is a different origin.
+Choose **Save** after each edit you want to keep. Wait for **Saved on this device** or **Synced** before closing. Leafdown retries pending saves when the host returns. If the application has reloaded, choose the local name and **Open offline copy** with your passphrase. Opening the copy requires the application shell to be available. Select a pending draft above the navigator even if the host has moved or deleted it. **Reconnect** requires a new grant for the same origin and root, including write permission for a writable copy. Reconnecting with a writable grant also enables editing when you next unlock that copy offline. A new port is a different origin.
 
 For an image conflict, export the saved image and draft before choosing another file name. Moving or deleting entries and saving a new file require a connection. **Disconnect** leaves the offline copy encrypted on the device. Revoking access stops host requests but cannot retract local copies. Browser storage can be evicted or cleared. Export important drafts separately.
 
@@ -52,9 +54,10 @@ Append the route to the API address. Encode `path` and `destination` as query va
 | Request | Input and result |
 | --- | --- |
 | `GET /session` | Send a Desktop bearer token without browser headers to get the root ID, name, permissions and expiry. Browser clients use `/auth/session` at the origin instead. |
-| `GET /directories` | List the root. Supply `?path=chapters` to list a folder. Entries contain `path` and a `directory` boolean. |
+| `GET /directories` | List the root. Supply `?path=chapters` to list a folder. Entries contain `path` and a `directory` boolean. A file with a drawing companion also carries `paired: true`. |
 | `GET /documents?path=a.md` | Read the original bytes and a quoted strong `ETag`. |
 | `GET /assets?path=images/map.png` | Read a PNG, JPEG or WebP image up to 8 MiB. |
+| `POST /remote-images?path=a.md` | Send an explicitly approved HTTPS image destination as a UTF-8 body of up to 8 KiB. Requires read access. The host checks the saved image reference and returns up to 10 MiB of PNG, JPEG, GIF or WebP. A destination absent from the saved document returns 422. |
 | `PUT /directories?path=chapters` | Create a folder with `If-None-Match: *`. |
 | `PUT /documents?path=a.md` | Send raw Markdown bytes. Use `If-None-Match: *` for a new file or `If-Match` with the exact saved ETag to replace it. Success returns the new ETag. |
 | `POST /documents?path=a.md&destination=chapters/b.md` | Move or rename using the source ETag in `If-Match`. The destination must be free. Use `/directories` for folders. |
@@ -62,7 +65,7 @@ Append the route to the API address. Encode `path` and `destination` as query va
 
 Markdown is limited to 5 MiB in UTF-8 or BOM-marked UTF-16. Preserve the original encoding, byte order mark, line endings and authored links. A move leaves links unchanged. Any subsequent link edit requires an independently authorized conditional PUT. Changes affect saved files only. Unsaved tabs and host-side revision history stay private.
 
-Session responses advertise `offlineVersion: 1`. A queued update sends its UUID in `X-Leafdown-Operation` and, for loaded images, `X-Leafdown-Assets` containing Base64-encoded JSON pairs of relative path and unquoted SHA-256 digest (up to 32 pairs and 8 KiB encoded). A missing or changed image returns 409. Reusing the UUID with different input returns 412. An identical retry returns the recorded ETag and `X-Leafdown-Replayed: true`. Check the current revision before treating that receipt as current. Receipts remain in the host’s private application data outside the shared directory.
+Session responses advertise `offlineVersion: 1`. A queued update sends its UUID in `X-Leafdown-Operation` and, for loaded folder images still referenced by that edit, `X-Leafdown-Assets` containing Base64-encoded JSON pairs of relative path and unquoted SHA-256 digest (up to 32 pairs and 8 KiB encoded). A missing or changed image returns 409. Reusing the UUID with different input returns 412. An identical retry returns the recorded ETag and `X-Leafdown-Replayed: true`. Check the current revision before treating that receipt as current. Receipts remain in the host’s private application data outside the shared directory.
 
 Folder listings inspect up to 10,000 entries. The connected navigator loads up to 10,000 entries across the root. Only folders with a complete revision can move or be removed. The revision covers descendants, including hidden files, with a limit of 2,048 entries and 64 MiB of Markdown. Unsupported children, drawings or denied access prevent a complete directory revision. A document with a drawing companion returns `X-Leafdown-Drawing: paired`. It can move with its verified drawing but cannot be saved or deleted remotely. Document moves return the destination ETag. Moves create new entries and remove the originals in one transaction. Native filesystem metadata and retained desktop drafts do not follow a remote move.
 

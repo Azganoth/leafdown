@@ -61,6 +61,7 @@ export {
 export type { MarkdownReferenceContext } from "./utils/markdownReferences";
 export { prepareMarkdownFileLink, formatWikiFileLinks } from "./utils/fileLinkMarkdown";
 export {
+  readImageDestinations,
   readLinkDestinations,
   writeLinkDestination,
   type LinkDestination,

@@ -39,7 +39,7 @@ export function OfflineStatus({ desktop, session, snapshot }: Props) {
       )}
       {copy && needsAccess && (
         <>
-          <Button size="sm" disabled={busy} onClick={() => setPairing(true)}>
+          <Button size="sm" aria-haspopup="dialog" disabled={busy} onClick={() => setPairing(true)}>
             {t("connected.reconnect")}
           </Button>
           <Dialog open={pairing} onOpenChange={setPairing}>

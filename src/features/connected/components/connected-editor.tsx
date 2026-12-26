@@ -1,4 +1,4 @@
-import { CloudIcon, CopyIcon, RefreshCwIcon } from "lucide-react";
+import { ArrowLeftIcon, CloudIcon, CopyIcon, PanelLeftIcon, RefreshCwIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -19,6 +19,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useBrowserLayout } from "@/features/browser";
 import { MilkdownEditor } from "@/features/editor";
 import { ArticleNavigator, type NavigatorCopyActions } from "@/features/folder-context";
 import type { DesktopConnection, ScanMarkdownFolderResult } from "@/features/storage";
@@ -33,6 +34,7 @@ import { notifyWarning } from "@/lib/toast";
 
 import type { ConnectedFolder } from "../services/provider";
 import { ConnectedSession, type Action } from "../services/session";
+import { DestinationFolder } from "./destination-folder";
 import { OfflineStatus } from "./offline-status";
 
 const RETRY_INTERVAL_MS = 30_000;
@@ -80,7 +82,12 @@ export function ConnectedEditor({
   const changed = active?.changed;
   const current = active?.base;
   const canSave = active?.dirty && !changed && !busy && (online || !!connection.cache.copy);
-  const open = (path: string, heading?: string) => session.run(() => session.open(path, heading));
+  const layout = useBrowserLayout(!!current, !!desktop);
+  const open = async (path: string, heading?: string) => {
+    const opened = await session.run(() => session.open(path, heading));
+    if (opened || session.active?.base.path === path) layout.edit();
+    return opened;
+  };
   const refresh = () => void session.run(() => session.refresh());
   const save = () => void session.run(() => session.save());
   const discard = () =>
@@ -204,7 +211,11 @@ export function ConnectedEditor({
     </p>
   );
   return (
-    <div inert={disconnecting} className="flex h-dvh flex-col gap-2 bg-muted/40 p-2">
+    <div
+      inert={disconnecting}
+      data-browsing={layout.browsing}
+      className="web-workspace flex h-dvh flex-col gap-2 bg-muted/40 p-2"
+    >
       <header className="flex flex-wrap items-center gap-2 px-2">
         <CloudIcon className="size-5 text-primary" aria-hidden />
         <strong className="truncate">{access.name}</strong>
@@ -228,7 +239,7 @@ export function ConnectedEditor({
       </header>
       {!pending && warning}
       {!!drafts.size && (
-        <div className="flex items-center gap-2 overflow-auto px-2 text-sm">
+        <div className="web-drafts flex items-center gap-2 overflow-auto px-2 text-sm">
           <span>{t(snapshot.pendingCount ? "connected.localDrafts" : "connected.drafts")}</span>
           {Array.from(drafts.keys(), (path) => (
             <Button
@@ -238,16 +249,21 @@ export function ConnectedEditor({
               disabled={busy}
               onClick={() => void open(path)}
             >
-              {relative(path)}
+              <span className="web-draft-path" title={relative(path)}>
+                {relative(path)}
+              </span>
               {drafts.get(path)?.changed && (
-                <span className="text-destructive">{t("connected.conflicted")}</span>
+                <span className="shrink-0 text-destructive">{t("connected.conflicted")}</span>
               )}
             </Button>
           ))}
         </div>
       )}
-      <div className="flex min-h-0 flex-1 gap-2 max-sm:flex-col">
-        <aside className="flex w-64 flex-col gap-2 max-sm:h-52 max-sm:w-full">
+      <div className="web-panes flex min-h-0 flex-1 gap-2 max-sm:flex-col">
+        <aside
+          inert={layout.narrow && !layout.browsing}
+          className="flex w-64 flex-col gap-2 max-sm:h-52 max-sm:w-full"
+        >
           {online && permissions.write && (
             <div className="flex gap-2">
               <Button
@@ -268,7 +284,15 @@ export function ConnectedEditor({
               </Button>
             </div>
           )}
+          {layout.narrow && current && (
+            <Button variant="ghost" onClick={layout.edit}>
+              <ArrowLeftIcon />
+              {t("browser.back")}
+            </Button>
+          )}
           <ArticleNavigator
+            touchControls={layout.touchControls}
+            onReturnToArticle={layout.narrow ? layout.edit : undefined}
             actions={actions}
             entryMenu={entryMenu}
             folderContext={listing}
@@ -280,10 +304,23 @@ export function ConnectedEditor({
             ]}
           />
         </aside>
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card">
+        <main
+          inert={layout.narrow && layout.browsing}
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card"
+        >
           {active && current ? (
             <>
-              <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-sm">
+              <div className="web-tools flex flex-wrap items-center gap-2 border-b px-4 py-2 text-sm">
+                {layout.narrow && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t("shell.articleNavigator")}
+                    onClick={layout.browse}
+                  >
+                    <PanelLeftIcon />
+                  </Button>
+                )}
                 <span className="mr-auto truncate font-medium">{relative(current.path)}</span>
                 {active.dirty && <span>{t("connected.dirty")}</span>}
                 {active.queued && (
@@ -303,7 +340,7 @@ export function ConnectedEditor({
                     }}
                   >
                     <CopyIcon />
-                    {t("browser.copyMarkdown")}
+                    <span className="web-action-name">{t("browser.copyMarkdown")}</span>
                   </Button>
                 )}
                 {permissions.write && !current.paired && (
@@ -361,7 +398,7 @@ export function ConnectedEditor({
                   )}
                 </section>
               )}
-              <div key={active.key} className="min-h-0 flex-1 overflow-auto">
+              <div key={active.key} className="web-page min-h-0 flex-1 overflow-auto">
                 <MilkdownEditor
                   ref={editor}
                   readOnly={!permissions.write || current.paired}
@@ -403,23 +440,53 @@ export function ConnectedEditor({
               </DialogDescription>
             </DialogHeader>
             <form
-              className="grid gap-4"
+              className="grid min-w-0 grid-cols-1 gap-4"
               onSubmit={(event) => {
                 event.preventDefault();
-                void session.run(() => session.apply(destination));
+                void session
+                  .run(() => session.apply(destination))
+                  .then((applied) => {
+                    if (applied && (pending.action === "create" || pending.action === "copy"))
+                      layout.edit();
+                  });
               }}
             >
               {pending.action !== "remove" && (
-                <Input
-                  aria-label={t("connected.path")}
-                  required
-                  value={destination}
-                  disabled={busy}
-                  onChange={(event) => setDestination(event.currentTarget.value)}
-                />
+                <>
+                  {layout.touchControls && (
+                    <DestinationFolder
+                      connection={connection}
+                      folder={listing}
+                      pending={pending}
+                      value={destination}
+                      disabled={busy}
+                      onChange={setDestination}
+                    />
+                  )}
+                  <Input
+                    aria-label={t("connected.path")}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    required
+                    value={destination}
+                    disabled={busy}
+                    onChange={(event) => setDestination(event.currentTarget.value)}
+                  />
+                </>
               )}
               {warning}
               <DialogFooter>
+                {layout.touchControls && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => session.cancel()}
+                  >
+                    {t("browser.cancel")}
+                  </Button>
+                )}
                 <Button
                   type="submit"
                   variant={pending.action === "remove" ? "destructive" : "default"}

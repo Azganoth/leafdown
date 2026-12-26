@@ -87,6 +87,10 @@ Run `pnpm test:browser` with Google Chrome installed. The frontend CI job also r
 
 Run `pnpm test:connected` on Windows with Chrome to exercise the packaged browser against the embedded HTTPS service. This builds the web bundle, runs a temporary loopback host and checks a browser save, a conflicting native client update and recovery to a new file. The temporary Chrome instance trusts only the test key in addition to normal browser trust. See [Desktop hosting](./docs/hosting.md) for the private network setup.
 
+The connected smoke test also checks installation eligibility, cached startup, phone and tablet layouts, selection and touch moves. Set `LEAFDOWN_TEST_WEBKIT=1` with Playwright WebKit installed to run the touch steps in that engine. It uses a temporary context with certificate checks disabled for the isolated loopback fixture. Set `LEAFDOWN_TEST_OFFLINE=1` to exercise a disconnected mobile restart, unlock a pending draft and verify that reconnecting with a fresh grant saves it to the host. The standalone smoke test also exercises a worker upgrade.
+
+For physical verification, use the trusted private HTTPS address in [Desktop hosting](./docs/hosting.md#allow-another-device). On mobile Safari and Chromium, verify the certificate without exceptions, install and launch, pair, edit near the bottom with the software keyboard, move the caret and adjust native selection handles. Rotate the device. Select several entries, reach the last menu item, choose a destination and cancel. Confirm the selection and draft survive. Test an offline relaunch and a subsequent online update. Record devices and browser versions separately from emulation.
+
 ### Verification
 
 Verify a fresh development environment with:

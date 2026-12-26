@@ -4,10 +4,25 @@ import { createHash, X509Certificate } from "node:crypto";
 import { createInterface } from "node:readline";
 import { chromium } from "playwright-core";
 
+import { exerciseMobile } from "./mobileSmoke.js";
+
 const input = createInterface({ input: process.stdin });
 const lines = input[Symbol.asyncIterator]();
-const { origin, code, certificate }: { origin: string; code: string; certificate: string } =
-  JSON.parse((await lines.next()).value ?? "");
+const {
+  origin,
+  code,
+  movePath,
+  mobileCode,
+  mobileReconnectCode,
+  certificate,
+}: {
+  origin: string;
+  code: string;
+  movePath: string;
+  mobileCode: string;
+  mobileReconnectCode: string;
+  certificate: string;
+} = JSON.parse((await lines.next()).value ?? "");
 assert.equal(new URL(origin).hostname, "127.0.0.1");
 const leaf = new X509Certificate(Buffer.from(certificate, "base64"));
 const spki = createHash("sha256")
@@ -18,6 +33,7 @@ const browser = await chromium.launch({
   args: ["--ignore-certificate-errors-spki-list=" + spki],
 });
 try {
+  await exerciseMobile(spki, origin, mobileCode, mobileReconnectCode);
   const page = await browser.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -163,7 +179,7 @@ try {
   assert.match(await editor.innerText(), /Second offline/u);
   await entry("Pair.md").click();
   await editor.getByRole("heading", { name: "Pair" }).waitFor();
-  await entry("Move.md").click();
+  await entry(movePath).click();
   await editor.getByRole("heading", { name: "Move" }).waitFor();
   await page.context().setOffline(true);
   await page.getByText("Offline", { exact: true }).waitFor();
@@ -181,12 +197,23 @@ try {
   await page.locator("pre").filter({ hasText: "# Pair" }).waitFor();
   assert.equal(await button("Replace this version with my draft").count(), 0);
   assert.match(await editor.innerText(), /before the drawing/u);
-  await button("Move.md Conflict").click();
+  await page.setViewportSize({ width: 375, height: 667 });
+  const draft = page.locator(".web-drafts button").filter({ hasText: movePath });
+  await draft.scrollIntoViewIfNeeded();
+  assert.ok(
+    await draft.getByText("Conflict").evaluate((label) => {
+      const box = label.getBoundingClientRect();
+      const bounds = label.closest("button")!.getBoundingClientRect();
+      return box.left >= bounds.left && box.right <= bounds.right && box.right <= innerWidth;
+    }),
+  );
+  await draft.click();
   await page.getByText("The saved file is missing.", { exact: false }).waitFor();
   assert.match(await editor.innerText(), /before the move/u);
+  await page.setViewportSize({ width: 1280, height: 720 });
   const download = page.waitForEvent("download");
   await button("Export draft").click();
-  assert.equal((await download).suggestedFilename(), "Move.md");
+  assert.equal((await download).suggestedFilename(), movePath);
   await page.route("**/auth/session", async (route) => {
     await allowed;
     await route.continue();

@@ -36,7 +36,9 @@ fn embed_browser_build() {
                         .expect("browser path")
                         .to_string_lossy()
                         .replace('\\', "/");
-                    if name != "index.html" && !name.starts_with("assets/") {
+                    if !matches!(name.as_str(), "index.html" | "sw.js")
+                        && !name.starts_with("assets/")
+                    {
                         continue;
                     }
                     let absolute = path.canonicalize().expect("browser asset path");

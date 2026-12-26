@@ -148,6 +148,12 @@ The loopback adapter creates a new TLS 1.3 identity on each start. The certifica
 
 For another device, configure one private IPv4 address and an HTTPS DNS name. Before binding, verify the PEM chain against Windows trust for the name, check expiry and match the key to the leaf. Require TLS 1.3. For a private authority, transfer only its public root certificate through a trusted channel, compare its fingerprint with the issuer independently and install it in the intended device or browser trust store. Keep the signing key private. Confirm the client accepts the chain and exact host name without warnings before entering a credential. Fail startup if authenticated access, trusted TLS or root confinement cannot be established. No plaintext fallback or port forwarding is supported.
 
+### Browser application shell
+
+The production browser build emits a root-scoped worker and installation manifest. The worker installs the exact root HTML, entry scripts and static dependencies listed by the build as a versioned unit, without credentials or redirects. The host marks the HTML for connected startup before it reaches the cache. Both network and cached startup enter the same screen. Only exact same-origin GET URLs on the build list use this cache. Session, document, protected image and assistant requests always bypass it. Optional lazy modules may require connectivity.
+
+The previous worker stays active until its clients close. Activation removes obsolete Leafdown shell caches only. Document storage, authorization, replay and recovery remain owned by the connected session.
+
 ### Offline replay and recovery
 
 An offline copy belongs to the local passphrase holder, one HTTPS origin and one stable root. The connected client encrypts the folder manifest and individual document records in IndexedDB with a nonextractable AES-GCM key derived in memory from the passphrase and a random salt. Only the local alias and storage bookkeeping are public. A strict transaction compares the previous manifest version before replacing it and the affected records together. A stale window must reopen the copy. The shell, host credentials, pairing proof and encryption key stay outside these records. The offline provider can read saved content locally and has no usable network transport. Reconnect validates a new grant and its origin, root and write permission before replay.

@@ -596,7 +596,13 @@ async fn bundled_client_can_load_before_pairing_but_document_routes_require_acce
     );
     let mut headers = HeaderMap::new();
     headers.insert(header::HOST, HeaderValue::from_static(ADDRESS));
-    for url in ["/", "/assets/main.js"] {
+    for url in ["/", "/sw.js", "/assets/app.webmanifest", "/assets/main.js"] {
+        assert_eq!(
+            send(&router, Method::GET, url, HeaderMap::new())
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
         let response = send(&router, Method::GET, url, headers.clone()).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()[header::REFERRER_POLICY], "same-origin");

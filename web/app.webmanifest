@@ -1,0 +1,14 @@
+{
+  "name": "Leafdown",
+  "short_name": "Leafdown",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f5f6",
+  "theme_color": "#f5f5f6",
+  "icons": [
+    { "src": "leafdown-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "leafdown-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

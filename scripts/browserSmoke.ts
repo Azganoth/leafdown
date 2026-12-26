@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 
@@ -142,13 +143,66 @@ const exercise = async (page: Page, url: string) => {
   assert.deepEqual(errors, []);
 };
 
-const server = await preview({ mode: "browser", preview: { host: "127.0.0.1", port: 0 } });
+let upgrade = false;
+const server = await preview({
+  mode: "browser",
+  preview: { host: "127.0.0.1", port: 0 },
+  plugins: [
+    {
+      name: "test-shell-upgrade",
+      configurePreviewServer(host) {
+        host.middlewares.use((request, response, next) => {
+          if (!upgrade || request.url !== "/sw.js") return next();
+          response.setHeader("Content-Type", "text/javascript");
+          response.end(
+            readFileSync("dist-browser/sw.js", "utf8").replace(
+              'const version = "',
+              'const version = "next-',
+            ),
+          );
+        });
+      },
+    },
+  ],
+});
 try {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
     const page = await browser.newPage();
     console.log("Testing Leafdown in Chrome", browser.version());
-    await exercise(page, server.resolvedUrls!.local[0]);
+    const url = server.resolvedUrls!.local[0];
+    await exercise(page, url);
+    await page.reload();
+    await page.locator(".ProseMirror").waitFor();
+    await page.evaluate(async () => {
+      await caches.open("separate-cache");
+      if (!navigator.serviceWorker.controller) throw new Error("No active shell");
+    });
+    upgrade = true;
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      await registration.update();
+      const worker = registration.installing ?? registration.waiting;
+      if (!worker) throw new Error("Missing worker update");
+      if (worker.state === "installing")
+        await new Promise<void>((resolve) => {
+          worker.addEventListener("statechange", () => resolve(), { once: true });
+        });
+      if (worker.state !== "installed") throw new Error("Update did not wait");
+    });
+    await page.goto("about:blank");
+    await page.context().setOffline(true);
+    const cached = await page.goto(url);
+    assert.ok(cached?.fromServiceWorker());
+    await page.getByRole("heading", { name: "Welcome to Leafdown" }).waitFor();
+    const keys = await page.evaluate(() => caches.keys());
+    assert.ok(keys.includes("separate-cache"));
+    assert.deepEqual(
+      keys
+        .filter((key) => key.startsWith("leafdown-shell-"))
+        .map((key) => key.startsWith("leafdown-shell-next-")),
+      [true],
+    );
   } finally {
     await browser.close();
   }

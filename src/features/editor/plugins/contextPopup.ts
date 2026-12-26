@@ -100,6 +100,7 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
     let dismissed = false;
     // The pointer path opens on release, so the selection a drag builds must not open the popup.
     let pointerSelecting = false;
+    let touchSelection = false;
     let suppressPointerRelease = false;
     let pressedTableAxis: TableAxis | null = null;
     let tableScope:
@@ -229,7 +230,7 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
 
       // A keyboard request would move focus into the popup and end the gesture that opened it,
       // so this stays a pointer one. An edit that leaves a selection standing is not one made.
-      if (!documentChanged && !dismissed && !pointerSelecting) {
+      if (!documentChanged && !dismissed && !pointerSelecting && !touchSelection) {
         requestSelectionPopup(view, "pointer");
       }
     };
@@ -279,7 +280,7 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
               return;
             }
 
-            if (suppressPopup || controlDragging) {
+            if (suppressPopup || controlDragging || touchSelection) {
               dismissed = true;
               return;
             }
@@ -315,8 +316,13 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
       },
       props: {
         handleDOMEvents: {
+          pointerdown: (_view, event) => {
+            touchSelection = event.pointerType === "touch";
+            if (touchSelection) closePopup(options);
+            return false;
+          },
           contextmenu: (view, event) => {
-            if (!(event instanceof MouseEvent) || isEditablePopupTarget(event)) {
+            if (touchSelection || !(event instanceof MouseEvent) || isEditablePopupTarget(event)) {
               return false;
             }
 
@@ -339,6 +345,7 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
           },
         },
         handleKeyDown: (view, event) => {
+          if (!event.isComposing && event.key !== "Unidentified") touchSelection = false;
           // A keystroke means the drag is over, including one whose release the page never
           // received at all.
           pointerSelecting = false;

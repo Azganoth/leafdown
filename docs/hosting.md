@@ -37,6 +37,14 @@ Grants and paired sessions last up to 24 hours. **Revoke** ends one grant. Stopp
 
 Desktop packaging builds and embeds `dist-browser/`. For development, run `pnpm build:browser` before compiling Desktop and rebuild after browser changes. Without the bundle the home page returns 404 and the API still works. The separate [standalone preview](./specification.md#standalone-browser-preview) still edits examples. The host blocks embedded frames and has no routes for desktop commands, preferences or host administration.
 
+## Install Leafdown Web
+
+Open the trusted HTTPS address on the device. In Safari, choose **Share > Add to Home Screen** and enable **Open as Web App** if offered. In Chromium, choose **Install app** or **Add to Home screen** from the browser menu. You can also keep using the browser tab. Launch from the home screen before pairing, as the installed app may use separate storage.
+
+Use **Article navigator** to browse on a phone and **Back to document** to return to your draft. Tap **Select**, then tap rows to select several entries. Tap the count to inspect their paths. Use the menu at the end of a row for that entry's permitted actions. For **Move or rename**, choose **Destination folder** and check the relative path. Cancel to leave the draft and selection unchanged.
+
+The first successful online load caches the application shell for that origin when the browser permits it. Its availability depends on device storage. The shell cannot restore a session or save a document. Save your work before closing all Leafdown tabs and installed windows to let a downloaded update take effect. Reopen at the same address, including the port.
+
 ## Document API
 
 Append the route to the API address. Encode `path` and `destination` as query values. Paths use the spelling on disk and forward slashes relative to the selected folder. For a link from `chapters/one.md` to `../images/map.png`, request `assets?path=chapters/../images/map.png`. Omit fragments. The host rejects host paths and steps above the root, links, junctions, hard-linked files, staging files and default ignored directories.

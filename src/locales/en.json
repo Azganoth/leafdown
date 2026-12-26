@@ -1,6 +1,12 @@
 {
   "browser.temporary": "Example documents only. Reloading clears your edits.",
   "browser.copyMarkdown": "Copy Markdown",
+  "browser.back": "Back to document",
+  "browser.actions": "Actions for {name}",
+  "browser.selected": "{count, number} selected",
+  "browser.clear": "Clear selection",
+  "browser.destination": "Destination folder",
+  "browser.cancel": "Cancel",
   "fileSize.bytes": "{count, plural, one {{size} byte} other {{size} bytes}}",
   "fileSize.kilobytes": "{size} KB",
   "fileSize.megabytes": "{size} MB",

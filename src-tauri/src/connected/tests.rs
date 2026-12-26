@@ -215,7 +215,8 @@ async fn retry_keeps_the_committed_revision_and_rechecks_assets_and_drawings() {
 #[ignore = "requires the standalone build, Node and Chrome via pnpm test:connected"]
 fn connected_browser_smoke() {
     let dir = TestDirectory::new("connected-chrome");
-    dir.write_file_with_content("Move.md", "# Move\n");
+    let move_path = "Field notes and observations before the move.md";
+    dir.write_file_with_content(move_path, "# Move\n");
     dir.write_file_with_content("Pair.md", "# Pair\n");
     dir.write_file_with_content("Welcome.md", "# Welcome\n\n[Notes](sub/Notes.md)\n");
     dir.write_file_with_content(
@@ -240,11 +241,23 @@ fn connected_browser_smoke() {
         .unwrap();
     let mut input = process.stdin.take().unwrap();
     let mut output = BufReader::new(process.stdout.take().unwrap());
-    let setup = serde_json::json!({"origin":secure.origin(),"code":admin.test_token(Audience::Browser),"certificate":STANDARD.encode(admin.test_certificate())});
+    let setup = serde_json::json!({
+        "origin":secure.origin(),
+        "code":admin.test_token(Audience::Browser),
+        "movePath":move_path,
+        "mobileCode":admin.test_token(Audience::Browser),
+        "mobileReconnectCode":admin.test_token(Audience::Browser),
+        "certificate":STANDARD.encode(admin.test_certificate())
+    });
     writeln!(input, "{setup}").unwrap();
     let mut line = String::new();
     output.read_line(&mut line).unwrap();
     assert_eq!(line.trim(), "saved");
+    if std::env::var("LEAFDOWN_TEST_OFFLINE").as_deref() == Ok("1") {
+        let mobile = fs::read_to_string(dir.path("Welcome.md")).unwrap();
+        assert!(mobile.contains("keep me"));
+        assert!(mobile.contains("Last line"));
+    }
     tauri::async_runtime::block_on(async {
         let seen = client.send(get("documents", "sub/Notes.md")).await.unwrap();
         assert!(
@@ -269,13 +282,13 @@ fn connected_browser_smoke() {
     output.read_line(&mut line).unwrap();
     assert_eq!(line.trim(), "pending");
     tauri::async_runtime::block_on(async {
-        let doc = client.send(get("documents", "Move.md")).await.unwrap();
+        let doc = client.send(get("documents", move_path)).await.unwrap();
         let moved = client
             .send(Request {
                 method: "POST".into(),
                 destination: Some("Moved.md".into()),
                 revision: doc.revision,
-                ..get("documents", "Move.md")
+                ..get("documents", move_path)
             })
             .await
             .unwrap();
@@ -284,7 +297,7 @@ fn connected_browser_smoke() {
     dir.write_file_with_content("Pair.md.drawing.json",br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"Pair.md","frames":[],"objects":[],"assets":[]}"#);
     writeln!(input, "ready").unwrap();
     assert!(process.wait().unwrap().success());
-    assert!(!dir.path("Move.md").exists());
+    assert!(!dir.path(move_path).exists());
     assert_eq!(fs::read(dir.path("Moved.md")).unwrap(), b"# Move\n");
     assert_eq!(fs::read(dir.path("Pair.md")).unwrap(), b"# Pair\n");
     assert!(

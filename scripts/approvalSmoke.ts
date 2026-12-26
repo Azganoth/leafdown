@@ -54,7 +54,7 @@ const dismissApprovedRequest = async (page: Page) => {
 
 let address: string | undefined;
 try {
-  for (const stage of ["first", "changed", "return"]) {
+  for (const stage of ["first", "changed", "return", "wrong", "readOnly", "renewed", "revoked"]) {
     const { origin, certificate }: { origin: string; certificate: string } = JSON.parse(
       (await lines.next()).value ?? "",
     );
@@ -131,7 +131,7 @@ try {
         await button(page, "Save").tap();
         await page.getByText("1 pending save").waitFor();
         assert.equal(api.includes("PUT"), false);
-      } else {
+      } else if (stage === "changed" || stage === "return") {
         await button(page, "Travel").tap();
         await page.getByLabel("Offline passphrase").fill(passphrase);
         await button(page, "Open offline copy").tap();
@@ -155,6 +155,94 @@ try {
           await page.reload();
           await button(page, "Request access").waitFor();
           assert.equal(await page.getByRole("treeitem").count(), 0);
+          assert.equal(await button(page, "Use remembered access").count(), 0);
+          await page.getByLabel(/Ask Desktop to remember/u).check();
+          await page.getByLabel("Keep an offline copy on this device").check();
+          await page.getByLabel("Local name").fill("Personal");
+          await page.getByLabel("Offline passphrase").fill(passphrase);
+          decide(await request(page));
+          await page.getByRole("treeitem", { name: "Book.md" }).tap();
+          await editor.getByText(/Pending marker/u).waitFor();
+          await page.reload();
+          await button(page, "Use remembered access").waitFor();
+          await page.getByLabel(/Ask Desktop to remember/u).check();
+          await page.getByLabel("Keep an offline copy on this device").check();
+          await page.getByLabel("Local name").fill("New copy");
+          await page.getByLabel("Offline passphrase").fill(passphrase);
+          await page.getByLabel("Offline passphrase").press("Enter");
+          await page.locator("output").waitFor();
+          await button(page, "Cancel request").tap();
+          await page.getByLabel("Local name").fill("Personal");
+          await page.getByLabel("Offline passphrase").fill(passphrase);
+          const rolledBack = page.waitForResponse(
+            (r) => r.url().endsWith("/auth/devices") && r.status() === 204,
+          );
+          decide(await request(page));
+          await page.getByRole("alert").filter({ hasText: "already in use" }).waitFor();
+          await rolledBack;
+          await page.reload();
+          await button(page, "Use remembered access").waitFor();
+          assert.equal(await button(page, "Use remembered access").count(), 1);
+          await button(page, "Use remembered access").tap();
+          await page.getByRole("treeitem", { name: "Book.md" }).waitFor();
+          await page.reload();
+          await button(page, "Personal").tap();
+          await page.getByLabel("Offline passphrase").fill(passphrase);
+          await button(page, "Open offline copy").tap();
+          await page.getByRole("treeitem", { name: "Book.md" }).tap();
+          await editor.getByText(/Pending marker/u).tap();
+          await page.keyboard.press("End");
+          await page.keyboard.insertText(" Remembered marker");
+          await button(page, "Save").tap();
+          await page.getByText("1 pending save").waitFor();
+          assert.equal(api.filter((method) => method === "PUT").length, 1);
+        }
+      } else {
+        const revoked = stage === "revoked";
+        const marker = revoked ? /Revoked marker/u : /Remembered marker/u;
+        await button(page, revoked ? "Lost" : "Personal").tap();
+        await page.getByLabel("Offline passphrase").fill(passphrase);
+        await button(page, "Open offline copy").tap();
+        await button(page, "Book.md").tap();
+        await editor.getByText(marker).waitFor();
+        await button(page, "Reconnect").tap();
+        await button(page, "Use remembered access").tap();
+        if (stage !== "renewed") {
+          await page
+            .getByRole("alert")
+            .filter({ hasText: "Could not verify remembered access" })
+            .waitFor();
+          assert.deepEqual(api, []);
+          assert.match(await editor.innerText(), marker);
+          await page.getByText("1 pending save").waitFor();
+        } else {
+          await page.getByText("Synced", { exact: true }).waitFor();
+          assert.equal(await page.getByText(/pending save/u).count(), 0);
+          assert.equal(api.filter((method) => method === "PUT").length, 1);
+          await page.reload();
+          const forgotten = page.waitForResponse(
+            (r) => r.url().endsWith("/auth/devices") && r.status() === 204,
+          );
+          await button(page, "Forget this browser").tap();
+          await forgotten;
+          await button(page, "Use remembered access").waitFor({ state: "detached" });
+          await page.reload();
+          await button(page, "Personal").waitFor();
+          assert.equal(await button(page, "Use remembered access").count(), 0);
+          await page.getByLabel(/Ask Desktop to remember/u).check();
+          await page.getByLabel("Keep an offline copy on this device").check();
+          await page.getByLabel("Local name").fill("Lost");
+          await page.getByLabel("Offline passphrase").fill(passphrase);
+          decide(await request(page));
+          await page.getByRole("treeitem", { name: "Book.md" }).tap();
+          await editor.getByText(/Remembered marker/u).tap();
+          await context.setOffline(true);
+          await page.getByText("Offline", { exact: true }).waitFor();
+          await page.keyboard.press("End");
+          await page.keyboard.insertText(" Revoked marker");
+          await button(page, "Save").tap();
+          await page.getByText("1 pending save").waitFor();
+          assert.equal(api.filter((method) => method === "PUT").length, 1);
         }
       }
     } finally {

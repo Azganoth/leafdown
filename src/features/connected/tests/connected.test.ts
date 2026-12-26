@@ -730,6 +730,27 @@ describe("offline downloads", () => {
 });
 
 describe("offline connected documents", () => {
+  it("binds a pending save to its original enrollment even at the same origin and root", async () => {
+    const device = {
+      id: "first",
+      name: "Tablet",
+      expiresAt: access.expiresAt,
+      installation: "key",
+    };
+    const { copy, stored, restart, renew, writes } = await offlineSetup({ ...access, device });
+    await copy.enqueue(stored().documents[path].base, "pending");
+    const next = await restart();
+    expect(
+      await renew(next, { ...access, renewed: true, device: { ...device, id: "second" } }),
+    ).toBe(false);
+    expect(next.failure).toBe("scope");
+    expect(writes()).toHaveLength(0);
+    expect(stored().documents[path].edits[0].content).toBe("pending");
+    expect(await renew(next, { ...access, renewed: true, device })).toBe(true);
+    expect(writes()).toHaveLength(1);
+    expect(stored().documents[path].edits).toHaveLength(0);
+  });
+
   it("unlocks an encrypted copy without credentials, fails closed in another tab and never replaces a saved queue", async () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     const { folder, connected } = await setup();
@@ -988,7 +1009,7 @@ describe("offline connected documents", () => {
     await edit("first");
     expect(session.connectionState).toBe("reauthenticate");
     expect(stored().documents[path].edits).toHaveLength(1);
-    expect(() => copy.check("https://other.test", access.root)).toThrow("scope");
+    expect(() => copy.check("https://other.test", access)).toThrow("scope");
     const next = await restart();
     expect(await renew(next, { ...access, root: "other" })).toBe(false);
     expect(

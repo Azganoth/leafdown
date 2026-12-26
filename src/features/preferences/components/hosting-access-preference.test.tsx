@@ -11,6 +11,7 @@ import { HostingAccessPreference } from "./hosting-access-preference";
 const fixture = (writable = true) => {
   const current: HostingAccessSummary = {
     host: "active-host",
+    easyConfiguration: null,
     origin: "https://127.0.0.1:4444",
     roots: [{ id: "books-id", name: "Books", write: writable, organize: writable }],
     certificateExpiresAt: 4102444800,
@@ -20,6 +21,8 @@ const fixture = (writable = true) => {
     certificate: "cert",
   };
   const access = {
+    devices: vi.fn<HostingAccess["devices"]>(async () => []),
+    revokeDevice: vi.fn<HostingAccess["revokeDevice"]>(async () => {}),
     updatePairing: vi.fn<HostingAccess["updatePairing"]>(async () => {}),
     summary: vi.fn<HostingAccess["summary"]>(async () => current),
     grant: vi.fn(async (request: GrantRequest) => {
@@ -41,6 +44,106 @@ const fixture = (writable = true) => {
 };
 
 describe("connected folder access", () => {
+  it("requires a personal browser request, a separate opt-in and a device name", async () => {
+    const { access, current } = fixture();
+    current.pairing = {
+      id: "window",
+      root: "books-id",
+      expiresAt: 4102444800,
+      requests: [{ id: "request", comparison: "001122", approved: null, canRemember: true }],
+    };
+    const { user } = renderWithUser(<HostingAccessPreference access={access} />);
+    const remember = await screen.findByRole("switch", {
+      name: "Remember this device for 30 days",
+    });
+    expect(remember).not.toBeChecked();
+    const approve = screen.getByRole("button", { name: "Approve 001122" });
+    expect(approve).toBeEnabled();
+    await user.click(remember);
+    expect(approve).toBeDisabled();
+    await user.type(screen.getByLabelText("Device name"), "Personal tablet");
+    await user.click(approve);
+    expect(access.updatePairing).toHaveBeenCalledWith("active-host", {
+      kind: "remember",
+      request: "request",
+      name: "Personal tablet",
+      permissions: { read: true, write: false, moveEntries: false, delete: false },
+    });
+  });
+
+  it("shows remembered permissions and revokes the lost device with hosting off", async () => {
+    const { access } = fixture();
+    access.summary.mockResolvedValue(null);
+    access.devices.mockResolvedValue([
+      {
+        id: "device",
+        name: "Tablet",
+        folder: "Books",
+        root: "books-id",
+        easyConfiguration: null,
+        origin: "https://books.example.org",
+        expiresAt: 4102444800,
+        permissions: { read: true, write: false, moveEntries: false, delete: false },
+      },
+    ]);
+    const { user } = renderWithUser(<HostingAccessPreference access={access} />);
+    expect(await screen.findByText("Tablet")).toBeVisible();
+    expect(screen.getByText("Books")).toBeVisible();
+    expect(screen.getByText("Read documents, folders and images")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open browser pairing" })).toBeNull();
+    access.revokeDevice.mockRejectedValueOnce(new Error("unavailable"));
+    await user.click(screen.getByRole("button", { name: "Revoke device Tablet" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("It may still reconnect");
+    access.devices.mockResolvedValue([]);
+    await user.click(screen.getByRole("button", { name: "Revoke device Tablet" }));
+    expect(access.revokeDevice).toHaveBeenCalledWith("device");
+    expect(access.revoke).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText("Tablet")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("ends only the browser session and leaves the device and assistant settings intact", async () => {
+    const { access, current } = fixture();
+    current.easyConfiguration = "easy-id";
+    current.origin = "https://books.example.org:8443";
+    const permissions = { read: true, write: false, moveEntries: false, delete: false };
+    const request = { host: current.host, root: "books-id", permissions };
+    const session = { pairing: false, expiresAt: 4102444800 };
+    current.grants = [
+      {
+        ...session,
+        id: "browser",
+        device: "device",
+        request: { ...request, client: "browser", name: "Tablet" },
+      },
+      { ...session, id: "assistant", request: { ...request, client: "assistant", name: "Notes" } },
+    ];
+    access.devices.mockResolvedValue([
+      {
+        id: "device",
+        name: "Tablet",
+        folder: "Books",
+        root: request.root,
+        easyConfiguration: current.easyConfiguration,
+        origin: current.origin,
+        expiresAt: session.expiresAt,
+        permissions,
+      },
+    ]);
+    const { user } = renderWithUser(<HostingAccessPreference access={access} />);
+    await user.click(await screen.findByText("Assistant connection settings"));
+    await user.click(screen.getByRole("button", { name: "End session for Tablet" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "End session for Tablet" })).toBeNull(),
+    );
+    expect(access.revoke).toHaveBeenCalledWith("browser");
+    expect(access.revokeDevice).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Revoke device Tablet" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Revoke access for Notes" })).toBeVisible();
+    expect(screen.getByText("https://books.example.org:8443/mcp/books-id")).toBeVisible();
+    expect(screen.queryByText("OAuth client secret")).toBeNull();
+  });
+
   it("shares only the address and approves the matching request with its own permissions", async () => {
     const { access, current } = fixture();
     current.origin = "https://books.example.org:8443";

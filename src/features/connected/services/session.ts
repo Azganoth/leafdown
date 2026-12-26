@@ -148,7 +148,7 @@ export class ConnectedSession {
       throw new ConnectionError("denied");
     connection.restore(this.copy);
     try {
-      await this.copy.listing(folder, connection.access.permissions.write);
+      await this.copy.reconnect(folder, connection.access);
     } catch (error) {
       await connection.transport.disconnect().catch(() => {});
       throw error;

@@ -17,6 +17,7 @@ export interface GrantRequest {
 
 export interface HostingGrant {
   id: string;
+  device?: string | null;
   request: GrantRequest;
   pairing: boolean;
   expiresAt: number;
@@ -26,9 +27,12 @@ export type PairingAction =
   | { kind: "open"; root: string }
   | { kind: "close"; window: string }
   | { kind: "approve"; request: string; permissions: HostingPermissions }
+  | { kind: "remember"; request: string; permissions: HostingPermissions; name: string }
   | { kind: "deny"; request: string };
 
 export interface BrowserRequest {
+  canRemember?: boolean;
+  name?: string;
   id: string;
   comparison: string;
   approved: HostingPermissions | null;
@@ -36,6 +40,7 @@ export interface BrowserRequest {
 
 export interface HostingAccessSummary {
   host: string;
+  easyConfiguration: string | null;
   origin: string;
   fingerprint: string;
   certificate: string;
@@ -50,7 +55,20 @@ export interface IssuedGrant {
   credential: string;
 }
 
+export interface RememberedDevice {
+  id: string;
+  name: string;
+  origin: string;
+  easyConfiguration: string | null;
+  root: string;
+  folder: string;
+  permissions: HostingPermissions;
+  expiresAt: number;
+}
+
 export interface HostingAccess {
+  devices(): Promise<RememberedDevice[]>;
+  revokeDevice(id: string): Promise<void>;
   summary(): Promise<HostingAccessSummary | null>;
   updatePairing(host: string, action: PairingAction): Promise<void>;
   grant(request: GrantRequest): Promise<IssuedGrant>;

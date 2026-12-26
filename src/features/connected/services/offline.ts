@@ -30,6 +30,7 @@ export interface CachedDocument {
 }
 
 export interface OfflineData {
+  deviceId?: string;
   origin: string;
   root: string;
   name: string;
@@ -48,13 +49,14 @@ interface Storage {
 
 export const offlineData = (
   origin: string,
-  { root, name, permissions }: Access,
+  { root, name, permissions, device }: Access,
   folder: ScanMarkdownFolderResult,
 ): OfflineData => ({
   origin,
   root,
   name,
   write: permissions.write,
+  deviceId: device?.id,
   folder,
   sequence: 0,
   documents: {},
@@ -100,8 +102,21 @@ export class OfflineCopy {
     return this.storage.persistent;
   }
 
-  check(origin: string, root: string) {
-    if (origin !== this.data.origin || root !== this.data.root) throw new ConnectionError("scope");
+  check(origin: string, { root, renewed, device }: Access) {
+    if (
+      origin !== this.data.origin ||
+      root !== this.data.root ||
+      (renewed && (!device || device.id !== this.data.deviceId))
+    )
+      throw new ConnectionError("scope");
+  }
+
+  reconnect(folder: ScanMarkdownFolderResult, access: Access) {
+    return this.update((next) => {
+      next.folder = folder;
+      next.write = access.permissions.write;
+      next.deviceId = access.device?.id;
+    });
   }
 
   private update(change: (next: OfflineData) => void) {
@@ -264,7 +279,7 @@ export class OfflineCopy {
   }
 
   async replay(connection: ConnectedFolder, progress: () => void) {
-    this.check(connection.transport.origin, connection.access.root);
+    this.check(connection.transport.origin, connection.access);
     if (!connection.access.permissions.write) throw new ConnectionError("denied");
     const work = Object.values(this.data.documents)
       .flatMap((doc) => doc.edits.map((edit) => ({ path: doc.base.path, order: edit.order })))

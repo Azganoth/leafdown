@@ -1,4 +1,16 @@
 import type { ConnectedResponse, ConnectedTransport, HostingPermissions } from "@/features/storage";
+import { encodeBase64 } from "@/lib/base64";
+
+import {
+  answerChallenge,
+  createBrowserKey,
+  loadBrowser,
+  removeBrowser,
+  saveBrowser,
+  sign,
+  validReceipt,
+  type Receipt,
+} from "./rememberedBrowser";
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_REMOTE_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -9,6 +21,8 @@ const REQUESTS = "/auth/requests";
 const POLL_INTERVAL_MS = 1500;
 
 export interface Access {
+  device?: Receipt | null;
+  renewed?: boolean;
   offlineVersion?: number;
   root: string;
   name: string;
@@ -21,6 +35,9 @@ export class ConnectionError extends Error {
   constructor(
     readonly reason:
       | "expired"
+      | "device"
+      | "remember"
+      | "forget"
       | "pairingClosed"
       | "requestEnded"
       | "denied"
@@ -121,6 +138,12 @@ const fetchHost = async (path: string, init: RequestInit, remoteImage = false) =
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (path === REQUESTS) {
+    if (
+      response.status === 503 &&
+      init.method === "PUT" &&
+      new Headers(init.headers).has("X-Leafdown-Signature")
+    )
+      throw new ConnectionError("remember");
     if (response.status === 429 || response.status === 403)
       throw new ConnectionError("pairingClosed");
     if (response.status === 401) throw new ConnectionError("requestEnded");
@@ -157,9 +180,22 @@ const waitForPoll = (signal: AbortSignal) =>
 export const requestBrowserAccess = async (
   signal: AbortSignal,
   show: (comparison: string) => void,
+  remember = false,
 ) => {
   if (location.protocol !== "https:") throw new ConnectionError("invalid");
-  const response = await fetchHost(REQUESTS, { method: "POST", headers: { [CSRF]: "request" } });
+  const key = remember
+    ? await createBrowserKey().catch(() => {
+        throw new ConnectionError("remember");
+      })
+    : undefined;
+  signal.throwIfAborted();
+  const response = await fetchHost(REQUESTS, {
+    method: "POST",
+    headers: {
+      [CSRF]: "request",
+      ...(key && { "X-Leafdown-Public-Key": key.publicKey }),
+    },
+  });
   const { token, comparison } = await response.json();
   if (
     typeof token !== "string" ||
@@ -169,7 +205,7 @@ export const requestBrowserAccess = async (
   ) {
     throw new ConnectionError("invalid");
   }
-  const headers = { [CSRF]: "request", Authorization: "Bearer " + token };
+  const headers: Record<string, string> = { [CSRF]: "request", Authorization: "Bearer " + token };
   const cancel = () => {
     void fetchHost(REQUESTS, { method: "DELETE", headers, keepalive: true }).catch(() => {});
   };
@@ -180,11 +216,45 @@ export const requestBrowserAccess = async (
   signal.addEventListener("abort", cancel);
   try {
     show(comparison);
+    if (key)
+      headers["X-Leafdown-Signature"] = await sign(key.privateKey, "Leafdown enroll v1\n" + token);
     while (true) {
       await waitForPoll(signal);
       signal.throwIfAborted();
       const result = await fetchHost(REQUESTS, { method: "PUT", headers });
-      if (result.status !== 202) return await browserSession(result);
+      if (result.status !== 202) {
+        const session = await browserSession(result);
+        const { device, permissions, name, root } = session.access;
+        if (device) {
+          try {
+            if (!key || signal.aborted || !validReceipt(device))
+              throw new ConnectionError("remember");
+            await saveBrowser({
+              id: device.id,
+              name: device.name,
+              installation: device.installation,
+              expiresAt: device.expiresAt,
+              privateKey: key.privateKey,
+              origin: location.origin,
+              root,
+              folder: name,
+              permissions,
+            });
+            if (signal.aborted) {
+              await removeBrowser(device.id);
+              signal.throwIfAborted();
+            }
+          } catch {
+            await Promise.allSettled([
+              session.transport.disconnect(),
+              key && revokeBrowser(key.privateKey, device.id),
+            ]);
+            signal.throwIfAborted();
+            throw new ConnectionError("remember");
+          }
+        }
+        return session;
+      }
       signal.throwIfAborted();
     }
   } catch (error) {
@@ -192,6 +262,60 @@ export const requestBrowserAccess = async (
     throw error;
   } finally {
     signal.removeEventListener("abort", cancel);
+  }
+};
+
+const deviceRequest = (body: object) =>
+  fetchHost("/auth/devices", {
+    method: "POST",
+    headers: { [CSRF]: "device", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+const revokeBrowser = async (key: CryptoKey, id: string) =>
+  deviceRequest({ kind: "forget", id, signature: await sign(key, "Leafdown forget v1\n" + id) });
+
+export const forgetBrowser = async (id: string) => {
+  const item = await loadBrowser(id).catch(() => undefined);
+  await removeBrowser(id).catch(() => {
+    throw new ConnectionError("forget");
+  });
+  if (!item) return false;
+  return revokeBrowser(item.privateKey, id).then(
+    (result) => result.status === 204,
+    () => false,
+  );
+};
+
+export const renewBrowser = async (id: string) => {
+  try {
+    if (location.protocol !== "https:") throw new ConnectionError("device");
+    const item = await loadBrowser(id);
+    if (!validReceipt(item)) throw new ConnectionError("device");
+    const nonce = encodeBase64(crypto.getRandomValues(new Uint8Array(32)));
+    const response = await deviceRequest({ kind: "challenge", id, nonce });
+    const proof = await answerChallenge(item, nonce, await response.json());
+    const session = await browserSession(await deviceRequest(proof));
+    const { device, root, permissions, expiresAt } = session.access;
+    if (
+      !device ||
+      device.id !== item.id ||
+      device.installation !== item.installation ||
+      device.expiresAt !== item.expiresAt ||
+      expiresAt > item.expiresAt ||
+      root !== item.root ||
+      permissions.read !== item.permissions.read ||
+      permissions.write !== item.permissions.write ||
+      permissions.moveEntries !== item.permissions.moveEntries ||
+      permissions.delete !== item.permissions.delete
+    ) {
+      await session.transport.disconnect().catch(() => {});
+      throw new ConnectionError("device");
+    }
+    session.access.renewed = true;
+    return session;
+  } catch {
+    throw new ConnectionError("device");
   }
 };
 

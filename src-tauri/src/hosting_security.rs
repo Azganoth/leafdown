@@ -18,6 +18,7 @@ use crate::hosting::contract::{Access, Operation, Security, SecurityError};
 mod assistant;
 pub(crate) use assistant::AssistantAccess;
 mod browser;
+pub(crate) mod devices;
 mod pairing;
 pub(crate) use pairing::PairingAction;
 mod remote;
@@ -47,7 +48,7 @@ pub(crate) enum Client {
     Assistant,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Permissions {
     read: bool,
@@ -85,6 +86,7 @@ pub(crate) struct GrantRequest {
 #[serde(rename_all = "camelCase")]
 struct Grant {
     id: Uuid,
+    device: Option<Uuid>,
     request: GrantRequest,
     pairing: bool,
     expires_at: u64,
@@ -163,10 +165,11 @@ struct ActiveHost {
     grants: HashMap<[u8; 32], Grant>,
     pairing: Option<pairing::Window>,
     tokens: HashMap<[u8; 32], assistant::Token>,
+    challenges: devices::Challenges,
 }
 
 #[derive(Default, Clone)]
-pub(crate) struct HostingSecurity(Arc<Mutex<Option<ActiveHost>>>);
+pub(crate) struct HostingSecurity(Arc<Mutex<Option<ActiveHost>>>, Arc<devices::Store>);
 
 pub(crate) struct SecureHost {
     tls: TlsAcceptor,
@@ -249,6 +252,7 @@ impl HostingSecurity {
             grants: HashMap::new(),
             pairing: None,
             tokens: HashMap::new(),
+            challenges: devices::Challenges::default(),
         });
         Ok(SecureHost {
             tls,
@@ -317,6 +321,7 @@ impl HostingSecurity {
         };
         let grant = Grant {
             id: Uuid::new_v4(),
+            device: None,
             request,
             pairing,
             deadline: Instant::now() + lifetime,

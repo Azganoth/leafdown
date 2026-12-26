@@ -12,6 +12,7 @@ import type {
   HostingPermissions,
   IssuedGrant,
   PairingAction,
+  RememberedDevice,
 } from "@/features/storage";
 import { useLocalization, type MessageId } from "@/lib/i18n";
 
@@ -43,7 +44,11 @@ const grantFailure = (error: unknown): MessageId => {
 };
 
 export function HostingAccessPreference({ access }: { access: HostingAccess }) {
-  const { t, locale } = useLocalization();
+  const { t, locale, formatList } = useLocalization();
+  const [devices, setDevices] = useState<RememberedDevice[]>([]);
+  const [deviceFailure, setDeviceFailure] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+  const [revokeFailed, setRevokeFailed] = useState(false);
   const [summary, setSummary] = useState<HostingAccessSummary | null>(null);
   const [failed, setFailed] = useState(false);
   const [expired, setExpired] = useState(false);
@@ -52,8 +57,13 @@ export function HostingAccessPreference({ access }: { access: HostingAccess }) {
   const refresh = async () => {
     const request = ++requests.current.generation;
     try {
-      const current = await access.summary();
+      const [current, remembered] = await Promise.all([
+        access.summary(),
+        access.devices().catch(() => null),
+      ]);
       if (request === requests.current.generation) {
+        setDeviceFailure(!remembered);
+        if (remembered) setDevices(remembered);
         setSummary(current);
         setExpired(!!current && current.certificateExpiresAt * 1000 <= Date.now());
         setFailed(false);
@@ -102,7 +112,20 @@ export function HostingAccessPreference({ access }: { access: HostingAccess }) {
     return () => window.clearInterval(timer);
   }, [host, expired, refreshInterval]);
 
-  if (!summary && !failed) return null;
+  const revokeDevice = async (id: string) => {
+    setRevoking(true);
+    setRevokeFailed(false);
+    try {
+      await access.revokeDevice(id);
+    } catch {
+      setRevokeFailed(true);
+    } finally {
+      await refresh();
+      setRevoking(false);
+    }
+  };
+
+  if (!summary && !failed && !devices.length && !deviceFailure) return null;
   return (
     <section className="flex flex-col gap-3 border-t pt-4" aria-label={t("access.title")}>
       <div className="flex items-center justify-between gap-3">
@@ -112,6 +135,45 @@ export function HostingAccessPreference({ access }: { access: HostingAccess }) {
         </Button>
       </div>
       {failed && <p role="alert">{t("access.failed")}</p>}
+      {deviceFailure && <p role="alert">{t("access.devicesFailed")}</p>}
+      {revokeFailed && <p role="alert">{t("access.revokeDeviceFailed")}</p>}
+      {!!devices.length && (
+        <div className="grid gap-3">
+          <FieldTitle>{t("access.devices")}</FieldTitle>
+          <FieldDescription>{t("access.deviceHelp")}</FieldDescription>
+          {devices.map((device) => (
+            <div key={device.id} className="flex items-center gap-3">
+              <div className="min-w-0 flex-1 text-sm break-words">
+                <strong>{device.name}</strong>
+                <div>{device.folder}</div>
+                <code className="block text-xs break-all">{device.origin}</code>
+                <code className="text-xs text-muted-foreground select-all">{device.root}</code>
+                <FieldDescription>
+                  {formatList(
+                    PERMISSIONS.filter((key) => device.permissions[key]).map((key) =>
+                      t(`access.${key}`),
+                    ),
+                  )}
+                </FieldDescription>
+                <FieldDescription>
+                  {t("access.expires", {
+                    date: new Date(device.expiresAt * 1000).toLocaleString(locale),
+                  })}
+                </FieldDescription>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={revoking}
+                aria-label={t("access.revokeDeviceName", { name: device.name })}
+                onClick={() => void revokeDevice(device.id)}
+              >
+                {t("access.revokeDevice")}
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
       {summary && (
         <>
           <FieldDescription>{t("access.description")}</FieldDescription>
@@ -278,7 +340,7 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
           ))}
         </div>
       )}
-      {grants.map(({ id, request, pairing: awaitingCode, expiresAt }) => (
+      {grants.map(({ id, request, pairing: awaitingCode, expiresAt, device }) => (
         <div key={id}>
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1 text-sm">
@@ -301,10 +363,12 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
               variant="outline"
               size="sm"
               disabled={busy}
-              aria-label={t("access.revokeName", { name: request.name })}
+              aria-label={t(device ? "access.endSessionName" : "access.revokeName", {
+                name: request.name,
+              })}
               onClick={() => void revoke(id)}
             >
-              {t("access.revoke")}
+              {t(device ? "access.endSession" : "access.revoke")}
             </Button>
           </div>
           {request.client === "assistant" && !(visible && issued?.grant.id === id) && (
@@ -474,6 +538,9 @@ function WaitingBrowser({
   const { t, formatList } = useLocalization();
   const [permissions, setPermissions] = useState(READ_ONLY);
   const { id, comparison, approved } = request;
+  const [remember, setRemember] = useState(false);
+  const [name, setName] = useState("");
+  const nameId = useId();
   return (
     <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-2 border-t pt-2">
       <legend className="font-medium">
@@ -491,11 +558,39 @@ function WaitingBrowser({
       ) : (
         <FolderPermissions root={root} permissions={permissions} onChange={setPermissions} />
       )}
+      {!approved && request.canRemember && (
+        <>
+          <PreferenceSwitch
+            label={t("access.remember")}
+            checked={remember}
+            onCheckedChange={setRemember}
+          />
+          {remember && (
+            <Field>
+              <FieldLabel htmlFor={nameId}>{t("access.deviceName")}</FieldLabel>
+              <Input
+                id={nameId}
+                maxLength={128}
+                value={name}
+                onChange={(event) => setName(event.currentTarget.value)}
+              />
+              <FieldDescription>{t("access.rememberHelp")}</FieldDescription>
+            </Field>
+          )}
+        </>
+      )}
       <div className="flex flex-wrap gap-2">
         {!approved && (
           <Button
             size="sm"
-            onClick={() => void decide({ kind: "approve", request: id, permissions })}
+            disabled={remember && !name.trim()}
+            onClick={() =>
+              void decide(
+                remember
+                  ? { kind: "remember", request: id, permissions, name: name.trim() }
+                  : { kind: "approve", request: id, permissions },
+              )
+            }
           >
             {t("access.approve", { comparison })}
           </Button>

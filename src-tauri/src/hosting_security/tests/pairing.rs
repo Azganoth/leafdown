@@ -31,18 +31,32 @@ fn connected_browser_smoke_approval() {
     let mut lines = output.lines();
     let admin = HostingSecurity::default();
     let mut address = ([127, 0, 0, 1], 0).into();
-    for (dir, decisions) in [
-        (&original, ["deny", "write"].as_slice()),
-        (&other, ["write"].as_slice()),
-        (&original, ["read", "write", "write"].as_slice()),
+    let mut fingerprint = String::new();
+    for (dir, writable, decisions) in [
+        (&original, true, ["deny", "write"].as_slice()),
+        (&other, true, ["write"].as_slice()),
+        (
+            &original,
+            true,
+            ["read", "write", "write", "remember", "remember"].as_slice(),
+        ),
+        (&other, true, [].as_slice()),
+        (&original, false, [].as_slice()),
+        (&original, true, ["remember"].as_slice()),
+        (&original, true, [].as_slice()),
     ] {
-        let (secure, root, _, bound, stop) =
-            security_fixture_at(Root::new(dir.path.clone()).unwrap(), &admin, address);
+        let mut folder = Root::new(dir.path.clone()).unwrap();
+        folder.writable &= writable;
+        let (secure, root, _, bound, stop) = security_fixture_at(folder, &admin, address);
+        assert_ne!(secure.fingerprint(), fingerprint);
+        fingerprint = secure.fingerprint().to_owned();
         address = bound;
         let host = secure.policy.host;
-        admin
-            .update_pairing(host, PairingAction::Open { root })
-            .unwrap();
+        if !decisions.is_empty() {
+            admin
+                .update_pairing(host, PairingAction::Open { root })
+                .unwrap();
+        }
         let setup = serde_json::json!({
             "origin":secure.origin(),
             "certificate":base64::engine::general_purpose::STANDARD.encode(admin.test_certificate())
@@ -60,6 +74,16 @@ fn connected_browser_smoke_approval() {
             let action = if *decision == "deny" {
                 assert_eq!(requests.len(), 2);
                 PairingAction::Deny { request }
+            } else if *decision == "remember" {
+                assert_eq!(item["canRemember"], true);
+                PairingAction::Remember {
+                    request,
+                    name: "Personal tablet".into(),
+                    permissions: Permissions {
+                        write: true,
+                        ..READ
+                    },
+                }
             } else {
                 PairingAction::Approve {
                     request,
@@ -72,12 +96,28 @@ fn connected_browser_smoke_approval() {
             admin.update_pairing(host, action).unwrap();
         }
         assert_eq!(lines.next().unwrap().unwrap(), "closed");
+        let lost = (decisions == ["remember"]).then(|| {
+            let summary = admin.summary().unwrap().unwrap();
+            let devices: Vec<_> = summary
+                .grants
+                .iter()
+                .filter_map(|grant| grant.device)
+                .collect();
+            assert_eq!(devices.len(), 1);
+            devices[0]
+        });
         stop();
         drop(secure);
+        if let Some(device) = lost {
+            assert!(!admin.active_for_test());
+            admin.revoke_device(device).unwrap();
+        }
     }
     assert!(child.wait().unwrap().success());
     let saved = fs::read_to_string(original.path("Book.md")).unwrap();
     assert_eq!(saved.matches("Pending marker").count(), 1);
+    assert_eq!(saved.matches("Remembered marker").count(), 1);
+    assert!(!saved.contains("Revoked marker"));
     assert_eq!(
         fs::read_to_string(other.path("Book.md")).unwrap(),
         "# Book\n\nText\n"
@@ -170,6 +210,17 @@ async fn only_the_approved_browser_can_claim_the_exact_grant_once() {
     let app = f.router();
     open(&f);
     let (first, number, one) = pending(&f).await;
+    assert_eq!(
+        update(
+            &f,
+            PairingAction::Remember {
+                request: first,
+                name: "Unrequested".into(),
+                permissions: READ,
+            }
+        ),
+        Err(AdminError::InvalidGrant)
+    );
     let (second, other, two) = pending(&f).await;
     assert_ne!(number, other);
     assert_eq!(

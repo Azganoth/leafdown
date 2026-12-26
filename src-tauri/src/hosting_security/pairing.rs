@@ -6,6 +6,7 @@ use axum::{
     http::{HeaderMap, Method, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use subtle::ConstantTimeEq;
@@ -33,6 +34,11 @@ pub(crate) enum PairingAction {
         request: Uuid,
         permissions: Permissions,
     },
+    Remember {
+        request: Uuid,
+        permissions: Permissions,
+        name: String,
+    },
     Deny {
         request: Uuid,
     },
@@ -57,6 +63,12 @@ struct Request {
     id: Uuid,
     comparison: String,
     approved: Option<Permissions>,
+    #[serde(skip)]
+    public_key: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    can_remember: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     #[serde(skip)]
     key: [u8; 32],
     #[serde(skip)]
@@ -130,7 +142,21 @@ impl ActiveHost {
             PairingAction::Approve {
                 request,
                 permissions,
+            }
+            | PairingAction::Remember {
+                request,
+                permissions,
+                ..
             } => {
+                let name = if let PairingAction::Remember { name, .. } = action {
+                    let name = name.trim();
+                    if name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
+                        return Err(AdminError::InvalidGrant);
+                    }
+                    Some(name.to_owned())
+                } else {
+                    None
+                };
                 let root = self.pairing().ok_or(AdminError::PairingChanged)?.root;
                 if !permissions.read
                     || !self
@@ -146,6 +172,10 @@ impl ActiveHost {
                     .and_then(|window| window.requests.iter_mut().find(|item| item.id == request))
                     .filter(|item| item.approved.is_none())
                     .ok_or(AdminError::PairingChanged)?;
+                if name.is_some() && !item.can_remember {
+                    return Err(AdminError::InvalidGrant);
+                }
+                item.name = name;
                 item.approved = Some(permissions);
             }
         }
@@ -154,6 +184,7 @@ impl ActiveHost {
 
     fn browser_request(
         &mut self,
+        store: &super::devices::Store,
         method: Method,
         headers: &HeaderMap,
     ) -> Result<Response, SecurityError> {
@@ -164,6 +195,15 @@ impl ActiveHost {
             }
             if window.used.len() >= MAX_REQUESTS {
                 return Ok(StatusCode::TOO_MANY_REQUESTS.into_response());
+            }
+            let public_key = browser::single(headers, "x-leafdown-public-key")?;
+            if let Some(key) = public_key
+                && (key.len() != 88
+                    || !STANDARD
+                        .decode(key)
+                        .is_ok_and(|bytes| bytes.len() == 65 && bytes[0] == 4))
+            {
+                return Err(SecurityError::Forbidden);
             }
             let token = secret().map_err(|_| SecurityError::Unavailable)?;
             let comparison = loop {
@@ -179,6 +219,9 @@ impl ActiveHost {
                 comparison: comparison.clone(),
                 key: digest(&token),
                 approved: None,
+                public_key: public_key.map(str::to_owned),
+                can_remember: public_key.is_some(),
+                name: None,
                 next_poll: Instant::now(),
             });
             return Ok(Json(json!({"token":token, "comparison":comparison})).into_response());
@@ -205,14 +248,25 @@ impl ActiveHost {
 
         let root = window.root;
         let item = window.requests.remove(index);
+        let remember = item.name.is_some();
         let request = GrantRequest {
             host: self.id,
             client: Client::Browser,
-            name: item.comparison,
+            name: item.name.unwrap_or(item.comparison),
             root,
             permissions,
         };
-        browser::start_session(self, item.id, request)
+        let device = if remember {
+            Some(store.enroll(
+                self,
+                &request,
+                item.public_key.ok_or(SecurityError::Forbidden)?,
+                headers,
+            )?)
+        } else {
+            None
+        };
+        browser::start_session(self, item.id, request, device.as_ref())
     }
 }
 
@@ -243,7 +297,10 @@ pub(super) async fn handle(
     if browser::single(&headers, browser::CSRF).map_err(browser::status)? != Some("request") {
         return Err(StatusCode::FORBIDDEN);
     }
-    policy
-        .with_host(|run| run.browser_request(method, &headers))
-        .map_err(browser::status)
+    tokio::task::spawn_blocking(move || {
+        policy.with_host(|run| run.browser_request(&policy.security.1, method, &headers))
+    })
+    .await
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    .map_err(browser::status)
 }

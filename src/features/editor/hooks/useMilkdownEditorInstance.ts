@@ -165,6 +165,7 @@ interface PendingSearchMatch {
 interface UseMilkdownEditorInstanceOptions extends Partial<MarkdownReferenceContext> {
   autoPairBracketsAndQuotes?: boolean;
   displayCodeBlockLineNumbers?: boolean;
+  readOnly?: boolean;
   initialMarkdown: string;
   initialViewState?: EditorViewState | null;
   onCodeBlockSettingChange?: (setting: CodeBlockSetting, enabled: boolean) => void;
@@ -186,6 +187,7 @@ export const useMilkdownEditorInstance = ({
   displayCodeBlockLineNumbers = false,
   documentPath = null,
   folderContextPath = null,
+  readOnly = false,
   initialMarkdown,
   initialViewState = null,
   onCodeBlockSettingChange,
@@ -289,6 +291,12 @@ export const useMilkdownEditorInstance = ({
     softWrapCodeBlocks,
     wikiCompletionPaths,
   ]);
+
+  useLayoutEffect(() => {
+    editorRef.current?.ctx
+      ?.get(editorViewCtx)
+      .dom.dispatchEvent(new Event("leafdown-reference-change"));
+  }, [documentPath, folderContextPath]);
 
   useImperativeHandle(
     ref,
@@ -653,6 +661,7 @@ export const useMilkdownEditorInstance = ({
 
       const editor = await createMilkdownEditor({
         root,
+        readOnly,
         initialMarkdown: liveOptionsRef.current.initialMarkdown,
         contextPopup: {
           isOpen: () => contextPopupOpenRef.current,
@@ -827,6 +836,7 @@ export const useMilkdownEditorInstance = ({
     closeControlTooltip,
     releaseCalloutType,
     releaseCodeBlockLanguage,
+    readOnly,
     requestCalloutType,
     requestCodeBlockLanguage,
     requestContextPopup,

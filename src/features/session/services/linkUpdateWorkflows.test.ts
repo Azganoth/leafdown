@@ -253,6 +253,22 @@ describe("link updates in navigator operations", () => {
     );
   });
 
+  it("keeps the rename and reports a denied conditional link edit", async () => {
+    const { files } = setup(content, {
+      writeFolderReplacementFiles: () => [
+        { kind: "failed", path: source, error: { kind: "permissionDenied", message: "denied" } },
+      ],
+    });
+    useSettingsStore.getState().updateSetting("updateLinksOnMove", "always");
+    await expect(renameFolderEntry(old, "New name")).resolves.toBe(renamed);
+    expect(files.get(source)).toBe(content);
+    expect(countTauriApiCalls("writeFolderReplacementFiles")).toBe(1);
+    expect(countTauriApiCalls("renameFolderEntry")).toBe(1);
+    expect(requestConfirmation).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: expect.stringContaining(source) }),
+    );
+  });
+
   it.each(["draft", "dirty", "stale", "missing", "changed", "failed"] as const)(
     "reports a %s source or target without overwriting unrelated edits",
     async (kind) => {

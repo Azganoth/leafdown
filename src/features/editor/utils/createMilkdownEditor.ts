@@ -53,9 +53,9 @@ import {
   tableHeaderSchema,
   tableSchema,
 } from "@milkdown/kit/preset/gfm";
-import type { EditorState } from "@milkdown/kit/prose/state";
+import { Plugin, type EditorState } from "@milkdown/kit/prose/state";
 import type { EditorProps } from "@milkdown/kit/prose/view";
-import { getMarkdown } from "@milkdown/kit/utils";
+import { $prose, getMarkdown } from "@milkdown/kit/utils";
 
 import {
   getEditorCommandState,
@@ -301,6 +301,7 @@ import { WIKI_LINK_MARKDOWN_TYPE, serializeWikiLink } from "./wikiLinkMarkdown";
 export interface CreateMilkdownEditorOptions {
   root: HTMLElement;
   initialMarkdown: string;
+  readOnly?: boolean;
   contextPopup?: LeafdownContextPopupPluginOptions;
   blockInsertion?: BlockInsertionOptions;
   footnotePreview?: LeafdownFootnotePreviewPluginOptions;
@@ -364,6 +365,7 @@ const DISABLED_TEXT_ASSISTANCE_ATTRIBUTES = {
 export const createMilkdownEditor = async ({
   root,
   initialMarkdown,
+  readOnly = false,
   contextPopup,
   blockInsertion,
   footnotePreview,
@@ -392,6 +394,11 @@ export const createMilkdownEditor = async ({
     onReadMarkdownPath,
   });
   const editor = Editor.make();
+  if (readOnly) {
+    editor.use(
+      $prose(() => new Plugin({ filterTransaction: (transaction) => !transaction.docChanged })),
+    );
+  }
   const runCommand = (commandId: EditorCommandId) => {
     const commandState = getEditorCommandState(editor.ctx.get(editorViewCtx));
 
@@ -490,7 +497,7 @@ export const createMilkdownEditor = async ({
     .use(createLeafdownCitationViewPlugin())
     .use(createLeafdownFrontmatterViewPlugin())
     .use(createLeafdownFrontmatterInputPlugin())
-    .use(createLeafdownContextPopupPlugin(contextPopup))
+    .use(readOnly ? [] : createLeafdownContextPopupPlugin(contextPopup))
     .use(createLeafdownCodeBlockLanguagePlugin(codeBlockLanguage))
     .use(createLeafdownCalloutTypePlugin(calloutType))
     .use(createLeafdownMermaidModePlugin())
@@ -499,15 +506,15 @@ export const createMilkdownEditor = async ({
     .use(createLeafdownCalloutInputPlugin())
     .use(createLeafdownSearchPlugin(search))
     .use(createLeafdownSelectionOccurrencesPlugin())
-    .use(createLeafdownBlockSelectionPlugin(blockInsertion))
-    .use(createLeafdownTableControlsPlugin())
+    .use(readOnly ? [] : createLeafdownBlockSelectionPlugin(blockInsertion))
+    .use(readOnly ? [] : createLeafdownTableControlsPlugin())
     .use(createLeafdownBlockSelectionKeyboardPlugin())
     .use(createLeafdownBlockSelectionOperationsPlugin())
     .use(createLeafdownAutoPairPlugin(isAutoPairEnabled))
     .use(createLeafdownCommandStatePlugin((state) => onCommandStateChanged?.(state)))
     .use(createLeafdownDocumentStatusPlugin((status) => onDocumentStatusChanged?.(status)))
     .use(createLeafdownHeadingOutlinePlugin((outline) => onHeadingOutlineChanged?.(outline)))
-    .use(createLeafdownTaskListCheckboxPlugin())
+    .use(readOnly ? [] : createLeafdownTaskListCheckboxPlugin())
     .use(createLeafdownPrevailingFormPlugin())
     .use(createLeafdownTrailingParagraphPlugin())
     .use(createLeafdownDocumentEndPlugin())
@@ -531,6 +538,7 @@ export const createMilkdownEditor = async ({
 
         return {
           ...options,
+          editable: readOnly ? () => false : options.editable,
           attributes: composeEditorViewAttributes(
             options.attributes,
             DISABLED_TEXT_ASSISTANCE_ATTRIBUTES,

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldTitle } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { filePlatform, type Hosting, type HostingStatus } from "@/features/storage";
 import { useLocalization, type MessageId } from "@/lib/i18n";
 
@@ -25,6 +26,12 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
   const { t } = useLocalization();
   const [status, setStatus] = useState<HostingStatus | null>();
   const [folder, setFolder] = useState<string | null>(null);
+  const [remote, setRemote] = useState(false);
+  const [hostname, setHostname] = useState("");
+  const [address, setAddress] = useState("");
+  const [port, setPort] = useState("8443");
+  const [chain, setChain] = useState("");
+  const [key, setKey] = useState("");
   const [write, setWrite] = useState(false);
   const [organize, setOrganize] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -83,6 +90,17 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
     setStatus(
       await hosting.start({
         folder,
+        ...(remote
+          ? {
+              remote: {
+                hostname: hostname.trim(),
+                address: address.trim(),
+                port: Number(port),
+                chain,
+                key,
+              },
+            }
+          : {}),
         write,
         organize,
         openLabel: t("hosting.open"),
@@ -91,6 +109,9 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
       }),
     );
     setFolder(null);
+    setRemote(false);
+    setKey("");
+    setChain("");
     setWrite(false);
     setOrganize(false);
   };
@@ -102,6 +123,19 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
 
   return (
     <Field>
+      {hosting.openConnection && (
+        <FieldContent>
+          <FieldTitle>{t("connected.title")}</FieldTitle>
+          <FieldDescription>{t("connected.description")}</FieldDescription>
+          <Button
+            variant="outline"
+            className="self-start"
+            onClick={() => void run(async () => hosting.openConnection?.())}
+          >
+            {t("connected.open")}
+          </Button>
+        </FieldContent>
+      )}
       <FieldContent>
         <FieldTitle>{t("hosting.title")}</FieldTitle>
         <FieldDescription>{status ? t("hosting.active") : t("hosting.off")}</FieldDescription>
@@ -132,6 +166,63 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
             <>
               <span className="text-sm">{folder}</span>
               <PreferenceSwitch
+                label={t("hosting.remote")}
+                checked={remote}
+                onCheckedChange={setRemote}
+              />
+              {remote && (
+                <fieldset disabled={busy} className="grid gap-3 rounded-lg border p-3 text-sm">
+                  <FieldDescription>{t("hosting.remoteHelp")}</FieldDescription>
+                  <label>
+                    {t("hosting.hostname")}
+                    <Input
+                      placeholder="books.example.org"
+                      value={hostname}
+                      onChange={(event) => setHostname(event.currentTarget.value)}
+                    />
+                  </label>
+                  <div className="flex gap-3">
+                    <label className="flex-1">
+                      {t("hosting.address")}
+                      <Input
+                        placeholder="192.168.1.10"
+                        value={address}
+                        onChange={(event) => setAddress(event.currentTarget.value)}
+                      />
+                    </label>
+                    <label className="w-24">
+                      {t("hosting.port")}
+                      <Input
+                        type="number"
+                        min={1}
+                        max={65535}
+                        value={port}
+                        onChange={(event) => setPort(event.currentTarget.value)}
+                      />
+                    </label>
+                  </div>
+                  {(["chain", "key"] as const).map((kind) => (
+                    <div key={kind} className="grid gap-1">
+                      <Button
+                        variant="outline"
+                        onClick={() =>
+                          void run(async () => {
+                            const file = await filePlatform.pickPath({
+                              directory: false,
+                              title: t(`hosting.${kind}`),
+                            });
+                            if (file) (kind === "chain" ? setChain : setKey)(file);
+                          })
+                        }
+                      >
+                        {t(`hosting.${kind}`)}
+                      </Button>
+                      <span className="text-xs break-all">{kind === "chain" ? chain : key}</span>
+                    </div>
+                  ))}
+                </fieldset>
+              )}
+              <PreferenceSwitch
                 label={t("hosting.write")}
                 checked={write}
                 onCheckedChange={setWrite}
@@ -149,7 +240,20 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
               {t("hosting.pick")}
             </Button>
             {folder && (
-              <Button disabled={busy} onClick={() => void run(start)}>
+              <Button
+                disabled={
+                  busy ||
+                  (remote &&
+                    (!address ||
+                      !hostname ||
+                      !key ||
+                      !chain ||
+                      !Number.isInteger(Number(port)) ||
+                      Number(port) < 1 ||
+                      Number(port) > 65535))
+                }
+                onClick={() => void run(start)}
+              >
                 {t("hosting.start")}
               </Button>
             )}

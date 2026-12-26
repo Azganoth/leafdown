@@ -58,11 +58,19 @@ Choose **Files > Clear all history** in Preferences and confirm to remove the sa
 
 In **Preferences > Files**, scroll to **Document hosting** on Windows. Choose a folder on a local drive. Leave both permissions off for read-only access. **Allow moves and deletion** permits permanent deletion without using the Recycle Bin. Choose **Start hosting** and check which permissions are active. Drives that cannot protect a write against other programs stay read-only.
 
-Only clients on this computer can connect. Under **Connected folder access**, check the folder and name the client. Start with read access and turn on only the operations it needs. Choose **Grant access**. Compare the certificate fingerprint with the client before entering the credential. The credential appears once. Keep it out of links and documents. Choose **Revoke** to disconnect that client. Grants last up to 24 hours and end when hosting stops or the certificate expires.
+Only this computer can connect by default. To share on a private network, enable **Allow other devices on a private network** before starting. Enter the host's DNS name, private IPv4 address and port. Choose a trusted PEM certificate chain for that name and the matching private key outside the shared folder. Keep the key on the host. Check that the client trusts the certificate and the address matches exactly. Stop if there is a certificate warning.
+
+Under **Connected folder access**, check the folder and name the client. Start with read access and turn on only the operations it needs. Choose **Grant access**. The credential appears once. Keep it out of links and documents. Choose **Revoke** to disconnect that client. Grants last up to 24 hours and end when hosting stops or the certificate expires.
 
 For an assistant that supports Streamable HTTP and OAuth client credentials, choose **Assistant**. It can search and read saved Markdown. Turn on **Create, copy and edit documents and create folders** only if you want it to change files. Enter the MCP endpoint, client ID and client secret in the assistant's connection settings. Use the displayed HTTPS origin as the issuer. Choose **Hide credential** when finished. Assistants cannot move or delete files.
 
 Closing the last window leaves Leafdown in the system tray. Open Leafdown there to return to the editor. Choose **Stop hosting** in the tray or Preferences to disconnect clients. Leafdown exits if no window is open. Cancelling **Quit** keeps hosting active. Clients lose access during sleep and after shutdown. A new launch starts with hosting off.
+
+### Connect to a shared folder
+
+On Windows, use **Preferences > Files > Connect to another host**. Enter the API address and a Desktop token. If connecting to this computer over loopback, copy the public certificate from the host's fingerprint details too. In a browser, visit the host's trusted HTTPS address and enter a Browser code within ten minutes.
+
+Use **Save** to send your changes to the host. **Refresh access** checks for other edits. Right-click an entry to see available actions. Use paths such as `Notes/Trip.md` inside the shared folder. Moving a document leaves links unchanged. If another client changed the file, compare the new text with your draft or use **Save as new file**. If the host is unavailable, use **Copy Markdown** to keep your text before closing, reloading or disconnecting. Unsaved drafts last only in this window.
 
 ## Editor
 

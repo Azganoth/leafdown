@@ -553,7 +553,7 @@ class FrontmatterNodeView implements NodeView {
     const format = this.node.attrs.format as FrontmatterFormat;
     const delimiter = DELIMITERS[format];
     const { error, fields } = readPresentation(this.node);
-    this.fields = fields;
+    this.fields = this.view.editable ? fields : null;
     this.dom.dataset.format = format;
     this.dom.dataset.validation = error ? "invalid" : "valid";
     this.opening.textContent = delimiter;

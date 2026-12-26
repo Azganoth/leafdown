@@ -82,6 +82,7 @@ class LeafdownImageNodeView implements NodeView {
     this.dom.className = "leafdown-image-view";
     this.dom.dataset.imageState = "pending";
     this.dom.addEventListener("mousedown", this.handleMouseDown);
+    this.view.dom.addEventListener("leafdown-reference-change", this.onReferenceChange);
     this.requestImageResolution();
   }
 
@@ -128,8 +129,14 @@ class LeafdownImageNodeView implements NodeView {
     this.cancelCurrentResolution();
     this.resetRemoteImage();
     this.dom.removeEventListener("mousedown", this.handleMouseDown);
+    this.view.dom.removeEventListener("leafdown-reference-change", this.onReferenceChange);
     this.dom.remove();
   }
+
+  private readonly onReferenceChange = () => {
+    this.allowOutsideFolder = false;
+    this.requestImageResolution();
+  };
 
   private readonly handleMouseDown = (event: MouseEvent) => {
     if (event.target instanceof HTMLButtonElement) {
@@ -202,6 +209,8 @@ class LeafdownImageNodeView implements NodeView {
     try {
       const resolution = await resolveMarkdownImage(input, nextResolutionCancellation.token);
       if (this.currentResolutionCancellation.value !== nextResolutionCancellation) {
+        if (resolution.kind === "renderable" && resolution.assetUrl.startsWith("blob:"))
+          URL.revokeObjectURL(resolution.assetUrl);
         return;
       }
 
@@ -223,6 +232,11 @@ class LeafdownImageNodeView implements NodeView {
   }
 
   private cancelCurrentResolution() {
+    if (this.resolutionState.status === "resolved") {
+      const { resolution } = this.resolutionState;
+      if (resolution.kind === "renderable" && resolution.assetUrl.startsWith("blob:"))
+        URL.revokeObjectURL(resolution.assetUrl);
+    }
     this.currentResolutionCancellation.clear();
   }
 

@@ -1,5 +1,5 @@
 use std::{
-    fs::{self, File},
+    fs::File,
     io::{self, Write},
     os::windows::io::{AsRawHandle, FromRawHandle},
     path::Path,
@@ -21,7 +21,10 @@ use super::{
     Directory, Entry, Error, Result, Root, Scope, Transaction, actual_path, bounded, identity, pin,
     wide,
 };
-use crate::{document::fingerprint_bytes, folder::valid_entry_name};
+use crate::{
+    document::{drawing, fingerprint_bytes},
+    folder::valid_entry_name,
+};
 
 impl Root {
     pub(crate) fn host_id(&self) -> Uuid {
@@ -59,19 +62,58 @@ impl Directory<'_> {
 }
 
 impl Entry<'_> {
-    pub(crate) fn organize(&self, destination: Option<&Entry>, expected: &str) -> Result<()> {
-        let tx = Transaction::new()?;
-        if destination.is_some_and(|entry| !std::ptr::eq(self.scope, entry.scope)) {
+    pub(crate) fn move_document(&self, target: &Entry, expected: &str) -> Result<String> {
+        if !std::ptr::eq(self.scope, target.scope) {
             return Err(Error::Denied);
         }
-        let to = destination.map(|target| target.path.as_path());
-        if let Some(target) = to {
-            match fs::symlink_metadata(target) {
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                _ => return Err(Error::Conflict),
+        let tx = Transaction::new()?;
+        let source = drawing::sibling(&self.path);
+        let companion = match tx.open(&source, false) {
+            Ok(file) => {
+                identity(&file, false)?;
+                if actual_path(&file)? != source {
+                    return Err(Error::Denied);
+                }
+                Some(bounded(&file, drawing::LIMIT)?)
             }
+            Err(Error::Missing) => {
+                tx.reserve_companion(&self.path)?;
+                None
+            }
+            Err(error) => return Err(error),
+        };
+        let file = tx.open(&self.path, false)?;
+        if actual_path(&file)? != self.path {
+            return Err(Error::Denied);
         }
-        self.transfer_document(&tx, to, expected)?;
+        let doc = self.document(file, companion.as_deref().map(fingerprint_bytes))?;
+        if doc.revision != expected {
+            return Err(Error::Conflict);
+        }
+        let next = if let Some(data) = companion {
+            let moved =
+                drawing::moved_bytes(&self.path, &target.path, &data).map_err(|_| Error::Denied)?;
+            tx.open(&drawing::sibling(&target.path), true)?
+                .write_all(&moved)?;
+            tx.remove_file(&source)?;
+            Some(fingerprint_bytes(&moved))
+        } else {
+            tx.reserve_companion(&target.path)?;
+            None
+        };
+        let mut output = tx.open(&target.path, true)?;
+        output.write_all(&doc.bytes)?;
+        let revision = target.revision(&output, &doc.bytes, next.as_deref())?;
+        drop(output);
+        drop(doc);
+        tx.remove_file(&self.path)?;
+        tx.commit()?;
+        Ok(revision)
+    }
+
+    pub(crate) fn delete_document(&self, expected: &str) -> Result<()> {
+        let tx = Transaction::new()?;
+        self.transfer_document(&tx, None, expected)?;
         tx.commit()
     }
 

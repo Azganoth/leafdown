@@ -406,6 +406,10 @@ pub(crate) fn create_window<R: Runtime>(
         .cloned()
         .ok_or_else(|| open_failed("the main window has no configuration".to_owned()))?;
 
+    if label.starts_with("connected-") {
+        config.decorations = true;
+        config.drag_drop_enabled = false;
+    }
     config.label = label;
 
     let created = WebviewWindowBuilder::from_config(app, &config)

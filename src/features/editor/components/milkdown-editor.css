@@ -13,6 +13,15 @@
   @apply min-h-full w-full px-6 py-(--leafdown-page-padding) text-foreground;
   --leafdown-page-padding: --spacing(8);
 
+  &[data-read-only] {
+    @apply select-text;
+    .ProseMirror .leafdown-callout .leafdown-callout-type,
+    .ProseMirror pre .leafdown-code-language,
+    .ProseMirror li[data-checked]::before {
+      @apply cursor-default;
+    }
+  }
+
   /* Two lanes: the inner one carries the marker, the outer one is reserved for a later control. */
   --leafdown-gutter-lane: 2rem;
   --leafdown-gutter-gap: 0.5rem;

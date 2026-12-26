@@ -201,7 +201,13 @@ impl Service {
                 }
                 return Ok(tagged(
                     (
-                        [(header::CONTENT_TYPE, "application/octet-stream")],
+                        [
+                            (header::CONTENT_TYPE, "application/octet-stream"),
+                            (
+                                header::HeaderName::from_static("x-leafdown-drawing"),
+                                if doc.companion { "paired" } else { "none" },
+                            ),
+                        ],
                         doc.bytes,
                     ),
                     &doc.revision,
@@ -265,7 +271,20 @@ impl Service {
                     .map(|dest| scope.resolve(dest, directory))
                     .transpose()
                     .map_err(failure)?;
-                entry.organize(target.as_ref(), expected).map_err(failure)?;
+                if let Some(target) = target {
+                    let to = access.destination.ok_or(StatusCode::BAD_REQUEST)?;
+                    self.authorize(
+                        headers,
+                        Access {
+                            path: &format!("{path}.drawing.json"),
+                            destination: Some(&format!("{to}.drawing.json")),
+                            ..access
+                        },
+                    )?;
+                    let revision = entry.move_document(&target, expected).map_err(failure)?;
+                    return Ok(tagged(StatusCode::NO_CONTENT, &revision));
+                }
+                entry.delete_document(expected).map_err(failure)?;
                 Ok(StatusCode::NO_CONTENT.into_response())
             }
             _ => Err(StatusCode::METHOD_NOT_ALLOWED),

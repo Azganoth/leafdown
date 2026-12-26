@@ -50,6 +50,7 @@ export interface MilkdownEditorProps extends Partial<MarkdownReferenceContext> {
   onRemoveDrawing?: () => void;
   drawing?: DrawingState;
   onDrawingChange?: (scene: DrawingScene) => void;
+  readOnly?: boolean;
   initialMarkdown: string;
   initialViewState?: EditorViewState | null;
   onOpenMarkdownPath?: MarkdownLinkContext["onOpenMarkdownPath"];
@@ -77,6 +78,7 @@ export function MilkdownEditor({
   onSaveDrawing,
   onRemoveDrawing,
   onDrawingChange,
+  readOnly = false,
   initialMarkdown,
   initialViewState = null,
   documentPath = null,
@@ -128,6 +130,7 @@ export function MilkdownEditor({
     displayCodeBlockLineNumbers,
     documentPath,
     folderContextPath,
+    readOnly,
     initialMarkdown,
     initialViewState,
     onCodeBlockSettingChange,
@@ -193,6 +196,7 @@ export function MilkdownEditor({
   return (
     <div
       className={cn("leafdown-editor", className)}
+      data-read-only={readOnly || undefined}
       data-code-block-soft-wrap={softWrapCodeBlocks}
       data-document-font={documentFont}
       data-text-size={textSize}

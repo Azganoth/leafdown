@@ -6,6 +6,7 @@ export {
   type ArticleNavigatorHandle,
 } from "./components/article-navigator";
 export type { NavigatorEntry } from "./utils/articleNavigatorSelection";
+export type { NavigatorCopyActions } from "./components/navigator-copy-menu";
 export { ArticleNavigatorSkeleton } from "./components/article-navigator-skeleton";
 export { FileEntryIcon, FolderEntryIcon } from "./components/entry-icons";
 export {

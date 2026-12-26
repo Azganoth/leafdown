@@ -39,13 +39,45 @@ impl Root {
     }
 }
 impl Scope {
+    pub(crate) fn receipt_path(&self, id: Uuid) -> std::path::PathBuf {
+        self.path.join(id.to_string())
+    }
+
+    pub(crate) fn receipt(&self, id: Uuid, digest: &str) -> Result<Option<String>> {
+        let file = match pin(&self.receipt_path(id), false) {
+            Err(Error::Missing) => return Ok(None),
+            other => other?,
+        };
+        let bytes = bounded(&file, 129)?;
+        let (request, outcome) = std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|s| s.split_once(':'))
+            .ok_or(Error::Conflict)?;
+        if request != digest
+            || outcome.len() != 64
+            || !outcome.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(Error::Conflict);
+        }
+        Ok(Some(outcome.to_owned()))
+    }
+
     pub(crate) fn asset(&self, relative: &str, limit: u64) -> Result<Vec<u8>> {
+        self.pin_asset(relative, limit).map(|(bytes, _, _)| bytes)
+    }
+
+    pub(crate) fn pin_asset(
+        &self,
+        relative: &str,
+        limit: u64,
+    ) -> Result<(Vec<u8>, File, Directory<'_>)> {
         let (parent, name) = relative.rsplit_once('/').unwrap_or(("", relative));
         if !valid_entry_name(name) {
             return Err(Error::InvalidArguments);
         }
         let directory = self.directory(parent)?;
-        bounded(&pin(&directory.path.join(name), false)?, limit)
+        let file = pin(&directory.path.join(name), false)?;
+        Ok((bounded(&file, limit)?, file, directory))
     }
 }
 pub(super) fn directory_revision(file: &File) -> Result<String> {

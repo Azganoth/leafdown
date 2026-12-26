@@ -13,6 +13,7 @@ import {
 } from "@/features/storage";
 
 import { decodeMarkdown, encodeMarkdown, linkedPath, relativePath, validSegment } from "./markdown";
+import type { OfflineCopy } from "./offline";
 import { checked, ConnectionError, type Access } from "./transport";
 
 const MAX_ENTRIES = 10_000;
@@ -27,7 +28,12 @@ export interface ConnectedDocument extends OpenMarkdownFileResult {
   paired: boolean;
 }
 
-export const connectProvider = (transport: ConnectedTransport, access: Access) => {
+export const connectProvider = (
+  transport: ConnectedTransport,
+  access: Access,
+  localOnly = false,
+) => {
+  const cache: { copy?: OfflineCopy; online: boolean } = { online: !localOnly };
   const { permissions } = access;
   const root = "/" + access.root;
   const relative = (path: string) => relativePath(root, path);
@@ -64,6 +70,28 @@ export const connectProvider = (transport: ConnectedTransport, access: Access) =
       fingerprint: tag(response),
       ...decodeMarkdown(response.body),
     };
+  };
+
+  const publish = async (
+    path: string,
+    body: Uint8Array<ArrayBuffer>,
+    revision: string,
+    operation?: string,
+    assets?: string,
+  ) => {
+    const reply = await call({
+      kind: "documents",
+      method: "PUT",
+      path,
+      revision,
+      body,
+      operation,
+      assets,
+    });
+    const fingerprint = tag(reply);
+    if (reply.replayed && (await open(path)).fingerprint !== fingerprint)
+      throw new ConnectionError("conflict");
+    return fingerprint;
   };
 
   let entries = new Map<string, boolean>();
@@ -182,18 +210,12 @@ export const connectProvider = (transport: ConnectedTransport, access: Access) =
       if (capture?.drawing || (!revision && (expectedMetadata || overwrite)))
         throw new ConnectionError("unsupported");
       const body = encodeMarkdown(content, encoding);
-      const result = await call({
-        kind: "documents",
-        method: "PUT",
-        path,
-        revision: revision ?? "*",
-        body,
-      });
+      const fingerprint = await publish(path, body, revision ?? "*");
       return {
         path,
         parentFolderPath: parent(path),
         metadata: metadata(body.length),
-        fingerprint: tag(result),
+        fingerprint,
         historyWarning: false,
       };
     },
@@ -214,11 +236,17 @@ export const connectProvider = (transport: ConnectedTransport, access: Access) =
     async readMarkdownImage(args) {
       const path = linkedPath(root, args);
       if (!path) throw new ConnectionError("invalid");
-      const { body } = await call({ kind: "assets", method: "GET", path });
+      const read = () => call({ kind: "assets", method: "GET", path });
+      if (cache.copy && args.documentPath)
+        return cache.copy.image(args.documentPath, path, cache.online, read);
+      const { body } = await read();
       return body.buffer;
     },
   };
   return {
+    cache,
+    localOnly,
+    publish,
     root,
     relative,
     provider,
@@ -226,6 +254,19 @@ export const connectProvider = (transport: ConnectedTransport, access: Access) =
     transport,
     open,
     scan,
+    restore(copy: OfflineCopy) {
+      copy.check(transport.origin, access.root);
+      cache.copy = copy;
+      if (localOnly) {
+        const visit = (nodes: ArticleTreeNode[]) => {
+          for (const node of nodes) {
+            entries.set(node.path, node.kind === "directory");
+            if (node.kind === "directory") visit(node.children);
+          }
+        };
+        visit(copy.data.folder.tree.children);
+      }
+    },
     create,
     version,
     organize,
@@ -237,3 +278,25 @@ export const connectProvider = (transport: ConnectedTransport, access: Access) =
   };
 };
 export type ConnectedFolder = ReturnType<typeof connectProvider>;
+
+export const offlineProvider = (copy: OfflineCopy) => {
+  const { origin, name, root, write } = copy.data;
+  const connection = connectProvider(
+    {
+      origin,
+      async request() {
+        throw new ConnectionError("expired");
+      },
+      async disconnect() {},
+    },
+    {
+      root,
+      name,
+      permissions: { read: true, write, moveEntries: false, delete: false },
+      expiresAt: 0,
+    },
+    true,
+  );
+  connection.restore(copy);
+  return connection;
+};

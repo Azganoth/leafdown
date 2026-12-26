@@ -19,6 +19,8 @@ fn get(kind: &str, path: &str) -> Request {
         path: path.into(),
         destination: None,
         revision: None,
+        operation: None,
+        assets: None,
         body: None,
     }
 }
@@ -122,10 +124,99 @@ async fn desktop_validates_transport_and_carries_drawing_in_a_conditional_move()
     assert!(second.send(get("documents", "sub/two.md")).await.is_err());
 }
 
+#[tokio::test]
+async fn retry_keeps_the_committed_revision_and_rechecks_assets_and_drawings() {
+    let dir = TestDirectory::new("connected-retry");
+    let admin = HostingSecurity::default();
+    let (secure, id, _, _, shutdown) =
+        security_fixture(Root::new(dir.path.clone()).unwrap(), &admin);
+    let url = format!("{}/api/v1/{id}", secure.origin());
+    let client = desktop(&admin, url.clone());
+    let other = desktop(&admin, url);
+    let path = dir.write_file("one.md");
+    let image = include_bytes!("../../icons/32x32.png");
+    let map = dir.write_file_with_content("map.png", image);
+    let original = client
+        .send(get("documents", "one.md"))
+        .await
+        .unwrap()
+        .revision;
+    let checks = STANDARD.encode(
+        serde_json::to_vec(&[("map.png", crate::document::fingerprint_bytes(image))]).unwrap(),
+    );
+    let update = |operation, revision, contents: &str| Request {
+        method: "PUT".into(),
+        revision,
+        operation: Some(operation),
+        assets: Some(checks.clone()),
+        body: Some(STANDARD.encode(contents)),
+        ..get("documents", "one.md")
+    };
+    let first = Uuid::new_v4();
+    let save = || update(first, original.clone(), "one");
+    let renamed = dir.path("renamed.png");
+    fs::rename(&map, &renamed).unwrap();
+    assert_eq!(client.send(save()).await.unwrap().status, 409);
+    dir.write_file_with_content("map.png", b"changed");
+    assert_eq!(client.send(save()).await.unwrap().status, 409);
+    fs::remove_file(&map).unwrap();
+    assert_eq!(client.send(save()).await.unwrap().status, 409);
+    assert_eq!(fs::read(&path).unwrap(), b"# Test\n");
+    fs::rename(renamed, &map).unwrap();
+    let committed = client.send(save()).await.unwrap();
+    assert_eq!(committed.status, 204);
+    dir.write_file_with_content("map.png", b"replaced while acknowledgement was lost");
+    assert_eq!(other.send(save()).await.unwrap().status, 409);
+    assert_eq!(
+        other
+            .send(update(first, original.clone(), "different input"))
+            .await
+            .unwrap()
+            .status,
+        412
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"one");
+    dir.write_file_with_content("map.png", image);
+    let retry = other.send(save()).await.unwrap();
+    assert!(retry.replayed && !committed.replayed);
+    assert_eq!(retry.revision, committed.revision);
+    assert_eq!(
+        other
+            .send(update(first, original, "other"))
+            .await
+            .unwrap()
+            .status,
+        412
+    );
+    let second = Uuid::new_v4();
+    let next = || update(second, committed.revision.clone(), "two");
+    let drawing = dir.write_file_with_content("one.md.drawing.json",br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"one.md","frames":[],"objects":[],"assets":[]}"#);
+    assert_eq!(client.send(next()).await.unwrap().status, 412);
+    assert_eq!(fs::read(&path).unwrap(), b"one");
+    assert!(crate::document::drawing::verified(&path).unwrap().is_some());
+    fs::remove_file(drawing).unwrap();
+    let moved = other
+        .send(Request {
+            method: "POST".into(),
+            destination: Some("new.md".into()),
+            revision: committed.revision.clone(),
+            ..get("documents", "one.md")
+        })
+        .await
+        .unwrap();
+    assert_eq!(moved.status, 204);
+    assert_eq!(client.send(next()).await.unwrap().status, 404);
+    assert_eq!(fs::read(dir.path("new.md")).unwrap(), b"one");
+    assert!(!path.exists());
+    shutdown();
+}
+
 #[test]
 #[ignore = "requires the standalone build, Node and Chrome via pnpm test:connected"]
 fn connected_browser_smoke() {
     let dir = TestDirectory::new("connected-chrome");
+    dir.write_file_with_content("Move.md", "# Move\n");
+    dir.write_file_with_content("Pair.md", "# Pair\n");
     dir.write_file_with_content("Welcome.md", "# Welcome\n\n[Notes](sub/Notes.md)\n");
     dir.write_file_with_content(
         "sub/Notes.md",
@@ -173,15 +264,42 @@ fn connected_browser_smoke() {
         assert_eq!(change.status, 204);
     });
     writeln!(input, "updated").unwrap();
+    writeln!(input, "{}", admin.test_token(Audience::Browser)).unwrap();
+    line.clear();
+    output.read_line(&mut line).unwrap();
+    assert_eq!(line.trim(), "pending");
+    tauri::async_runtime::block_on(async {
+        let doc = client.send(get("documents", "Move.md")).await.unwrap();
+        let moved = client
+            .send(Request {
+                method: "POST".into(),
+                destination: Some("Moved.md".into()),
+                revision: doc.revision,
+                ..get("documents", "Move.md")
+            })
+            .await
+            .unwrap();
+        assert_eq!(moved.status, 204);
+    });
+    dir.write_file_with_content("Pair.md.drawing.json",br#"{"format":"leafdown-drawing","version":1,"id":"s","owner":"Pair.md","frames":[],"objects":[],"assets":[]}"#);
+    writeln!(input, "ready").unwrap();
     assert!(process.wait().unwrap().success());
+    assert!(!dir.path("Move.md").exists());
+    assert_eq!(fs::read(dir.path("Moved.md")).unwrap(), b"# Move\n");
+    assert_eq!(fs::read(dir.path("Pair.md")).unwrap(), b"# Pair\n");
+    assert!(
+        crate::document::drawing::verified(&dir.path("Pair.md"))
+            .unwrap()
+            .is_some()
+    );
     assert_eq!(
         fs::read(dir.path("sub/Notes.md")).unwrap(),
         b"# Desktop version\n"
     );
-    assert!(
-        fs::read_to_string(dir.path("Draft.md"))
-            .unwrap()
-            .contains("New article")
+    let saved = fs::read_to_string(dir.path("Draft.md")).unwrap();
+    assert_eq!(
+        saved.trim(),
+        "New article\n\nFirst offline\n\nSecond offline"
     );
     shutdown();
 }

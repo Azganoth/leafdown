@@ -117,6 +117,7 @@ fn one_listener_only_after_tray_and_shutdown_closes_connections() {
         &settings(&dir),
         Root::new(dir.path.clone()).unwrap(),
         ([127, 0, 0, 1], 0).into(),
+        None,
         |address, roots| {
             assert!(address.ip().is_loopback());
             assert_ne!(address.port(), 0);
@@ -625,7 +626,11 @@ pub(crate) fn security_fixture(
             }],
         )
         .unwrap();
-    let router = super::routes(&secure, root);
+    let local = TestDirectory::new("service-receipts");
+    let router = super::routes(&secure, root, Some(local.path("receipts")));
     let server = bound.serve(router.clone(), secure.acceptor()).unwrap();
-    (secure, id, router, address, move || server.shutdown())
+    (secure, id, router, address, move || {
+        server.shutdown();
+        drop(local);
+    })
 }

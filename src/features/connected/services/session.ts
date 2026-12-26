@@ -3,6 +3,8 @@ import { createRef } from "react";
 import type { MilkdownEditorBridge } from "@/features/editor";
 import type { ScanMarkdownFolderResult } from "@/features/storage";
 
+import { encodeMarkdown } from "./markdown";
+import type { Remote } from "./offline";
 import type { ConnectedDocument, ConnectedFolder } from "./provider";
 import { ConnectionError, connectionError } from "./transport";
 
@@ -10,7 +12,8 @@ interface BufferState {
   base: ConnectedDocument;
   initial: string;
   dirty: boolean;
-  changed?: ConnectedDocument | "missing";
+  changed?: Remote;
+  queued?: boolean;
   heading?: string;
   key: number;
 }
@@ -24,6 +27,14 @@ export interface PendingAction {
 }
 
 const within = (path: string, entry: string) => path === entry || path.startsWith(entry + "/");
+const DOWNLOAD_RELEASE_MS = 1000;
+const download = (path: string, blob: Blob) => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = path.slice(path.lastIndexOf("/") + 1);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), DOWNLOAD_RELEASE_MS);
+};
 
 export class ConnectedSession {
   folder: ScanMarkdownFolderResult;
@@ -34,12 +45,35 @@ export class ConnectedSession {
   busy = false;
   private key = 0;
   private generation = 0;
+  connectionState: "online" | "offline" | "reauthenticate";
+  private get copy() {
+    return this.connection.cache.copy;
+  }
+  get pendingCount() {
+    return Object.values(this.copy?.data.documents ?? {}).reduce(
+      (count, doc) => count + doc.edits.length,
+      0,
+    );
+  }
 
   constructor(
-    readonly connection: ConnectedFolder,
+    public connection: ConnectedFolder,
     folder: ScanMarkdownFolderResult,
   ) {
     this.folder = folder;
+    this.connectionState = connection.localOnly ? "reauthenticate" : "online";
+    for (const { base, edits, changed } of Object.values(this.copy?.data.documents ?? {})) {
+      const last = edits.at(-1);
+      if (last)
+        this.drafts.set(base.path, {
+          base,
+          changed,
+          initial: last.content,
+          queued: true,
+          dirty: false,
+          key: 0,
+        });
+    }
     this.snapshot = this.read();
   }
 
@@ -48,6 +82,13 @@ export class ConnectedSession {
   private snapshot: ReturnType<ConnectedSession["read"]>;
   private read() {
     return {
+      connection: this.connection,
+      connectionState: this.connectionState,
+      pendingCount: this.pendingCount,
+      cachedImages:
+        this.active?.changed === "asset"
+          ? Object.keys(this.copy?.data.documents[this.active.base.path]?.assets ?? {})
+          : [],
       active: this.active && { ...this.active },
       drafts: new Map(this.drafts),
       folder: this.folder,
@@ -76,7 +117,53 @@ export class ConnectedSession {
   }
 
   get dirty() {
-    return !!this.active?.dirty || this.drafts.size > 0;
+    return !!this.active?.dirty || [...this.drafts.values()].some((draft) => draft.dirty);
+  }
+
+  private setState(state: ConnectedSession["connectionState"]) {
+    this.connectionState = state;
+    this.connection.cache.online = state === "online";
+  }
+
+  offline() {
+    if (this.connectionState === "online") this.setState("offline");
+    this.notify();
+  }
+
+  async resume(connection: ConnectedFolder, folder: ScanMarkdownFolderResult) {
+    if (!this.copy) throw new ConnectionError("scope");
+    if (this.copy.data.write && !connection.access.permissions.write)
+      throw new ConnectionError("denied");
+    connection.restore(this.copy);
+    this.connection = connection;
+    this.folder = folder;
+    this.setState("online");
+    await this.copy.listing(this.folder);
+    await this.sync();
+    await this.revalidate();
+  }
+
+  private async sync() {
+    const copy = this.copy;
+    if (!copy || !this.pendingCount || this.connectionState !== "online") return;
+    const nested = Object.values(copy.data.documents).some(
+      (doc) =>
+        doc.edits.length && !doc.changed && doc.base.parentFolderPath !== this.connection.root,
+    );
+    await copy.replay(this.connection, () => {
+      for (const buffer of [...this.drafts.values(), this.active]) {
+        if (!buffer?.queued) continue;
+        const doc = copy.data.documents[buffer.base.path];
+        buffer.base = doc.base;
+        buffer.queued = !!doc.edits.length;
+        buffer.changed = doc.changed;
+        if (!buffer.queued && !buffer.dirty) this.drafts.delete(buffer.base.path);
+      }
+      this.notify();
+    });
+    if (Object.values(copy.data.documents).some((doc) => doc.changed)) this.failure = "conflict";
+    const { moveEntries, delete: remove } = this.connection.access.permissions;
+    if (nested && (moveEntries || remove)) this.folder = await this.connection.scan();
   }
 
   changed() {
@@ -89,9 +176,27 @@ export class ConnectedSession {
   }
 
   private text() {
-    const value = this.editor.current?.getMarkdown();
+    const editor = this.editor.current;
+    const value = editor?.getSettledMarkdown ? editor.getSettledMarkdown() : editor?.getMarkdown();
     if (value == null) throw new ConnectionError("busy");
     return value;
+  }
+
+  async exportDraft() {
+    if (!this.active) return;
+    const { base } = this.active;
+    const content = this.text().replace(/\r\n?|\n/gu, base.lineEnding === "crlf" ? "\r\n" : "\n");
+    download(
+      base.path,
+      new Blob([encodeMarkdown(content, base.encoding)], { type: "text/markdown" }),
+    );
+  }
+
+  async exportImage(path: string) {
+    if (!this.active || !this.copy) return;
+    const bytes = this.copy.data.documents[this.active.base.path]?.assets[path]?.bytes;
+    if (!bytes) throw new ConnectionError("uncached");
+    download(path, new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))]));
   }
 
   private show(base: ConnectedDocument, heading?: string) {
@@ -108,10 +213,34 @@ export class ConnectedSession {
       return true;
     } catch (error) {
       this.failure = connectionError(error).reason;
+      if (this.failure === "offline" && this.connectionState !== "reauthenticate")
+        this.setState("offline");
+      if (this.failure === "expired") this.setState("reauthenticate");
       return false;
     } finally {
       this.busy = false;
       this.notify();
+    }
+  }
+
+  async readDocument(path: string) {
+    const copy = this.copy;
+    if (copy && this.connectionState !== "online") {
+      const cached = copy.data.documents[path];
+      if (!cached) throw new ConnectionError("uncached");
+      return cached.base;
+    }
+    try {
+      const doc = await this.connection.open(path);
+      await copy?.remember(doc);
+      return doc;
+    } catch (error) {
+      const reason = connectionError(error).reason;
+      if (!copy || (reason !== "offline" && reason !== "expired")) throw error;
+      this.setState(reason === "expired" ? "reauthenticate" : "offline");
+      const cached = copy.data.documents[path];
+      if (!cached) throw error;
+      return cached.base;
     }
   }
 
@@ -122,8 +251,8 @@ export class ConnectedSession {
       return;
     }
     const draft = this.drafts.get(path);
-    const next = draft?.base ?? (await this.connection.open(path));
-    if (this.active?.dirty) {
+    const next = draft?.base ?? (await this.readDocument(path));
+    if (this.active?.dirty || this.active?.queued) {
       this.drafts.set(this.active.base.path, { ...this.active, initial: this.text() });
     }
     if (draft) {
@@ -136,12 +265,16 @@ export class ConnectedSession {
 
   async revalidate() {
     const active = this.active;
-    if (!active) return;
+    if (!active || active.queued || (this.copy && this.connectionState !== "online")) return;
     try {
       const latest = await this.connection.open(active.base.path);
       if (latest.fingerprint === active.base.fingerprint) active.changed = undefined;
       else if (active.dirty) active.changed = latest;
-      else this.show(latest);
+      else {
+        await this.copy?.remember(latest);
+        if (active.dirty) active.changed = latest;
+        else this.show(latest);
+      }
     } catch (error) {
       if (connectionError(error).reason === "missing") active.changed = "missing";
       else throw error;
@@ -149,7 +282,11 @@ export class ConnectedSession {
   }
 
   async refresh() {
+    if (this.connectionState === "reauthenticate") throw new ConnectionError("expired");
     this.folder = await this.connection.scan();
+    this.setState("online");
+    await this.copy?.listing(this.folder);
+    await this.sync();
     await this.revalidate();
   }
 
@@ -164,6 +301,17 @@ export class ConnectedSession {
       throw new ConnectionError("conflict");
     const content = this.text().replace(/\r\n?|\n/gu, source.lineEnding === "crlf" ? "\r\n" : "\n");
     const generation = this.generation;
+    if (this.copy && !copy) {
+      if (!this.connection.access.permissions.write) throw new ConnectionError("denied");
+      await this.copy.enqueue(source, content, !!reviewed);
+      active.base = source;
+      active.queued = true;
+      active.changed = undefined;
+      active.dirty = this.generation !== generation;
+      this.notify();
+      await this.sync();
+      return;
+    }
     try {
       const result = await this.connection.provider.saveMarkdownFile({
         path,
@@ -173,7 +321,13 @@ export class ConnectedSession {
         overwrite: false,
         capture: copy ? undefined : { expectedFingerprint: source.fingerprint },
       });
-      active.base = { ...source, ...result, content, paired: false };
+      const base = { ...source, ...result, content, paired: false };
+      if (this.copy) {
+        if (active.queued) await this.copy.reorganize(active.base.path, base);
+        else await this.copy.remember(base);
+      }
+      active.base = base;
+      active.queued = false;
       active.dirty = this.generation !== generation;
       active.changed = undefined;
       if (copy) this.pending = undefined;
@@ -191,10 +345,12 @@ export class ConnectedSession {
     ) {
       this.notify();
       this.folder = await this.connection.scan();
+      await this.copy?.listing(this.folder);
     }
   }
 
   async prepare(action: Action, path: string, directory: boolean) {
+    if (this.connectionState !== "online") throw new ConnectionError("offline");
     let revision: string | undefined;
     if (action === "move" || action === "remove") {
       if (directory) revision = await this.connection.version(path);
@@ -212,6 +368,7 @@ export class ConnectedSession {
 
   async apply(destination: string) {
     if (!this.pending) return;
+    if (this.connectionState !== "online") throw new ConnectionError("offline");
     const { action, path, directory, revision } = this.pending;
     const target = this.connection.root + "/" + destination;
     if (action === "copy") return this.save(undefined, target);
@@ -231,7 +388,7 @@ export class ConnectedSession {
           (key) => within(key, path) || (!removing && within(key, target)),
         ) ||
         (!removing && buffer && within(buffer.base.path, target)) ||
-        (affected && buffer.dirty && (removing || directory))
+        (affected && (buffer.queued || (buffer.dirty && (removing || directory))))
       )
         throw new ConnectionError("conflict");
       const next = await this.connection.organize(
@@ -256,8 +413,10 @@ export class ConnectedSession {
           if (!next) await this.revalidate();
         }
       }
+      await this.copy?.reorganize(path, affected && !removing ? buffer.base : undefined);
     }
     this.notify();
     this.folder = await this.connection.scan();
+    await this.copy?.listing(this.folder);
   }
 }

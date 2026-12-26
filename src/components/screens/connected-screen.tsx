@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { ConfirmationDialog } from "@/components/layout/confirmation-dialog";
 import { Toaster } from "@/components/ui/toast";
+import { browserProvider, browserFiles, browserSessions } from "@/features/browser";
 import { ConnectedEditor, ConnectionForm, type Workspace } from "@/features/connected";
-import type { DesktopConnection } from "@/features/storage";
+import { installStorage, type DesktopConnection } from "@/features/storage";
 
 import { COPY_ACTIONS } from "./browser-screen";
 
@@ -32,7 +33,10 @@ export function ConnectedScreen({ desktop }: { desktop?: DesktopConnection }) {
           actions={COPY_ACTIONS}
           desktop={desktop}
           closeGuard={closeGuard}
-          onDisconnect={() => setWorkspace(undefined)}
+          onDisconnect={() => {
+            installStorage(browserProvider, browserFiles, browserSessions);
+            setWorkspace(undefined);
+          }}
         />
       ) : (
         <ConnectionForm

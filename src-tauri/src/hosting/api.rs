@@ -1,4 +1,8 @@
-use std::{fs, path::Path, sync::Arc};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use axum::{
     Json, Router,
@@ -8,6 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::any,
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
@@ -31,6 +36,21 @@ pub(super) struct Service {
     pub(super) root: Root,
     pub(super) id: Uuid,
     pub(super) security: Arc<dyn Security>,
+    pub(super) receipts: Option<PathBuf>,
+}
+
+const OPERATION: &str = "x-leafdown-operation";
+const ASSETS: &str = "x-leafdown-assets";
+
+fn single<'a>(headers: &'a HeaderMap, name: &str) -> Result<Option<&'a str>> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next();
+    if values.next().is_some() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    first
+        .map(|h| h.to_str().map_err(|_| StatusCode::BAD_REQUEST))
+        .transpose()
 }
 
 #[derive(Deserialize)]
@@ -182,6 +202,13 @@ impl Service {
         self.authorize(headers, access)?;
         let scope = self.root.scope().map_err(failure)?;
         let path = access.path;
+        let operation = single(headers, OPERATION)?;
+        let assets = single(headers, ASSETS)?;
+        if (operation.is_some() && access.operation != Update)
+            || (assets.is_some() && operation.is_none())
+        {
+            return Err(StatusCode::BAD_REQUEST);
+        }
         match access.operation {
             List => return self.list(&scope, headers, access),
             Asset => return asset(&scope, path),
@@ -220,6 +247,68 @@ impl Service {
             headers,
             matches!(access.operation, Create | CreateDirectory),
         )?;
+        let receipt = if let Some(operation) = operation {
+            let id = Uuid::parse_str(operation).map_err(|_| StatusCode::BAD_REQUEST)?;
+            let directory = self
+                .receipts
+                .as_ref()
+                .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+            fs::create_dir_all(directory).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+            let private = Root::new(directory.clone())
+                .map_err(failure)?
+                .scope()
+                .map_err(failure)?;
+            let digest = fingerprint_bytes(
+                &serde_json::to_vec(&(self.id, path, expected, fingerprint_bytes(&body), assets))
+                    .map_err(|_| StatusCode::BAD_REQUEST)?,
+            );
+            Some((private, id, digest))
+        } else {
+            None
+        };
+        let recorded = match &receipt {
+            Some((private, id, digest)) => private.receipt(*id, digest).map_err(failure)?,
+            None => None,
+        };
+        let mut pins = Vec::new();
+        if let Some(encoded) = assets {
+            if encoded.len() > 8192 {
+                return Err(StatusCode::PAYLOAD_TOO_LARGE);
+            }
+            let bytes = STANDARD
+                .decode(encoded)
+                .map_err(|_| StatusCode::BAD_REQUEST)?;
+            let checks: Vec<(String, String)> =
+                serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_REQUEST)?;
+            if checks.len() > 32 {
+                return Err(StatusCode::PAYLOAD_TOO_LARGE);
+            }
+            for (asset_path, revision) in checks {
+                let name = normalize(&asset_path)?;
+                self.authorize(
+                    headers,
+                    Access {
+                        path: &name,
+                        operation: Asset,
+                        ..access
+                    },
+                )?;
+                asset_format(&name)?;
+                let (bytes, file, directory) = scope
+                    .pin_asset(&name, MAX_ASSET)
+                    .map_err(|_| StatusCode::CONFLICT)?;
+                if fingerprint_bytes(&bytes) != revision {
+                    return Err(StatusCode::CONFLICT);
+                }
+                pins.push((file, directory));
+            }
+        }
+        if let Some(revision) = recorded {
+            return Ok(tagged(
+                (StatusCode::NO_CONTENT, [("x-leafdown-replayed", "true")]),
+                &revision,
+            ));
+        }
         let entry = scope.resolve(path, directory).map_err(failure)?;
         match access.operation {
             CreateDirectory => {
@@ -229,8 +318,18 @@ impl Service {
             Create | Update => {
                 let text = decode_text(body.to_vec(), None)
                     .map_err(|_| StatusCode::UNSUPPORTED_MEDIA_TYPE)?;
+                let target = receipt
+                    .as_ref()
+                    .map(|(scope, id, digest)| (scope.receipt_path(*id), digest.as_str()));
                 let revision = entry
-                    .write(&text.text, expected, Some(text.encoding))
+                    .write_with_receipt(
+                        &text.text,
+                        expected,
+                        Some(text.encoding),
+                        target
+                            .as_ref()
+                            .map(|(path, digest)| (path.as_path(), *digest)),
+                    )
                     .map_err(failure)?;
                 Ok(tagged(
                     if expected.is_some() {
@@ -372,18 +471,22 @@ impl Service {
     }
 }
 
-fn asset(scope: &Scope, path: &str) -> Result<Response> {
+fn asset_format(path: &str) -> Result<image::ImageFormat> {
     let ext = Path::new(path)
         .extension()
         .and_then(|s| s.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let format = match ext.as_str() {
+    Ok(match ext.as_str() {
         "png" => image::ImageFormat::Png,
         "jpg" | "jpeg" => image::ImageFormat::Jpeg,
         "webp" => image::ImageFormat::WebP,
         _ => return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE),
-    };
+    })
+}
+
+fn asset(scope: &Scope, path: &str) -> Result<Response> {
+    let format = asset_format(path)?;
     let bytes = scope.asset(path, MAX_ASSET).map_err(failure)?;
     if image::guess_format(&bytes).ok() != Some(format) {
         return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);

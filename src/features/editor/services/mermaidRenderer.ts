@@ -1,3 +1,4 @@
+import { editorAssetUrl } from "../utils/assetUrl";
 import type { MermaidFrameResponse, MermaidTheme } from "./mermaidMessages";
 
 interface RenderRequest {
@@ -60,7 +61,7 @@ const createFrame = () => {
   frame.tabIndex = -1;
   frame.setAttribute("aria-hidden", "true");
   frame.sandbox.add("allow-scripts");
-  frame.src = `${import.meta.env.BASE_URL}mermaid-renderer.html`;
+  frame.src = editorAssetUrl("mermaid-renderer.html");
   frame.style.position = "fixed";
   frame.style.left = "-10000px";
   frame.style.top = "0";

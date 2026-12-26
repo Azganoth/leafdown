@@ -2,6 +2,7 @@ import { Fragment, type NodeType, type Node as ProseMirrorNode } from "@milkdown
 import { TextSelection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
+import { supportsNativeFiles } from "@/features/storage";
 import { areNonNullish } from "@/lib/predicates";
 
 import { canInsertCalloutAt } from "../../plugins/calloutType";
@@ -214,6 +215,7 @@ export const canInsertBlockAtBoundary = (
   boundary: number,
   kind: BoundaryInsertKind,
 ) => {
+  if (kind === "drawing" && !supportsNativeFiles()) return false;
   if (kind === "callout") return canInsertCalloutAt(state, boundary);
   if (boundary < 0 || boundary > state.doc.content.size) return false;
   const fragment = createBoundaryFragment(state, kind);

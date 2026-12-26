@@ -82,6 +82,9 @@ jobs:
       - name: Run frontend checks
         run: pnpm check:frontend
 
+      - name: Smoke test the standalone browser build in Chrome
+        run: pnpm test:browser
+
   check-backend:
     name: Backend Checks
     if: ${{ needs.changes.outputs.docs-only == 'false' }}

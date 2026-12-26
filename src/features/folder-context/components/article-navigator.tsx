@@ -82,7 +82,13 @@ import {
   type VirtualItem,
   type VirtualListHandle,
 } from "@/components/ui/virtual-list";
-import type { CopyDestination, DuplicateControl, DuplicateProgress } from "@/features/storage";
+import {
+  documentProvider,
+  supportsNativeFiles,
+  type CopyDestination,
+  type DuplicateControl,
+  type DuplicateProgress,
+} from "@/features/storage";
 import { isContextMenuKey, openContextMenuAtElement } from "@/lib/contextMenu";
 import { formatFileSize } from "@/lib/formatFileSize";
 import { useLocalization } from "@/lib/i18n";
@@ -202,7 +208,7 @@ interface ArticleNavigatorProps {
   folderSelector?: ReactNode;
   viewMenu?: ReactNode;
   onOpenBackgroundArticle?: (path: string) => void;
-  actions?: ArticleNavigatorEntryActions;
+  actions?: ArticleNavigatorEntryActions | NavigatorCopyActions;
   activeArticlePath: string | null;
   fileIconStyle?: FileIconStyle;
   folderContext: FolderContextState;
@@ -229,7 +235,7 @@ export function ArticleNavigator({
   folderSelector,
   viewMenu,
   onOpenBackgroundArticle,
-  actions,
+  actions: offeredActions,
   activeArticlePath,
   fileIconStyle = "neutral",
   folderContext,
@@ -241,6 +247,16 @@ export function ArticleNavigator({
   unsavedArticlePaths,
 }: ArticleNavigatorProps) {
   const { t } = useLocalization();
+  const { directories: canBrowse, recoverableRemoval } = documentProvider.capabilities;
+  const actions =
+    supportsNativeFiles() && canBrowse && offeredActions && "copyPath" in offeredActions
+      ? offeredActions
+      : undefined;
+  const canDelete = actions && recoverableRemoval;
+  const copyActions =
+    canBrowse && (actions || typeof navigator.clipboard?.writeText === "function")
+      ? offeredActions
+      : undefined;
   const expandedDirectoryPaths = useArticleNavigatorStore((state) => state.expandedDirectoryPaths);
   const expandDirectories = useArticleNavigatorStore((state) => state.expandDirectories);
   const requestFocus = useArticleNavigatorStore((state) => state.requestFocus);
@@ -351,7 +367,7 @@ export function ArticleNavigator({
   }, [deleted, requestFocus, rows, selection]);
 
   const deleteEntries = async (entries: NavigatorEntry[]) => {
-    if (!actions || !entries.length) return;
+    if (!canDelete || !entries.length) return;
     const removed = await actions.deleteEntries(entries);
     if (!removed.length) return;
     const paths = new PathSet(removed);
@@ -551,7 +567,7 @@ export function ArticleNavigator({
           </ContextMenuItem>
         ))}
       </ContextMenuGroup>
-      <ContextMenuSeparator />
+      {(!multiple || canDelete) && <ContextMenuSeparator />}
     </>
   );
 
@@ -591,7 +607,7 @@ export function ArticleNavigator({
         <ContextMenuShortcut aria-hidden>Ctrl+V</ContextMenuShortcut>
       </ContextMenuItem>
     );
-  const copyMenu = actions && copyEntries.length > 0 && (
+  const copyMenu = copyActions && copyEntries.length > 0 && (
     <>
       <ContextMenuGroup>
         {clipboard && (multiple || menuEntries.length > 0) && (
@@ -616,13 +632,14 @@ export function ArticleNavigator({
           </>
         )}
         <NavigatorCopyMenu
-          actions={actions}
+          actions={copyActions}
+          allowHostPaths={!!actions}
           documentPath={activeArticlePath}
           entries={copyEntries}
           folderPath={folderContext.path}
         />
       </ContextMenuGroup>
-      <ContextMenuSeparator />
+      {actions && <ContextMenuSeparator />}
     </>
   );
 
@@ -834,7 +851,7 @@ export function ArticleNavigator({
         rowIndexes={rowIndexes}
         onOpenAsset={openAsset}
         onRename={actions ? startRename : undefined}
-        onDelete={actions ? deleteEntries : undefined}
+        onDelete={canDelete ? deleteEntries : undefined}
         onDuplicate={actions ? duplicateEntries : undefined}
         rows={rows}
       />
@@ -884,7 +901,7 @@ export function ArticleNavigator({
         )}
       >
         <CardTitle className="flex min-w-0 items-center gap-2">
-          {actions ? (
+          {offeredActions ? (
             <ContextMenuTrigger
               ref={headerRef}
               className="flex min-w-0 flex-1"
@@ -962,7 +979,7 @@ export function ArticleNavigator({
             )}
           </InputGroup>
         )}
-        {actions ? (
+        {offeredActions ? (
           <ContextMenuTrigger
             className="flex min-h-16 flex-1 flex-col gap-1 select-auto"
             onClickCapture={drag.suppressClick}
@@ -991,7 +1008,7 @@ export function ArticleNavigator({
     </Card>
   );
 
-  if (!actions) return card;
+  if (!offeredActions) return card;
 
   return (
     <ContextMenu disabled={isEditing} onOpenChange={clipboard?.setMenuOpen}>
@@ -1106,25 +1123,38 @@ export function ArticleNavigator({
             </ContextMenuSubContent>
           </ContextMenuSub>
         </ContextMenuGroup>
-        <ContextMenuSeparator />
-        {multiple ? (
+        {!actions ? (
           <>
+            {!multiple && menuTarget.kind === "file" && (
+              <ContextMenuItem onClick={() => handleOpenArticle(menuTarget.path)}>
+                <FileTextIcon />
+                {t("articleNavigator.menu.open")}
+              </ContextMenuItem>
+            )}
+            {copyMenu}
+          </>
+        ) : multiple ? (
+          <>
+            <ContextMenuSeparator />
             {copyMenu}
             {duplicateMenu}
-            <ContextMenuGroup>
-              <ContextMenuItem
-                variant="destructive"
-                disabled={!menuEntries.length}
-                onClick={() => void deleteEntries(menuEntries)}
-              >
-                <Trash2Icon />
-                {t("articleNavigator.menu.delete")}
-                <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
-              </ContextMenuItem>
-            </ContextMenuGroup>
+            {canDelete && (
+              <ContextMenuGroup>
+                <ContextMenuItem
+                  variant="destructive"
+                  disabled={!menuEntries.length}
+                  onClick={() => void deleteEntries(menuEntries)}
+                >
+                  <Trash2Icon />
+                  {t("articleNavigator.menu.delete")}
+                  <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
+                </ContextMenuItem>
+              </ContextMenuGroup>
+            )}
           </>
         ) : (
           <>
+            <ContextMenuSeparator />
             {menuTarget.kind === "unsupportedFile" &&
               menuTarget.restriction !== "possibleDrawing" && (
                 <>
@@ -1232,21 +1262,23 @@ export function ArticleNavigator({
                       {t("articleNavigator.menu.rename")}
                       <ContextMenuShortcut aria-hidden>F2</ContextMenuShortcut>
                     </ContextMenuItem>
-                    <ContextMenuItem
-                      variant="destructive"
-                      onClick={() =>
-                        void deleteEntries([
-                          {
-                            path: menuTarget.path,
-                            kind: menuTarget.kind === "directory" ? "directory" : "file",
-                          },
-                        ])
-                      }
-                    >
-                      <Trash2Icon />
-                      {t("articleNavigator.menu.delete")}
-                      <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
-                    </ContextMenuItem>
+                    {canDelete && (
+                      <ContextMenuItem
+                        variant="destructive"
+                        onClick={() =>
+                          void deleteEntries([
+                            {
+                              path: menuTarget.path,
+                              kind: menuTarget.kind === "directory" ? "directory" : "file",
+                            },
+                          ])
+                        }
+                      >
+                        <Trash2Icon />
+                        {t("articleNavigator.menu.delete")}
+                        <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
+                      </ContextMenuItem>
+                    )}
                   </ContextMenuGroup>
                 </>
               )}

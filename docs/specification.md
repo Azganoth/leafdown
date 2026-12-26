@@ -37,6 +37,12 @@ A local desktop folder opens and saves directly, including offline. Opening a fo
 - **Disconnection and recovery.** The initial connected editor needs the service for a save. An unavailable host or expired session leaves the edit unsaved. Once offline editing is supported, a cached document can be edited after restart. A save retained on the device is shown as pending until the service acknowledges it. Successive offline saves to one document synchronize in order when its service copy has no competing changes. A conflict preserves the pending version and the current service version (or its deletion). The writer can recover the draft even if authorization cannot be renewed. Uncached files and images remain unavailable while offline.
 - **Assistant access.** The owner chooses which folders an assistant may read. A local grant starts read-only. Write access is available only where the provider can protect the file against concurrent changes by all writers. Destructive operations require separate permission. An assistant reads saved files and its writes leave unsaved editor text intact. Local access works with the editor closed. Remote access goes through the connected folder's service.
 
+## Standalone browser preview
+
+The [standalone build](../CONTRIBUTING.md#standalone-browser-preview) opens bundled examples in the shared Markdown editor. Switch articles from the navigator or follow a link between examples with the primary modifier held. Switching articles keeps the edited Markdown in memory. Reloading or closing the page discards changes. Where the browser permits clipboard writing, **Copy Markdown** copies the document and **Copy as** in the navigator copies names, relative paths, Markdown links or wiki links.
+
+The preview has no access to a hosted folder or to desktop files. It offers no file or folder pickers, file clipboard transfers, host paths, external launches, OS file drops, file management, disk saves, revision history, linked assets or drawing tools. Desktop windows, preferences, session restoration and hosting controls are unavailable.
+
 ## Supported Content
 
 Supported Markdown files use the `.md`, `.markdown`, `.mdown`, or `.mkd` extension, in any letter case. Every other file, including generic `.text` files, is not a Markdown document: Leafdown does not open, search, or save it as one, and the article navigator lists it only as a file Leafdown cannot open.

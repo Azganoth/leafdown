@@ -1,4 +1,5 @@
 import { OPEN_WEBVIEW_DEVTOOLS_COMMAND } from "@/commands/actions/help";
+import { GET_DIAGNOSTICS_SUMMARY_COMMAND } from "@/features/desktop";
 import { INSPECT_DROPPED_PATH_COMMAND } from "@/features/desktop/services/dropApi";
 import {
   CREATE_ARTICLE_DIRECTORY_COMMAND,
@@ -52,7 +53,7 @@ import {
   NOTIFY_DOCUMENTS_REMOVED_COMMAND,
   SET_WINDOW_DOCUMENTS_COMMAND,
 } from "@/features/desktop/services/windowDocumentsApi";
-import { GET_DIAGNOSTICS_SUMMARY_COMMAND, type DiagnosticsSummary } from "@/features/diagnostics";
+import type { DiagnosticsSummary } from "@/features/diagnostics";
 import type {
   ReportWindowSessionArgs,
   RestoredWindowSession,

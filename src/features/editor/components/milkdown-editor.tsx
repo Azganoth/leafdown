@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import type { DrawingState, DrawingScene } from "@/features/document";
+import { supportsNativeFiles } from "@/features/storage";
 import { useLocalization } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -141,12 +142,13 @@ export function MilkdownEditor({
     ref,
   });
 
+  const canEditDrawing = !!onDrawingChange && supportsNativeFiles();
   const [history] = useState(() => new DrawingHistory());
   const { t } = useLocalization();
   const [actions, setActions] = useState<FrameActions | null>(null);
   useLayoutEffect(() => {
     const root = rootRef.current;
-    if (!root) return;
+    if (!root || !canEditDrawing) return;
     const show = (event: Event) => setActions((event as CustomEvent<FrameActions>).detail);
     const hide = (event: Event) =>
       setActions((current) =>
@@ -158,11 +160,11 @@ export function MilkdownEditor({
       root.removeEventListener("drawing-select", show);
       root.removeEventListener("drawing-deselect", hide);
     };
-  }, [rootRef]);
+  }, [rootRef, canEditDrawing]);
   const [request, setRequest] = useState<DrawingRequest | null>(null);
   useLayoutEffect(() => {
     const root = rootRef.current as DrawingRoot | null;
-    if (!root) return;
+    if (!root || !canEditDrawing) return;
     root.changeDrawing =
       onDrawingChange &&
       ((next) => {
@@ -172,12 +174,13 @@ export function MilkdownEditor({
     return () => {
       root.changeDrawing = undefined;
     };
-  }, [rootRef, onDrawingChange, history]);
+  }, [rootRef, onDrawingChange, history, canEditDrawing]);
   useLayoutEffect(() => {
     const root = rootRef.current as DrawingRoot | null;
     if (!root) return;
     root.drawing = drawing;
     root.dispatchEvent(new Event("drawing-refresh"));
+    if (!canEditDrawing) return;
     const handle = (event: Event) => {
       event.preventDefault();
       setRequest((event as CustomEvent<DrawingRequest>).detail);
@@ -186,7 +189,7 @@ export function MilkdownEditor({
     return () => {
       root.removeEventListener("leafdown-drawing", handle);
     };
-  }, [rootRef, drawing]);
+  }, [rootRef, drawing, canEditDrawing]);
   return (
     <div
       className={cn("leafdown-editor", className)}
@@ -198,7 +201,8 @@ export function MilkdownEditor({
       data-testid="milkdown-editor-host"
     >
       <EditorSearchPanel search={search} />
-      {actions &&
+      {canEditDrawing &&
+        actions &&
         createPortal(
           (
             [
@@ -230,7 +234,7 @@ export function MilkdownEditor({
           )),
           actions.container,
         )}
-      {request && onDrawingChange && (
+      {canEditDrawing && request && onDrawingChange && (
         <DrawingDialog
           save={onSaveDrawing}
           retry={onRetryDrawing}

@@ -2,11 +2,52 @@ import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { transformSync } from "esbuild";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 const host = process.env.TAURI_DEV_HOST;
+
+const standaloneBrowser = (): Plugin => ({
+  name: "leafdown:standalone-browser",
+  apply: (_, env) => env.mode === "browser",
+  config: () => ({
+    build: { outDir: "dist-browser", copyPublicDir: false },
+    experimental: {
+      renderBuiltUrl: (name, { type }) => (type === "public" ? "/assets/" + name : undefined),
+    },
+  }),
+  transformIndexHtml: {
+    order: "pre",
+    handler: (html) => html.replace("/src/main.tsx", "/src/browser.tsx"),
+  },
+  generateBundle(_, bundle) {
+    const directory = new URL("./public/", import.meta.url);
+    for (const name of readdirSync(directory)) {
+      if (name.endsWith(".svg") || name === "blocksuite-notices.txt") {
+        this.emitFile({
+          type: "asset",
+          fileName: "assets/" + name,
+          source: readFileSync(new URL(name, directory)),
+        });
+      }
+    }
+    this.emitFile({
+      type: "asset",
+      fileName: "assets/mermaid-renderer.html",
+      source: browserMermaidFrame(),
+    });
+    for (const chunk of Object.values(bundle)) {
+      if (chunk.type !== "chunk") continue;
+      for (const id of Object.keys(chunk.modules)) {
+        if (/[\\/](@tauri-apps|@tauri-store)[\\/]/u.test(id)) {
+          this.error("Desktop dependency in browser build: " + id);
+        }
+      }
+    }
+  },
+});
 
 const mermaidFrameScript = () =>
   transformSync(
@@ -17,7 +58,27 @@ const mermaidFrameScript = () =>
     { loader: "ts", target: "es2022", format: "iife" },
   ).code;
 
+// An opaque sandbox cannot fetch scripts from loopback in Chrome. Pin the bundled
+// scripts in the frame's policy so it needs no network access or same-origin privileges.
+const browserMermaidFrame = () => {
+  const scripts = [
+    readFileSync(new URL(import.meta.resolve("mermaid/dist/mermaid.min.js")), "utf8"),
+    mermaidFrameScript(),
+  ].map((script) => script.replaceAll("\r\n", "\n").replaceAll(/<\/script/giu, "<\\/script"));
+  const hashes = scripts.map(
+    (script) => "'sha256-" + createHash("sha256").update(script).digest("base64") + "'",
+  );
+  return readFileSync(new URL("./public/mermaid-renderer.html", import.meta.url), "utf8")
+    .replace(/script-src [^;]+/u, "script-src " + hashes.join(" "))
+    .replace('<script src="/mermaid.min.js"></script>', () => "<script>" + scripts[0] + "</script>")
+    .replace(
+      '<script src="/mermaid-frame.js"></script>',
+      () => "<script>" + scripts[1] + "</script>",
+    );
+};
+
 const bundledMermaidFrame = (): Plugin => ({
+  apply: (_, env) => env.mode !== "browser" || env.command === "serve",
   name: "leafdown:bundled-mermaid-frame",
   configureServer(server) {
     server.middlewares.use((request, response, next) => {
@@ -71,6 +132,7 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   plugins: [
+    standaloneBrowser(),
     katexWoff2Fonts(),
     bundledMermaidFrame(),
     react(),

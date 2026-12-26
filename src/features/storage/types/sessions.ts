@@ -1,3 +1,17 @@
+export interface DiagnosticsSummary {
+  appIdentifier: string;
+  appName: string;
+  appVersion: string;
+  architecture: string;
+  logDirectoryPath: string;
+  logFileCount: number;
+  logFileName: string;
+  logFilePath: string;
+  logMaxFileSizeBytes: number;
+  operatingSystem: string;
+  runId: string;
+}
+
 export interface OtherDraft {
   path: string;
   contextId: string | null;

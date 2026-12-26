@@ -30,6 +30,7 @@ import { t } from "@/lib/i18n";
 import { isWindowsPlatform } from "@/lib/platform";
 import { notifyError, notifySuccess } from "@/lib/toast";
 
+import { copyNavigatorText } from "./copyNavigatorText";
 import { revealPathInFileManager } from "./file";
 
 const notifyFolderEntryFailure = (title: string, error: unknown, operation: string) => {
@@ -235,31 +236,6 @@ const copyNavigatorEntries = async (
 };
 
 export const copyFilePath = (path: string) => copyNavigatorText(path, "path");
-
-const copyNavigatorText = async (text: string, format: "path" | "text") => {
-  try {
-    const clipboard = navigator.clipboard;
-
-    if (!clipboard?.writeText) {
-      throw new Error("Clipboard is unavailable.");
-    }
-
-    await clipboard.writeText(text);
-    notifySuccess(
-      t(format === "path" ? "commands.navigator.pathCopied" : "commands.navigator.textCopied"),
-    );
-  } catch (error) {
-    notifyOperationFailure(
-      t(
-        format === "path"
-          ? "commands.navigator.copyPathFailed"
-          : "commands.navigator.copyTextFailed",
-      ),
-      error,
-      "copyNavigatorText",
-    );
-  }
-};
 
 export const ARTICLE_NAVIGATOR_ENTRY_ACTIONS: ArticleNavigatorEntryActions = {
   prepareLinkDrop: prepareNavigatorLinkDrop,

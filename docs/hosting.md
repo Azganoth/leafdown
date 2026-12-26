@@ -14,7 +14,7 @@ For a Browser grant, exchange the code within ten minutes using the [browser ses
 
 Grants and paired sessions last up to 24 hours. **Revoke** ends one grant. Stopping hosting ends them all. After a restart, check the address and new certificate fingerprint before issuing new credentials.
 
-Only the optional standalone build in `dist-browser/` is bundled for the web origin. Build it before compiling Desktop. Without that build, the home page returns 404 and the API still works. The server has no routes for desktop commands, preferences or host administration.
+Only the optional standalone build in `dist-browser/` is bundled for the web origin. Run `pnpm build:browser` before compiling Desktop. The [standalone preview](./specification.md#standalone-browser-preview) edits bundled examples even when served by Desktop. It does not use the API grant or show the shared folder. The host blocks embedded frames, so use the standalone preview server for Mermaid diagrams. Without that build, the home page returns 404 and the API still works. The server has no routes for desktop commands, preferences or host administration.
 
 ## Document API
 

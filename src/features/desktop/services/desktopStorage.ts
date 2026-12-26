@@ -19,6 +19,7 @@ import { onWindowEvent } from "./windowEvent";
 
 export const desktopProvider: DocumentProvider = {
   capabilities: {
+    nativePaths: true,
     directories: true,
     changeNotifications: true,
     assetReads: true,
@@ -66,6 +67,7 @@ export const desktopProvider: DocumentProvider = {
 };
 
 export const desktopFiles: FilePlatform = {
+  nativeFiles: true,
   async pickPath(options) {
     const selected = await open({ ...options, multiple: false });
     return selected && !Array.isArray(selected) ? selected : null;

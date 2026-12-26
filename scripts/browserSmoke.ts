@@ -1,0 +1,157 @@
+/// <reference lib="dom" />
+import assert from "node:assert/strict";
+import { chromium, type Page } from "playwright-core";
+import { preview } from "vite";
+
+const exercise = async (page: Page, url: string) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("filechooser", () => errors.push("Unexpected file picker"));
+  page.on("popup", () => errors.push("Unexpected external window"));
+  page.on("response", (response) => {
+    const path = new URL(response.url()).pathname;
+    if (
+      response.status() >= 400 ||
+      (response.url().startsWith(url) && path !== "/" && !path.startsWith("/assets/"))
+    )
+      errors.push(response.url());
+  });
+  page.on("requestfailed", (request) => errors.push(request.url()));
+  const copies: string[] = [];
+  await page.exposeFunction("recordCopy", (text: string) => {
+    copies.push(text);
+  });
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      value: Reflect.get(window, "recordCopy"),
+    });
+  });
+  page.setDefaultTimeout(6000);
+  await page.goto(url);
+  assert.equal(await page.evaluate(() => "__TAURI_INTERNALS__" in window), false);
+  const editor = page.locator(".ProseMirror[contenteditable=true]");
+  const welcome = page.getByRole("treeitem", { name: "Welcome.md" });
+  const notes = page.getByRole("treeitem", { name: "Notes.md" });
+  const title = (name: string) => editor.getByRole("heading", { name, exact: true }).waitFor();
+  await title("Welcome to Leafdown");
+  assert.equal(await editor.locator("strong").innerText(), "Markdown");
+  await editor.click();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+  await page.keyboard.type("A short walk");
+  const copy = page.getByRole("button", { name: "Copy Markdown" });
+  await copy.click();
+  const edited = copies[0];
+  assert.match(edited, /^# Welcome to Leafdown\n\nEdit \*\*Markdown\*\*/u);
+  assert.match(edited, /\[Field notes\]\(Notes.md\).*\n\nA short walk\n$/u);
+
+  const items = (name: string) =>
+    page.getByRole("menu", { name, exact: true }).getByRole("menuitem");
+  const fileMenu = items("File actions");
+  const formats = items("Copy as");
+  await notes.click({ button: "right" });
+  await fileMenu.first().waitFor();
+  assert.deepEqual(await fileMenu.allTextContents(), ["Select", "Selection", "Open", "Copy as"]);
+  await fileMenu.getByText("Copy as").hover();
+  await formats.first().waitFor();
+  assert.deepEqual(await formats.allTextContents(), [
+    "Filename",
+    "Relative path",
+    "Markdown link",
+    "Wiki link",
+  ]);
+  await formats.getByText("Markdown link").click();
+  assert.equal(copies[1], "[Notes.md](Notes.md)");
+
+  await notes.focus();
+  for (const key of ["c", "x", "v", "d", "F2", "Delete"]) {
+    await notes.dispatchEvent("keydown", {
+      key,
+      ctrlKey: key.length === 1 && process.platform !== "darwin",
+      metaKey: key.length === 1 && process.platform === "darwin",
+    });
+  }
+  assert.equal(copies.length, 2);
+  assert.equal(await page.getByRole("complementary").getByRole("textbox").count(), 1);
+  await notes.press("Shift+F10");
+  await fileMenu.getByText("Open", { exact: true }).click();
+  await title("Field notes");
+  assert.equal(await editor.getByRole("listitem").count(), 2);
+  await welcome.press("Enter");
+  await title("Welcome to Leafdown");
+  await editor.getByText("A short walk").waitFor();
+  await editor.getByRole("link", { name: "Field notes" }).click({ modifiers: ["ControlOrMeta"] });
+  await title("Field notes");
+  await welcome.click();
+  await title("Welcome to Leafdown");
+
+  for (const target of [notes, editor]) {
+    const blocked = await target.evaluate((element) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(["unexpected"], "private.md"));
+      dataTransfer.setData("text/plain", "C:\\Private\\private.md");
+      return ["dragover", "drop"].every(
+        (type) =>
+          !element.dispatchEvent(
+            new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }),
+          ),
+      );
+    });
+    assert.ok(blocked);
+  }
+  await copy.click();
+  assert.deepEqual(copies, [edited, "[Notes.md](Notes.md)", edited]);
+  assert.equal(await page.getByRole("treeitem").count(), 2);
+  assert.doesNotMatch(
+    await page.locator("body").innerText(),
+    /private\.md|[a-z]:[\\/]|\/Examples\//iu,
+  );
+  assert.equal(page.url(), url);
+  await page.reload();
+  await title("Welcome to Leafdown");
+  assert.doesNotMatch(await editor.innerText(), /A short walk/u);
+  await editor.click();
+  await editor.evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData(
+      "text/html",
+      '<figure data-leafdown-frame="a" data-description="One"></figure>',
+    );
+    element.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+    );
+  });
+  await page.getByRole("button", { name: "Paste description" }).click();
+  await copy.click();
+  assert.match(copies[3], /One/u);
+  await editor.click();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+  await editor.evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "```mermaid\ngraph LR\nA-->B\n```\n\nEnd");
+    element.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+    );
+  });
+  const diagram = editor.getByRole("img", { name: "Mermaid diagram" });
+  await diagram.waitFor();
+  await diagram.evaluate((image: HTMLImageElement) => image.decode());
+  assert.deepEqual(errors, []);
+};
+
+const server = await preview({ mode: "browser", preview: { host: "127.0.0.1", port: 0 } });
+try {
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    const page = await browser.newPage();
+    console.log("Testing Leafdown in Chrome", browser.version());
+    await exercise(page, server.resolvedUrls!.local[0]);
+  } finally {
+    await browser.close();
+  }
+} finally {
+  await server.close();
+}

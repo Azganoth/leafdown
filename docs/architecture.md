@@ -72,7 +72,7 @@ The following contracts apply to the local desktop provider and guide the planne
 
 ### Embedded desktop host
 
-The [Windows hosting API](./hosting.md) binds loopback first, initializes security with the bound address, wraps the document and browser routes, and installs the tray before accepting requests. One dedicated runtime owns the listener. Shutdown closes connections and drains blocking filesystem work before releasing the security session. Root mappings and scoped grants live only in process memory. The browser build and grants for other devices are separate delivery steps.
+The [Windows hosting API](./hosting.md) binds loopback first, initializes security with the bound address, wraps the document and browser routes, and installs the tray before accepting requests. One dedicated runtime owns the listener. Shutdown closes connections and drains blocking filesystem work before releasing the security session. Root mappings and scoped grants live only in process memory. The standalone browser preview uses examples independently of the service. Grants for other devices remain deferred.
 
 The service takes the Windows publication guard in `mutation` on a blocking thread before resolving a fresh scope. Native operations take it inside the history lock where both are needed. Service code never enters history while holding the guard. Windows filesystem transactions protect conditional mutation against independent writers and roll back interrupted work. Documents with drawing companions stay read-only over this API. Desktop paired writes keep their existing recovery journal.
 
@@ -86,7 +86,9 @@ When hosting stops or a quit completes, the server stops accepting requests, clo
 
 ### Provider contract and identity
 
-The desktop entry point installs the `storage` contracts before rendering. `DocumentProvider` exposes saved entries, versions, drawings, search, assets and change notifications. `FilePlatform` handles pickers, file clipboard access, external drops, exports and shell actions. `SessionPlatform` handles launches, window ownership, bookmarks and retained sessions. Only the `desktop` implementations of these contracts import Tauri. Shared workflows use the installed contracts and keep native command names and event payload envelopes out of the editor and session.
+Each entry point installs the `storage` contracts before rendering. In browser mode Vite selects `src/browser.tsx` and rejects emitted chunks containing Tauri modules. The `browser` feature supplies a fixed example folder and keeps serialized Markdown in memory between editor mounts. Its provider resolves links only to those examples. Navigator file actions require directory access, native paths from the provider and native file support from the client. The clipboard can still accept text and relative links independently.
+
+`DocumentProvider` exposes saved entries, versions, drawings, search, assets and change notifications. `FilePlatform` handles pickers, file clipboard access, external drops, exports and shell actions. `SessionPlatform` handles launches, window ownership, bookmarks and retained sessions. Only the `desktop` implementations of these contracts import Tauri. Shared workflows use the installed contracts and keep native command names and event payload envelopes out of the editor and session.
 
 Duplicate and Copy to transfer saved entries by path. Save a copy sends a separate snapshot of the settled Markdown and current drawing. For a move, session applies each returned path and drawing version to open drafts and notifies other windows. Reconcile retained drafts only for completed moves. Link updates are a separate capability. Plan them only when supported and apply them only to confirmed moves.
 

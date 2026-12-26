@@ -7,7 +7,7 @@ export {
 
 export { INSPECT_DROPPED_PATH_COMMAND } from "./services/dropApi";
 
-export { desktopSessions } from "./services/desktopSessions";
+export { desktopSessions, GET_DIAGNOSTICS_SUMMARY_COMMAND } from "./services/desktopSessions";
 export {
   ACTIVATE_DOCUMENT_EVENT,
   DOCUMENTS_MOVED_EVENT,

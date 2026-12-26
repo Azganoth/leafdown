@@ -1,3 +1,5 @@
+import { editorAssetUrl } from "../utils/assetUrl";
+
 interface CalloutTypeIconProps {
   token: string;
 }
@@ -9,7 +11,7 @@ export function CalloutTypeIcon({ token }: CalloutTypeIconProps) {
       aria-hidden="true"
       className="size-4 shrink-0 bg-current mask-contain mask-center mask-no-repeat"
       data-slot="callout-type-icon"
-      style={{ maskImage: `url("/callout-${token.toLowerCase()}.svg")` }}
+      style={{ maskImage: `url("${editorAssetUrl("callout-" + token.toLowerCase() + ".svg")}")` }}
     />
   );
 }

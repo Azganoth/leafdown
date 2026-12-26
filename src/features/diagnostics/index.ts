@@ -14,7 +14,6 @@ export {
   type DiagnosticEventPayload,
 } from "./services/diagnosticLog";
 export {
-  GET_DIAGNOSTICS_SUMMARY_COMMAND,
   getDiagnosticsSummary,
   type DiagnosticsError,
   type DiagnosticsSummary,

@@ -147,6 +147,10 @@ export interface Hosting {
 }
 
 export interface SessionPlatform {
+  readonly localAssistantSetup?: (folder: string) => Promise<{
+    executable: string;
+    writable: boolean;
+  }>;
   readonly hosting?: Hosting;
   readonly hostingAccess?: HostingAccess;
   readonly diagnostics?: {

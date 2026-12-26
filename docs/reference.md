@@ -53,6 +53,7 @@ Global settings persist across application launches unless specified otherwise.
 - **When dropping a Markdown file:** Open or Insert file link. Default: Open.
   - Both settings apply to external drops over the editor. The navigator imports copies, Welcome opens files and folders, and the tab strip opens supported Markdown files. Dragging from the navigator into editable text inserts links at the indicated position.
 - **Clear all history:** Confirm permanent removal of saved Markdown revisions on this computer. See [Local Document History](./specification.md#local-document-history).
+- **Assistant setup** on Windows: Choose local stdio or hosted HTTPS. Copy a configuration for a local client or follow the HTTPS setup through **Connected folder access**. See [Local assistant access](./specification.md#local-assistant-access).
 
 ### Editor
 

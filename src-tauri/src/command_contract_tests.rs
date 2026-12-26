@@ -98,6 +98,26 @@ fn saves_check_bytes_even_with_matching_metadata_and_after_confirmation() {
 
 #[cfg(windows)]
 #[test]
+fn local_assistant_setup_serializes_native_capabilities_and_safe_errors() {
+    use crate::mcp::{SetupError, local_setup};
+
+    let folder = TestDirectory::new("assistant setup");
+    let setup = serialized(local_setup(folder.path.to_str().unwrap().to_owned()).unwrap());
+    assert!(std::path::Path::new(setup["executable"].as_str().unwrap()).is_absolute());
+    assert!(setup["writable"].is_boolean());
+    assert_eq!(setup.as_object().unwrap().len(), 2);
+    assert_eq!(
+        serialized(SetupError::InvalidFolder),
+        serde_json::json!({"kind":"invalidFolder"})
+    );
+    assert_eq!(
+        serialized(SetupError::Unavailable),
+        serde_json::json!({"kind":"unavailable"})
+    );
+}
+
+#[cfg(windows)]
+#[test]
 fn hosting_grants_require_explicit_permissions_and_return_safe_error_tags() {
     use crate::hosting_security::{AdminError, GrantRequest, PairingAction};
 

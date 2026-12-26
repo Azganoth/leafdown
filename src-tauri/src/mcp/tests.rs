@@ -7,7 +7,7 @@ use std::{
 
 use serde_json::{Value, json};
 
-use super::{Error, Server, serve};
+use super::{Error, Server, local_setup, serve};
 use crate::{
     document::{self, drawing},
     folder, mutation,
@@ -29,6 +29,23 @@ impl Server {
     fn call(&self, name: &str, args: &Value) -> super::Result<Value> {
         self.session().call(name, args)
     }
+}
+
+#[test]
+fn setup_reports_native_capabilities_for_a_folder_and_rejects_invalid_roots() {
+    let root = TestDirectory::new("mcp setup notes");
+    let folder = root.path.to_str().unwrap().to_owned();
+    let config = local_setup(folder).unwrap();
+    assert_eq!(
+        Path::new(&config.executable),
+        std::env::current_exe().unwrap()
+    );
+    assert_eq!(config.writable, server(&root.path, &[]).root.writable);
+
+    assert!(matches!(
+        local_setup("missing relative folder".into()),
+        Err(super::SetupError::InvalidFolder)
+    ));
 }
 
 #[test]

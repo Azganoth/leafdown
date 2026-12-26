@@ -4,12 +4,77 @@ Use a confidential MCP client that supports Streamable HTTP and [OAuth client cr
 
 ## Set up the connection
 
-1. On Windows, [start hosting](./hosting.md) from **Preferences > Files > Document hosting**. Keep Leafdown running and the host awake. The client must be able to reach the displayed HTTPS origin. A loopback address works only on that computer. An assistant on another device requires a host configured for private network access and a certificate trusted by the client. A cloud service outside that network cannot reach it. Never forward the port or turn off certificate verification.
+1. On Windows, open **Preferences > Files > Assistant setup** and choose **Hosted (HTTPS)**. [Start hosting](./hosting.md) from **Document hosting** below. Keep Leafdown running and the host awake. A loopback address works only on that computer. An assistant on another device requires a host configured for private network access and a certificate trusted by the client. A cloud service outside that network cannot reach it. Never forward the port or turn off certificate verification. Use [local stdio](./local-mcp.md) if the client can launch Leafdown on the same Windows computer and you want hosting to stay off.
 2. In **Connected folder access**, check the folder, name the client and choose **Assistant**. Leave editing off for read-only access. If the host permits changes and the drive supports transactions, you can also allow creating, copying and editing documents and creating folders.
-3. Select **Grant access**. For loopback, pin the displayed certificate for this origin after checking its SHA-256 fingerprint. For a network host, verify the certificate chain and exact host name. Configure the displayed **MCP endpoint** as the server URL and resource, the HTTPS origin as the expected OAuth issuer, and the **OAuth client ID** and **OAuth client secret** as client credentials. Protect secrets in credential storage. Keep them out of documents, URLs, prompts, logs and shell history. Select **Hide credential**.
-4. Request scope `read` or, with permission, `read write`. Ask the assistant to list the root using an empty path, search for a phrase and read a matching file. To try a write, create a new note, read its revision and update that revision. Open it in Leafdown to check the saved text.
+3. Select **Grant access**. For loopback, pin the displayed certificate for this origin after checking its SHA-256 fingerprint. For a network host, verify the certificate chain and exact host name. Enter the displayed **MCP endpoint and OAuth resource** as the server URL and resource. Enter the **Expected OAuth issuer** and request `read` or, with write permission, `read write`. Enter the **OAuth client ID** and **OAuth client secret** directly in the client and use its credential storage. Keep secrets out of documents, URLs, prompts, logs and shell history.
+4. Select **Hide credential**. Open **Assistant connection settings** on the grant to see the endpoint, issuer and allowed scope again. If you lose the secret, revoke the old grant before replacing it.
 
-Closing the last window leaves hosting active in the tray. **Open Leafdown** restores the editor. **Revoke** withdraws the grant and all its tokens. **Stop hosting** or a completed quit ends all access. After restarting, verify the new certificate and set up a new grant. If you lose the secret, revoke the old grant before replacing it.
+Closing the last window leaves hosting active in the tray. **Open Leafdown** restores the editor. **Revoke** withdraws the grant and all its tokens. **Stop hosting** or a completed quit ends all access. After restarting, verify the new certificate and set up a new grant.
+
+## Verify in the client
+
+Save `MCP check.md` in the shared folder with a short phrase. Ask the assistant to use only Leafdown to list the folder and report the phrase from that file. Check the two successful tool calls and compare the phrase, or run `list` with `{"path":""}` and `read` with `{"path":"MCP check.md"}` in the client’s tool inspector. A successful HTTPS connection confirms host reachability. Listing and reading through the client confirms the grant works.
+
+On a read-only connection, write tools are unavailable. A direct `create` call should return HTTP 403 and leave the folder unchanged. To test a grant that allows writes, create a separate test note, read its revision, and use that revision to update it. Open it in Leafdown to confirm the saved text. After choosing **Revoke**, a new call from that client should fail authentication.
+
+If the host is unreachable, check that it is awake, hosting is on, and the client can reach and trust the displayed address. If the client offers only browser sign-in or dynamic client registration, use a client that supports a pre-registered confidential client and the exact resource. When only the access token expires, the client can request a fresh token. A revoked or expired grant requires a new grant and credentials.
+
+### Reference client using the MCP TypeScript SDK
+
+For a programmatic client, install `@modelcontextprotocol/client@2.6.0` in your client project. Use the [SDK client credentials provider](https://ts.sdk.modelcontextprotocol.io/v2/clients/machine-auth) with the displayed endpoint, issuer and client ID. Supply the client secret from your credential store at runtime. For a private network host, configure certificate trust in the client runtime before connecting.
+
+For a loopback test, use a dedicated Node.js 24.5 or newer process. Under **Connected folder access**, expand **Certificate fingerprint (SHA-256)** and **Public certificate (Base64 DER)**. Pass those two values from Desktop to this helper before the process makes any HTTPS requests. It trusts only that certificate in the test process and keeps hostname verification active. Repeat after restarting hosting.
+
+```js
+import { X509Certificate } from "node:crypto";
+import { setDefaultCACertificates } from "node:tls";
+
+export function trustLoopbackCertificate(base64Der, expectedFingerprint) {
+  const certificate = new X509Certificate(Buffer.from(base64Der, "base64"));
+  const normalize = (value) => value.replace(/[\s:]/g, "").toLowerCase();
+  if (normalize(certificate.fingerprint256) !== normalize(expectedFingerprint)) {
+    throw new Error("The certificate fingerprint differs from Desktop.");
+  }
+  setDefaultCACertificates([certificate.toString()]);
+}
+```
+
+Call `checkLeafdown` with the settings for a read-only grant.
+
+```js
+import {
+  Client,
+  ClientCredentialsProvider,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+
+export async function checkLeafdown({ endpoint, issuer, clientId, clientSecret }) {
+  const authProvider = new ClientCredentialsProvider({
+    clientId,
+    clientSecret,
+    expectedIssuer: issuer,
+    scope: "read",
+  });
+  const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
+    authProvider,
+    onInsufficientScope: "throw",
+  });
+  const client = new Client({ name: "Leafdown setup check", version: "1.0.0" });
+  try {
+    await client.connect(transport);
+    const list = await client.callTool({ name: "list", arguments: { path: "" } });
+    const read = await client.callTool({ name: "read", arguments: { path: "MCP check.md" } });
+    if (list.isError || read.isError) {
+      throw new Error("Leafdown could not list or read the test note.");
+    }
+    return { list, read };
+  } finally {
+    await client.close();
+  }
+}
+```
+
+Compare the returned test note with the saved file. The reference client was verified against a scoped loopback HTTPS grant from Leafdown Desktop on Windows. For a chat app, configure the app and verify an approved test call there.
 
 ## How the client authenticates
 

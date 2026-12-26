@@ -4,6 +4,7 @@ use std::{
     io::{self, BufRead, Read, Write},
 };
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::hosting::contract::Operation;
@@ -12,6 +13,42 @@ use crate::{document::detect_line_ending, folder::allowed_assistant_name, mutati
 
 #[cfg(test)]
 mod tests;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LocalAssistantSetup {
+    executable: String,
+    writable: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum SetupError {
+    InvalidFolder,
+    Unavailable,
+}
+
+pub(crate) fn local_setup(folder: String) -> std::result::Result<LocalAssistantSetup, SetupError> {
+    let root = Root::new(folder.into()).map_err(|_| SetupError::InvalidFolder)?;
+    let executable = std::env::current_exe()
+        .map_err(|_| SetupError::Unavailable)?
+        .into_os_string()
+        .into_string()
+        .map_err(|_| SetupError::Unavailable)?;
+    Ok(LocalAssistantSetup {
+        executable,
+        writable: root.writable,
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn local_assistant_setup(
+    folder: String,
+) -> std::result::Result<LocalAssistantSetup, SetupError> {
+    tauri::async_runtime::spawn_blocking(move || local_setup(folder))
+        .await
+        .map_err(|_| SetupError::Unavailable)?
+}
 
 pub(super) const MAX_REQUEST: u64 = 32 * 1024 * 1024;
 const MAX_ENTRIES: usize = 10_000;

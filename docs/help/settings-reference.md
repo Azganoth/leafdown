@@ -64,9 +64,17 @@ Under **Connected folder access**, check the folder and choose **Open browser pa
 
 For a one-time Browser code or a Desktop token, name the client, check its permissions and choose **Grant access**. The credential appears once. Keep it out of links and documents. In the browser choose **Use a one-time code** within ten minutes. Choose **Revoke** on Desktop to disconnect a client. Grants last up to 24 hours and end when hosting stops or the certificate expires.
 
-For an assistant that supports Streamable HTTP and OAuth client credentials, choose **Assistant**. It can search and read saved Markdown. Turn on **Create, copy and edit documents and create folders** only if you want it to change files. Enter the MCP endpoint, client ID and client secret in the assistant's connection settings. Use the displayed HTTPS origin as the issuer. Choose **Hide credential** when finished. Assistants cannot move or delete files.
-
 Closing the last window leaves Leafdown in the system tray. Open Leafdown there to return to the editor. Choose **Stop hosting** in the tray or Preferences to disconnect clients. Leafdown exits if no window is open. Cancelling **Quit** keeps hosting active. Clients lose access during sleep and after shutdown. A new launch starts with hosting off.
+
+### Connect an assistant
+
+In **Preferences > Files > Assistant setup**, choose **Local (stdio)** if the client can launch Leafdown on this Windows computer. Choose a folder, keep the default read-only access and copy the configuration for VS Code or Claude Desktop. Follow the instructions to add it to that client and restart its server. Hosting can stay off. To remove access, stop that server, delete the client’s entry and restart the client.
+
+Choose **Hosted (HTTPS)** if the client needs a server address. Start hosting, then choose **Assistant** in **Connected folder access** for the intended folder. Enter the displayed connection settings in a client that supports Streamable HTTP and OAuth client credentials. Enter the credential directly in the client and choose **Hide credential** in Leafdown. Choose **Revoke** to end this grant.
+
+Use a folder of test notes to try either setup. The assistant may send saved Markdown to its provider. Expand **Test access in your assistant** for steps to confirm it can list the folder and read a file.
+
+For the setup checklist and reference client, see [the hosted MCP guide](https://github.com/Azganoth/leafdown/blob/main/docs/remote-mcp.md).
 
 ### Connect to a shared folder
 

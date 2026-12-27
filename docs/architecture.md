@@ -204,6 +204,8 @@ Configuration continuity alone cannot authenticate an installation or device. [R
 
 ### Browser application shell
 
+Only the bundled `/assets/mermaid-renderer.html` response allows framing by the host's own origin. The response policy enforces a sandbox with script permission and an opaque origin. The document's separate content security policy allows the two bundled scripts by hash and blocks network access. Other bundled responses and protected routes deny framing.
+
 The production browser build emits a root-scoped worker and installation manifest. The worker installs the exact root HTML, entry scripts and static dependencies listed by the build as a versioned unit, without credentials or redirects. The host marks the HTML for connected startup before it reaches the cache. Both network and cached startup enter the same screen. Only exact same-origin GET URLs on the build list use this cache. Session, document, protected image and assistant requests always bypass it. Optional lazy modules may require connectivity.
 
 The previous worker stays active until its clients close. Activation removes obsolete Leafdown shell caches only. Document storage, authorization, replay and recovery remain owned by the connected session.

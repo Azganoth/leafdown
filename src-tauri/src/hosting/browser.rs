@@ -3,6 +3,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
+use super::contract::MERMAID_RENDERER;
+
 include!(concat!(env!("OUT_DIR"), "/browser.rs"));
 
 pub(super) async fn asset(method: Method, uri: Uri) -> Result<Response, StatusCode> {
@@ -26,6 +28,7 @@ pub(super) async fn asset(method: Method, uri: Uri) -> Result<Response, StatusCo
         .into_response());
     }
     let mime = match path.rsplit_once('.').map(|(_, ext)| ext) {
+        Some("html") if path == MERMAID_RENDERER => "text/html; charset=utf-8",
         Some("js" | "mjs") => "text/javascript",
         Some("webmanifest") => "application/manifest+json",
         Some("css") => "text/css",

@@ -13,6 +13,7 @@ use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
 use super::{Client, GRANT_LIFETIME, Grant, Policy, SecurityError, digest, now, secret};
+use crate::hosting::contract::MERMAID_RENDERER;
 
 const SESSION: &str = "__Host-Leafdown";
 const ATTRIBUTES: &str = "Path=/; Secure; HttpOnly; SameSite=Strict";
@@ -280,6 +281,7 @@ async fn protect_response(
     let bundled = request.method() == Method::GET
         && (matches!(request.uri().path(), "/" | "/sw.js")
             || request.uri().path().starts_with("/assets/"));
+    let renderer = bundled && request.uri().path() == MERMAID_RENDERER;
     let mut response = if request.uri().authority().is_some()
         || (request.uri().path().starts_with("/auth/") && request.uri().query().is_some())
     {
@@ -305,6 +307,7 @@ async fn protect_response(
         }
         response = empty;
     }
+    let renderer = renderer && response.status().is_success();
     let headers = response.headers_mut();
     headers.remove(header::ACCESS_CONTROL_ALLOW_ORIGIN);
     headers.remove(header::ACCESS_CONTROL_ALLOW_CREDENTIALS);
@@ -312,7 +315,10 @@ async fn protect_response(
         ("cache-control", "no-store"),
         (
             "content-security-policy",
-            if bundled {
+            if renderer {
+                // The embedded meta policy pins both inline scripts by hash and denies network access.
+                "frame-ancestors 'self'; sandbox allow-scripts"
+            } else if bundled {
                 "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
             } else {
                 "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox"
@@ -321,14 +327,17 @@ async fn protect_response(
         ("cross-origin-resource-policy", "same-origin"),
         (
             "referrer-policy",
-            if bundled {
+            if bundled && !renderer {
                 "same-origin"
             } else {
                 "no-referrer"
             },
         ),
         ("x-content-type-options", "nosniff"),
-        ("x-frame-options", "DENY"),
+        (
+            "x-frame-options",
+            if renderer { "SAMEORIGIN" } else { "DENY" },
+        ),
     ] {
         headers.insert(name, HeaderValue::from_static(value));
     }

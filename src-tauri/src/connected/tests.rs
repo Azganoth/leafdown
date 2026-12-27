@@ -315,7 +315,7 @@ fn connected_browser_smoke() {
     dir.write_file_with_content("A B.md", "# Space\n");
     dir.write_file_with_content(
         "Links.md",
-        "# Links\n\n[Literal](A%20B.md)\n\n[[A%20B.md]]\n\n![Remote](https://127.0.0.1/test.png)\n",
+        "# Links\n\n[Literal](A%20B.md)\n\n[[A%20B.md]]\n\n![Remote](https://127.0.0.1/test.png)\n\n```mermaid\ngraph LR\nA-->B\n```\n",
     );
     dir.write_file_with_content("Welcome.md", "# Welcome\n\n[Notes](sub/Notes.md)\n");
     dir.write_file_with_content(

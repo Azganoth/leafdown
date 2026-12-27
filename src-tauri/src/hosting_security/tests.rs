@@ -597,7 +597,13 @@ async fn bundled_client_can_load_before_pairing_but_document_routes_require_acce
     );
     let mut headers = HeaderMap::new();
     headers.insert(header::HOST, HeaderValue::from_static(ADDRESS));
-    for url in ["/", "/sw.js", "/assets/app.webmanifest", "/assets/main.js"] {
+    for url in [
+        "/",
+        "/sw.js",
+        "/assets/app.webmanifest",
+        "/assets/main.js",
+        "/assets/other.html",
+    ] {
         assert_eq!(
             send(&router, Method::GET, url, HeaderMap::new())
                 .await
@@ -607,6 +613,7 @@ async fn bundled_client_can_load_before_pairing_but_document_routes_require_acce
         let response = send(&router, Method::GET, url, headers.clone()).await;
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()[header::REFERRER_POLICY], "same-origin");
+        assert_eq!(response.headers()[header::X_FRAME_OPTIONS], "DENY");
         assert!(
             response.headers()[header::CONTENT_SECURITY_POLICY]
                 .to_str()
@@ -614,6 +621,18 @@ async fn bundled_client_can_load_before_pairing_but_document_routes_require_acce
                 .contains("default-src 'self'")
         );
     }
+    let renderer = "/assets/mermaid-renderer.html";
+    let denied = send(&router, Method::GET, renderer, HeaderMap::new()).await;
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+    assert_eq!(denied.headers()[header::X_FRAME_OPTIONS], "DENY");
+    let response = send(&router, Method::GET, renderer, headers.clone()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::X_FRAME_OPTIONS], "SAMEORIGIN");
+    assert_eq!(response.headers()[header::REFERRER_POLICY], "no-referrer");
+    assert_eq!(
+        response.headers()[header::CONTENT_SECURITY_POLICY],
+        "frame-ancestors 'self'; sandbox allow-scripts"
+    );
     assert_eq!(
         send(&router, Method::GET, "/api/v1/docs", headers)
             .await

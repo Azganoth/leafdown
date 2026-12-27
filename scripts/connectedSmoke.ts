@@ -77,6 +77,12 @@ try {
     if (request.url() === "https://127.0.0.1/test.png") errors.push("Direct external request");
   });
   await entry("Links.md").click();
+  const diagram = activePage.getByRole("img", { name: "Mermaid diagram" });
+  await diagram.evaluate((image: HTMLImageElement) => image.decode());
+  assert.ok((await diagram.getAttribute("src"))?.startsWith("blob:"));
+  const renderer = page.locator('iframe[src="/assets/mermaid-renderer.html"]');
+  assert.equal(await renderer.getAttribute("sandbox"), "allow-scripts");
+  assert.ok(await renderer.evaluate((frame: HTMLIFrameElement) => frame.contentDocument === null));
   await button("Load image").waitFor();
   assert.equal(externalRequests.length, 0);
   await button("Load image").click();

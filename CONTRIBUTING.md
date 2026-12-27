@@ -118,6 +118,10 @@ Verify a fresh development environment with:
 pnpm check
 ```
 
+While iterating on frontend tests, use `pnpm test:frontend --last-failed` to rerun failures or `pnpm test:frontend --since-last-run` to include tests whose recorded dependencies changed. Both filters use Vitest's local cache. With a cold cache, `--since-last-run` can select the full suite. With no recorded failures, `--last-failed` reports an empty selection and exits with code 1. For a specific file, pass its name without either filter. Use the full project checks before submitting.
+
+When checking the resizable sidebar in a development build, resize across the `34rem` layout breakpoint and inspect the panel group for `data-layout-warning`. An `overfilled` group cannot fit its minimum sizes. An `underfilled` group cannot fill the available space within its maximum sizes. Check the rendered panes as well, since production builds omit this diagnostic.
+
 Run the assembled desktop E2E suite, which requires Windows, with:
 
 ```powershell

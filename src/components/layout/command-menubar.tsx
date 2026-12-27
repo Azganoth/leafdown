@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/menubar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ShortcutKeys } from "@/components/ui/shortcut-keys";
-import { ENCODING_CHOICES, type TextEncodingName } from "@/features/document";
+import { ENCODING_CHOICES } from "@/features/document";
 import type { RecentItem } from "@/features/preferences";
 import { useSessionStore, useFileBookmark } from "@/features/session";
 import { invariant } from "@/lib/errors";
@@ -685,7 +685,9 @@ function ChangeCalloutTypeItems() {
     <>
       <MenubarRadioGroup
         value={choices.current}
-        onValueChange={(token: string) => calloutTypes.choose("change", token)}
+        onValueChange={(token) => {
+          if (token !== null) calloutTypes.choose("change", token);
+        }}
       >
         {choices.options.map(({ label, token }) => (
           <MenubarRadioItem key={token} value={token}>
@@ -747,7 +749,7 @@ function LineEndingSubmenu() {
     LINE_ENDING_COMMAND_IDS.find((id) => {
       const state = commandState(id);
       return state.enabled && state.checked;
-    }) ?? "";
+    }) ?? null;
 
   return (
     <MenubarSub>
@@ -755,7 +757,9 @@ function LineEndingSubmenu() {
       <MenubarSubContent>
         <MenubarRadioGroup
           value={checkedId}
-          onValueChange={(commandId) => onExecute(commandId as AppCommandId)}
+          onValueChange={(commandId) => {
+            if (commandId !== null) onExecute(commandId);
+          }}
         >
           {LINE_ENDING_COMMAND_IDS.map((commandId) => (
             <CommandRadioItem commandId={commandId} key={commandId} />
@@ -789,7 +793,7 @@ function EncodingSubmenu({ fileEncodingLabel, reopenWithEncoding }: EncodingSubm
     commandIds.find((id) => {
       const state = commandState(id);
       return state.enabled && state.checked;
-    }) ?? "";
+    }) ?? null;
 
   return (
     <MenubarSub>
@@ -799,7 +803,9 @@ function EncodingSubmenu({ fileEncodingLabel, reopenWithEncoding }: EncodingSubm
           <MenubarLabel>{t("menu.edit.saveWithEncoding")}</MenubarLabel>
           <MenubarRadioGroup
             value={checkedId}
-            onValueChange={(commandId) => onExecute(commandId as AppCommandId)}
+            onValueChange={(commandId) => {
+              if (commandId !== null) onExecute(commandId);
+            }}
           >
             {commandIds.map((commandId) => (
               <CommandRadioItem
@@ -820,8 +826,10 @@ function EncodingSubmenu({ fileEncodingLabel, reopenWithEncoding }: EncodingSubm
           <MenubarSubContent className="overflow-hidden">
             <ScrollArea viewportClassName={DROPDOWN_MENU_SCROLL_VIEWPORT_CLASS}>
               <MenubarRadioGroup
-                value={reopenWithEncoding.checkedEncoding ?? ""}
-                onValueChange={(encoding: TextEncodingName) => reopenWithEncoding.reopen(encoding)}
+                value={reopenWithEncoding.checkedEncoding}
+                onValueChange={(encoding) => {
+                  if (encoding !== null) reopenWithEncoding.reopen(encoding);
+                }}
               >
                 {ENCODING_CHOICES.map((choice) => (
                   <MenubarRadioItem key={choice.name} value={choice.name}>
@@ -849,7 +857,7 @@ function RadioSubmenu({ commandIds, inset, labelId }: RadioSubmenuProps) {
     commandIds.find((id) => {
       const state = commandState(id);
       return state.enabled && state.checked;
-    }) ?? "";
+    }) ?? null;
 
   return (
     <MenubarSub>
@@ -859,7 +867,9 @@ function RadioSubmenu({ commandIds, inset, labelId }: RadioSubmenuProps) {
       <MenubarSubContent>
         <MenubarRadioGroup
           value={checkedId}
-          onValueChange={(commandId) => onExecute(commandId as AppCommandId)}
+          onValueChange={(commandId) => {
+            if (commandId !== null) onExecute(commandId);
+          }}
         >
           {commandIds.map((commandId) => (
             <CommandRadioItem commandId={commandId} key={commandId} />

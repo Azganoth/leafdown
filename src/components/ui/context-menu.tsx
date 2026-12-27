@@ -172,8 +172,8 @@ function ContextMenuCheckboxItem({
   );
 }
 
-function ContextMenuRadioGroup({ ...props }: ContextMenuPrimitive.RadioGroup.Props) {
-  return <ContextMenuPrimitive.RadioGroup data-slot="context-menu-radio-group" {...props} />;
+function ContextMenuRadioGroup<Value>(props: ContextMenuPrimitive.RadioGroup.Props<Value>) {
+  return <ContextMenuPrimitive.RadioGroup<Value> data-slot="context-menu-radio-group" {...props} />;
 }
 
 function ContextMenuRadioItem({

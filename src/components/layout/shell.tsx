@@ -439,9 +439,8 @@ function NavigatorViewMenu({ commands }: { commands: ReturnType<typeof useAppCom
           </ContextMenuSubTrigger>
           <ContextMenuSubContent>
             <ContextMenuRadioGroup
-              value={selected ?? ""}
-              onValueChange={(value) => {
-                const id = ARTICLE_SORT_COMMANDS.find((command) => command === value);
+              value={selected ?? null}
+              onValueChange={(id) => {
                 if (id) executeCommand(id);
               }}
             >

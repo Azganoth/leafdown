@@ -354,6 +354,7 @@ describe("CommandMenubar", () => {
     await user.click(viewTrigger);
     await user.hover(menuItem("Appearance"));
     await user.keyboard("{ArrowRight}");
+    expect(screen.queryByRole("menuitemradio", { checked: true })).not.toBeInTheDocument();
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
 
     expect(onExecute).toHaveBeenCalledWith("view.appearance.dark");

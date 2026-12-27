@@ -64,16 +64,6 @@ if (typeof Text !== "undefined") {
   textPrototype.getClientRects ??= createTestDomRectList;
 }
 
-// happy-dom implements no Web Animations API. Base UI reads `getAnimations()` to wait out
-// transitions before it settles a popup or scroll area, and treats an empty list as "settled".
-if (typeof Element !== "undefined") {
-  const elementPrototype = Element.prototype as Element & {
-    getAnimations?: () => Animation[];
-  };
-
-  elementPrototype.getAnimations ??= () => [];
-}
-
 // happy-dom leaves `compatMode` undefined, which KaTeX reads as quirks mode when it loads and then
 // refuses to render. The app's document declares a doctype, so it renders in standards mode.
 if (typeof document !== "undefined" && document.compatMode === undefined) {

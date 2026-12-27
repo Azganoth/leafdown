@@ -223,13 +223,13 @@ function ToastActionMenu({ menu }: ToastActionMenuProps) {
             </DropdownMenuGroup>
           ) : (
             <DropdownMenuRadioGroup
-              value={checkedIndex === -1 ? "" : String(checkedIndex)}
-              onValueChange={(index: string) => menu.items[Number(index)]?.run()}
+              value={checkedIndex}
+              onValueChange={(index) => menu.items[index]?.run()}
             >
               {menu.items.map((item, index) => (
                 <DropdownMenuRadioItem
                   key={item.label}
-                  value={String(index)}
+                  value={index}
                   className="wrap-anywhere whitespace-normal"
                 >
                   {item.label}

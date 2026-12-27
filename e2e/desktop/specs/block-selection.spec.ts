@@ -690,6 +690,17 @@ describe("desktop block selection", () => {
     const { blocks } = await getDesktopE2ERunContext();
     const originalWindowSize = await browser.getWindowSize();
     const editorSelector = "[data-testid=active-document-host] .ProseMirror";
+    const popupSelector = "[data-testid='editor-context-popup']";
+    const waitForPopup = (visible: boolean) =>
+      browser.waitUntil(
+        async () =>
+          visible ? $(popupSelector).isDisplayed() : !(await $(popupSelector).isExisting()),
+        {
+          timeoutMsg: visible
+            ? "The context popup did not open."
+            : "The context popup did not close.",
+        },
+      );
     const selection = () =>
       browser.execute(
         (selector) =>
@@ -707,7 +718,6 @@ describe("desktop block selection", () => {
       await dismissToasts();
       const viewport = $(SURFACE_SELECTOR);
       const rectangle = $(".leafdown-block-marquee");
-      const popup = $("[data-testid='editor-context-popup']");
       const scrollTop = async () => (await viewport.execute((node) => node.scrollTop)) as number;
       await viewport.execute((node) => (node.scrollTop = 0));
 
@@ -734,7 +744,7 @@ describe("desktop block selection", () => {
       expect(
         await rectangle.execute((element) => Math.round(element.getBoundingClientRect().width)),
       ).toBe(points.insideX - points.startX);
-      await expect(popup).not.toExist();
+      await waitForPopup(false);
       await expect($("[data-leafdown-block-insert]")).not.toBeDisplayed();
 
       await dispatchMarqueePointerAt("pointermove", points.insideX + 72, points.bottomY);
@@ -754,7 +764,7 @@ describe("desktop block selection", () => {
 
       await dispatchMarqueePointerAt("pointerup", points.insideX, points.topY);
       await expect(rectangle).not.toBeDisplayed();
-      await expect(popup).toBeDisplayed();
+      await waitForPopup(true);
       expect(await selection()).toEqual(reversedRange);
       expect(
         await browser.execute(() => document.activeElement?.classList.contains("ProseMirror")),
@@ -768,13 +778,13 @@ describe("desktop block selection", () => {
       await browser.keys(Key.Escape);
       await dispatchMarqueePointerAt("pointerup", points.insideX, points.startY + 6);
       await expect(rectangle).not.toBeDisplayed();
-      await expect(popup).not.toExist();
+      await waitForPopup(false);
       expect(await selection()).toEqual(reversedRange);
       await expect($("[data-testid=document-tab][data-active] [data-unsaved]")).not.toExist();
 
       const handle = $(await getHandleSelectorForText("Root paragraph with projected source."));
       await clickAt(await getHandlePoint(handle));
-      await expect(popup).toBeDisplayed();
+      await waitForPopup(true);
       expect(await selection()).toEqual(["Root paragraph with projected source."]);
 
       const nestedSecond = await getGeometryForText("Nested second");

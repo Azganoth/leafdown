@@ -56,20 +56,21 @@ Windows is Leafdown's current development and polish target. Keep changes cross-
 Before cloning the repository, install:
 
 - Git
-- Node.js 24 (or later)
+- Node.js 26.12.1 or later, or Node.js 24.22.1 through 24.x
 - Rust (through `rustup`; the repository pins the toolchain version)
 - [Tauri v2 prerequisites for Windows](https://v2.tauri.app/start/prerequisites/#windows)
 
 After forking and cloning the repository, install the required toolchains and project dependencies from the repository root:
 
 ```powershell
+npm install --global corepack
 corepack enable pnpm
 corepack install
 pnpm install
 rustup toolchain install
 ```
 
-> Corepack installs the exact pnpm version configured by the repository. `pnpm install` then installs project dependencies, the Node version the repository pins for running its scripts, and, through Lefthook, the Git hooks defined in [`lefthook.yml`](./lefthook.yml) for basic linting and formatting checks. `rustup toolchain install` takes no toolchain argument because [`rust-toolchain.toml`](./rust-toolchain.toml) pins the version and components.
+> Skip the first command if Corepack is already installed. Corepack installs the exact pnpm version configured by the repository. `pnpm install` then installs project dependencies, the Node version the repository pins for running its scripts, and, through Lefthook, the Git hooks defined in [`lefthook.yml`](./lefthook.yml) for basic linting and formatting checks. `rustup toolchain install` takes no toolchain argument because [`rust-toolchain.toml`](./rust-toolchain.toml) pins the version and components.
 
 Start the desktop application with:
 

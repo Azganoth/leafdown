@@ -172,6 +172,8 @@ For another device, configure one private IPv4 address and an HTTPS DNS name. Be
 
 #### Managed private certificates on Windows
 
+The Desktop storage adapter exposes the Windows commands and events to Files preferences. Inspect only while the owner is using Easy setup or viewing an Easy run. Recheck DNS for the running Easy configuration even when its certificate is unchanged. Inspection with hosting off checks local network addresses only. Bind the review to the selected adapter, address, port and saved configuration. Changing the endpoint or leaving the form discards consent. The command carries no permission settings. After preparation, pass only the saved configuration ID alongside the folder, permission limits and tray labels on explicit start. Use the live origin from Connected folder access for pairing.
+
 The Windows host owns the optional Lancert integration. Nothing runs at application launch, during local editing, or on the loopback or Manual paths. Only the Desktop command `easy_hosting` can prepare a registration. The setup interface must disclose that Lancert publishes the private IPv4 address and hostname, DNS challenges are visible, registration data persists, and public certificate logs disclose the name. DNS service and issuer availability are external dependencies. The provider can affect which server delivers the browser application. Never bypass a certificate warning.
 
 - `inspect` lists active private IPv4 addresses by adapter GUID, suggests available ports and reports the saved configuration, inactive registrations, network errors and any pending restart. A suggested port is unreserved. Inspection makes no helper request.
@@ -207,6 +209,8 @@ The production browser build emits a root-scoped worker and installation manifes
 The previous worker stays active until its clients close. Activation removes obsolete Leafdown shell caches only. Document storage, authorization, replay and recovery remain owned by the connected session.
 
 ### Offline replay and recovery
+
+Desktop cannot inventory disconnected queues. Before replacing an address or retiring a registration, direct the owner to recover drafts on each original device. Certificate rotation preserves the browser origin. A new hostname or port creates a separate storage context. Never transfer browser keys, pending operations or acknowledgements to it. If control of the old name is uncertain, use the known-good cached application offline only. Export each Markdown draft and its images separately. Importing recovered text is an explicit new edit.
 
 An offline copy belongs to the local passphrase holder, one HTTPS origin and one stable root. The connected client encrypts the folder manifest and individual document records in IndexedDB with a nonextractable AES-GCM key derived in memory from the passphrase and a random salt. Only the local alias and storage bookkeeping are public. A strict transaction compares the previous manifest version before replacing it and the affected records together. A stale window must reopen the copy. The shell, host credentials, pairing proof and encryption key stay outside these records. The offline provider can read saved content locally and has no usable network transport. Reconnect validates a new grant and its origin, root and write permission before replay. Persist an upgrade to writable access with the folder listing before enabling edits. Pending saves always require a writable grant, including when reopening an older copy.
 

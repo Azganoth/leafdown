@@ -6,7 +6,7 @@ use std::{
 
 use super::*;
 use crate::{
-    hosting::tests::security_fixture,
+    hosting::tests::{security_fixture, security_fixture_at},
     hosting_security::{Client as Audience, HostingSecurity},
     mutation::files::Root,
     test_utils::TestDirectory,
@@ -243,6 +243,64 @@ async fn retry_keeps_the_committed_revision_and_rechecks_assets_and_drawings() {
     assert_eq!(fs::read(dir.path("new.md")).unwrap(), b"one");
     assert!(!path.exists());
     shutdown();
+}
+
+#[test]
+#[ignore = "requires the standalone build, Node and Chrome via pnpm test:connected"]
+fn connected_browser_smoke_draft_recovery() {
+    let dir = TestDirectory::new("draft-recovery");
+    let files = ["North.md", "South.md"];
+    for name in files {
+        dir.write_file_with_content(name, "Original\n");
+    }
+    let mut process = Command::new("node")
+        .current_dir("..")
+        .args(["--import", "tsx", "scripts/draftRecoverySmoke.ts"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = process.stdin.take().unwrap();
+    let mut lines = BufReader::new(process.stdout.take().unwrap()).lines();
+    let admin = HostingSecurity::default();
+    let root = || Root::new(dir.path.clone()).unwrap();
+    let (first, _, _, address, stop) = security_fixture(root(), &admin);
+    let setup = |origin: &str, host: &HostingSecurity| {
+        serde_json::json!({
+            "origin":origin,
+            "certificate":STANDARD.encode(host.test_certificate()),
+            "codes":files.map(|_|host.test_token(Audience::Browser)),
+        })
+    };
+    let original = setup(first.origin(), &admin);
+    writeln!(input, "{original}").unwrap();
+    assert_eq!(lines.next().unwrap().unwrap(), "pending");
+    stop();
+    drop(first);
+    for name in files {
+        assert_eq!(fs::read_to_string(dir.path(name)).unwrap(), "Original\n");
+    }
+    let (renewed, _, _, _, stop) = security_fixture_at(root(), &admin, address);
+    let other = HostingSecurity::default();
+    let (replacement, _, _, _, stop_other) = security_fixture(root(), &other);
+    let next = setup(renewed.origin(), &admin);
+    let changed = setup(replacement.origin(), &other);
+    assert_eq!(original["origin"], next["origin"]);
+    assert_ne!(original["certificate"], next["certificate"]);
+    assert_ne!(next["origin"], changed["origin"]);
+    writeln!(input, "{next}\n{changed}").unwrap();
+    assert!(process.wait().unwrap().success());
+    stop_other();
+    stop();
+    for name in files {
+        let saved = fs::read_to_string(dir.path(name)).unwrap();
+        assert_eq!(saved.trim(), format!("Original synced {name}"));
+        let recovered = fs::read_to_string(dir.path(&format!("Recovered-{name}"))).unwrap();
+        assert_eq!(
+            recovered.trim(),
+            format!("Original synced {name} local draft")
+        );
+    }
 }
 
 #[test]

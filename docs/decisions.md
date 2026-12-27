@@ -642,6 +642,14 @@ A browser directory picker depends on browser support and permission renewal and
 - Keep one authority per connected root. A local path, a browser grant, and a service connection are distinct even when their folder names match. Leafdown neither infers a mirror nor creates per-document IDs inside Markdown.
 - Both MCP integrations use the same scoped file operations and conflict rules. A local assistant can work without a running editor or account. A remote assistant can work only through the service's authorized endpoint. [Cross-platform access architecture](./architecture.md#cross-platform-document-access)
 
+### Offer managed private addresses by consent on Windows
+
+**Decision:** Offer [Easy setup](./hosting.md#easy-setup) with Lancert DNS and Let’s Encrypt alongside owner-managed Manual setup. Keep hosting off by default. Local desktop editing stays free, offline and independent of either provider.
+
+**Rationale:** A writer can use an ordinary phone browser without buying a domain, configuring DNS, installing a trusted root or opening a public port. In exchange the owner accepts [public DNS records and retained registration data](https://lancert.dev/privacy), public certificate logs, [service interruptions](https://lancert.dev/terms) and possible reconnection after a private address change. The DNS operator can influence which site supplies the editor. Keep Manual setup available for owners who need control over their name or cannot use these services.
+
+**Consequences:** Require separate consent to publish the selected address and accept the terms before each registration. Keep keys on the PC. Registration, starting the listener, granting access and remembering a browser are separate decisions. Preserve the name and port through renewal. Never treat loss of connectivity as permission to replace or disable a name. Require a recovery warning before either action because disconnected devices can hold the only copy of a draft.
+
 ### Remember a personal browser by mutual consent
 
 Keep approval temporary by default. When the browser asks and the owner names and approves it on Desktop, remember its public signing key for 30 days. Each return still requires a deliberately running host, trusted HTTPS and a new browser session. A fixed term limits access from a forgotten device. Using it never extends that term.

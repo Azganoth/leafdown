@@ -1,15 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { filePlatform, type Hosting, type HostingStatus } from "@/features/storage";
+import {
+  filePlatform,
+  type EasyProblem,
+  type Hosting,
+  type HostingSettings,
+  type HostingStatus,
+} from "@/features/storage";
 import { useLocalization, type MessageId } from "@/lib/i18n";
+import { getPathIdentityKey, isSamePath } from "@/lib/path";
 
-import { PreferenceSwitch } from "./preference-controls";
+import { EasyHosting, RecoveryWarning, easyFailure } from "./easy-hosting";
+import { PreferenceChoice, PreferenceSwitch } from "./preference-controls";
 
 const failureMessage = (error: unknown): MessageId => {
   const kind = typeof error === "object" && error && "kind" in error ? error.kind : null;
+  if (kind === "easy" && error && typeof error === "object" && "reason" in error) {
+    return easyFailure(error.reason);
+  }
   switch (kind) {
     case "invalidRoot":
     case "tray":
@@ -22,103 +33,135 @@ const failureMessage = (error: unknown): MessageId => {
   }
 };
 
+type Mode = "easy" | "manual";
+interface ManualAddress {
+  hostname: string;
+  address: string;
+  port: string;
+}
+
 export function HostingPreference({ hosting }: { hosting: Hosting }) {
   const { t } = useLocalization();
   const [status, setStatus] = useState<HostingStatus | null>();
   const [folder, setFolder] = useState<string | null>(null);
   const [remote, setRemote] = useState(false);
-  const [hostname, setHostname] = useState("");
-  const [address, setAddress] = useState("");
-  const [port, setPort] = useState("8443");
-  const [chain, setChain] = useState("");
-  const [key, setKey] = useState("");
+  const [mode, setMode] = useState<Mode>("easy");
+  const [manual, setManual] = useState<ManualAddress>({ hostname: "", address: "", port: "8443" });
   const [write, setWrite] = useState(false);
   const [organize, setOrganize] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<MessageId | null>(null);
   const [failure, setFailure] = useState<MessageId | null>(null);
+  const [problem, setProblem] = useState<EasyProblem | null>(null);
+  const [revision, setRevision] = useState(0);
+  const observed = useRef<{ generation: number; last?: HostingStatus }>({ generation: 0 });
+  const busy = !!progress;
 
+  const update = (current: HostingStatus | null) => {
+    const previous = observed.current.last;
+    observed.current.generation++;
+    if (current) {
+      observed.current.last = current;
+      setProblem((value) => (value?.host === current.host ? value : null));
+      setFolder(null);
+      setRemote(false);
+      setWrite(false);
+      setOrganize(false);
+    } else if (previous?.easyConfiguration && status) {
+      setFolder(previous.folder);
+      setRemote(true);
+      setMode("easy");
+    }
+    setStatus(current);
+    setRevision((value) => value + 1);
+  };
+  const receive = useEffectEvent(update);
   useEffect(() => {
     let disposed = false;
-    let generation = 0;
+    const state = observed.current;
+    const failed = () => {
+      if (!disposed) setFailure("hosting.statusFailed");
+    };
     const refresh = async () => {
-      const request = ++generation;
+      const request = ++state.generation;
       try {
         const current = await hosting.status();
-        if (!disposed && generation === request) {
-          setStatus(current);
-        }
+        if (!disposed && state.generation === request) receive(current);
       } catch {
-        if (!disposed) setFailure("hosting.statusFailed");
+        if (state.generation === request) failed();
       }
     };
-    const subscription = hosting
-      .onChanged(() => void refresh())
-      .then((unsubscribe) => {
-        if (disposed) unsubscribe();
-        else return unsubscribe;
-      })
-      .catch(() => {
-        if (!disposed) setFailure("hosting.statusFailed");
-      });
-    void refresh();
+    const subscriptions = [
+      hosting.onChanged(() => {
+        if (!disposed) void refresh();
+      }),
+      hosting.onEasyProblem((event) => {
+        if (
+          !disposed &&
+          event.host === state.last?.host &&
+          event.easyConfiguration === state.last.easyConfiguration
+        ) {
+          setProblem(event.reason.kind === "dns" ? null : event);
+          void refresh();
+        }
+      }),
+    ].map((subscription) => subscription.catch(failed));
+    void Promise.all(subscriptions).then(() => {
+      if (!disposed) void refresh();
+    });
     return () => {
       disposed = true;
-      void subscription.then((unsubscribe) => unsubscribe?.());
+      for (const subscription of subscriptions)
+        void subscription.then((unsubscribe) => unsubscribe?.());
     };
   }, [hosting]);
 
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true);
+  const clear = () => {
     setFailure(null);
+    setProblem(null);
+  };
+  const run = async (action: () => Promise<void>, message: MessageId = "hosting.working") => {
+    setProgress(message);
+    clear();
     try {
       await action();
     } catch (error) {
       setFailure(failureMessage(error));
-      setStatus(await hosting.status().catch(() => undefined));
+      const current = await hosting.status().catch(() => undefined);
+      if (current !== undefined) update(current);
     } finally {
-      setBusy(false);
+      setProgress(null);
     }
   };
 
   const pickFolder = async () => {
     const chosen = await filePlatform.pickPath({ directory: true, title: t("hosting.pick") });
-    if (chosen) setFolder(chosen);
+    if (chosen && (!folder || !isSamePath(chosen, folder))) {
+      setFolder(chosen);
+      setWrite(false);
+      setOrganize(false);
+    }
   };
 
-  const start = async () => {
+  const start = (connection: Pick<HostingSettings, "remote" | "easyConfiguration"> = {}) => {
     if (!folder) return;
-    setStatus(
-      await hosting.start({
-        folder,
-        ...(remote
-          ? {
-              remote: {
-                hostname: hostname.trim(),
-                address: address.trim(),
-                port: Number(port),
-                chain,
-                key,
-              },
-            }
-          : {}),
-        write,
-        organize,
-        openLabel: t("hosting.open"),
-        stopLabel: t("hosting.stop"),
-        quitLabel: t("hosting.quit"),
-      }),
-    );
-    setFolder(null);
-    setRemote(false);
-    setKey("");
-    setChain("");
-    setWrite(false);
-    setOrganize(false);
+    void run(async () => {
+      update(
+        await hosting.start({
+          folder,
+          ...connection,
+          write,
+          organize,
+          openLabel: t("hosting.open"),
+          stopLabel: t("hosting.stop"),
+          quitLabel: t("hosting.quit"),
+        }),
+      );
+    }, "hosting.starting");
   };
 
   const stop = async () => {
     await hosting.stop();
-    setStatus(null);
+    update(null);
   };
 
   return (
@@ -129,6 +172,7 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
           <FieldDescription>{t("connected.description")}</FieldDescription>
           <Button
             variant="outline"
+            disabled={busy}
             className="self-start"
             onClick={() => void run(async () => hosting.openConnection?.())}
           >
@@ -142,18 +186,32 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
       </FieldContent>
       {status ? (
         <>
-          <div className="grid gap-1 text-sm">
+          <div className="grid gap-1 text-sm wrap-anywhere">
             <span className="select-text">{status.folder}</span>
             {!status.write && !status.organize && <span>{t("hosting.readOnly")}</span>}
             {status.write && <span>{t("hosting.write")}</span>}
             {status.organize && <span>{t("hosting.organize")}</span>}
           </div>
-          <dl className="grid gap-1 text-xs">
+          <dl className="grid gap-1 text-xs wrap-anywhere">
             <dt className="text-muted-foreground">{t("hosting.url")}</dt>
             <dd className="font-mono select-text">{status.url}</dd>
             <dt className="text-muted-foreground">{t("hosting.pin")}</dt>
             <dd className="font-mono select-text">{status.certificateSha256}</dd>
           </dl>
+
+          {status.easyConfiguration && (
+            <EasyHosting
+              key={status.host}
+              hosting={hosting}
+              folder={status.folder}
+              running={status.easyConfiguration}
+              problem={problem}
+              clear={clear}
+              revision={revision}
+              busy={busy}
+              run={run}
+            />
+          )}
           <div className="flex flex-wrap gap-2">
             <Button disabled={busy} onClick={() => void run(stop)}>
               {t("hosting.stop")}
@@ -161,67 +219,15 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
           </div>
         </>
       ) : status === null ? (
-        <>
+        <fieldset disabled={busy} className="grid min-w-0 gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" disabled={busy} onClick={() => void run(pickFolder)}>
+              {t("hosting.pick")}
+            </Button>
+            {folder && <span className="min-w-0 text-sm wrap-anywhere select-text">{folder}</span>}
+          </div>
           {folder && (
             <>
-              <span className="text-sm">{folder}</span>
-              <PreferenceSwitch
-                label={t("hosting.remote")}
-                checked={remote}
-                onCheckedChange={setRemote}
-              />
-              {remote && (
-                <fieldset disabled={busy} className="grid gap-3 rounded-lg border p-3 text-sm">
-                  <FieldDescription>{t("hosting.remoteHelp")}</FieldDescription>
-                  <label>
-                    {t("hosting.hostname")}
-                    <Input
-                      placeholder="books.example.org"
-                      value={hostname}
-                      onChange={(event) => setHostname(event.currentTarget.value)}
-                    />
-                  </label>
-                  <div className="flex gap-3">
-                    <label className="flex-1">
-                      {t("hosting.address")}
-                      <Input
-                        placeholder="192.168.1.10"
-                        value={address}
-                        onChange={(event) => setAddress(event.currentTarget.value)}
-                      />
-                    </label>
-                    <label className="w-24">
-                      {t("hosting.port")}
-                      <Input
-                        type="number"
-                        min={1}
-                        max={65535}
-                        value={port}
-                        onChange={(event) => setPort(event.currentTarget.value)}
-                      />
-                    </label>
-                  </div>
-                  {(["chain", "key"] as const).map((kind) => (
-                    <div key={kind} className="grid gap-1">
-                      <Button
-                        variant="outline"
-                        onClick={() =>
-                          void run(async () => {
-                            const file = await filePlatform.pickPath({
-                              directory: false,
-                              title: t(`hosting.${kind}`),
-                            });
-                            if (file) (kind === "chain" ? setChain : setKey)(file);
-                          })
-                        }
-                      >
-                        {t(`hosting.${kind}`)}
-                      </Button>
-                      <span className="text-xs break-all">{kind === "chain" ? chain : key}</span>
-                    </div>
-                  ))}
-                </fieldset>
-              )}
               <PreferenceSwitch
                 label={t("hosting.write")}
                 checked={write}
@@ -233,38 +239,166 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
                 checked={organize}
                 onCheckedChange={setOrganize}
               />
+              <PreferenceSwitch
+                label={t("hosting.remote")}
+                checked={remote}
+                onCheckedChange={(value) => {
+                  clear();
+                  setRemote(value);
+                }}
+              />
+              {remote ? (
+                <>
+                  <PreferenceChoice<Mode>
+                    label={t("hosting.setup")}
+                    value={mode}
+                    options={[
+                      { value: "easy", label: t("easy.title") },
+                      { value: "manual", label: t("hosting.manual") },
+                    ]}
+                    onValueChange={(value) => {
+                      clear();
+                      setMode(value);
+                    }}
+                  />
+                  {mode === "easy" && (
+                    <EasyHosting
+                      key={getPathIdentityKey(folder)}
+                      problem={problem}
+                      clear={clear}
+                      hosting={hosting}
+                      folder={folder}
+                      revision={revision}
+                      busy={busy}
+                      run={run}
+                      start={(easyConfiguration) => start({ easyConfiguration })}
+                    />
+                  )}
+                </>
+              ) : (
+                <Button className="justify-self-start" disabled={busy} onClick={() => start()}>
+                  {t("hosting.start")}
+                </Button>
+              )}
+              <ManualSetup
+                visible={remote && mode === "manual"}
+                values={manual}
+                update={setManual}
+                busy={busy}
+                run={run}
+                start={(settings) => start({ remote: settings })}
+              />
             </>
           )}
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" disabled={busy} onClick={() => void run(pickFolder)}>
-              {t("hosting.pick")}
-            </Button>
-            {folder && (
-              <Button
-                disabled={
-                  busy ||
-                  (remote &&
-                    (!address ||
-                      !hostname ||
-                      !key ||
-                      !chain ||
-                      !Number.isInteger(Number(port)) ||
-                      Number(port) < 1 ||
-                      Number(port) > 65535))
-                }
-                onClick={() => void run(start)}
-              >
-                {t("hosting.start")}
-              </Button>
-            )}
-          </div>
-        </>
+        </fieldset>
       ) : null}
+      {progress && (
+        <p role="status" className="text-sm">
+          {t(progress)}
+        </p>
+      )}
       {failure && (
         <p role="alert" className="text-sm text-destructive">
           {t(failure)}
         </p>
       )}
     </Field>
+  );
+}
+
+interface ManualSetupProps {
+  visible: boolean;
+  values: ManualAddress;
+  update: (settings: ManualAddress) => void;
+  busy: boolean;
+  run: (action: () => Promise<void>) => Promise<void>;
+  start: (settings: NonNullable<HostingSettings["remote"]>) => void;
+}
+
+function ManualSetup({ visible, values, update, busy, run, start }: ManualSetupProps) {
+  const { t } = useLocalization();
+  const { hostname, address, port } = values;
+  const [chain, setChain] = useState("");
+  const [key, setKey] = useState("");
+  if (!visible) return null;
+
+  return (
+    <>
+      <fieldset disabled={busy} className="grid min-w-0 gap-3 rounded-lg border p-3 text-sm">
+        <FieldDescription>{t("hosting.remoteHelp")}</FieldDescription>
+        <label>
+          {t("hosting.hostname")}
+          <Input
+            placeholder="books.example.org"
+            value={hostname}
+            onChange={(event) => update({ ...values, hostname: event.currentTarget.value })}
+          />
+        </label>
+        <div className="flex gap-3">
+          <label className="flex-1">
+            {t("hosting.address")}
+            <Input
+              placeholder="192.168.1.10"
+              value={address}
+              onChange={(event) => update({ ...values, address: event.currentTarget.value })}
+            />
+          </label>
+          <label className="w-24">
+            {t("hosting.port")}
+            <Input
+              type="number"
+              min={1}
+              max={65535}
+              value={port}
+              onChange={(event) => update({ ...values, port: event.currentTarget.value })}
+            />
+          </label>
+        </div>
+        {(["chain", "key"] as const).map((kind) => (
+          <div key={kind} className="grid gap-1">
+            <Button
+              variant="outline"
+              onClick={() =>
+                void run(async () => {
+                  const file = await filePlatform.pickPath({
+                    directory: false,
+                    title: t(`hosting.${kind}`),
+                  });
+                  if (file) (kind === "chain" ? setChain : setKey)(file);
+                })
+              }
+            >
+              {t(`hosting.${kind}`)}
+            </Button>
+            <span className="text-xs break-all">{kind === "chain" ? chain : key}</span>
+          </div>
+        ))}
+      </fieldset>
+      <RecoveryWarning />
+      <Button
+        className="justify-self-start"
+        disabled={
+          busy ||
+          !address.trim() ||
+          !hostname.trim() ||
+          !key ||
+          !chain ||
+          !Number.isInteger(Number(port)) ||
+          Number(port) < 1 ||
+          Number(port) > 65535
+        }
+        onClick={() =>
+          start({
+            hostname: hostname.trim(),
+            address: address.trim(),
+            port: Number(port),
+            chain,
+            key,
+          })
+        }
+      >
+        {t("hosting.start")}
+      </Button>
+    </>
   );
 }

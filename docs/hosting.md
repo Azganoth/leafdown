@@ -8,10 +8,39 @@ Every editor window shows the same service. Close the last window to keep hostin
 
 ## Allow another device
 
+Choose the folder and permissions first. Turn on **Allow other devices on a private network** and choose one of the two setup methods. Keep the PC awake and limit firewall access to the intended devices on the private network. Ask an administrator for help if needed. Never forward the port to the internet.
+
+### Easy setup
+
+1. Connect the PC and phone to the same trusted network. In **Easy setup**, check the network name and private address. Select another entry if needed. Keep the suggested port unless another app needs it. An optional DHCP reservation on the router can help keep this PC’s address stable.
+2. Choose **Review setup**. [Lancert](https://lancert.dev/terms) provides a public name pointing to your private address. Its [privacy notice](https://lancert.dev/privacy) explains the public DNS records, including temporary certificate challenges, and retained registration and usage data. Public certificate logs show the name. Files travel directly between devices, but the DNS service can influence which site serves the editor. Outages can interrupt connections or renewal.
+3. Read the [Let’s Encrypt Subscriber Agreement](https://letsencrypt.org/repository/) and Lancert terms. To proceed, allow publication and accept the terms, then choose **Register address**. Choose **Cancel** before registering to keep your address private. Registration can publish a name even if the certificate fails. Check unfinished registrations before trying again.
+4. After verification, check the folder and permissions and choose **Start hosting**. [Approve each client separately](#approve-a-browser-from-desktop). Keep the same name and port for future visits.
+
+No domain purchase, phone certificate installation, router change, Leafdown service or subscription is required. Keep the Windows account and its private setup files and backups secure. Local editing works offline even when either provider is unavailable.
+
+### Manual setup
+
 1. Set up a dedicated DNS name such as `books.example.org` pointing to the host's private IPv4 address. Choose a free TCP port and restrict network access to the intended devices. Keep the host awake. Leafdown does not change firewall or DNS settings. Do not forward the port to the internet.
 2. Obtain a server certificate for that DNS name. Windows on the host and each connecting device must trust the issuing authority. For a private authority, transfer only the public root certificate through a trusted channel. Compare its SHA-256 fingerprint independently with the issuer before installing it in the intended trust store. Keep the authority's signing key private.
-3. Before starting hosting, turn on **Allow other devices on a private network**. Enter the name, private address and port. Select the PEM certificate chain (server first, followed by intermediates) and matching unencrypted PEM private key. Keep both outside the shared folder, restrict the key to the host account and never send it to clients.
+3. Choose **Manual setup**. Enter the name, private address and port. Select the PEM certificate chain (server first, followed by intermediates) and matching unencrypted PEM private key. Keep both outside the shared folder, restrict the key to the host account and never send it to clients.
 4. **Start hosting** verifies the name, chain, validity and key and starts one TLS 1.3 listener on the chosen interface. A failed check leaves hosting off. Open the displayed HTTPS origin on the other device. Confirm the exact host and port with the owner. Stop if there is a certificate warning. Resolve the trust problem before entering a credential. Stop and restart with a renewed certificate before expiry.
+
+### Return after an interruption
+
+- **Renewed certificate.** Wait for Desktop to say the replacement certificate is ready. Choose **Stop hosting**. Check the same folder and permissions, then **Start hosting**. This ends current sessions. Keep the app, name and port. [Remembered access](#remember-a-personal-device) can still work with the original permissions. Otherwise request new approval or a Browser code. If renewal fails, check the retry time. A valid saved certificate can still work. Keep the current listener running if Desktop cannot verify the new certificate.
+- **Network unavailable.** Losing the selected address stops hosting. Reconnect to the original network, choose **Check again** and explicitly start hosting. No new name is needed if the address returns.
+- **Phone cannot connect.** Check the exact name and port, Windows firewall access for this private network and whether devices can reach each other. Guest networks can isolate devices. DNS filters may block private answers. Keep protections enabled and try another trusted network or Manual setup. If the port is occupied, free it and retry. Never proceed past a certificate warning.
+- **Private address changed.** The old name points to the old address. Check the network again or leave the saved setup in place. If the change is permanent, protect drafts first. You can switch to Manual setup or choose **Change address**. Choose **Keep saved address** to cancel, or review the new address, consent again and choose **Register replacement**. The saved setup changes only after verification.
+
+### Protect drafts before changing addresses
+
+Desktop cannot check disconnected devices. Before switching names, ports or folders, disabling a name, clearing site data or removing an installed app, check every phone, browser profile and installation.
+
+1. If the old name might be under someone else’s control, stay offline. Use only a known-good copy already on the device. Never enter a passphrase on a suspect site.
+2. If you still trust the original host, [reconnect the original copy](#work-offline) with permission to write to the same folder and verify each edit on disk. Otherwise open each pending document and choose **Export draft**. Back up linked images separately. Check the exported files before removing anything.
+3. A new name or port means a separate site. Scan again or type the verified address. Install the new app separately if wanted and pair again. Preserve the old installation. Queued changes stay there. Compare each export with the current file and copy recovered text into a new document before merging it.
+4. To stop an old name from working, open **Easy setup** with hosting off and choose **Disable name…** under previous registrations. Confirm only after checking control and recovery. **Permanently disable** ends DNS service for that name. Certificates, keys, backups and registration records may remain.
 
 ## Connect and edit
 

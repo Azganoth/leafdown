@@ -1,3 +1,4 @@
+import { CellSelection } from "@milkdown/kit/prose/tables";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
 import { BlockSelection, getSelectedBlockTargets } from "../plugins/blockSelection";
@@ -43,6 +44,25 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 
 const getSelectionRect = (view: EditorView): DOMRect | null => {
   const { selection } = view.state;
+
+  if (selection instanceof CellSelection) {
+    // The selection's ordinary from/to range covers only the head cell.
+    const anchor = view.nodeDOM(selection.$anchorCell.pos);
+    const head = view.nodeDOM(selection.$headCell.pos);
+    if (anchor instanceof Element && head instanceof Element) {
+      const a = anchor.getBoundingClientRect();
+      const b = head.getBoundingClientRect();
+      const viewport = anchor.closest(".tableWrapper")?.getBoundingClientRect();
+      const left = Math.min(a.left, b.left);
+      const right = Math.max(a.right, b.right);
+      return createRect(
+        viewport ? clamp(left, viewport.left, viewport.right) : left,
+        Math.min(a.top, b.top),
+        viewport ? clamp(right, viewport.left, viewport.right) : right,
+        Math.max(a.bottom, b.bottom),
+      );
+    }
+  }
 
   if (selection instanceof BlockSelection) {
     const rects = getSelectedBlockTargets(selection)

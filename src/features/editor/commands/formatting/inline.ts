@@ -7,6 +7,7 @@ import { isNonNullish } from "@/lib/predicates";
 
 import {
   finalizeSourceProjection,
+  getSourceProjectionCanonicalState,
   hasActiveSourceProjection,
 } from "../../plugins/sourceProjection";
 import {
@@ -120,6 +121,21 @@ const setStoredInlineMark = (view: EditorView, markType: MarkType) => {
 };
 
 type InlineMarkName = "emphasis" | "inlineCode" | "strike_through" | "strong";
+
+export const getInlineFormattingState = (state: EditorState) => {
+  const projected = getSourceProjectionCanonicalState(state);
+  const doc = projected?.doc ?? state.doc;
+  const { anchor, head } = projected ?? state.selection;
+  const hasMark = (name: InlineMarkName) => {
+    const type = getMarkType(state, name);
+    return !!type && doc.rangeHasMark(Math.min(anchor, head), Math.max(anchor, head), type);
+  };
+  return {
+    "format.strong": hasMark("strong"),
+    "format.emphasis": hasMark("emphasis"),
+    "format.inlineCode": hasMark("inlineCode"),
+  };
+};
 
 const getActiveClearableMarkRange = (
   state: EditorState,

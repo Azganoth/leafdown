@@ -154,6 +154,7 @@ const createGutter = (doc: Document, node: ProseMirrorNode, pos: number) => {
   const gutter = doc.createElement("div");
   gutter.className = "leafdown-block-gutter";
   gutter.dataset.leafdownBlockPos = String(pos);
+  gutter.toggleAttribute("data-table", node.type.spec.tableRole === "table");
 
   const markerSlot = doc.createElement("span");
   markerSlot.className = "leafdown-block-gutter__marker-slot";
@@ -640,11 +641,7 @@ class BlockSelectionView {
         ? slotRect.left + slotRect.width / 2
         : gutterRect.left + gutterRect.width / 2;
     this.insertionButton.style.left = `${String(x)}px`;
-    this.insertionButton.style.top = `${String(
-      this.surface ? Math.min(Math.max(y, this.surface.top), this.surface.bottom) : y,
-    )}px`;
     this.insertionButton.hidden = false;
-    this.insertionIndicator.hidden = pointerX === undefined || Math.abs(pointerX - x) > 12;
     const { beforeGeometry, afterGeometry } = this.getSiblingBoundaryGeometry(boundary);
     const beforeRect = beforeGeometry?.block;
     const afterRect = afterGeometry?.block;
@@ -655,6 +652,12 @@ class BlockSelectionView {
         : boundary === pos
           ? nodeRect.top
           : nodeRect.bottom;
+    const buttonY = gutter.hasAttribute("data-table") ? indicatorY : y;
+    this.insertionIndicator.hidden =
+      pointerX === undefined || Math.hypot(pointerX - x, y - buttonY) > 12;
+    this.insertionButton.style.top = `${String(
+      this.surface ? Math.min(Math.max(buttonY, this.surface.top), this.surface.bottom) : buttonY,
+    )}px`;
     this.insertionIndicator.style.left = `${String(indicatorRect.left)}px`;
     this.insertionIndicator.style.top = `${String(indicatorY)}px`;
     this.insertionIndicator.style.width = `${String(indicatorRect.width)}px`;
@@ -672,6 +675,13 @@ class BlockSelectionView {
     ) {
       return this.clearInsertionTarget();
     }
+    if (
+      this.insertionTarget &&
+      event.target instanceof Node &&
+      this.insertionButton.contains(event.target) &&
+      this.gutters.get(this.insertionTarget.pos)?.hasAttribute("data-table")
+    )
+      return;
     const candidates = [...this.geometry.entries()].flatMap(
       ([pos, { gutter: rect, block: nodeRect, interactiveLeft, interactiveRight }]) => {
         if (
@@ -709,7 +719,13 @@ class BlockSelectionView {
             Math.abs(event.clientX - (gutter.left + gutter.width / 2)),
           ),
         );
-        return [{ pos, boundary, distance }];
+        return [
+          {
+            pos: this.targets.get(boundary)?.type.spec.tableRole === "table" ? boundary : pos,
+            boundary,
+            distance,
+          },
+        ];
       });
       gaps.sort((a, b) => a.distance - b.distance || b.pos - a.pos);
       const gap = gaps[0];
@@ -832,7 +848,9 @@ class BlockSelectionView {
     if (!(target instanceof Element)) return this.clearHover();
 
     const block = this.view.dom.contains(target) ? this.getBlockAt(target) : null;
-    this.setHoveredPosition(block?.pos ?? null);
+    this.setHoveredPosition(
+      block && this.targets.get(block.pos)?.type.spec.tableRole !== "table" ? block.pos : null,
+    );
     const handle = this.overlay.contains(target) ? getHandle(event) : null;
     const pos = handle ? readHandlePosition(handle) : null;
     this.setHoveredHandleGutter(pos === null ? null : (this.gutters.get(pos) ?? null));

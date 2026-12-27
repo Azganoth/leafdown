@@ -642,6 +642,16 @@ const appendProjectionTransaction = (
     return null;
   }
 
+  // Inserting delimiters around a restored text selection shortens the range of the next
+  // undo or redo by the marker width, even after the formatting popup has closed.
+  if (
+    match.adapter.id === "mark" &&
+    !state.selection.empty &&
+    transactions.some(isHistoryTransaction)
+  ) {
+    return null;
+  }
+
   // Undoing text typed after an inserted link lands at its end. Replacing that link
   // with source here remaps the preceding insertion's undo step into its label.
   if (

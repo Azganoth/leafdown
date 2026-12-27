@@ -1,7 +1,15 @@
-import { NodeSelection, Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
+import {
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type EditorState,
+} from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 
+import type { EditorCommandId } from "../commands";
+import { getInlineFormattingState } from "../commands/formatting/inline";
 import {
   canMeasureSelection,
   createContextPopupAnchor,
@@ -16,9 +24,44 @@ import {
   type TableAxisRange,
 } from "../utils/tables";
 import { isStructuralBlockSelection } from "./blockSelectionKeyboard";
+import { SOURCE_PROJECTION_ENTRY_SUPPRESSION_META } from "./sourceProjection";
 import { TABLE_DRAGGING_ATTRIBUTE, TABLE_GRIP_SELECTOR } from "./tableControls";
 
 export const leafdownContextPopupPluginKey = new PluginKey("leafdownContextPopup");
+
+const POPUP_ADJUSTMENTS = new Set<EditorCommandId>([
+  "format.strong",
+  "format.emphasis",
+  "format.inlineCode",
+  "format.paragraph",
+  "format.heading1",
+  "format.heading2",
+  "format.heading3",
+  "format.heading4",
+  "format.heading5",
+  "format.heading6",
+  "format.blockquote",
+  "format.orderedList",
+  "format.unorderedList",
+  "format.taskList",
+  "format.table.columnAlignment.default",
+  "format.table.columnAlignment.left",
+  "format.table.columnAlignment.center",
+  "format.table.columnAlignment.right",
+]);
+
+const POPUP_MOVES = new Set<EditorCommandId>([
+  "format.table.moveRowUp",
+  "format.table.moveRowDown",
+  "format.table.moveColumnLeft",
+  "format.table.moveColumnRight",
+  "edit.moveBlockUp",
+  "edit.moveBlockDown",
+]);
+
+export const isContextPopupMove = (id: EditorCommandId) => POPUP_MOVES.has(id);
+export const isContextPopupAdjustment = (id: EditorCommandId) =>
+  POPUP_ADJUSTMENTS.has(id) || isContextPopupMove(id);
 
 export type ContextPopupSource = "keyboard" | "pointer";
 
@@ -30,11 +73,14 @@ export interface ContextPopupTable {
   axis: TableAxis;
   row: TableAxisRange;
   column: TableAxisRange;
+  rowCount: number;
+  columnCount: number;
   selectAxis: (axis: TableAxis) => void;
 }
 
 export interface ContextPopupRequest {
   anchor: ContextPopupAnchor;
+  inlineFormatting?: Partial<Record<EditorCommandId, boolean>>;
   container: ContextPopupContainer | null;
   selectionKind: ContextPopupSelectionKind;
   source: ContextPopupSource;
@@ -42,6 +88,7 @@ export interface ContextPopupRequest {
 }
 
 export interface LeafdownContextPopupPluginOptions {
+  isAdjusting?: () => boolean;
   isOpen?: () => boolean;
   onClose?: () => void;
   onRequest?: (request: ContextPopupRequest) => void;
@@ -62,6 +109,26 @@ const isEditablePopupTarget = (event: MouseEvent) =>
 
 const isContextMenuKey = (event: KeyboardEvent) =>
   event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+
+const targetTableCell = (view: EditorView, event: MouseEvent) => {
+  const cell = event.target instanceof Element ? event.target.closest("th, td") : null;
+  if (!cell || !view.dom.contains(cell)) return;
+
+  const { doc, selection, tr } = view.state;
+  const start = view.posAtDOM(cell, 0);
+  const end = view.posAtDOM(cell, cell.childNodes.length);
+  const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
+  // A click in cell padding can resolve to a neighboring cell or the table itself.
+  const pos = hit && hit.pos > start && hit.pos < end ? hit.pos : start + 1;
+  if (
+    !selection.empty &&
+    selection.ranges.some(({ $from, $to }) => pos >= $from.pos && pos <= $to.pos)
+  )
+    return;
+
+  const caret = TextSelection.near(doc.resolve(pos));
+  if (!caret.eq(selection)) view.dispatch(tr.setSelection(caret));
+};
 
 const getSelectionKind = (state: EditorState): ContextPopupSelectionKind => {
   if (isStructuralBlockSelection(state)) {
@@ -117,6 +184,18 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
       if (!rect) return undefined;
 
       const position = getTablePosition(rect);
+      if (options.isAdjusting?.() && tableScope && tableScope.position === position) {
+        const { axis } = tableScope;
+        tableScope = {
+          ...tableScope,
+          [axis]:
+            axis === "row"
+              ? { from: rect.top, to: rect.bottom }
+              : { from: rect.left, to: rect.right },
+          selection: view.state.selection,
+          table: rect.table,
+        };
+      }
       if (
         !tableScope ||
         tableScope.table !== rect.table ||
@@ -132,6 +211,8 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
               : "row"),
           row: { from: rect.top, to: rect.bottom },
           column: { from: rect.left, to: rect.right },
+          rowCount: rect.map.height,
+          columnCount: rect.map.width,
           position,
           selection: view.state.selection,
           table: rect.table,
@@ -145,6 +226,8 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
         axis: scope.axis,
         row: scope.row,
         column: scope.column,
+        rowCount: scope.rowCount,
+        columnCount: scope.columnCount,
         selectAxis: (axis) => {
           if (view.isDestroyed) return;
           const current = getSelectedTableRect(view.state);
@@ -188,11 +271,15 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
       openSource = source;
       dismissed = false;
       const container = getContainer(view.state);
+      const selectionKind = getSelectionKind(view.state);
       if (container !== "table") tableScope = null;
       options.onRequest?.({
         anchor,
         container,
-        selectionKind: getSelectionKind(view.state),
+        selectionKind,
+        ...(selectionKind === "text" && container !== "code"
+          ? { inlineFormatting: getInlineFormattingState(view.state) }
+          : {}),
         source,
         ...(container === "table" ? { table: readTable(view) } : {}),
       });
@@ -208,7 +295,7 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
         return;
       }
 
-      if (view.state.selection.empty) {
+      if (view.state.selection.empty && !options.isAdjusting?.()) {
         // The only release: an extension never collapses, and `Select all` has no gesture whose
         // end could serve instead.
         dismissed = false;
@@ -262,6 +349,13 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
 
     return new Plugin({
       key: leafdownContextPopupPluginKey,
+      filterTransaction: (tr) => {
+        // Projecting delimiters between adjustments remaps the selection held by earlier undo steps.
+        if (options.isAdjusting?.()) {
+          tr.setMeta(SOURCE_PROJECTION_ENTRY_SUPPRESSION_META, true);
+        }
+        return true;
+      },
       view: (editorView) => {
         const handleRootMouseUp = (event: Event) => {
           if (!(event instanceof MouseEvent) || event.button !== 0 || !pointerSelecting) {
@@ -327,6 +421,7 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
             }
 
             event.preventDefault();
+            targetTableCell(view, event);
             view.focus();
 
             if (!requestSelectionPopup(view, "pointer")) {

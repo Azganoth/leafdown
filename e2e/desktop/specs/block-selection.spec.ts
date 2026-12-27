@@ -882,6 +882,8 @@ describe("desktop block selection", () => {
     await expect($("aria/Move block up")).toHaveAttribute("data-disabled");
     await expect($("aria/Move block down")).not.toHaveAttribute("data-disabled");
     await $("aria/Move block down").click();
+    await expect($("aria/Move block up")).not.toHaveAttribute("data-disabled");
+    await browser.keys(Key.Escape);
     const movedTexts = await listItemTexts();
     expect(movedTexts.join(" | ")).toContain("Nested second | Nested first");
     await browser.waitUntil(() =>

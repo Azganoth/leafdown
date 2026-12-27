@@ -79,7 +79,12 @@ import { cn } from "@/lib/utils";
 import type { EditorCommandId, EditorCommandState } from "../commands";
 import type { CalloutTypeChoice, CalloutTypeChoices } from "../commands/formatting/callouts";
 import { getEditorCommandLabelId } from "../commands/metadata";
-import type { ContextPopupRequest, ContextPopupTable } from "../plugins/contextPopup";
+import {
+  isContextPopupAdjustment,
+  isContextPopupMove,
+  type ContextPopupRequest,
+  type ContextPopupTable,
+} from "../plugins/contextPopup";
 import { isDismissedFromOutside } from "../utils/popoverDismissal";
 import type { TableAxis } from "../utils/tables";
 import { CalloutTypeIcon } from "./callout-type-icon";
@@ -89,6 +94,7 @@ interface ContextButtonCommand {
   commandId: EditorCommandId;
   icon: LucideIcon;
   destructive?: boolean;
+  dividerBefore?: boolean;
   labelId?: MessageId;
   // Runs in place of the command while it is checked, so the button toggles.
   uncheckCommandId?: EditorCommandId;
@@ -150,7 +156,7 @@ const TABLE_ROW_COMMANDS = [
   { commandId: "format.table.addRowBelow", icon: ArrowDownFromLineIcon },
   { commandId: "format.table.moveRowUp", icon: ArrowUpIcon },
   { commandId: "format.table.moveRowDown", icon: ArrowDownIcon },
-  { commandId: "format.table.deleteRow", icon: Trash2Icon, destructive: true },
+  { commandId: "format.table.deleteRow", icon: Trash2Icon, destructive: true, dividerBefore: true },
 ] satisfies readonly ContextButtonCommand[];
 
 const TABLE_COLUMN_COMMANDS = [
@@ -158,11 +164,9 @@ const TABLE_COLUMN_COMMANDS = [
   { commandId: "format.table.addColumnAfter", icon: ArrowRightFromLineIcon },
   { commandId: "format.table.moveColumnLeft", icon: ArrowLeftIcon },
   { commandId: "format.table.moveColumnRight", icon: ArrowRightIcon },
-] satisfies readonly ContextButtonCommand[];
-
-const TABLE_COLUMN_ALIGNMENT_COMMANDS = [
   {
     commandId: "format.table.columnAlignment.left",
+    dividerBefore: true,
     icon: TextAlignStartIcon,
     labelId: "editor.contextPopup.table.alignLeft",
     uncheckCommandId: "format.table.columnAlignment.default",
@@ -179,20 +183,31 @@ const TABLE_COLUMN_ALIGNMENT_COMMANDS = [
     labelId: "editor.contextPopup.table.alignRight",
     uncheckCommandId: "format.table.columnAlignment.default",
   },
+  {
+    commandId: "format.table.deleteColumn",
+    icon: Trash2Icon,
+    destructive: true,
+    dividerBefore: true,
+  },
 ] satisfies readonly ContextButtonCommand[];
 
-const TABLE_COLUMN_DELETE_COMMANDS = [
-  { commandId: "format.table.deleteColumn", icon: Trash2Icon, destructive: true },
-] satisfies readonly ContextButtonCommand[];
-
-const TABLE_ACTION_GROUPS: Record<TableAxis, readonly (readonly ContextButtonCommand[])[]> = {
-  row: [TABLE_ROW_COMMANDS],
-  column: [TABLE_COLUMN_COMMANDS, TABLE_COLUMN_ALIGNMENT_COMMANDS, TABLE_COLUMN_DELETE_COMMANDS],
+const getTableDeleteLabel = (
+  table: ContextPopupTable | undefined,
+  axis: TableAxis,
+): MessageId | undefined => {
+  if (!table) return undefined;
+  if (axis === "column" && table.column.to - table.column.from === table.columnCount) {
+    return table.columnCount === 1
+      ? "editor.contextPopup.table.deleteLastColumn"
+      : "editor.contextPopup.table.deleteAllColumns";
+  }
+  if (axis === "row" && table.row.from === 1 && table.row.to === table.rowCount) {
+    return table.rowCount === 2
+      ? "editor.contextPopup.table.deleteLastRow"
+      : "editor.contextPopup.table.deleteAllRows";
+  }
+  return undefined;
 };
-
-const TABLE_COMMANDS = [
-  { commandId: "format.table.delete", icon: Table2Icon, destructive: true },
-] satisfies readonly ContextButtonCommand[];
 
 const BLOCK_FORMATTING_COMMANDS = [
   { commandId: "format.blockquote", icon: TextQuoteIcon },
@@ -236,7 +251,7 @@ type ContextRow =
     }
   | { id: string; kind: "submenu"; commands: readonly ContextSubmenuCommand[]; labelId: MessageId }
   | { id: string; kind: "calloutTypes" | "insert" }
-  | { id: string; kind: "tableScope" | "tableActions" };
+  | { id: string; kind: "tableScope" };
 
 const buttonRow = (id: string, commands: readonly ContextButtonCommand[]): ContextRow => ({
   commands,
@@ -256,23 +271,51 @@ const CALLOUT_TYPE_ROW: ContextRow = { id: "calloutType", kind: "calloutTypes" }
 const INSERT_ROW: ContextRow = { id: "insert", kind: "insert" };
 
 const getContextRows = (
-  { container, selectionKind }: ContextPopupRequest,
+  { container, selectionKind, table }: ContextPopupRequest,
   canExecute: (commandId: EditorCommandId) => boolean,
+  tableAxis: TableAxis,
 ): ContextRow[] => {
-  const rows = [
-    buttonRow(
-      "quickActions",
-      selectionKind === "caret" ? CARET_QUICK_ACTION_COMMANDS : QUICK_ACTION_COMMANDS,
-    ),
-  ];
+  const rows: ContextRow[] = [];
+  const inTable = container === "table";
+  const deleteLabel = getTableDeleteLabel(table, tableAxis);
+  if (inTable) {
+    const actions: readonly ContextButtonCommand[] =
+      tableAxis === "row" ? TABLE_ROW_COMMANDS : TABLE_COLUMN_COMMANDS;
+    rows.push(
+      { id: "tableScope", kind: "tableScope" },
+      {
+        kind: "buttons",
+        id: "tableActions",
+        joinsPrevious: true,
+        commands: deleteLabel ? actions.filter((action) => !action.destructive) : actions,
+      },
+    );
+  }
 
-  // Unlike the other rows, an object's row leaves out what is unavailable, which is what keeps it
-  // out of every context its object is not in.
+  if (inTable && selectionKind === "text") {
+    rows.push({
+      kind: "buttons",
+      id: "quickActions",
+      commands: [
+        ...QUICK_ACTION_COMMANDS,
+        ...INLINE_ACTION_COMMANDS.map((command, index) => ({
+          ...command,
+          dividerBefore: index === 0,
+        })),
+      ],
+    });
+  } else {
+    rows.push(
+      buttonRow(
+        "quickActions",
+        selectionKind === "caret" ? CARET_QUICK_ACTION_COMMANDS : QUICK_ACTION_COMMANDS,
+      ),
+    );
+  }
+
   for (const row of OBJECT_COMMAND_ROWS) {
     const available = row.commands.filter(({ commandId }) => canExecute(commandId));
 
-    // A row of its own for each keeps every label whole and each action one arrow key apart. A
-    // table's popup labels no buttons, so there they share one row like any other object's.
     if ("stacked" in row && container !== "table") {
       rows.push(
         ...available.map((command, index): ContextRow => ({
@@ -299,15 +342,8 @@ const getContextRows = (
   }
 
   // Code holds no marks.
-  if (selectionKind === "text" && container !== "code") {
+  if (selectionKind === "text" && container === null) {
     rows.push(buttonRow("inlineActions", INLINE_ACTION_COMMANDS));
-  }
-
-  if (container === "table") {
-    rows.push(
-      { id: "tableScope", kind: "tableScope" },
-      { id: "tableActions", kind: "tableActions" },
-    );
   }
 
   if (canExecute("format.calloutType")) {
@@ -330,6 +366,18 @@ const getContextRows = (
     rows.push(INSERT_ROW);
   }
 
+  if (inTable) {
+    rows.push(
+      buttonRow("deleteTable", [
+        {
+          commandId: "format.table.delete",
+          icon: Table2Icon,
+          destructive: true,
+          labelId: deleteLabel,
+        },
+      ]),
+    );
+  }
   return rows;
 };
 
@@ -425,6 +473,7 @@ export function EditorContextPopup({
   // Sticky for one open popup, so that focus moving into a portalled submenu does not clear it.
   const hasHeldFocusRef = useRef(false);
   const pinnedRectRef = useRef<DOMRect | null>(null);
+  const movedControlRef = useRef<HTMLElement | null>(null);
   const previousRequestRef = useRef<ContextPopupRequest | null>(null);
   // The positioner registers the anchor once per object identity and Floating UI measures only
   // when it does, so scroll and resize aside, a fresh identity is the one thing that moves the
@@ -452,11 +501,34 @@ export function EditorContextPopup({
     [request],
   );
   const canExecute = (commandId: EditorCommandId) => isCommandEnabled(commandId, commandState);
-  const isChecked = (commandId: EditorCommandId) => commandState.checkedCommands[commandId];
+  const isChecked = (commandId: EditorCommandId) =>
+    request?.inlineFormatting?.[commandId] ?? commandState.checkedCommands[commandId];
   const releaseHeldFocus = () => {
     hasHeldFocusRef.current = false;
     pinnedRectRef.current = null;
   };
+
+  const executeButton = (commandId: EditorCommandId) => {
+    const focused = document.activeElement;
+    const keepFocus =
+      isContextPopupAdjustment(commandId) &&
+      focused instanceof HTMLElement &&
+      contentRef.current?.contains(focused);
+    if (isContextPopupMove(commandId)) {
+      pinnedRectRef.current = null;
+      movedControlRef.current = keepFocus ? focused : null;
+    }
+    onExecute(commandId);
+    if (keepFocus) focused.focus({ preventScroll: true });
+  };
+
+  useLayoutEffect(() => {
+    const control = movedControlRef.current;
+    movedControlRef.current = null;
+    if (control?.matches(":disabled")) {
+      contentRef.current?.querySelector<HTMLElement>("[data-popup-move]:not(:disabled)")?.focus();
+    }
+  }, [request, commandState]);
 
   // Strict Mode must not mistake an opening placement for a later selection request.
   useEffect(() => {
@@ -577,8 +649,8 @@ export function EditorContextPopup({
     return null;
   }
 
-  const fitted = request.container !== "table";
-  const rows = getContextRows(request, canExecute);
+  const inTable = request.container === "table";
+  const rows = getContextRows(request, canExecute, tableAxis);
 
   return (
     <Popover
@@ -600,11 +672,8 @@ export function EditorContextPopup({
         anchor={virtualAnchor}
         className={cn(
           "leafdown-context-popup",
-          fitted
-            ? request.selectionKind === "text"
-              ? "w-42 gap-0"
-              : "w-56 gap-0"
-            : "w-auto gap-1",
+          "gap-0",
+          inTable ? "w-80" : request.selectionKind === "text" ? "w-42" : "w-56",
         )}
         data-testid="editor-context-popup"
         finalFocus={() => {
@@ -637,8 +706,8 @@ export function EditorContextPopup({
       >
         {rows.map((contextRow, row) => (
           <Fragment key={contextRow.id}>
-            {fitted &&
-              row > 0 &&
+            {row > 0 &&
+              !(inTable && contextRow.kind === "insert") &&
               !(contextRow.kind === "buttons" && contextRow.joinsPrevious) &&
               (contextRow.kind === "buttons" || rows[row - 1]?.kind === "buttons") && (
                 <Separator className="my-1" />
@@ -651,46 +720,14 @@ export function EditorContextPopup({
                   setTableChoice({ request, axis });
                   request.table?.selectAxis(axis);
                 }}
-                onExecute={onExecute}
-                canExecute={canExecute}
-                isChecked={isChecked}
                 row={row}
               />
-            )}
-            {contextRow.kind === "tableActions" && (
-              <div className="flex flex-col gap-1">
-                <Separator />
-                <div className="flex items-center justify-between gap-1">
-                  {TABLE_ACTION_GROUPS[tableAxis].map((commands, group, groups) => (
-                    <Fragment key={commands[0]?.commandId}>
-                      {group > 0 && (
-                        <Separator
-                          orientation="vertical"
-                          className="h-5 data-vertical:self-center"
-                        />
-                      )}
-                      <ContextCommandRow
-                        commands={commands}
-                        fitted={false}
-                        onExecute={onExecute}
-                        canExecute={canExecute}
-                        isChecked={isChecked}
-                        row={row}
-                        columnOffset={groups
-                          .slice(0, group)
-                          .reduce((offset, previous) => offset + previous.length, 0)}
-                        spread={groups.length === 1}
-                      />
-                    </Fragment>
-                  ))}
-                </div>
-              </div>
             )}
             {contextRow.kind === "buttons" && (
               <ContextCommandRow
                 commands={contextRow.commands}
-                fitted={fitted}
-                onExecute={onExecute}
+                inTable={inTable}
+                onExecute={executeButton}
                 canExecute={canExecute}
                 isChecked={isChecked}
                 row={row}
@@ -699,7 +736,6 @@ export function EditorContextPopup({
             {contextRow.kind === "submenu" && (
               <ContextCommandSubmenu
                 commands={contextRow.commands}
-                fitted={fitted}
                 labelId={contextRow.labelId}
                 onExecute={onExecute}
                 canExecute={canExecute}
@@ -707,11 +743,7 @@ export function EditorContextPopup({
               />
             )}
             {contextRow.kind === "insert" && (
-              <ContextSubmenu
-                icon={fitted ? PlusIcon : undefined}
-                label={t("editor.contextPopup.insert")}
-                row={row}
-              >
+              <ContextSubmenu icon={PlusIcon} label={t("editor.contextPopup.insert")} row={row}>
                 <EditorInsertMenuItems
                   canInsert={(kind) => canExecute(INSERT_MENU_COMMAND_IDS[kind])}
                   onChooseCalloutType={onChooseCalloutType}
@@ -722,7 +754,6 @@ export function EditorContextPopup({
             )}
             {contextRow.kind === "calloutTypes" && (
               <ContextCalloutTypeSubmenu
-                fitted={fitted}
                 onChooseCalloutType={onChooseCalloutType}
                 readCalloutTypes={readCalloutTypes}
                 row={row}
@@ -737,100 +768,110 @@ export function EditorContextPopup({
 
 interface ContextCommandRowProps {
   commands: readonly ContextButtonCommand[];
-  fitted: boolean;
+  inTable: boolean;
   onExecute: (commandId: EditorCommandId) => void;
   canExecute: (commandId: EditorCommandId) => boolean;
   isChecked: (commandId: EditorCommandId) => boolean | undefined;
   row: number;
-  columnOffset?: number;
-  spread?: boolean;
 }
 
 function ContextCommandRow({
   commands,
-  fitted,
+  inTable,
   onExecute,
   canExecute,
   isChecked,
   row,
-  columnOffset = 0,
-  spread = false,
 }: ContextCommandRowProps) {
   const { t } = useLocalization();
-  const showLabels = fitted && commands.length < 4;
+  const showLabels = commands.length < (inTable ? 3 : 4);
 
   return (
     <div
-      className={cn(
-        fitted ? "grid auto-cols-fr grid-flow-col items-center gap-0.5" : "flex items-center gap-1",
-        spread && "flex-1 justify-between",
-      )}
+      className={cn("items-center gap-0.5", inTable ? "flex" : "grid auto-cols-fr grid-flow-col")}
     >
-      {commands.map(({ commandId, icon: Icon, destructive, labelId, uncheckCommandId }, column) => {
-        const label = t(labelId ?? getEditorCommandLabelId(commandId));
-        const enabled = canExecute(commandId);
-        const checked = isChecked(commandId);
-        const shortLabelId = showLabels ? FITTED_COMMAND_LABELS[commandId] : undefined;
-        const showTooltip = !showLabels || shortLabelId !== undefined;
-        const CommandIcon =
-          fitted && commandId === "edit.jumpToFootnoteDefinition" ? CornerDownRightIcon : Icon;
-        const button = (
-          <Button
-            aria-label={label}
-            aria-pressed={checked}
-            className={cn(
-              "rounded-sm",
-              fitted
-                ? "h-auto min-h-8 w-full gap-1.5 px-1.5 py-1 whitespace-normal aria-pressed:bg-primary/10 aria-pressed:text-primary"
-                : "size-8 aria-pressed:bg-muted",
-              showLabels && commands.length === 1 && "justify-start",
-              showLabels && commands.length === 2 && "gap-1 px-1",
-            )}
-            disabled={!enabled}
-            onClick={() => onExecute(checked && uncheckCommandId ? uncheckCommandId : commandId)}
-            size={fitted ? "sm" : "icon"}
-            type="button"
-            variant="ghost"
-          />
-        );
-        const control = (
-          <ToolbarButton
-            disabled={!enabled}
-            render={showTooltip ? <TooltipTrigger render={button} /> : button}
-            {...toolbarPosition(row, column + columnOffset)}
-          >
-            <CommandIcon
+      {commands.map(
+        (
+          { commandId, icon: Icon, destructive, dividerBefore, labelId, uncheckCommandId },
+          column,
+        ) => {
+          const label = t(labelId ?? getEditorCommandLabelId(commandId));
+          const enabled = canExecute(commandId);
+          const checked = isChecked(commandId);
+          const shortLabelId = showLabels ? FITTED_COMMAND_LABELS[commandId] : undefined;
+          const showTooltip = !showLabels || shortLabelId !== undefined;
+          const CommandIcon =
+            commandId === "edit.jumpToFootnoteDefinition" ? CornerDownRightIcon : Icon;
+          const button = (
+            <Button
+              aria-label={label}
+              aria-pressed={checked}
+              data-popup-move={isContextPopupMove(commandId) ? "" : undefined}
               className={cn(
-                !fitted && !commandId.startsWith("format.table.") && "size-5",
-                (destructive || (fitted && commandId === "edit.delete")) && "text-destructive",
+                "h-auto min-h-8 gap-1.5 rounded-sm px-1.5 py-1 whitespace-normal aria-pressed:bg-primary/10 aria-pressed:text-primary",
+                inTable ? "min-w-0 flex-1" : "w-full",
+                inTable && !showLabels && "px-0",
+                destructive && showLabels && "text-destructive hover:text-destructive",
+                showLabels && commands.length === 1 && "justify-start",
+                showLabels && commands.length === 2 && "gap-1 px-1",
               )}
+              disabled={!enabled}
+              onMouseDown={(event) => {
+                if (isContextPopupAdjustment(commandId)) event.preventDefault();
+              }}
+              onClick={() => onExecute(checked && uncheckCommandId ? uncheckCommandId : commandId)}
+              size="sm"
+              type="button"
+              variant="ghost"
             />
-            {showLabels && (
-              <span className="min-w-0 text-sm wrap-anywhere">
-                {shortLabelId ? t(shortLabelId) : label}
-              </span>
-            )}
-            {fitted &&
-              commandId === "format.calloutExpanded" &&
-              (checked ? (
-                <CheckIcon className="ml-auto" />
-              ) : (
-                <MinusIcon className="ml-auto text-muted-foreground" />
-              ))}
-          </ToolbarButton>
-        );
+          );
+          const control = (
+            <ToolbarButton
+              disabled={!enabled}
+              render={showTooltip ? <TooltipTrigger render={button} /> : button}
+              {...toolbarPosition(row, column)}
+            >
+              <CommandIcon
+                className={cn(
+                  (destructive || (!inTable && commandId === "edit.delete")) && "text-destructive",
+                )}
+              />
+              {showLabels && (
+                <span className="min-w-0 text-sm wrap-anywhere">
+                  {shortLabelId ? t(shortLabelId) : label}
+                </span>
+              )}
+              {commandId === "format.calloutExpanded" &&
+                (checked ? (
+                  <CheckIcon className="ml-auto" />
+                ) : (
+                  <MinusIcon className="ml-auto text-muted-foreground" />
+                ))}
+            </ToolbarButton>
+          );
 
-        return showTooltip ? (
-          <Tooltip key={commandId}>
-            {control}
-            <TooltipContent side="right" sideOffset={8}>
-              {label}
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          <Fragment key={commandId}>{control}</Fragment>
-        );
-      })}
+          return (
+            <Fragment key={commandId}>
+              {dividerBefore && (
+                <Separator
+                  orientation="vertical"
+                  className="mx-0.5 h-5 data-vertical:self-center"
+                />
+              )}
+              {showTooltip ? (
+                <Tooltip>
+                  {control}
+                  <TooltipContent side="right" sideOffset={8}>
+                    {label}
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                control
+              )}
+            </Fragment>
+          );
+        },
+      )}
     </div>
   );
 }
@@ -839,21 +880,10 @@ interface ContextTableScopeProps {
   axis: TableAxis;
   table: ContextPopupTable | undefined;
   onSelectAxis: (axis: TableAxis) => void;
-  onExecute: ContextCommandRowProps["onExecute"];
-  canExecute: ContextCommandRowProps["canExecute"];
-  isChecked: ContextCommandRowProps["isChecked"];
   row: number;
 }
 
-function ContextTableScope({
-  axis,
-  table,
-  onSelectAxis,
-  onExecute,
-  canExecute,
-  isChecked,
-  row,
-}: ContextTableScopeProps) {
+function ContextTableScope({ axis, table, onSelectAxis, row }: ContextTableScopeProps) {
   const { t } = useLocalization();
   const rows = table?.row ?? { from: 1, to: 2 };
   const columns = table?.column ?? { from: 0, to: 1 };
@@ -875,52 +905,34 @@ function ContextTableScope({
   ] as const;
 
   return (
-    <div className="flex min-w-74 items-center gap-2">
+    <div className="mb-1 flex items-stretch gap-0.5">
       {choices.map(({ axis: choice, icon: Icon, label }, column) => (
-        <Tooltip key={choice}>
-          <ToolbarButton
-            render={
-              <TooltipTrigger
-                whenCutShort
-                render={
-                  <Button
-                    aria-pressed={axis === choice}
-                    className="min-w-0 flex-1 rounded-sm aria-pressed:bg-muted"
-                    onClick={() => onSelectAxis(choice)}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  />
-                }
-              />
-            }
-            {...toolbarPosition(row, column)}
-          >
-            <Icon data-icon="inline-start" />
-            <span className="truncate">{label}</span>
-          </ToolbarButton>
-          <TooltipContent side="bottom" sideOffset={8}>
-            {label}
-          </TooltipContent>
-        </Tooltip>
+        <ToolbarButton
+          key={choice}
+          render={
+            <Button
+              aria-pressed={axis === choice}
+              onMouseDown={(event) => event.preventDefault()}
+              className="h-auto min-h-8 min-w-0 flex-auto rounded-sm whitespace-normal aria-pressed:bg-muted aria-pressed:font-semibold aria-pressed:inset-ring aria-pressed:inset-ring-border"
+              onClick={() => onSelectAxis(choice)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            />
+          }
+          {...toolbarPosition(row, column)}
+        >
+          <Icon data-icon="inline-start" />
+          <span className="min-w-0 wrap-anywhere">{label}</span>
+        </ToolbarButton>
       ))}
-      <Separator orientation="vertical" className="h-5 data-vertical:self-center" />
-      <ContextCommandRow
-        commands={TABLE_COMMANDS}
-        fitted={false}
-        onExecute={onExecute}
-        canExecute={canExecute}
-        isChecked={isChecked}
-        row={row}
-        columnOffset={2}
-      />
     </div>
   );
 }
 
 interface ContextSubmenuProps {
   children: ReactNode;
-  icon?: LucideIcon;
+  icon: LucideIcon;
   label: string;
   row: number;
 }
@@ -944,10 +956,7 @@ function ContextSubmenu({ children, icon: Icon, label, row }: ContextSubmenuProp
             openOnHover
             render={
               <Button
-                className={cn(
-                  "w-full justify-start gap-2 rounded-sm px-2",
-                  Icon ? "h-auto min-h-8 whitespace-normal" : "h-8",
-                )}
+                className="h-auto min-h-8 w-full justify-start gap-2 rounded-sm px-2 whitespace-normal"
                 type="button"
                 variant="ghost"
               />
@@ -956,12 +965,8 @@ function ContextSubmenu({ children, icon: Icon, label, row }: ContextSubmenuProp
         }
         {...toolbarPosition(row, 0)}
       >
-        {Icon && <Icon data-icon="inline-start" />}
-        <span
-          className={cn("flex-1 text-left", Icon ? "min-w-0 text-sm wrap-anywhere" : "min-w-24")}
-        >
-          {label}
-        </span>
+        <Icon data-icon="inline-start" />
+        <span className="min-w-0 flex-1 text-left text-sm wrap-anywhere">{label}</span>
         <ChevronRightIcon className="text-muted-foreground" />
       </ToolbarButton>
       <DropdownMenuContent
@@ -983,7 +988,6 @@ interface CalloutTypeChoiceProps {
 }
 
 interface ContextCommandSubmenuProps {
-  fitted: boolean;
   labelId: MessageId;
   commands: readonly ContextSubmenuCommand[];
   onExecute: (commandId: EditorCommandId) => void;
@@ -992,7 +996,6 @@ interface ContextCommandSubmenuProps {
 }
 
 function ContextCommandSubmenu({
-  fitted,
   labelId,
   commands,
   onExecute,
@@ -1004,20 +1007,13 @@ function ContextCommandSubmenu({
 
   return (
     <ContextSubmenu
-      icon={
-        fitted
-          ? labelId === "editor.contextPopup.listsAndQuote"
-            ? ListIcon
-            : PilcrowIcon
-          : undefined
-      }
+      icon={labelId === "editor.contextPopup.listsAndQuote" ? ListIcon : PilcrowIcon}
       label={label}
       row={row}
     >
       <DropdownMenuGroup aria-label={label}>
         {commands.map(({ commandId, icon: CommandIcon }) => (
           <DropdownMenuItem
-            closeOnClick={false}
             disabled={!canExecute(commandId)}
             inset={!CommandIcon}
             key={commandId}
@@ -1033,12 +1029,10 @@ function ContextCommandSubmenu({
 }
 
 interface ContextCalloutTypeSubmenuProps extends CalloutTypeChoiceProps {
-  fitted: boolean;
   row: number;
 }
 
 function ContextCalloutTypeSubmenu({
-  fitted,
   onChooseCalloutType,
   readCalloutTypes,
   row,
@@ -1047,7 +1041,7 @@ function ContextCalloutTypeSubmenu({
   const label = t("editor.contextPopup.calloutType");
 
   return (
-    <ContextSubmenu icon={fitted ? LightbulbIcon : undefined} label={label} row={row}>
+    <ContextSubmenu icon={LightbulbIcon} label={label} row={row}>
       <ChangeCalloutTypeItems
         label={label}
         onChooseCalloutType={onChooseCalloutType}

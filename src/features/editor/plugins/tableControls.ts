@@ -33,6 +33,11 @@ export const TABLE_GRIP_SELECTOR = "[data-leafdown-table-grip]";
 export const TABLE_DRAGGING_ATTRIBUTE = "data-leafdown-table-dragging";
 
 const TABLE_DRAG_THRESHOLD = 5;
+const GRIP_HALF_WIDTH = 10;
+const COLUMN_GRIP_HALF_LENGTH = 26;
+const INSERT_DISTANCE = 9;
+const INSERT_RADIUS = 11;
+const INSERT_SETTLE_MS = 110;
 // Lets a control centered on the table's last border survive rounding against the scroll edge.
 const VISIBLE_EDGE_TOLERANCE = 1;
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -51,6 +56,17 @@ interface TableGeometry {
   visibleRight: number;
   rowControlsX: number;
   columnControlsY: number;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface Insertion extends Point {
+  axis: TableAxis;
+  boundary: number;
+  movedAt: number;
 }
 
 interface GripPress {
@@ -161,13 +177,11 @@ class TableControlsView {
   private readonly indicator: HTMLDivElement;
   private readonly localizationChange: Disposable;
   private hovered: HoveredCell | null = null;
-  private rowBoundary: number | null = null;
-  private columnBoundary: number | null = null;
-  private indicatedInsertion: TableAxis | null = null;
+  private insertion: Insertion | null = null;
   private press: GripPress | null = null;
   private dragging = false;
   private dropBoundary: number | null = null;
-  private pointer: { x: number; y: number } | null = null;
+  private pointer: Point | null = null;
   private surface: DOMRect | null = null;
   private animationFrame: number | null = null;
 
@@ -195,8 +209,6 @@ class TableControlsView {
     for (const button of [this.rowInsert, this.columnInsert]) {
       button.dataset.leafdownTableInsert = "";
       button.append(createIcon(doc, drawPlus));
-      button.addEventListener("mouseenter", this.showInsertionIndicator);
-      button.addEventListener("mouseleave", this.hideInsertionIndicator);
       button.addEventListener("mousedown", this.preventMouseDown);
       button.addEventListener("click", this.handleInsertClick);
     }
@@ -247,7 +259,14 @@ class TableControlsView {
   }
 
   private readonly label = () => {
-    this.rowGrip.setAttribute("aria-label", t("editor.tableControls.rowGrip"));
+    this.rowGrip.setAttribute(
+      "aria-label",
+      t(
+        this.hovered?.row === 0
+          ? "editor.tableControls.headerGrip"
+          : "editor.tableControls.rowGrip",
+      ),
+    );
     this.columnGrip.setAttribute("aria-label", t("editor.tableControls.columnGrip"));
     this.rowInsert.setAttribute("aria-label", t("editor.tableControls.insertRow"));
     this.columnInsert.setAttribute("aria-label", t("editor.tableControls.insertColumn"));
@@ -277,14 +296,13 @@ class TableControlsView {
     }
 
     const { x, y } = this.pointer;
+    this.insertion = null;
     this.resolveHover(x, y, this.view.dom.ownerDocument.elementFromPoint?.(x, y) ?? null);
   }
 
   private clear() {
     this.hovered = null;
-    this.rowBoundary = null;
-    this.columnBoundary = null;
-    this.indicatedInsertion = null;
+    this.insertion = null;
 
     for (const element of [
       this.rowGrip,
@@ -370,64 +388,110 @@ class TableControlsView {
     });
   }
 
-  // A pointer resting on one of these controls keeps the cell and boundaries that showed them, so
-  // moving onto the row grip, which overlaps the first column, leaves the column controls be.
   private resolveHover(x: number, y: number, target: EventTarget | null) {
     this.measureSurface();
-
-    if (!this.isInSurface(x, y)) {
+    const element = getEditorSurfaceElementAt(this.view, x, y);
+    if (!this.isInSurface(x, y) || !isEditorSurfaceElement(this.view, element)) {
       return this.clear();
     }
 
     const onControl = target instanceof Node && this.layer.contains(target);
-    const element = getEditorSurfaceElementAt(this.view, x, y);
-
-    if (!onControl && !isEditorSurfaceElement(this.view, element)) {
-      return this.clear();
+    let cell = element?.closest<HTMLTableCellElement>("th, td");
+    // The outer half of a grip lies beyond its cell. Probe inward so the pointer can
+    // enter from the gutter and travel along the edge without crossing the text.
+    if (
+      !cell &&
+      element &&
+      this.view.dom.contains(element) &&
+      !element.closest("p, pre, h1, h2, h3, h4, h5, h6")
+    ) {
+      cell =
+        getEditorSurfaceElementAt(this.view, x + GRIP_HALF_WIDTH, y)?.closest<HTMLTableCellElement>(
+          "th, td",
+        ) ??
+        getEditorSurfaceElementAt(this.view, x, y + GRIP_HALF_WIDTH)?.closest<HTMLTableCellElement>(
+          "th, td",
+        );
     }
-
-    if (onControl && this.hovered?.table.isConnected) {
-      return this.render(null);
-    }
-
-    const cell = element?.closest<HTMLTableCellElement>("th, td");
     const table = cell?.closest("table");
-
     if (!cell || !table || !this.view.dom.contains(table)) {
+      if (onControl && this.hovered?.table.isConnected) return this.render({ x, y });
       return this.clear();
     }
 
     const coordinates = getCellCoordinates(cell, table);
-
-    if (!coordinates) {
-      return this.clear();
-    }
-
+    if (!coordinates) return this.clear();
+    if (this.hovered?.table !== table) this.insertion = null;
     this.hovered = { table, ...coordinates };
     this.render({ x, y });
   }
 
-  // `pointer` places the insertion buttons at the boundaries nearest it; without one they keep
-  // their boundaries.
-  private render(pointer: { x: number; y: number } | null) {
+  private findInsertion(geometry: TableGeometry, { x, y }: Point): Insertion | null {
+    const { rowControlsX: left, columnControlsY: top, visibleRight } = geometry;
+    const row = this.findRowBoundary(geometry, y);
+    const column = this.findColumnBoundary(geometry, x);
+    const rowY = row === null ? NaN : getRowBoundaryY(geometry, row);
+    const columnX = column === null ? NaN : getColumnBoundaryX(geometry, column);
+    const previous = this.insertion;
+    const now = performance.now();
+    const withinButton = previous && Math.hypot(x - previous.x, y - previous.y) <= INSERT_RADIUS;
+
+    // Leave the left edge to the row grip. The corner inserts before the first column.
+    const corner =
+      column === 0 &&
+      Math.abs(x - columnX) <= INSERT_RADIUS &&
+      Math.abs(y - top) <= INSERT_RADIUS &&
+      top === geometry.table.top;
+    const nearRow =
+      x >= left + INSERT_RADIUS &&
+      x <= visibleRight - INSERT_RADIUS &&
+      Math.abs(rowY - y) <= INSERT_DISTANCE;
+    const nearColumn =
+      corner || (columnX > left + GRIP_HALF_WIDTH && Math.abs(columnX - x) <= INSERT_DISTANCE);
+
+    if (withinButton && (now - previous.movedAt >= INSERT_SETTLE_MS || (!nearRow && !nearColumn))) {
+      return previous;
+    }
+
+    // Keep the current direction while crossing an intersection.
+    if (
+      row !== null &&
+      nearRow &&
+      (!nearColumn ||
+        (previous ? previous.axis === "row" : Math.abs(rowY - y) <= Math.abs(columnX - x)))
+    ) {
+      return { axis: "row", boundary: row, x, y: rowY, movedAt: now };
+    }
+    if (column !== null && nearColumn) {
+      return {
+        axis: "column",
+        boundary: column,
+        x: columnX,
+        y: corner ? top : Math.max(top, Math.min(y, geometry.table.bottom)),
+        movedAt: now,
+      };
+    }
+    return null;
+  }
+
+  private render(pointer: Point | null) {
     const hovered = this.hovered;
     const geometry = hovered ? this.measure(hovered.table) : null;
 
-    if (!hovered || !geometry) {
-      return this.clear();
+    if (!hovered || !geometry) return this.clear();
+    const insertion = pointer ? this.findInsertion(geometry, pointer) : null;
+    this.insertion = insertion;
+    if (insertion) {
+      const { axis, x, y } = insertion;
+      this.rowGrip.hidden = true;
+      this.columnGrip.hidden = true;
+      this.place(this.rowInsert, x, y, axis === "row");
+      this.place(this.columnInsert, x, y, axis === "column");
+      this.placeIndicator(geometry, axis, axis === "row" ? y : x, false);
+      return;
     }
-
-    const rowCount = geometry.rows.length;
-    const columnCount = geometry.columns.length;
-
-    if (pointer) {
-      this.rowBoundary = this.findRowBoundary(geometry, pointer.y);
-      this.columnBoundary = this.findColumnBoundary(geometry, pointer.x);
-    } else {
-      if (this.rowBoundary !== null && this.rowBoundary > rowCount) this.rowBoundary = null;
-      if (this.columnBoundary !== null && this.columnBoundary > columnCount)
-        this.columnBoundary = null;
-    }
+    this.rowInsert.hidden = true;
+    this.columnInsert.hidden = true;
 
     const row = geometry.rows.at(hovered.row);
     const column = geometry.columns.at(hovered.col);
@@ -443,42 +507,34 @@ class TableControlsView {
       grip.toggleAttribute("data-selected", isSelected);
       if (axis === "row") {
         grip.toggleAttribute("data-fixed", index === 0 || (isSelected && range.from === 0));
+        grip.setAttribute(
+          "aria-label",
+          t(index === 0 ? "editor.tableControls.headerGrip" : "editor.tableControls.rowGrip"),
+        );
       }
     }
 
+    const overRow = pointer && Math.abs(pointer.x - geometry.rowControlsX) <= GRIP_HALF_WIDTH;
+    const overColumn =
+      pointer &&
+      Math.abs(pointer.y - geometry.columnControlsY) <= GRIP_HALF_WIDTH &&
+      Math.abs(pointer.x - columnCenter) <= COLUMN_GRIP_HALF_LENGTH;
+    if (row) this.rowGrip.style.height = `${String(row.height)}px`;
     this.place(
       this.rowGrip,
       geometry.rowControlsX,
       row ? row.top + row.height / 2 : NaN,
-      row !== undefined,
+      row !== undefined && !overColumn,
     );
     this.place(
       this.columnGrip,
       columnCenter,
       geometry.columnControlsY,
-      column !== undefined && this.isColumnVisible(geometry, columnCenter),
+      column !== undefined && !overRow && this.isColumnVisible(geometry, columnCenter),
     );
 
-    const showInsertion = !this.dragging;
-    const rowBoundaryY =
-      this.rowBoundary === null ? NaN : getRowBoundaryY(geometry, this.rowBoundary);
-    const columnBoundaryX =
-      this.columnBoundary === null ? NaN : getColumnBoundaryX(geometry, this.columnBoundary);
-
-    this.place(this.rowInsert, geometry.rowControlsX, rowBoundaryY, showInsertion);
-    this.place(this.columnInsert, columnBoundaryX, geometry.columnControlsY, showInsertion);
-
-    if (this.dragging) {
-      return this.renderDropIndicator(geometry);
-    }
-
-    if (this.indicatedInsertion === "row" && Number.isFinite(rowBoundaryY)) {
-      this.placeIndicator(geometry, "row", rowBoundaryY, false);
-    } else if (this.indicatedInsertion === "column" && Number.isFinite(columnBoundaryX)) {
-      this.placeIndicator(geometry, "column", columnBoundaryX, false);
-    } else {
-      this.indicator.hidden = true;
-    }
+    if (this.dragging) return this.renderDropIndicator(geometry);
+    this.indicator.hidden = true;
   }
 
   private place(control: HTMLElement, x: number, y: number, visible: boolean) {
@@ -536,6 +592,10 @@ class TableControlsView {
       return this.handleDragMove(event);
     }
 
+    if (event.buttons) {
+      if (!this.insertion) this.clear();
+      return;
+    }
     this.resolveHover(event.clientX, event.clientY, event.target);
   };
 
@@ -543,16 +603,6 @@ class TableControlsView {
     this.pointer = null;
     this.endPress();
     this.clear();
-  };
-
-  private readonly showInsertionIndicator = (event: MouseEvent) => {
-    this.indicatedInsertion = event.currentTarget === this.rowInsert ? "row" : "column";
-    this.render(null);
-  };
-
-  private readonly hideInsertionIndicator = () => {
-    this.indicatedInsertion = null;
-    this.indicator.hidden = true;
   };
 
   private readonly preventMouseDown = (event: MouseEvent) => event.preventDefault();
@@ -567,11 +617,9 @@ class TableControlsView {
   private readonly handleInsertClick = (event: MouseEvent) => {
     const table = this.hovered?.table;
     const axis = event.currentTarget === this.rowInsert ? "row" : "column";
-    const boundary = axis === "row" ? this.rowBoundary : this.columnBoundary;
-
-    if (!table || boundary === null) {
-      return;
-    }
+    if (!table || this.insertion?.axis !== axis) return;
+    const { boundary } = this.insertion;
+    this.clear();
 
     this.runAtTable(table, (tablePos) =>
       axis === "row"

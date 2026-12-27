@@ -145,7 +145,7 @@ const TABLE_COLUMN_LABELS = [
   "Delete column",
 ];
 const TABLE_LABELS = [...TABLE_ROW_LABELS, ...TABLE_COLUMN_LABELS, "Delete table"];
-const TABLE_BAR_LABELS = ["Row 1", "Column 1", "Delete table", ...TABLE_ROW_LABELS];
+const TABLE_BAR_LABELS = ["Row 1", "Column 1", ...TABLE_ROW_LABELS];
 
 const mountEditor = setupMilkdownEditorMount();
 
@@ -299,12 +299,12 @@ describe("editor-context-popup", () => {
     [
       "a caret in a table",
       { container: "table", selectionKind: "caret" },
-      ["Paste", ...TABLE_BAR_LABELS, "Insert"],
+      [...TABLE_BAR_LABELS, "Paste", "Insert", "Delete table"],
     ],
     [
       "a text or cell selection in a table",
       { container: "table", selectionKind: "text" },
-      [...QUICK_ACTION_LABELS, ...INLINE_ACTION_LABELS, ...TABLE_BAR_LABELS],
+      [...TABLE_BAR_LABELS, ...QUICK_ACTION_LABELS, ...INLINE_ACTION_LABELS, "Delete table"],
     ],
   ])("offers %s its own actions", (_label, context, labels) => {
     render(
@@ -368,7 +368,7 @@ describe("editor-context-popup", () => {
     expect(onExecute).toHaveBeenCalledWith("edit.moveBlockDown");
   });
 
-  it("keeps sparse table-context rows as icon controls", () => {
+  it("labels sparse table actions and separates table deletion from the scope", () => {
     render(
       <EditorContextPopup
         request={{ ...POINTER_REQUEST, container: "table", selectionKind: "caret" }}
@@ -379,14 +379,11 @@ describe("editor-context-popup", () => {
       />,
     );
 
-    for (const name of [
-      "Paste",
-      "Rename footnote",
-      "Jump to footnote definition",
-      "Delete table",
-    ]) {
-      expect(screen.getByRole("button", { name }).textContent).toBe("");
-    }
+    expect(screen.getByLabelText("Paste")).toHaveTextContent("Paste");
+    expect(screen.getByLabelText("Rename footnote")).toHaveTextContent("Rename");
+    expect(screen.getByLabelText("Jump to footnote definition")).toHaveTextContent("Go to");
+    expect(screen.getByLabelText("Delete table")).toHaveTextContent("Delete table");
+    expect(controlLabels().at(-1)).toBe("Delete table");
   });
 
   it("places an object's actions directly under the quick actions", () => {
@@ -457,8 +454,8 @@ describe("editor-context-popup", () => {
       );
       const host = renderWithUser(popup());
       refresh = () => host.rerender(popup());
-      await waitFor(() => expect(screen.getByLabelText("Paste")).toHaveFocus());
-      await host.user.keyboard("{ArrowDown}{ArrowRight}{Enter}");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Row 2" })).toHaveFocus());
+      await host.user.keyboard("{ArrowRight}{Enter}");
       expect(screen.getByRole("button", { name: "Column 2" })).toHaveFocus();
       expect((mounted.view.state.selection as CellSelection).isColSelection()).toBe(true);
       await host.user.keyboard("{ArrowLeft}{Enter}");
@@ -506,6 +503,8 @@ describe("editor-context-popup", () => {
         container: "table",
         table: {
           axis: "column",
+          rowCount: 4,
+          columnCount: 3,
           row: { from: 2, to: 3 },
           column: { from: 1, to: 2 },
           selectAxis,
@@ -552,6 +551,8 @@ describe("editor-context-popup", () => {
             container: "table",
             table: {
               axis: "column",
+              rowCount: 4,
+              columnCount: 3,
               row: { from: 1, to: 2 },
               column: { from: 0, to: 1 },
               selectAxis: noop,
@@ -607,7 +608,7 @@ describe("editor-context-popup", () => {
           request={{
             ...POINTER_REQUEST,
             container: "table",
-            table: { axis: "row", row, column, selectAxis: noop },
+            table: { axis: "row", rowCount: 5, columnCount: 4, row, column, selectAxis: noop },
           }}
           commandState={enabledPopupCommandState}
           onClose={noop}
@@ -618,6 +619,49 @@ describe("editor-context-popup", () => {
       expect(screen.getByRole("button", { name: rowLabel })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: columnLabel })).toBeInTheDocument();
     });
+
+    it.each([
+      ["row", 2, 2, "Delete table (last body row)"],
+      ["row", 4, 2, "Delete table (all body rows)"],
+      ["column", 4, 1, "Delete table (last column)"],
+      ["column", 4, 3, "Delete table (all columns)"],
+    ] as const)(
+      "names whole-table deletion for %s scope in a %i by %i table",
+      async (axis, rowCount, columnCount, label) => {
+        const onExecute = vi.fn();
+        const { user } = renderWithUser(
+          <EditorContextPopup
+            request={{
+              ...POINTER_REQUEST,
+              container: "table",
+              selectionKind: "text",
+              table: {
+                axis,
+                rowCount,
+                columnCount,
+                row: { from: 1, to: rowCount },
+                column: { from: 0, to: columnCount },
+                selectAxis: noop,
+              },
+            }}
+            commandState={withEnabledCommands(
+              "format.table.delete",
+              "format.table.deleteColumn",
+              "format.table.deleteRow",
+            )}
+            onClose={noop}
+            onExecute={onExecute}
+            onReturnFocus={noop}
+          />,
+        );
+        expect(screen.queryByLabelText("Delete " + axis)).not.toBeInTheDocument();
+        expect(screen.getByLabelText("Cut").dataset.toolbarRow).toBe(
+          screen.getByLabelText("Link").dataset.toolbarRow,
+        );
+        await user.click(screen.getByRole("button", { name: label }));
+        expect(onExecute).toHaveBeenCalledWith("format.table.delete");
+      },
+    );
 
     it("keeps the header row's protected row commands visible but disabled for a caret", async () => {
       await renderForEditor("caret", (mounted) => {
@@ -1472,11 +1516,11 @@ describe("editor-context-popup", () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByLabelText("Paste")).toHaveFocus();
+        expect(screen.getByRole("button", { name: "Row 1" })).toHaveFocus();
       });
-
+      await user.keyboard("{ArrowUp}");
+      expect(screen.getByLabelText("Delete table")).toHaveFocus();
       await user.keyboard("{ArrowDown}");
-      expect(screen.getByRole("button", { name: "Row 1" })).toHaveFocus();
 
       await user.keyboard("{ArrowDown}");
       expect(screen.getByLabelText("Add row above")).toHaveFocus();
@@ -1487,9 +1531,8 @@ describe("editor-context-popup", () => {
       }
 
       await user.keyboard("{ArrowUp}");
-      expect(screen.getByLabelText("Delete table")).toHaveFocus();
-
-      await user.keyboard("{ArrowLeft}{Enter}");
+      expect(screen.getByRole("button", { name: "Column 1" })).toHaveFocus();
+      await user.keyboard("{Enter}");
       expect(screen.getByRole("button", { name: "Column 1" })).toHaveFocus();
       expect(screen.getByRole("button", { name: "Column 1" })).toHaveAttribute(
         "aria-pressed",

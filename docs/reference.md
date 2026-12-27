@@ -346,9 +346,9 @@ Outside tables, block movement uses separate full-width rows labeled `Move block
 The construct holding the whole caret or selection narrows its context:
 
 - **Code block or frontmatter:** Leaves out Strong, Emphasis, Inline code, and Link.
-- **Table:** Leaves out Blockquote, Ordered list, Unordered list, Task list, and Block type. Adds a two-row table bar before Insert, or last where Insert is left out. The first row holds row and column scope selectors and Delete table. The second holds Add row above, Add row below, Move row up, Move row down, and Delete row in row scope, or Add column before, Add column after, Move column left, Move column right, Align left, Align center, Align right, and Delete column in column scope. These actions use icon buttons with accessible names and tooltips. An alignment button is pressed while every column in context has that alignment, and choosing a pressed one returns the columns to the default.
+- **Table:** The popup starts with row and column scope selectors. The second row offers Add row above, Add row below, Move row up, Move row down, and Delete row in row scope, or Add column before, Add column after, Move column left, Move column right, Align left, Align center, Align right, and Delete column in column scope. These actions use icon buttons with accessible names and tooltips. An alignment button is pressed while every column in context has that alignment, and choosing a pressed one returns the columns to the default. A selection gets Cut, Copy, Paste, Delete, Strong, Emphasis, Inline code, and Link on one row. A caret gets Paste and Insert. Delete table is last and replaces the scope's delete button when both would remove the entire table. Block type and Lists & quote are omitted.
 
-An object's actions follow the first row, each shown only while it is available:
+An object's actions follow the clipboard actions, each shown only while it is available:
 
 - **Footnote:** Rename footnote, Jump to footnote definition.
 - **Image:** Replace image...

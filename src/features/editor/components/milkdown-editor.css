@@ -1555,6 +1555,10 @@
   @apply pointer-events-none absolute flex -translate-x-full items-stretch;
 }
 
+.leafdown-block-gutter[data-table]:not([data-rtl]) {
+  @apply -translate-x-[calc(100%+1rem)];
+}
+
 .leafdown-block-gutter[data-rtl] {
   @apply translate-x-0 flex-row-reverse;
 }
@@ -1586,12 +1590,12 @@
 }
 
 .leafdown-block-handle {
-  @apply pointer-events-auto relative flex h-full shrink-0 cursor-grab items-center justify-center border-0 bg-transparent p-0 opacity-0 transition-opacity duration-150 ease-out active:cursor-grabbing;
+  @apply pointer-events-auto relative flex h-full shrink-0 cursor-grab items-center justify-center border-0 bg-transparent p-0 opacity-0 active:cursor-grabbing motion-safe:transition-opacity motion-safe:duration-150 motion-safe:ease-out;
   width: var(--leafdown-block-handle-slot);
 }
 
 .leafdown-block-handle::before {
-  @apply absolute block h-4 w-[3px] rounded-full bg-foreground/40 transition-[inset-block-start,height,background-color] duration-150 ease-out;
+  @apply absolute block h-4 w-[3px] rounded-full bg-foreground/40 motion-safe:transition-[inset-block-start,height,background-color] motion-safe:duration-150 motion-safe:ease-out;
   content: "";
   inset-block-start: calc(var(--leafdown-block-first-line) / 2 - 0.5rem);
 }
@@ -1609,22 +1613,32 @@
   @apply sr-only;
 }
 
-/* Added after the block gutter layer, so a table control straddling the table's left border keeps
-   the press over the table's block handle while it shows. */
 .leafdown-table-controls-layer {
   @apply pointer-events-none fixed inset-0 z-0;
 }
 
 .leafdown-table-grip,
 .leafdown-table-insert-button {
-  @apply pointer-events-auto absolute flex -translate-1/2 items-center justify-center border border-border bg-popover p-0 shadow-sm hover:bg-accent focus-visible:outline-hidden;
+  @apply pointer-events-auto absolute flex -translate-1/2 items-center justify-center p-0;
+
+  @media (prefers-reduced-motion: no-preference) {
+    @apply transition-[opacity,scale,display] transition-discrete duration-150 ease-out;
+    @starting-style {
+      opacity: 0;
+      scale: 0.7;
+    }
+  }
+
+  &[hidden] {
+    @apply pointer-events-none hidden scale-70 opacity-0;
+  }
 }
 
 .leafdown-table-grip {
-  @apply cursor-grab border-0 bg-transparent p-0 shadow-none hover:bg-transparent active:cursor-grabbing;
+  @apply cursor-grab border-0 bg-transparent active:cursor-grabbing;
 
   &::before {
-    @apply rounded-full bg-muted-foreground/30;
+    @apply rounded-full bg-foreground/40 motion-safe:transition-[width,height,background-color] motion-safe:duration-150 motion-safe:ease-out;
     content: "";
   }
 
@@ -1634,28 +1648,36 @@
   }
 
   &[data-axis="row"] {
-    @apply h-8 w-3.5;
+    @apply w-5;
 
     &[data-fixed] {
       @apply cursor-pointer active:cursor-pointer;
     }
 
     &::before {
-      @apply h-full w-1.5;
+      @apply h-3.5 w-[3px];
+    }
+
+    &:is(:hover, [data-selected])::before {
+      @apply h-5 w-1;
     }
   }
 
   &[data-axis="column"] {
-    @apply h-3.5 w-12;
+    @apply h-5 w-13;
 
     &::before {
-      @apply h-1.5 w-full;
+      @apply h-[3px] w-6;
+    }
+
+    &:is(:hover, [data-selected])::before {
+      @apply h-1 w-11;
     }
   }
 }
 
 .leafdown-table-insert-button {
-  @apply size-5 rounded-full text-foreground;
+  @apply size-5.5 rounded-full border border-border bg-popover text-foreground shadow-sm hover:border-primary hover:bg-primary hover:text-primary-foreground;
 
   svg {
     @apply size-3.5 fill-none stroke-current stroke-2;
@@ -1663,8 +1685,6 @@
   }
 }
 
-.leafdown-table-grip[hidden],
-.leafdown-table-insert-button[hidden],
 .leafdown-table-indicator[hidden] {
   display: none;
 }

@@ -1,6 +1,7 @@
 import type { NodeType, Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import type { EditorState, Transaction } from "@milkdown/kit/prose/state";
 import {
+  CellSelection,
   deleteTable as milkdownDeleteTable,
   TableMap,
   type TableRect,
@@ -361,7 +362,10 @@ const moveRows = (view: EditorView, direction: TableMoveDirection) => {
     rect.table,
     { from: rect.top, to: rect.bottom },
     direction === -1 ? rect.top - 1 : rect.bottom + 1,
-    (start) => selectCell({ row: start, col: rect.left }),
+    (start) =>
+      view.state.selection instanceof CellSelection
+        ? selectAxis("row", { from: start, to: start + rect.bottom - rect.top })
+        : selectCell({ row: start, col: rect.left }),
   );
 };
 
@@ -378,7 +382,10 @@ const moveColumns = (view: EditorView, direction: TableMoveDirection) => {
     rect.table,
     { from: rect.left, to: rect.right },
     direction === -1 ? rect.left - 1 : rect.right + 1,
-    (start) => selectCell({ row: rect.top, col: start }),
+    (start) =>
+      view.state.selection instanceof CellSelection
+        ? selectAxis("column", { from: start, to: start + rect.right - rect.left })
+        : selectCell({ row: rect.top, col: start }),
   );
 };
 

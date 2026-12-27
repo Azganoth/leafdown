@@ -77,6 +77,7 @@ const collectSelectableBlocks = (
 };
 
 const selectableBlockTargets = new WeakMap<ProseMirrorNode, readonly SelectableBlockTarget[]>();
+const selectableBlockIndexes = new WeakMap<ProseMirrorNode, ReadonlyMap<number, number>>();
 
 // Documents are immutable, so one traversal serves every reader of the same state.
 export const getSelectableBlockTargets = (
@@ -94,8 +95,17 @@ export const getSelectableBlockTargets = (
   return targets;
 };
 
+export const getSelectableBlockIndexes = (doc: ProseMirrorNode) => {
+  let indexes = selectableBlockIndexes.get(doc);
+  if (!indexes) {
+    indexes = new Map(getSelectableBlockTargets(doc).map(({ pos }, index) => [pos, index]));
+    selectableBlockIndexes.set(doc, indexes);
+  }
+  return indexes;
+};
+
 const resolveMappedBlockSelection = (doc: ProseMirrorNode, anchor: number, head: number) => {
-  const selectablePositions = new Set(getSelectableBlockTargets(doc).map(({ pos }) => pos));
+  const selectablePositions = getSelectableBlockIndexes(doc);
 
   if (!selectablePositions.has(anchor) || !selectablePositions.has(head)) {
     return null;
@@ -221,26 +231,24 @@ export const createHierarchicalBlockSelection = (
 };
 
 export const getSelectedBlockTargets = (selection: BlockSelection) => {
-  const targets = getSelectableBlockTargets(selection.$anchorBlock.doc);
-  const anchorIndex = targets.findIndex(({ pos }) => pos === selection.$anchorBlock.pos);
-  const headIndex = targets.findIndex(({ pos }) => pos === selection.$headBlock.pos);
+  const { doc } = selection.$anchorBlock;
+  const indexes = getSelectableBlockIndexes(doc);
+  const anchorIndex = indexes.get(selection.$anchorBlock.pos);
+  const headIndex = indexes.get(selection.$headBlock.pos);
 
-  if (anchorIndex === -1 || headIndex === -1) {
+  if (anchorIndex === undefined || headIndex === undefined) {
     return [];
   }
 
-  const selectedTargets = targets.slice(
+  const selectedTargets = getSelectableBlockTargets(doc).slice(
     Math.min(anchorIndex, headIndex),
     Math.max(anchorIndex, headIndex) + 1,
   );
 
-  return selectedTargets.filter(
-    (target) =>
-      !selectedTargets.some(
-        (candidate) =>
-          candidate !== target &&
-          candidate.pos < target.pos &&
-          candidate.pos + candidate.node.nodeSize >= target.pos + target.node.nodeSize,
-      ),
-  );
+  let ownerEnd = -1;
+  return selectedTargets.filter(({ pos, node }) => {
+    if (pos < ownerEnd) return false;
+    ownerEnd = pos + node.nodeSize;
+    return true;
+  });
 };

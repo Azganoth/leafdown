@@ -25,6 +25,7 @@ import {
   getSelectedBlockTargets,
 } from "./blockSelection";
 import type { BlockInsertionRequest } from "./blockSelectionInteraction";
+import { getSearchState, setSearchUpdate } from "./search";
 
 const mountEditor = setupMilkdownEditorMount();
 
@@ -82,7 +83,372 @@ const layOutParagraphGutters = async (mounted: MountedMilkdownEditor) => {
   };
 };
 
+const layOutMarqueeBlocks = async (mounted: MountedMilkdownEditor, rects: DOMRect[]) => {
+  const { view } = mounted;
+  const blocks = getSelectableBlockTargets(view.state.doc);
+  view.dom.style.paddingLeft = "100px";
+  vi.spyOn(view.dom, "getBoundingClientRect").mockReturnValue(createRect(0, 0, 480, 360));
+  blocks.forEach(({ pos }, index) => {
+    const element = view.nodeDOM(pos);
+    const gutter = getHandle(pos).parentElement;
+    if (!(element instanceof Element) || !gutter) throw new Error("Expected rendered block.");
+    const rect = rects[index];
+    vi.spyOn(element, "getBoundingClientRect").mockReturnValue(rect);
+    vi.spyOn(gutter, "getBoundingClientRect").mockReturnValue(
+      createRect(rect.left - 40, rect.top, rect.height, 40),
+    );
+  });
+  dispatchDOMEvent(window, "resize");
+  await settleAnimationFrame();
+  return {
+    blocks,
+    rectangle: document.querySelector<HTMLElement>(".leafdown-block-marquee")!,
+    highlighted: () =>
+      blocks
+        .filter(({ pos }) =>
+          (view.nodeDOM(pos) as Element).classList.contains("leafdown-selected-block"),
+        )
+        .map(({ pos }) => pos),
+  };
+};
+
+const marqueePointer = (
+  target: EventTarget,
+  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
+  clientX: number,
+  clientY: number,
+  pointerType = "mouse",
+) => {
+  const event = new PointerEvent(type, {
+    pointerType,
+    pointerId: 1,
+    isPrimary: true,
+    button: 0,
+    buttons: type === "pointerup" || type === "pointercancel" ? 0 : 1,
+    bubbles: true,
+    cancelable: true,
+    clientX,
+    clientY,
+  });
+  target.dispatchEvent(event);
+  return event;
+};
+
 describe("block selection interaction", () => {
+  it("previews only intersected blocks, shrinks, and commits a reversed range on release", async () => {
+    const onContextPopupRequested = vi.fn();
+    const onContentChanged = vi.fn();
+    const markdown = "First\n\nSecond\n\nThird\n";
+    const mounted = await mountEditor(markdown, { onContextPopupRequested, onContentChanged });
+    const { view } = mounted;
+    const { blocks, rectangle, highlighted } = await layOutMarqueeBlocks(
+      mounted,
+      [40, 88, 136].map((top) => createRect(100, top)),
+    );
+    const [first, second, third] = blocks.map(({ pos }) => pos);
+    const previous = view.state.selection;
+
+    expect(marqueePointer(view.dom, "pointerdown", 60, 100).defaultPrevented).toBe(true);
+    expect(rectangle.hidden).toBe(true);
+    marqueePointer(view.dom, "pointermove", 104, 140);
+    expect(rectangle.hidden).toBe(false);
+    expect(rectangle.style.width).toBe("44px");
+    expect(highlighted()).toEqual([second, third]);
+    expect(view.state.selection.eq(previous)).toBe(true);
+
+    marqueePointer(view.dom, "pointermove", 104, 136);
+    await settleAnimationFrame();
+    expect(highlighted()).toEqual([second]);
+    marqueePointer(view.dom, "pointermove", 100, 45);
+    await settleAnimationFrame();
+    expect(highlighted()).toEqual([]);
+    marqueePointer(view.dom, "pointermove", 106, 45);
+    await settleAnimationFrame();
+    expect(highlighted()).toEqual([first, second]);
+    expect(onContextPopupRequested).not.toHaveBeenCalled();
+
+    marqueePointer(view.dom, "pointerup", 106, 45);
+    expect(rectangle.hidden).toBe(true);
+    expect(view.state.selection.toJSON()).toMatchObject({ anchor: second, head: first });
+    expect(view.hasFocus()).toBe(true);
+    expect(onContextPopupRequested).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ selectionKind: "block", source: "pointer" }),
+    );
+    expect(mounted.getMarkdown()).toBe(markdown);
+    expect(onContentChanged).not.toHaveBeenCalled();
+  });
+
+  it("selects a block with a horizontal drag without sending Delete to the prior selection", async () => {
+    const onContextPopupRequested = vi.fn();
+    const markdown = "First\n\nSecond\n";
+    const mounted = await mountEditor(markdown, { onContextPopupRequested });
+    const { view } = mounted;
+    const { blocks, rectangle, highlighted } = await layOutMarqueeBlocks(mounted, [
+      createRect(100, 40),
+      createRect(100, 88),
+    ]);
+    const [first, second] = blocks.map(({ pos }) => pos);
+    dispatchMouseDown(getHandle(first), { button: 0 });
+    dispatchMouseUp(getHandle(first), { button: 0 });
+    await settleAnimationFrame();
+    onContextPopupRequested.mockClear();
+
+    marqueePointer(view.dom, "pointerdown", 60, 104);
+    marqueePointer(view.dom, "pointermove", 106, 104);
+    expect(highlighted()).toEqual([second]);
+    expect(rectangle.style.height).toBe("1px");
+    expect(dispatchKeyDown(view.dom, "Delete", { keyCode: 46 }).defaultPrevented).toBe(true);
+    expect(mounted.getMarkdown()).toBe(markdown);
+    expect(highlighted()).toEqual([second]);
+
+    marqueePointer(view.dom, "pointerup", 106, 104);
+    expect(view.state.selection.toJSON()).toMatchObject({ anchor: second, head: second });
+    expect(onContextPopupRequested).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ selectionKind: "block", source: "pointer" }),
+    );
+  });
+
+  it("starts from either side of the page inside the document viewport", async () => {
+    let popupOpen = false;
+    const onContextPopupRequested = vi.fn(() => (popupOpen = true));
+    const onContextPopupClosed = vi.fn(() => (popupOpen = false));
+    const onContentChanged = vi.fn();
+    const mounted = await mountEditor("First\n\nSecond\n", {
+      onContextPopupRequested,
+      onContextPopupClosed,
+      getContextPopupOpen: () => popupOpen,
+      onContentChanged,
+    });
+    const { view, root } = mounted;
+    root.style.overflowY = "auto";
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue(createRect(0, 0, 480, 480));
+    vi.spyOn(root, "clientWidth", "get").mockReturnValue(460);
+    vi.spyOn(root, "clientHeight", "get").mockReturnValue(480);
+    const { blocks, highlighted } = await layOutMarqueeBlocks(mounted, [
+      createRect(100, 40),
+      createRect(100, 88),
+    ]);
+    vi.mocked(view.dom.getBoundingClientRect).mockReturnValue(createRect(35, 0, 480, 325));
+    const [first, second] = blocks.map(({ pos }) => pos);
+
+    expect(marqueePointer(root, "pointerdown", 475, 45).defaultPrevented).toBe(false);
+    for (const startX of [20, 420]) {
+      expect(marqueePointer(root, "pointerdown", startX, 45).defaultPrevented).toBe(true);
+      marqueePointer(view.dom, "pointermove", 185, 95);
+      expect(highlighted()).toEqual([first, second]);
+      marqueePointer(view.dom, "pointerup", 185, 95);
+      expect(view.state.selection.toJSON()).toMatchObject({ anchor: first, head: second });
+
+      marqueePointer(root, "pointerdown", startX, 45);
+      expect(highlighted()).toEqual([first, second]);
+      marqueePointer(root, "pointerup", startX, 45);
+      expect(view.state.selection.empty).toBe(true);
+      expect(highlighted()).toEqual([]);
+      expect(popupOpen).toBe(false);
+    }
+    expect(onContextPopupRequested).toHaveBeenCalledTimes(2);
+    expect(onContextPopupClosed).toHaveBeenCalledTimes(2);
+    expect(onContentChanged).not.toHaveBeenCalled();
+  });
+
+  it("clears an atomic block selection without adding an editable paragraph", async () => {
+    const markdown = "---\n";
+    const mounted = await mountEditor(markdown);
+    const { view } = mounted;
+    const { blocks, highlighted } = await layOutMarqueeBlocks(mounted, [createRect(100, 40)]);
+    const [block] = blocks;
+    view.dispatch(
+      view.state.tr.setSelection(createHierarchicalBlockSelection(view.state.doc, block.pos)),
+    );
+
+    marqueePointer(view.dom, "pointerdown", 60, 45);
+    marqueePointer(view.dom, "pointerup", 60, 45);
+
+    expect(view.state.selection.empty).toBe(true);
+    expect(highlighted()).toEqual([]);
+    expect(view.state.doc.childCount).toBe(1);
+    expect(mounted.getMarkdown()).toBe(markdown);
+  });
+
+  it("places the caret on a gap click and selects a whole block on a straight drag from it", async () => {
+    const mounted = await mountEditor("First\n\n**Second**\n");
+    const { view } = mounted;
+    const { blocks, highlighted, rectangle } = await layOutMarqueeBlocks(mounted, [
+      createRect(100, 40),
+      createRect(100, 88),
+    ]);
+    const [first, second] = blocks.map(({ pos }) => pos);
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 4, inside: first });
+    const chooseMatch = () =>
+      view.dispatch(
+        setSearchUpdate(view.state.tr, {
+          change: { chosen: { from: second + 1, to: second + 4 } },
+        }),
+      );
+
+    chooseMatch();
+    expect(marqueePointer(view.dom, "pointerdown", 185, 78).defaultPrevented).toBe(true);
+    marqueePointer(view.dom, "pointerup", 185, 78);
+    expect(rectangle.hidden).toBe(true);
+    expect(view.state.selection).toBeInstanceOf(TextSelection);
+    expect(view.state.selection.anchor).toBe(4);
+    expect(view.hasFocus()).toBe(true);
+    expect(getSearchState(view.state).chosen).toBeNull();
+
+    view.dom.blur();
+    chooseMatch();
+    marqueePointer(view.dom, "pointerdown", 185, 78);
+    marqueePointer(view.dom, "pointermove", 185, 55);
+    expect(rectangle.style.width).toBe("1px");
+    expect(highlighted()).toEqual([first]);
+    marqueePointer(view.dom, "pointerup", 185, 55);
+    expect(view.state.selection.toJSON()).toMatchObject({ anchor: first, head: first });
+    expect(getSearchState(view.state).chosen).toBeNull();
+  });
+
+  it("clears selected blocks below the document before an ordinary click appends a paragraph", async () => {
+    const markdown = "Last block\n";
+    const onContentChanged = vi.fn();
+    const mounted = await mountEditor(markdown, { onContentChanged });
+    const { view } = mounted;
+    const { highlighted } = await layOutMarqueeBlocks(mounted, [createRect(100, 40)]);
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 4, inside: 0 });
+
+    expect(marqueePointer(view.dom, "pointerdown", 185, 145).defaultPrevented).toBe(true);
+    marqueePointer(view.dom, "pointermove", 185, 55);
+    expect(highlighted()).toEqual([0]);
+    marqueePointer(view.dom, "pointerup", 185, 55);
+    expect(mounted.getMarkdown()).toBe(markdown);
+    expect(onContentChanged).not.toHaveBeenCalled();
+
+    marqueePointer(view.dom, "pointerdown", 185, 145);
+    expect(view.state.doc.childCount).toBe(1);
+    marqueePointer(view.dom, "pointerup", 185, 145);
+    expect(view.state.selection.empty).toBe(true);
+    expect(highlighted()).toEqual([]);
+    expect(view.state.doc.childCount).toBe(1);
+    expect(onContentChanged).not.toHaveBeenCalled();
+
+    marqueePointer(view.dom, "pointerdown", 185, 145);
+    marqueePointer(view.dom, "pointerup", 185, 145);
+    expect(view.state.doc.childCount).toBe(2);
+    expect(view.state.doc.lastChild?.type.name).toBe("paragraph");
+    expect(view.state.doc.lastChild?.content.size).toBe(0);
+    expect(view.state.selection.from).toBe(view.state.doc.content.size - 1);
+    expect(view.hasFocus()).toBe(true);
+    expect(onContentChanged).toHaveBeenCalledOnce();
+  });
+
+  it.each(["Escape", "pointercancel", "empty release"])(
+    "keeps the previous structural selection after %s",
+    async (cancel) => {
+      let popupOpen = false;
+      const onContextPopupRequested = vi.fn(() => (popupOpen = true));
+      const onContextPopupClosed = vi.fn(() => (popupOpen = false));
+      const mounted = await mountEditor("First\n\nSecond\n", {
+        onContextPopupRequested,
+        onContextPopupClosed,
+        getContextPopupOpen: () => popupOpen,
+      });
+      const { view } = mounted;
+      const { blocks, rectangle, highlighted } = await layOutMarqueeBlocks(mounted, [
+        createRect(100, 40),
+        createRect(100, 88),
+      ]);
+      const [first, second] = blocks.map(({ pos }) => pos);
+      const previous = createHierarchicalBlockSelection(view.state.doc, second);
+      view.dispatch(view.state.tr.setSelection(previous));
+      view.focus();
+      onContextPopupRequested.mockClear();
+
+      marqueePointer(view.dom, "pointerdown", 60, 48);
+      marqueePointer(view.dom, "pointermove", 110, 62);
+      expect(highlighted()).toEqual([first]);
+      expect(onContextPopupClosed).toHaveBeenCalledOnce();
+      if (cancel === "Escape") {
+        dispatchKeyDown(view.dom, "Escape");
+      } else if (cancel === "pointercancel") {
+        marqueePointer(view.dom, "pointercancel", 110, 62);
+      }
+      marqueePointer(view.dom, "pointerup", 96, 62);
+
+      expect(rectangle.hidden).toBe(true);
+      expect(view.state.selection.eq(previous)).toBe(true);
+      expect(highlighted()).toEqual([second]);
+      expect(onContextPopupRequested).not.toHaveBeenCalled();
+    },
+  );
+
+  it("selects nested blocks independently and treats selected owners and atomic blocks as units", async () => {
+    const mounted = await mountEditor(
+      "- Parent\n  - Child A\n  - Child B\n\n> Quote A\n>\n> Quote B\n\n" +
+        "| A | B |\n| --- | --- |\n| C | D |\n\n```\ncode\n```\n\n![Image](image.png)\n",
+    );
+    const { view } = mounted;
+    const { blocks, highlighted } = await layOutMarqueeBlocks(mounted, [
+      createRect(112, 40, 88),
+      createRect(144, 72),
+      createRect(144, 100),
+      createRect(100, 150, 72),
+      createRect(128, 154),
+      createRect(128, 190),
+      createRect(100, 240, 60),
+      createRect(100, 324, 40),
+      createRect(100, 388, 52),
+    ]);
+    const [parent, childA, childB, quote, quoteA, quoteB, table, code, image] = blocks.map(
+      ({ pos }) => pos,
+    );
+
+    marqueePointer(view.dom, "pointerdown", 60, 78);
+    marqueePointer(view.dom, "pointermove", 150, 106);
+    expect(highlighted()).toEqual([childA, childB]);
+    marqueePointer(view.dom, "pointerup", 150, 106);
+    expect(view.state.selection.toJSON()).toMatchObject({ anchor: childA, head: childB });
+
+    marqueePointer(view.dom, "pointerdown", 60, 166);
+    marqueePointer(view.dom, "pointermove", 152, 202);
+    expect(highlighted()).toEqual([quoteA, quoteB]);
+    marqueePointer(view.dom, "pointerup", 152, 202);
+    expect(view.state.selection.toJSON()).toMatchObject({ anchor: quoteA, head: quoteB });
+
+    marqueePointer(view.dom, "pointerdown", 60, 54);
+    marqueePointer(view.dom, "pointermove", 152, 160);
+    expect(highlighted()).toEqual([parent, quote]);
+    marqueePointer(view.dom, "pointerup", 152, 160);
+    expect(view.state.selection.toJSON()).toMatchObject({ anchor: parent, head: quote });
+    expect(view.state.selection.content().content.lastChild?.textContent).toBe("Quote AQuote B");
+
+    marqueePointer(view.dom, "pointerdown", 60, 255);
+    marqueePointer(view.dom, "pointermove", 106, 395);
+    expect(highlighted()).toEqual([table, code, image]);
+    marqueePointer(view.dom, "pointerup", 106, 395);
+    expect(view.state.selection.toJSON()).toMatchObject({ anchor: table, head: image });
+  });
+
+  it("leaves touch, text, table cells, and overlay controls to their existing handlers", async () => {
+    const mounted = await mountEditor("First\n\n| A | B |\n| --- | --- |\n| C | D |\n");
+    const { blocks, rectangle } = await layOutMarqueeBlocks(mounted, [
+      createRect(100, 40),
+      createRect(100, 88, 60),
+    ]);
+    const { view } = mounted;
+    const text = view.nodeDOM(blocks[0].pos) as HTMLElement;
+    const cell = view.dom.querySelector("td")!;
+    const insert = document.querySelector("[data-leafdown-block-insert]")!;
+    for (const [target, x, y, pointerType] of [
+      [view.dom, 60, 50, "touch"],
+      [text, 110, 50, "mouse"],
+      [cell, 110, 100, "mouse"],
+      [getHandle(blocks[0].pos), 90, 50, "mouse"],
+      [insert, 72, 50, "mouse"],
+    ] as const) {
+      expect(marqueePointer(target, "pointerdown", x, y, pointerType).defaultPrevented).toBe(false);
+      marqueePointer(view.dom, "pointermove", 110, 110, pointerType);
+      expect(rectangle.hidden).toBe(true);
+    }
+  });
+
   it.each([
     ["Paragraph text\n", true],
     ["# Heading text\n", true],

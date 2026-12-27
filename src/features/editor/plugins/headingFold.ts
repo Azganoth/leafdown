@@ -16,6 +16,7 @@ import { t } from "@/lib/i18n";
 import { collectChangedRanges, type ChangedRange } from "../utils/changedRanges";
 import { getEditorSurfaceElementAt, isEditorSurfaceElement } from "../utils/editorSurface";
 import { findScrollingAncestor } from "../utils/scrollingAncestor";
+import { getBlockMarqueePreview } from "./blockMarqueeState";
 import { finalizeSourceProjection } from "./sourceProjection";
 
 export interface HeadingSection {
@@ -489,7 +490,10 @@ const trackMarkerHover = (view: EditorView) => {
   const update = () => {
     frame = 0;
     if (view.isDestroyed) return;
-    const heading = pointer ? findMarkerRowHeading(view, pointer.x, pointer.y) : null;
+    const heading =
+      pointer && !getBlockMarqueePreview(view.state)
+        ? findMarkerRowHeading(view, pointer.x, pointer.y)
+        : null;
     publish(heading ? view.posAtDOM(heading, 0) - 1 : null);
   };
 

@@ -221,6 +221,36 @@ const clickAt = (point: { x: number; y: number }) =>
     }
   }, point);
 
+// The embedded driver sends MouseEvents and reports no pressed buttons during a move.
+const dispatchMarqueePointerAt = (
+  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
+  x: number,
+  y: number,
+) =>
+  browser.execute(
+    (eventType, clientX, clientY) => {
+      const target =
+        eventType === "pointercancel" ? document : document.elementFromPoint(clientX, clientY);
+      if (!target) throw new Error(`No hit target at ${clientX}, ${clientY}.`);
+      return !target.dispatchEvent(
+        new PointerEvent(eventType, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          isPrimary: true,
+          button: eventType === "pointermove" ? -1 : 0,
+          buttons: eventType === "pointerdown" || eventType === "pointermove" ? 1 : 0,
+          clientX,
+          clientY,
+        }),
+      );
+    },
+    type,
+    x,
+    y,
+  );
+
 const setSidebarVisible = async (visible: boolean) => {
   await openMenu("View");
   const item = await findMenuItem((text) => text.startsWith("Toggle sidebar"));
@@ -653,6 +683,149 @@ describe("desktop block selection", () => {
         await browser.keys(Key.Escape);
       }
       if (sidebarShown) await setSidebarVisible(false);
+    }
+  });
+
+  it("selects from empty space around blocks, autoscrolls in both directions, and restores on Escape", async () => {
+    const { blocks } = await getDesktopE2ERunContext();
+    const originalWindowSize = await browser.getWindowSize();
+    const editorSelector = "[data-testid=active-document-host] .ProseMirror";
+    const popupSelector = "[data-testid='editor-context-popup']";
+    const waitForPopup = (visible: boolean) =>
+      browser.waitUntil(
+        async () =>
+          visible ? $(popupSelector).isDisplayed() : !(await $(popupSelector).isExisting()),
+        {
+          timeoutMsg: visible
+            ? "The context popup did not open."
+            : "The context popup did not close.",
+        },
+      );
+    const selection = () =>
+      browser.execute(
+        (selector) =>
+          Array.from(
+            document.querySelector(selector)!.querySelectorAll(".leafdown-selected-block"),
+            (block) => block.textContent,
+          ),
+        editorSelector,
+      );
+    try {
+      await closeAllDocuments();
+      await browser.setWindowSize(920, 460);
+      await openRecentPath(blocks.path);
+      await expect($(editorSelector)).toBeDisplayed();
+      await dismissToasts();
+      const viewport = $(SURFACE_SELECTOR);
+      const rectangle = $(".leafdown-block-marquee");
+      const scrollTop = async () => (await viewport.execute((node) => node.scrollTop)) as number;
+      await viewport.execute((node) => (node.scrollTop = 0));
+
+      const points = await browser.execute((surfaceSelector) => {
+        const editor = document.querySelector<HTMLElement>(
+          "[data-testid=active-document-host] .ProseMirror",
+        )!;
+        const surface = document.querySelector(surfaceSelector)!.getBoundingClientRect();
+        const editorRect = editor.getBoundingClientRect();
+        const heading = editor.querySelector("h1")!.getBoundingClientRect();
+        const paragraph = editor.querySelector("p")!.getBoundingClientRect();
+        return {
+          startX: Math.round(editorRect.left + 5),
+          startY: Math.round(paragraph.top + paragraph.height / 2),
+          insideX: Math.round(paragraph.left + 6),
+          marginX: Math.round((editorRect.right + surface.right) / 2),
+          gapY: Math.round((heading.bottom + paragraph.top) / 2),
+          topY: Math.ceil(surface.top + 4),
+          bottomY: Math.floor(surface.bottom - 4),
+        };
+      }, SURFACE_SELECTOR);
+      const begin = () => dispatchMarqueePointerAt("pointerdown", points.startX, points.startY);
+
+      expect(await begin()).toBe(true);
+      await dispatchMarqueePointerAt("pointermove", points.insideX, points.startY);
+      await expect(rectangle).toBeDisplayed();
+      expect(await selection()).toEqual(["Root paragraph with projected source."]);
+      expect(
+        await rectangle.execute((element) => Math.round(element.getBoundingClientRect().width)),
+      ).toBe(points.insideX - points.startX);
+      await waitForPopup(false);
+      await expect($("[data-leafdown-block-insert]")).not.toBeDisplayed();
+
+      await dispatchMarqueePointerAt("pointermove", points.insideX + 72, points.bottomY);
+      await browser.waitUntil(async () => (await scrollTop()) > 60, {
+        timeoutMsg: "The marquee did not scroll down.",
+      });
+      await browser.waitUntil(
+        async () => (await selection()).includes("Asterisk item starts another list"),
+        { timeoutMsg: "The marquee did not select the last block below the initial view." },
+      );
+      await dispatchMarqueePointerAt("pointermove", points.insideX, points.topY);
+      await browser.waitUntil(async () => (await scrollTop()) === 0);
+      const reversedRange = ["Block selection fixture", "Root paragraph with projected source."];
+      await browser.waitUntil(
+        async () => JSON.stringify(await selection()) === JSON.stringify(reversedRange),
+      );
+
+      await dispatchMarqueePointerAt("pointerup", points.insideX, points.topY);
+      await expect(rectangle).not.toBeDisplayed();
+      await waitForPopup(true);
+      expect(await selection()).toEqual(reversedRange);
+      expect(
+        await browser.execute(() => document.activeElement?.classList.contains("ProseMirror")),
+      ).toBe(true);
+      await expect($("[data-testid=document-tab][data-active] [data-unsaved]")).not.toExist();
+
+      expect(await begin()).toBe(true);
+      await dispatchMarqueePointerAt("pointermove", points.insideX, points.startY + 6);
+      await expect(rectangle).toBeDisplayed();
+      expect(await selection()).toEqual(["Root paragraph with projected source."]);
+      await browser.keys(Key.Escape);
+      await dispatchMarqueePointerAt("pointerup", points.insideX, points.startY + 6);
+      await expect(rectangle).not.toBeDisplayed();
+      await waitForPopup(false);
+      expect(await selection()).toEqual(reversedRange);
+      await expect($("[data-testid=document-tab][data-active] [data-unsaved]")).not.toExist();
+
+      const handle = $(await getHandleSelectorForText("Root paragraph with projected source."));
+      await clickAt(await getHandlePoint(handle));
+      await waitForPopup(true);
+      expect(await selection()).toEqual(["Root paragraph with projected source."]);
+
+      const nestedSecond = await getGeometryForText("Nested second");
+      const nestedFirst = await getGeometryForText("Nested first");
+      const firstY = Math.round(nestedFirst.blockTop + nestedFirst.blockHeight / 2);
+      const secondX = Math.round(nestedSecond.blockLeft + 6);
+      const secondY = Math.round(nestedSecond.blockTop + nestedSecond.blockHeight / 2);
+      expect(await dispatchMarqueePointerAt("pointerdown", points.startX, firstY)).toBe(true);
+      await dispatchMarqueePointerAt("pointermove", secondX, secondY);
+      await expect(rectangle).toBeDisplayed();
+      expect(await selection()).toEqual(["Nested first", "Nested second"]);
+      await dispatchMarqueePointerAt("pointerup", secondX, secondY);
+
+      expect(await dispatchMarqueePointerAt("pointerdown", points.marginX, points.startY)).toBe(
+        true,
+      );
+      await dispatchMarqueePointerAt("pointermove", points.insideX, points.startY);
+      await expect(rectangle).toBeDisplayed();
+      expect(await selection()).toEqual(["Root paragraph with projected source."]);
+      await dispatchMarqueePointerAt("pointerup", points.insideX, points.startY);
+      await waitForPopup(true);
+
+      await dispatchMarqueePointerAt("pointerdown", points.marginX, points.startY);
+      await dispatchMarqueePointerAt("pointerup", points.marginX, points.startY);
+      await waitForPopup(false);
+      expect(await selection()).toEqual([]);
+      await expect($("[data-testid=document-tab][data-active] [data-unsaved]")).not.toExist();
+
+      expect(await dispatchMarqueePointerAt("pointerdown", points.insideX, points.gapY)).toBe(true);
+      await dispatchMarqueePointerAt("pointermove", points.insideX, points.startY);
+      await expect(rectangle).toBeDisplayed();
+      expect(await selection()).toEqual(["Root paragraph with projected source."]);
+      await dispatchMarqueePointerAt("pointerup", points.insideX, points.startY);
+      await waitForPopup(true);
+    } finally {
+      await dispatchMarqueePointerAt("pointercancel", 0, 0);
+      await browser.setWindowSize(originalWindowSize.width, originalWindowSize.height);
     }
   });
 

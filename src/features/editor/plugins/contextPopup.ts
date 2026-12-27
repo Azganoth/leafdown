@@ -23,6 +23,7 @@ import {
   type TableAxis,
   type TableAxisRange,
 } from "../utils/tables";
+import { getBlockMarqueePreview, leafdownBlockSelectionPluginKey } from "./blockMarquee";
 import { isStructuralBlockSelection } from "./blockSelectionKeyboard";
 import { SOURCE_PROJECTION_ENTRY_SUPPRESSION_META } from "./sourceProjection";
 import { TABLE_DRAGGING_ATTRIBUTE, TABLE_GRIP_SELECTOR } from "./tableControls";
@@ -258,6 +259,7 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
     };
 
     const requestSelectionPopup = (view: EditorView, source: ContextPopupSource) => {
+      if (getBlockMarqueePreview(view.state)) return false;
       if (
         view.state.selection instanceof NodeSelection &&
         view.state.selection.node.type.name === "drawing_frame"
@@ -288,6 +290,20 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
     };
 
     const syncPopupToSelection = (view: EditorView, previousState: EditorView["state"]) => {
+      if (getBlockMarqueePreview(view.state)) {
+        pointerSelecting = false;
+        dismissed = true;
+        closePopup(options);
+        return;
+      }
+      if (getBlockMarqueePreview(previousState)) {
+        if (leafdownBlockSelectionPluginKey.getState(view.state) === "released") {
+          touchSelection = false;
+          requestSelectionPopup(view, "pointer");
+        }
+        return;
+      }
+
       const selectionChanged = !view.state.selection.eq(previousState.selection);
       const documentChanged = view.state.doc !== previousState.doc;
 

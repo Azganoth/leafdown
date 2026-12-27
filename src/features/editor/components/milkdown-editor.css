@@ -179,6 +179,36 @@
     padding-inline-start: var(--leafdown-gutter);
     padding-inline-end: clamp(2.25rem, 20% - 3rem, var(--leafdown-gutter));
 
+    &[data-leafdown-block-marquee-active] {
+      & ::selection {
+        background: transparent;
+      }
+
+      & .ProseMirror-selectednode {
+        outline-color: transparent;
+      }
+
+      & .selectedCell::after {
+        background: transparent;
+      }
+
+      & hr.ProseMirror-selectednode:not(.leafdown-selected-block) {
+        background-image: none;
+        box-shadow: none;
+      }
+
+      &
+        :is(h1, h2, h3, h4, h5, h6, [data-leafdown-fold]):not(
+          .leafdown-marker-node--subtle,
+          [data-leafdown-fold="folded"]
+        ) {
+        &::before,
+        &::after {
+          content: none;
+        }
+      }
+    }
+
     /* The theme's sans family and text scale are rebased on the document's typography preferences
        here, so every rule below that names them follows the preference while the chrome around the
        document keeps the theme's own. The measure stays in `rem`, so larger text fits fewer
@@ -1549,6 +1579,10 @@
   --leafdown-block-handle-slot: 1.25rem;
   --leafdown-block-insertion-slot: 1.5rem;
   --leafdown-block-first-line: 1.75rem;
+}
+
+.leafdown-block-marquee {
+  @apply pointer-events-none absolute border border-primary/55 bg-primary/15;
 }
 
 .leafdown-block-gutter {

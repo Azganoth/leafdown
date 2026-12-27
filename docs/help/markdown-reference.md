@@ -4,6 +4,12 @@ Compare what you type with what Leafdown displays. Copy an example into your doc
 
 Each card names its syntax family: **CommonMark**, **GFM** (GitHub Flavored Markdown), or **Leafdown extension** (additional supported syntax, not necessarily invented by Leafdown). A command with no shortcut listed has no default shortcut. Mod means Ctrl on Windows/Linux or Command on macOS.
 
+## Select whole blocks
+
+Start in empty gutter space beside the document and drag into the text with the primary mouse button. Blocks highlight in full as the rectangle crosses them. Hold near the top or bottom of the editor to scroll and include blocks beyond the view. Release to keep the range and open its context popup, or press `Escape` during the drag to keep your previous selection.
+
+Click a block handle to select just that block, or `Shift`-click another handle to extend the selection. Drag a handle to move the block or selected range.
+
 ## Headings and paragraphs
 
 Use one to six `#` characters followed by a space for heading levels. A blank line starts another paragraph. Headings also appear in the document outline.

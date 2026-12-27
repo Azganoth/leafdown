@@ -656,6 +656,116 @@ describe("desktop block selection", () => {
     }
   });
 
+  it("selects from empty gutter space, autoscrolls in both directions, and restores on Escape", async () => {
+    const { blocks } = await getDesktopE2ERunContext();
+    const originalWindowSize = await browser.getWindowSize();
+    const pointerId = "block-marquee";
+    const pointer = () => browser.action("pointer", { id: pointerId });
+    const editorSelector = "[data-testid=active-document-host] .ProseMirror";
+    const viewport = $(SURFACE_SELECTOR);
+    const rectangle = $(".leafdown-block-marquee");
+    const popup = $("[data-testid='editor-context-popup']");
+    const selection = () =>
+      browser.execute(
+        (selector) =>
+          Array.from(
+            document.querySelector(selector)!.querySelectorAll(".leafdown-selected-block"),
+            (block) => block.textContent,
+          ),
+        editorSelector,
+      );
+    const scrollTop = async () => (await viewport.execute((node) => node.scrollTop)) as number;
+
+    try {
+      await closeAllDocuments();
+      await browser.setWindowSize(920, 460);
+      await openRecentPath(blocks.path);
+      await expect($(editorSelector)).toBeDisplayed();
+      await dismissToasts();
+      await viewport.execute((node) => (node.scrollTop = 0));
+
+      const points = await browser.execute((surfaceSelector) => {
+        const editor = document.querySelector<HTMLElement>(
+          "[data-testid=active-document-host] .ProseMirror",
+        )!;
+        const surface = document.querySelector(surfaceSelector)!.getBoundingClientRect();
+        const paragraph = editor.querySelector("p")!.getBoundingClientRect();
+        return {
+          startX: Math.round(editor.getBoundingClientRect().left + 5),
+          startY: Math.round(paragraph.top + paragraph.height / 2),
+          insideX: Math.round(paragraph.left + 6),
+          topY: Math.ceil(surface.top + 4),
+          bottomY: Math.floor(surface.bottom - 4),
+        };
+      }, SURFACE_SELECTOR);
+      const move = (x: number, y: number) =>
+        pointer().move({ origin: "viewport", duration: 0, x, y });
+      const begin = () => move(points.startX, points.startY).down({ button: 0 }).perform(true);
+
+      await begin();
+      await move(points.insideX, points.startY).perform(true);
+      await expect(rectangle).toBeDisplayed();
+      expect(await selection()).toEqual(["Root paragraph with projected source."]);
+      expect(
+        await rectangle.execute((element) => Math.round(element.getBoundingClientRect().width)),
+      ).toBe(points.insideX - points.startX);
+      await expect(popup).not.toExist();
+      await expect($("[data-leafdown-block-insert]")).not.toBeDisplayed();
+
+      await move(points.insideX, points.bottomY).perform(true);
+      await browser.waitUntil(async () => (await scrollTop()) > 60);
+      await browser.waitUntil(async () => (await selection()).length > 2);
+      await move(points.insideX, points.topY).perform(true);
+      await browser.waitUntil(async () => (await scrollTop()) === 0);
+      const reversedRange = ["Block selection fixture", "Root paragraph with projected source."];
+      await browser.waitUntil(
+        async () => JSON.stringify(await selection()) === JSON.stringify(reversedRange),
+      );
+
+      await pointer().up({ button: 0 }).perform();
+      await expect(rectangle).not.toBeDisplayed();
+      await expect(popup).toBeDisplayed();
+      expect(await selection()).toEqual(reversedRange);
+      expect(
+        await browser.execute(() => document.activeElement?.classList.contains("ProseMirror")),
+      ).toBe(true);
+      await expect($("[data-testid=document-tab][data-active] [data-unsaved]")).not.toExist();
+
+      await begin();
+      await move(points.insideX, points.startY + 6).perform(true);
+      await expect(rectangle).toBeDisplayed();
+      expect(await selection()).toEqual(["Root paragraph with projected source."]);
+      await browser.keys(Key.Escape);
+      await pointer().up({ button: 0 }).perform();
+      await expect(rectangle).not.toBeDisplayed();
+      await expect(popup).not.toExist();
+      expect(await selection()).toEqual(reversedRange);
+      await expect($("[data-testid=document-tab][data-active] [data-unsaved]")).not.toExist();
+
+      const handle = $(await getHandleSelectorForText("Root paragraph with projected source."));
+      const point = await getHandlePoint(handle);
+      await move(point.x, point.y).down({ button: 0 }).up({ button: 0 }).perform();
+      await expect(popup).toBeDisplayed();
+      expect(await selection()).toEqual(["Root paragraph with projected source."]);
+
+      const nestedSecond = await getGeometryForText("Nested second");
+      const nestedFirst = await getGeometryForText("Nested first");
+      await move(points.startX, Math.round(nestedFirst.blockTop + nestedFirst.blockHeight / 2))
+        .down({ button: 0 })
+        .perform(true);
+      await move(
+        Math.round(nestedSecond.blockLeft + 6),
+        Math.round(nestedSecond.blockTop + nestedSecond.blockHeight / 2),
+      ).perform(true);
+      await expect(rectangle).toBeDisplayed();
+      expect(await selection()).toEqual(["Nested first", "Nested second"]);
+      await pointer().up({ button: 0 }).perform();
+    } finally {
+      await browser.releaseActions();
+      await browser.setWindowSize(originalWindowSize.width, originalWindowSize.height);
+    }
+  });
+
   it("renders and operates hierarchical gutters in the assembled app", async () => {
     const { blocks } = await getDesktopE2ERunContext();
     await closeAllDocuments();

@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "@milkdown/kit/prose/state";
+import { Plugin, TextSelection, type EditorState } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 
@@ -16,8 +16,15 @@ import {
 import { getRenderedLinkAtTarget } from "../utils/renderedLinks";
 import { findScrollingAncestor } from "../utils/scrollingAncestor";
 import {
+  BlockMarquee,
+  getBlockMarqueePreview,
+  leafdownBlockSelectionPluginKey,
+  type MeasuredBlock,
+} from "./blockMarquee";
+import {
   BlockSelection,
   createHierarchicalBlockSelection,
+  getSelectableBlockIndexes,
   getSelectableBlockTargets,
   getSelectedBlockTargets,
 } from "./blockSelection";
@@ -27,8 +34,6 @@ import {
   moveSelectedBlocksToBoundary,
 } from "./blockSelectionOperations";
 import { isHeadingFoldMarkerAt } from "./headingFold";
-
-export const leafdownBlockSelectionPluginKey = new PluginKey("leafdownBlockSelection");
 
 const BLOCK_HANDLE_SELECTOR = "[data-leafdown-block-handle]";
 const BLOCK_DRAG_THRESHOLD = 5;
@@ -102,37 +107,18 @@ const labelBlockHandle = (handle: HTMLButtonElement, node: ProseMirrorNode) => {
   );
 };
 
-const getSelectionDecorations = (state: EditorState) =>
-  state.selection instanceof BlockSelection
+const getSelectionDecorations = (state: EditorState) => {
+  const preview = getBlockMarqueePreview(state);
+  const selection = preview ? preview.selection : state.selection;
+  return selection instanceof BlockSelection
     ? DecorationSet.create(
         state.doc,
-        getSelectedBlockTargets(state.selection).map(({ node, pos }) =>
+        getSelectedBlockTargets(selection).map(({ node, pos }) =>
           Decoration.node(pos, pos + node.nodeSize, { class: "leafdown-selected-block" }),
         ),
       )
     : DecorationSet.empty;
-
-const selectableBlockIndexes = new WeakMap<ProseMirrorNode, Map<number, number>>();
-
-const getSelectableBlockIndexes = (doc: ProseMirrorNode) => {
-  let indexes = selectableBlockIndexes.get(doc);
-
-  if (!indexes) {
-    indexes = new Map(getSelectableBlockTargets(doc).map(({ pos }, index) => [pos, index]));
-    selectableBlockIndexes.set(doc, indexes);
-  }
-
-  return indexes;
 };
-
-interface VisibleBlock {
-  pos: number;
-  node: ProseMirrorNode;
-  element: Element;
-  rect: DOMRect;
-  lineHeight: number;
-  rtl: boolean;
-}
 
 const getOverlayOwner = (view: EditorView) =>
   view.root.nodeType === Node.DOCUMENT_NODE ? (view.root as Document).body : view.root;
@@ -181,6 +167,7 @@ class BlockSelectionView {
   private readonly insertionButton: HTMLButtonElement;
   private readonly insertionIndicator: HTMLDivElement;
   private readonly status: HTMLDivElement;
+  private readonly marquee: BlockMarquee;
   private readonly localizationChange: Disposable;
   // Gutters, targets, and blocks cover only the blocks in view.
   private gutters = new Map<number, HTMLDivElement>();
@@ -242,6 +229,16 @@ class BlockSelectionView {
     this.status.setAttribute("role", "status");
 
     getOverlayOwner(view).append(this.overlay, this.status);
+    this.marquee = new BlockMarquee(
+      view,
+      this.overlay,
+      this.canStartMarquee,
+      this.measureBlocks,
+      () => {
+        this.clearHover();
+        this.clearInsertionTarget();
+      },
+    );
     this.overlay.addEventListener("mousedown", this.handleMouseDown);
     this.overlay.addEventListener("mouseup", this.handleMouseUp);
     this.insertionButton.addEventListener("mouseenter", this.showInsertionIndicator);
@@ -275,6 +272,7 @@ class BlockSelectionView {
 
   update(view: EditorView, previousState: EditorState) {
     this.view = view;
+    this.marquee.update();
 
     if (view.state.doc !== previousState.doc) {
       this.rebuild();
@@ -289,6 +287,7 @@ class BlockSelectionView {
   }
 
   destroy() {
+    this.marquee.destroy();
     this.localizationChange.dispose();
     this.overlay.removeEventListener("mousedown", this.handleMouseDown);
     this.overlay.removeEventListener("mouseup", this.handleMouseUp);
@@ -396,12 +395,9 @@ class BlockSelectionView {
   // Blocks start in document order, so the first block starting in view is found by bisection,
   // and the only blocks above it that reach into view are its predecessor and that block's
   // ancestors. Folded blocks have no layout and are passed over.
-  private measureVisibleBlocks(): VisibleBlock[] {
+  private readonly measureBlocks = (top: number, bottom: number): MeasuredBlock[] => {
     const { doc } = this.view.state;
     const targets = getSelectableBlockTargets(doc);
-    const top = this.surface?.top ?? 0;
-    const bottom =
-      this.surface?.bottom ?? this.view.dom.ownerDocument.defaultView?.innerHeight ?? Infinity;
     const measured = new Map<number, { element: Element; rect: DOMRect } | null>();
     const measure = (index: number) => {
       let measurement = measured.get(index);
@@ -459,22 +455,12 @@ class BlockSelectionView {
       indexes.push(index);
     }
 
-    const ownerWindow = this.view.dom.ownerDocument.defaultView;
-
     return indexes.flatMap((index) => {
       const measurement = measure(index);
       if (!measurement || !reachesIntoView(measurement)) return [];
-      const computed = ownerWindow?.getComputedStyle(measurement.element);
-      return [
-        {
-          ...targets[index],
-          ...measurement,
-          lineHeight: Number.parseFloat(computed?.lineHeight ?? ""),
-          rtl: computed?.direction === "rtl",
-        },
-      ];
+      return [{ ...targets[index], ...measurement }];
     });
-  }
+  };
 
   private isInSurface(x: number, y: number) {
     const { surface } = this;
@@ -506,7 +492,17 @@ class BlockSelectionView {
       : null;
     this.geometry.clear();
     const clipPath = this.measureSurface();
-    const visible = this.measureVisibleBlocks();
+    const visible = this.measureBlocks(
+      this.surface?.top ?? 0,
+      this.surface?.bottom ?? this.view.dom.ownerDocument.defaultView?.innerHeight ?? Infinity,
+    ).map((block) => {
+      const computed = this.view.dom.ownerDocument.defaultView?.getComputedStyle(block.element);
+      return {
+        ...block,
+        lineHeight: Number.parseFloat(computed?.lineHeight ?? ""),
+        rtl: computed?.direction === "rtl",
+      };
+    });
 
     if (clipPath) {
       this.overlay.style.clipPath = clipPath;
@@ -546,7 +542,12 @@ class BlockSelectionView {
       this.blocks.set(element, pos);
     }
 
-    const ordered = [this.insertionIndicator, this.insertionButton, ...gutters.values()];
+    const ordered = [
+      this.marquee.element,
+      this.insertionIndicator,
+      this.insertionButton,
+      ...gutters.values(),
+    ];
     const { children } = this.overlay;
 
     if (
@@ -664,7 +665,8 @@ class BlockSelectionView {
   }
 
   private readonly handleInsertionPointer = (event: MouseEvent) => {
-    if (this.insertionMenuOpen || this.pressedHandle) return;
+    if (this.insertionMenuOpen || this.pressedHandle || getBlockMarqueePreview(this.view.state))
+      return;
     if (!this.isInSurface(event.clientX, event.clientY)) return this.clearInsertionTarget();
     const element = getEditorSurfaceElementAt(this.view, event.clientX, event.clientY);
     // A nested heading's fold marker reaches into its container's insertion slot, and the marker,
@@ -844,6 +846,7 @@ class BlockSelectionView {
   }
 
   private readonly handleHoverPointer = (event: MouseEvent) => {
+    if (getBlockMarqueePreview(this.view.state)) return;
     const target = event.target;
     if (!(target instanceof Element)) return this.clearHover();
 
@@ -859,6 +862,41 @@ class BlockSelectionView {
   private readonly clearHover = () => {
     this.setHoveredPosition(null);
     this.setHoveredHandleGutter(null);
+  };
+
+  private readonly canStartMarquee = ({ target, clientX: x, clientY: y }: PointerEvent) => {
+    const { view } = this;
+    if (
+      this.insertionMenuOpen ||
+      this.pressedHandle ||
+      !(target instanceof Element) ||
+      !view.dom.contains(target) ||
+      target.closest(
+        "a, button, input, textarea, select, td, th, [role=button], [contenteditable=false]",
+      ) ||
+      isHeadingFoldMarkerAt(target, x) ||
+      !this.isInSurface(x, y) ||
+      !isEditorSurfaceElement(view, getEditorSurfaceElementAt(view, x, y))
+    ) {
+      return false;
+    }
+
+    const { left, right, top, bottom } = view.dom.getBoundingClientRect();
+    const style = getComputedStyle(view.dom);
+    const inRootGutter =
+      y >= top &&
+      y < bottom &&
+      (style.direction === "rtl"
+        ? x <= right && x > right - Number.parseFloat(style.paddingRight)
+        : x >= left && x < left + Number.parseFloat(style.paddingLeft));
+    if (inRootGutter) return true;
+
+    const block = this.getBlockAt(target);
+    if (block && this.targets.get(block.pos)?.isTextblock) return false;
+
+    return [...this.geometry.values()].some(
+      ({ gutter }) => x >= gutter.left && x < gutter.right && y >= gutter.top && y < gutter.bottom,
+    );
   };
 
   private updateSelectionPresentation() {
@@ -986,7 +1024,21 @@ export const createLeafdownBlockSelectionPlugin = (insertion: BlockInsertionOpti
     let primaryModifierClick = false;
     return new Plugin({
       key: leafdownBlockSelectionPluginKey,
+      state: {
+        init: () => null,
+        apply: (transaction, value) => {
+          const next = transaction.getMeta(leafdownBlockSelectionPluginKey) as
+            | typeof value
+            | undefined;
+          if (next !== undefined) return next;
+          return typeof value === "object" && (transaction.docChanged || transaction.selectionSet)
+            ? null
+            : value;
+        },
+      },
       props: {
+        attributes: (state): Record<string, string> =>
+          getBlockMarqueePreview(state) ? { "data-leafdown-block-marquee-active": "" } : {},
         decorations: (state) => getSelectionDecorations(state),
         handleDOMEvents: {
           mousedown: (_view, event) => {

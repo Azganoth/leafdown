@@ -25,6 +25,7 @@ import {
   type TableAxis,
   type TableAxisRange,
 } from "../utils/tables";
+import { getBlockMarqueePreview } from "./blockMarquee";
 import { finalizeSourceProjection } from "./sourceProjection";
 
 export const leafdownTableControlsPluginKey = new PluginKey("leafdownTableControls");
@@ -235,6 +236,10 @@ class TableControlsView {
   update(view: EditorView, previousState: EditorView["state"]) {
     this.view = view;
 
+    if (getBlockMarqueePreview(view.state)) {
+      this.clear();
+      return;
+    }
     if (view.state.doc !== previousState.doc || !view.state.selection.eq(previousState.selection)) {
       this.scheduleRefresh();
     }
@@ -389,6 +394,7 @@ class TableControlsView {
   }
 
   private resolveHover(x: number, y: number, target: EventTarget | null) {
+    if (getBlockMarqueePreview(this.view.state)) return this.clear();
     this.measureSurface();
     const element = getEditorSurfaceElementAt(this.view, x, y);
     if (!this.isInSurface(x, y) || !isEditorSurfaceElement(this.view, element)) {

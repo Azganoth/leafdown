@@ -133,7 +133,11 @@ Use pipes between cells and a separator row after the header. Colons in that sep
 
 **Try it:** **Insert > Table** creates a table. **Format > Table** adds, moves, or deletes rows and columns, and **Format > Table > Column alignment** aligns the current or selected columns. In the document, table controls provide those actions beside the table too.
 
-Right-click in a table, or press `Shift+F10`, to open its commands. Choose the row or column selector above the action icons to select that scope and show its actions. The selectors name the current row or column, or the selected range; the header is named **Header row**, and body rows start at one. Hover an action to read its name. In column scope, **Align left**, **Align center**, and **Align right** set the columns' alignment; choose the highlighted one again to remove it. **Delete table** stays beside the selectors, after a divider. Click the slim grips on the table's edges to select any row or column. Drag a grip to move a column or body row. The header row stays at the top, and the `+` buttons insert at a boundary.
+Right-click in a table, or press `Shift+F10`, to open its commands. Choose the row or column selector above the action icons to select that scope and show its actions. The selectors name the current row or column, or the selected range; the header is named **Header row**, and body rows start at one. Hover an action to read its name. In column scope, **Align left**, **Align center**, and **Align right** set the columns' alignment; choose the highlighted one again to remove it. **Delete table** appears at the bottom. When removing all body rows or all columns would delete the table, the popup says so.
+
+Click the slim grip on the left edge to select a row, including the header. The grip on the top edge selects a column. Drag a grip to move a body row or column. The header stays at the top.
+
+Point between rows or columns to see a line and a `+` button. Move along the line and click `+` to insert there. Use the top left corner to insert before the first column. The handle farther to the left selects the whole table, and its `+` inserts a block above or below it.
 
 ## Code blocks
 

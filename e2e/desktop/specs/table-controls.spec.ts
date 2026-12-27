@@ -171,7 +171,13 @@ describe("desktop table controls", () => {
     const before = await tableRect();
     const headerPopup = $("[data-testid='editor-context-popup']");
     await hover(await cellPoint(0, 0));
+    const header = await cellPoint(0, 0);
+    const body = await cellPoint(1, 0);
+    const edge = Math.round(before.left) - 3;
+    await hover({ x: edge, y: body.y });
+    await hover({ x: edge, y: header.y });
     const headerGrip = await waitForControl(ROW_GRIP_SELECTOR);
+    expect(Math.abs(headerGrip.y - header.y)).toBeLessThanOrEqual(1);
     await dispatchPointerSequence([
       { type: "mousedown", point: headerGrip, buttons: 1 },
       { type: "mouseup", point: headerGrip, buttons: 0 },
@@ -198,25 +204,33 @@ describe("desktop table controls", () => {
     ]);
     const popup = $("[data-testid='editor-context-popup']");
     await expect(popup).toBeDisplayed();
-    await expect(popup.$("[aria-label='Delete row']")).toBeDisplayed();
+    await expect(popupControl("Delete table (last body row)")).toBeDisplayed();
+    await expect(popupControl("Delete row")).not.toExist();
     await expect(popup.$("button=Row 1")).toHaveAttribute("aria-pressed", "true");
     await expect(popup.$("[aria-label='Add row below']")).toHaveText("");
-    const dividerGap = await browser.execute(() => {
-      const button = document.querySelector(
-        "[data-testid='editor-context-popup'] [aria-label='Delete table']",
-      );
-      const divider =
-        button?.parentElement?.parentElement?.querySelector("[data-slot='separator']");
-      if (!button || !divider)
-        throw new Error("The table delete control or its divider was not found.");
-      return button.getBoundingClientRect().left - divider.getBoundingClientRect().right;
-    });
-    expect(dividerGap).toBeGreaterThanOrEqual(8);
+    const layout = await browser.execute((selector) => {
+      const toolbar = document.querySelector(selector)!;
+      const bounds = (name: string) =>
+        toolbar.querySelector(`[aria-label='${name}']`)!.getBoundingClientRect();
+      const label = Array.from(toolbar.querySelectorAll("button span")).find(
+        (span) => span.textContent === "Columns 1–2",
+      )!;
+      return {
+        cut: bounds("Cut").top,
+        link: bounds("Link").top,
+        footer: bounds("Delete table (last body row)").top,
+        clipped: label.scrollWidth > label.clientWidth,
+      };
+    }, POPUP_SELECTOR);
+    expect(layout.clipped).toBe(false);
+    expect(layout.link).toBe(layout.cut);
+    expect(layout.footer).toBeGreaterThan(layout.cut);
     await popup.$("button=Columns 1–2").click();
-    await expect(popup.$("[aria-label='Delete column']")).toBeDisplayed();
+    await expect(popupControl("Delete column")).not.toExist();
+    await expect(popupControl("Delete table (all columns)")).toBeDisplayed();
     await expect(popup.$("[aria-label='Delete row']")).not.toExist();
     await popup.$("button=Row 1").click();
-    await expect(popup.$("[aria-label='Delete row']")).toBeDisplayed();
+    await expect(popupControl("Delete table (last body row)")).toBeDisplayed();
     expect(await tableRect()).toEqual(before);
     expect(
       await browser.execute(
@@ -249,7 +263,12 @@ describe("desktop table controls", () => {
     const lastRow = await cellPoint(1, 0);
     const table = await tableRect();
     await hover({ x: lastRow.x, y: Math.round(table.top + table.height - 4) });
+    const firstInsert = await waitForControl(ROW_INSERT_SELECTOR);
+    expect(Math.abs(firstInsert.x - lastRow.x)).toBeLessThanOrEqual(1);
+    const other = await cellPoint(1, 1);
+    await hover({ x: other.x, y: Math.round(table.top + table.height - 4) });
     const rowInsert = await waitForControl(ROW_INSERT_SELECTOR);
+    expect(Math.abs(rowInsert.x - other.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(rowInsert.y - (table.top + table.height))).toBeLessThanOrEqual(1);
     await dispatchPointerSequence([
       { type: "mousedown", point: rowInsert, buttons: 1 },
@@ -279,7 +298,7 @@ describe("desktop table controls", () => {
 
     // A whole row intersects every column, and row scope offers no alignment of its own.
     await clickGrip(await cellPoint(1, 0), ROW_GRIP_SELECTOR);
-    await expect(popupControl("Delete row")).toBeDisplayed();
+    await expect(popupControl("Delete table (last body row)")).toBeDisplayed();
     await expect(popupControl("Align center")).not.toExist();
     await browser.keys(Key.Escape);
     await expect(contextPopup()).not.toExist();

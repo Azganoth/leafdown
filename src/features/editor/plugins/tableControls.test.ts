@@ -107,7 +107,7 @@ const dragGrip = (
 };
 
 describe("table controls", () => {
-  it("shows the hovered cell's grips and boundary buttons without moving document text", async () => {
+  it("keeps grips separate from insertion targets without moving document text", async () => {
     const mounted = await mountEditor(THREE_BODY_ROWS);
     layOutTable(mounted);
     const before = mounted.view.dom.innerHTML;
@@ -122,10 +122,8 @@ describe("table controls", () => {
     expect(columnGrip).not.toHaveAttribute("hidden");
     expect(columnGrip.style.left).toBe(`${String(cellCenter(1, 1).clientX)}px`);
     expect(columnGrip.style.top).toBe(`${String(TABLE_TOP)}px`);
-    expect(rowInsert.style.top).toBe(`${String(rowBoundaryY(2))}px`);
-    expect(rowInsert.style.left).toBe(`${String(TABLE_LEFT)}px`);
-    expect(columnInsert.style.left).toBe(`${String(columnBoundaryX(1))}px`);
-    expect(columnInsert.style.top).toBe(`${String(TABLE_TOP)}px`);
+    expect(rowInsert).toHaveAttribute("hidden");
+    expect(columnInsert).toHaveAttribute("hidden");
     expect(indicator).toHaveAttribute("hidden");
 
     for (const control of [rowGrip, columnGrip, rowInsert, columnInsert]) {
@@ -133,18 +131,11 @@ describe("table controls", () => {
       expect(control).toHaveAttribute("aria-label");
     }
 
-    dispatchMouseEvent(rowInsert, "mouseenter");
-    expect(indicator).not.toHaveAttribute("hidden");
-    expect(indicator).not.toHaveAttribute("data-drop");
-    expect(indicator.style.top).toBe(`${String(rowBoundaryY(2))}px`);
-    dispatchMouseEvent(rowInsert, "mouseleave");
-    expect(indicator).toHaveAttribute("hidden");
-
     hover(cellCenter(0, 0));
     expect(rowGrip).not.toHaveAttribute("hidden");
     expect(rowGrip.style.top).toBe(`${String(cellCenter(0, 0).clientY)}px`);
     expect(columnGrip.style.left).toBe(`${String(cellCenter(0, 0).clientX)}px`);
-    expect(rowInsert.style.top).toBe(`${String(rowBoundaryY(1))}px`);
+    expect(rowGrip).toHaveAccessibleName("Select header row");
 
     hover({ clientX: TABLE_LEFT - 50, clientY: cellCenter(1, 0).clientY });
     for (const control of [rowGrip, columnGrip, rowInsert, columnInsert]) {
@@ -155,19 +146,73 @@ describe("table controls", () => {
     expect(mounted.getMarkdown()).toBe(markdown);
   });
 
-  it("keeps the hovered cell while the pointer rests on a control", async () => {
+  it("follows the pointer along one boundary and retains its axis across intersections", async () => {
     const mounted = await mountEditor(THREE_BODY_ROWS);
     layOutTable(mounted);
-    const { rowGrip, columnGrip, columnInsert } = getControls();
-
+    const { rowGrip, columnGrip, rowInsert, columnInsert, indicator } = getControls();
+    const x = columnBoundaryX(1);
+    const y = rowBoundaryY(2);
+    hover({ clientX: x - 38, clientY: y - 4 });
+    expect(rowInsert.style.left).toBe(`${String(x - 38)}px`);
+    expect(rowInsert.style.top).toBe(`${String(y)}px`);
+    expect(indicator).not.toHaveAttribute("hidden");
+    expect(indicator).not.toHaveAttribute("data-drop");
+    expect(indicator.style.top).toBe(`${String(y)}px`);
+    for (const other of [rowGrip, columnGrip, columnInsert])
+      expect(other).toHaveAttribute("hidden");
+    dispatchMouseEvent(rowInsert, "mousemove", { clientX: x, clientY: y });
+    expect(rowInsert.style.left).toBe(`${String(x)}px`);
+    expect(columnInsert).toHaveAttribute("hidden");
+    hover({ clientX: x + 3, clientY: y + 20 });
+    expect(columnInsert.style.left).toBe(`${String(x)}px`);
+    expect(columnInsert.style.top).toBe(`${String(y + 20)}px`);
+    expect(indicator.style.left).toBe(`${String(x)}px`);
+    dispatchMouseEvent(columnInsert, "mousemove", { clientX: x, clientY: y + 40 });
+    expect(columnInsert.style.top).toBe(`${String(y + 40)}px`);
+    expect(rowInsert).toHaveAttribute("hidden");
     hover(cellCenter(2, 1));
-    dispatchMouseEvent(rowGrip, "mousemove", {
-      clientX: TABLE_LEFT,
-      clientY: cellCenter(2, 0).clientY,
-    });
+    expect(indicator).toHaveAttribute("hidden");
+    expect(columnInsert).toHaveAttribute("hidden");
+  });
 
-    expect(columnGrip.style.left).toBe(`${String(cellCenter(2, 1).clientX)}px`);
-    expect(columnInsert.style.left).toBe(`${String(columnBoundaryX(1))}px`);
+  it("holds a settled add button through small pointer adjustments and clears it on scroll", async () => {
+    const mounted = await mountEditor(THREE_BODY_ROWS);
+    layOutTable(mounted);
+    const { columnInsert } = getControls();
+    const clock = vi.spyOn(performance, "now").mockReturnValue(100);
+    const x = columnBoundaryX(1),
+      y = cellCenter(1, 0).clientY;
+    hover({ clientX: x, clientY: y });
+    clock.mockReturnValue(400);
+    dispatchMouseEvent(columnInsert, "mousemove", { clientX: x, clientY: y + 6 });
+    expect(columnInsert.style.top).toBe(`${String(y)}px`);
+    clock.mockRestore();
+    stubElementsFromPoint(() => [document.body]);
+    document.dispatchEvent(new Event("scroll"));
+    await settleAnimationFrame();
+    expect(columnInsert).toHaveAttribute("hidden");
+  });
+
+  it("tracks the header and body from just outside the left edge, reserving the corner for the first column", async () => {
+    const mounted = await mountEditor(THREE_BODY_ROWS);
+    layOutTable(mounted);
+    const { rowGrip, columnInsert, rowInsert } = getControls();
+    hover({ clientX: TABLE_LEFT - 3, clientY: cellCenter(1, 0).clientY });
+    expect(rowGrip).not.toHaveAttribute("hidden");
+    expect(rowGrip.style.top).toBe(`${String(cellCenter(1, 0).clientY)}px`);
+    dispatchMouseEvent(rowGrip, "mousemove", {
+      clientX: TABLE_LEFT - 3,
+      clientY: cellCenter(0, 0).clientY,
+    });
+    expect(rowGrip).toHaveAccessibleName("Select header row");
+    expect(rowGrip.style.top).toBe(`${String(cellCenter(0, 0).clientY)}px`);
+    expect(columnInsert).toHaveAttribute("hidden");
+    hover({ clientX: TABLE_LEFT + 2, clientY: TABLE_TOP + 3 });
+    expect(rowGrip).toHaveAttribute("hidden");
+    expect(columnInsert).not.toHaveAttribute("hidden");
+    expect(rowInsert).toHaveAttribute("hidden");
+    expect(columnInsert.style.left).toBe(`${String(TABLE_LEFT)}px`);
+    expect(columnInsert.style.top).toBe(`${String(TABLE_TOP)}px`);
   });
 
   it("selects a row or a column from its grip and opens the popup on release", async () => {
@@ -389,11 +434,13 @@ describe("table controls", () => {
 
     hover({ clientX: columnBoundaryX(1) - 10, clientY: rowBoundaryY(4) - 5 });
     expect(rowInsert.style.top).toBe(`${String(rowBoundaryY(4))}px`);
+    dispatchMouseEvent(rowInsert, "click");
+    layOutTable(mounted);
+    hover({ clientX: columnBoundaryX(1) + 3, clientY: cellCenter(2, 0).clientY });
     expect(dispatchMouseEvent(columnInsert, "mousedown", { button: 0 }).defaultPrevented).toBe(
       true,
     );
     dispatchMouseEvent(columnInsert, "click");
-    dispatchMouseEvent(rowInsert, "click");
 
     expect(getTableCellTexts(mounted)).toEqual([
       ["A", "", "B"],

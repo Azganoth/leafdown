@@ -1,4 +1,10 @@
-import { NodeSelection, Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
+import {
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type EditorState,
+} from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 
@@ -30,6 +36,8 @@ export interface ContextPopupTable {
   axis: TableAxis;
   row: TableAxisRange;
   column: TableAxisRange;
+  rowCount: number;
+  columnCount: number;
   selectAxis: (axis: TableAxis) => void;
 }
 
@@ -62,6 +70,26 @@ const isEditablePopupTarget = (event: MouseEvent) =>
 
 const isContextMenuKey = (event: KeyboardEvent) =>
   event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+
+const targetTableCell = (view: EditorView, event: MouseEvent) => {
+  const cell = event.target instanceof Element ? event.target.closest("th, td") : null;
+  if (!cell || !view.dom.contains(cell)) return;
+
+  const { doc, selection, tr } = view.state;
+  const start = view.posAtDOM(cell, 0);
+  const end = view.posAtDOM(cell, cell.childNodes.length);
+  const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
+  // A click in cell padding can resolve to a neighboring cell or the table itself.
+  const pos = hit && hit.pos > start && hit.pos < end ? hit.pos : start + 1;
+  if (
+    !selection.empty &&
+    selection.ranges.some(({ $from, $to }) => pos >= $from.pos && pos <= $to.pos)
+  )
+    return;
+
+  const caret = TextSelection.near(doc.resolve(pos));
+  if (!caret.eq(selection)) view.dispatch(tr.setSelection(caret));
+};
 
 const getSelectionKind = (state: EditorState): ContextPopupSelectionKind => {
   if (isStructuralBlockSelection(state)) {
@@ -132,6 +160,8 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
               : "row"),
           row: { from: rect.top, to: rect.bottom },
           column: { from: rect.left, to: rect.right },
+          rowCount: rect.map.height,
+          columnCount: rect.map.width,
           position,
           selection: view.state.selection,
           table: rect.table,
@@ -145,6 +175,8 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
         axis: scope.axis,
         row: scope.row,
         column: scope.column,
+        rowCount: scope.rowCount,
+        columnCount: scope.columnCount,
         selectAxis: (axis) => {
           if (view.isDestroyed) return;
           const current = getSelectedTableRect(view.state);
@@ -327,6 +359,7 @@ export const createLeafdownContextPopupPlugin = (options: LeafdownContextPopupPl
             }
 
             event.preventDefault();
+            targetTableCell(view, event);
             view.focus();
 
             if (!requestSelectionPopup(view, "pointer")) {

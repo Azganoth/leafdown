@@ -42,6 +42,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Changed
 
+- Select table rows and columns with animated edge grips. Move along a boundary to insert there. The compact table popup shows the full selection range and labels actions that delete the whole table.
 - Start a draft, open a file or folder, or return to bookmarks and recent items from a more compact welcome screen. Start typing as soon as a new document opens.
 - Narrow windows put the menus below the titlebar, the navigator above the editor and Preferences sections above their settings. Selection, focus and pressed states are easier to distinguish. Menus, dialogs and notifications respect reduced motion.
 - Filter articles by name and press `ArrowDown` to focus a match or `Escape` to clear the filter. Folder search keeps matches visible in long lines and explains what Replace all will save.
@@ -50,6 +51,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Fixed
 
+- Right-clicking another table cell now targets that cell. Row grips stay reachable beside the header without competing with insertion buttons.
 - Keep connected drafts editable alongside conflicts on short screens, preserve undo when switching drafts, and follow document links by touch. Links to filenames containing literal percent escapes now open the intended document.
 - Keep renewed write access when reopening an offline copy. Removing an image reference stops subsequent edits from depending on that image.
 - Hide permanent deletion for documents with drawings. Load external HTTPS images on request after saving their links.

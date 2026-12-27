@@ -777,6 +777,36 @@ describe("block selection interaction", () => {
     expect(getHandles()[0]).toHaveAccessibleName("Select table block");
   });
 
+  it("keeps the table's block button at the boundary while approaching from the gutter", async () => {
+    const onBlockInsertionRequested = vi.fn();
+    const mounted = await mountEditor("| A | B |\n| - | - |\n| C | D |\n", {
+      onBlockInsertionRequested,
+    });
+    const handle = getHandles()[0];
+    const gutter = handle.parentElement!;
+    const table = mounted.view.nodeDOM(0) as HTMLElement;
+    vi.spyOn(table, "getBoundingClientRect").mockReturnValue(createRect(100, 60, 80));
+    vi.spyOn(gutter, "getBoundingClientRect").mockReturnValue(createRect(30, 60, 80, 54));
+    vi.spyOn(
+      gutter.querySelector(".leafdown-block-gutter__insertion-slot")!,
+      "getBoundingClientRect",
+    ).mockReturnValue(createRect(40, 60, 80, 24));
+    dispatchDOMEvent(window, "resize");
+    await settleAnimationFrame();
+    const button = document.querySelector<HTMLButtonElement>("[data-leafdown-block-insert]")!;
+    dispatchMouseEvent(table.querySelector("th")!, "mousemove", { clientX: 108, clientY: 78 });
+    expect(gutter).not.toHaveAttribute("data-hovered");
+    dispatchMouseEvent(handle, "mousemove", { clientX: 74, clientY: 78 });
+    expect(gutter).toHaveAttribute("data-handle-hovered");
+    expect(button.style.top).toBe("60px");
+    dispatchMouseEvent(button, "mousemove", { clientX: 52, clientY: 56 });
+    expect(button).not.toHaveAttribute("hidden");
+    dispatchMouseEvent(button, "click");
+    expect(onBlockInsertionRequested).toHaveBeenCalledWith(
+      expect.objectContaining({ boundary: 0 }),
+    );
+  });
+
   it("keeps native mouse selection across table cells", async () => {
     const mounted = await mountEditor("| A | B |\n| --- | --- |\n| C | D |\n");
     const cells = [...mounted.view.dom.querySelectorAll("th, td")];

@@ -644,6 +644,62 @@ describe("context popup plugin", () => {
       ).toEqual({ container: "table", selectionKind: "text" });
     });
 
+    it("targets the right-clicked cell even when padding resolves outside it", async () => {
+      const { onContextPopupRequested, lastRequest } = collectRequests();
+      const mounted = await mountEditor(EXTENDED_TABLE_MARKDOWN, { onContextPopupRequested });
+      mockCoordinates(mounted);
+      const { view } = mounted;
+      setSelectionInTableCell(mounted, 2, 1);
+      vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: view.state.selection.from, inside: -1 });
+      const cell = view.dom.querySelector("td")!;
+      dispatchContextMenu(cell);
+      expect(lastRequest().table).toMatchObject({
+        row: { from: 1, to: 2 },
+        column: { from: 0, to: 1 },
+      });
+      expect(getSelectedTableRect(view.state)).toMatchObject({ top: 1, left: 0 });
+      expect(view.state.selection.empty).toBe(true);
+    });
+
+    it("preserves selected cells and text when the right-click lands within them", async () => {
+      const { onContextPopupRequested, lastRequest } = collectRequests();
+      const mounted = await mountEditor(BASIC_TABLE_MARKDOWN, { onContextPopupRequested });
+      mockCoordinates(mounted);
+      const { view } = mounted;
+      const cell = view.dom.querySelector("td")!;
+      const start = view.posAtDOM(cell, 0) + 1;
+      vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: start, inside: -1 });
+      setTextSelection(view, start, start + 1);
+      dispatchContextMenu(cell);
+      expect(view.state.selection.to).toBe(start + 1);
+      expect(lastRequest().selectionKind).toBe("text");
+      selectTableCellRange(mounted, { row: 1, col: 0 }, { row: 1, col: 1 });
+      const range = view.state.selection;
+      dispatchContextMenu(cell);
+      expect(view.state.selection.eq(range)).toBe(true);
+      expect(lastRequest().table?.column).toEqual({ from: 0, to: 2 });
+    });
+
+    it("anchors a reversed row selection to both visible ends", async () => {
+      const { onContextPopupRequested, lastRequest } = collectRequests();
+      const mounted = await mountEditor(BASIC_TABLE_MARKDOWN, { onContextPopupRequested });
+      const { view } = mounted;
+      const cells = view.dom.querySelectorAll("td");
+      vi.spyOn(cells[0], "getBoundingClientRect").mockReturnValue(new DOMRect(50, 80, 120, 40));
+      vi.spyOn(cells[1], "getBoundingClientRect").mockReturnValue(new DOMRect(170, 80, 120, 40));
+      vi.spyOn(view.dom.querySelector(".tableWrapper")!, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(90, 40, 200, 80),
+      );
+      selectTableCellRange(mounted, { row: 1, col: 1 }, { row: 1, col: 0 });
+      runKeyDownHandlers(view, "ContextMenu");
+      expect(lastRequest().anchor.getRect("live")).toMatchObject({
+        left: 90,
+        right: 290,
+        top: 80,
+        bottom: 120,
+      });
+    });
+
     it("switches table axes while retaining the original targets and keyboard source", async () => {
       const { onContextPopupRequested, lastRequest } = collectRequests();
       const mounted = await mountEditor(EXTENDED_TABLE_MARKDOWN, {

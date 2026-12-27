@@ -221,6 +221,36 @@ const clickAt = (point: { x: number; y: number }) =>
     }
   }, point);
 
+// The embedded driver sends MouseEvents and reports no pressed buttons during a move.
+const dispatchMarqueePointerAt = (
+  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
+  x: number,
+  y: number,
+) =>
+  browser.execute(
+    (eventType, clientX, clientY) => {
+      const target =
+        eventType === "pointercancel" ? document : document.elementFromPoint(clientX, clientY);
+      if (!target) throw new Error(`No hit target at ${clientX}, ${clientY}.`);
+      return !target.dispatchEvent(
+        new PointerEvent(eventType, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          isPrimary: true,
+          button: eventType === "pointermove" ? -1 : 0,
+          buttons: eventType === "pointerdown" || eventType === "pointermove" ? 1 : 0,
+          clientX,
+          clientY,
+        }),
+      );
+    },
+    type,
+    x,
+    y,
+  );
+
 const setSidebarVisible = async (visible: boolean) => {
   await openMenu("View");
   const item = await findMenuItem((text) => text.startsWith("Toggle sidebar"));
@@ -659,12 +689,7 @@ describe("desktop block selection", () => {
   it("selects from empty gutter space, autoscrolls in both directions, and restores on Escape", async () => {
     const { blocks } = await getDesktopE2ERunContext();
     const originalWindowSize = await browser.getWindowSize();
-    const pointerId = "block-marquee";
-    const pointer = () => browser.action("pointer", { id: pointerId });
     const editorSelector = "[data-testid=active-document-host] .ProseMirror";
-    const viewport = $(SURFACE_SELECTOR);
-    const rectangle = $(".leafdown-block-marquee");
-    const popup = $("[data-testid='editor-context-popup']");
     const selection = () =>
       browser.execute(
         (selector) =>
@@ -674,14 +699,16 @@ describe("desktop block selection", () => {
           ),
         editorSelector,
       );
-    const scrollTop = async () => (await viewport.execute((node) => node.scrollTop)) as number;
-
     try {
       await closeAllDocuments();
       await browser.setWindowSize(920, 460);
       await openRecentPath(blocks.path);
       await expect($(editorSelector)).toBeDisplayed();
       await dismissToasts();
+      const viewport = $(SURFACE_SELECTOR);
+      const rectangle = $(".leafdown-block-marquee");
+      const popup = $("[data-testid='editor-context-popup']");
+      const scrollTop = async () => (await viewport.execute((node) => node.scrollTop)) as number;
       await viewport.execute((node) => (node.scrollTop = 0));
 
       const points = await browser.execute((surfaceSelector) => {
@@ -698,12 +725,10 @@ describe("desktop block selection", () => {
           bottomY: Math.floor(surface.bottom - 4),
         };
       }, SURFACE_SELECTOR);
-      const move = (x: number, y: number) =>
-        pointer().move({ origin: "viewport", duration: 0, x, y });
-      const begin = () => move(points.startX, points.startY).down({ button: 0 }).perform(true);
+      const begin = () => dispatchMarqueePointerAt("pointerdown", points.startX, points.startY);
 
-      await begin();
-      await move(points.insideX, points.startY).perform(true);
+      expect(await begin()).toBe(true);
+      await dispatchMarqueePointerAt("pointermove", points.insideX, points.startY);
       await expect(rectangle).toBeDisplayed();
       expect(await selection()).toEqual(["Root paragraph with projected source."]);
       expect(
@@ -712,17 +737,22 @@ describe("desktop block selection", () => {
       await expect(popup).not.toExist();
       await expect($("[data-leafdown-block-insert]")).not.toBeDisplayed();
 
-      await move(points.insideX, points.bottomY).perform(true);
-      await browser.waitUntil(async () => (await scrollTop()) > 60);
-      await browser.waitUntil(async () => (await selection()).length > 2);
-      await move(points.insideX, points.topY).perform(true);
+      await dispatchMarqueePointerAt("pointermove", points.insideX + 72, points.bottomY);
+      await browser.waitUntil(async () => (await scrollTop()) > 60, {
+        timeoutMsg: "The marquee did not scroll down.",
+      });
+      await browser.waitUntil(
+        async () => (await selection()).includes("Asterisk item starts another list"),
+        { timeoutMsg: "The marquee did not select the last block below the initial view." },
+      );
+      await dispatchMarqueePointerAt("pointermove", points.insideX, points.topY);
       await browser.waitUntil(async () => (await scrollTop()) === 0);
       const reversedRange = ["Block selection fixture", "Root paragraph with projected source."];
       await browser.waitUntil(
         async () => JSON.stringify(await selection()) === JSON.stringify(reversedRange),
       );
 
-      await pointer().up({ button: 0 }).perform();
+      await dispatchMarqueePointerAt("pointerup", points.insideX, points.topY);
       await expect(rectangle).not.toBeDisplayed();
       await expect(popup).toBeDisplayed();
       expect(await selection()).toEqual(reversedRange);
@@ -731,37 +761,34 @@ describe("desktop block selection", () => {
       ).toBe(true);
       await expect($("[data-testid=document-tab][data-active] [data-unsaved]")).not.toExist();
 
-      await begin();
-      await move(points.insideX, points.startY + 6).perform(true);
+      expect(await begin()).toBe(true);
+      await dispatchMarqueePointerAt("pointermove", points.insideX, points.startY + 6);
       await expect(rectangle).toBeDisplayed();
       expect(await selection()).toEqual(["Root paragraph with projected source."]);
       await browser.keys(Key.Escape);
-      await pointer().up({ button: 0 }).perform();
+      await dispatchMarqueePointerAt("pointerup", points.insideX, points.startY + 6);
       await expect(rectangle).not.toBeDisplayed();
       await expect(popup).not.toExist();
       expect(await selection()).toEqual(reversedRange);
       await expect($("[data-testid=document-tab][data-active] [data-unsaved]")).not.toExist();
 
       const handle = $(await getHandleSelectorForText("Root paragraph with projected source."));
-      const point = await getHandlePoint(handle);
-      await move(point.x, point.y).down({ button: 0 }).up({ button: 0 }).perform();
+      await dispatchHandleGesture(handle);
       await expect(popup).toBeDisplayed();
       expect(await selection()).toEqual(["Root paragraph with projected source."]);
 
       const nestedSecond = await getGeometryForText("Nested second");
       const nestedFirst = await getGeometryForText("Nested first");
-      await move(points.startX, Math.round(nestedFirst.blockTop + nestedFirst.blockHeight / 2))
-        .down({ button: 0 })
-        .perform(true);
-      await move(
-        Math.round(nestedSecond.blockLeft + 6),
-        Math.round(nestedSecond.blockTop + nestedSecond.blockHeight / 2),
-      ).perform(true);
+      const firstY = Math.round(nestedFirst.blockTop + nestedFirst.blockHeight / 2);
+      const secondX = Math.round(nestedSecond.blockLeft + 6);
+      const secondY = Math.round(nestedSecond.blockTop + nestedSecond.blockHeight / 2);
+      expect(await dispatchMarqueePointerAt("pointerdown", points.startX, firstY)).toBe(true);
+      await dispatchMarqueePointerAt("pointermove", secondX, secondY);
       await expect(rectangle).toBeDisplayed();
       expect(await selection()).toEqual(["Nested first", "Nested second"]);
-      await pointer().up({ button: 0 }).perform();
+      await dispatchMarqueePointerAt("pointerup", secondX, secondY);
     } finally {
-      await browser.releaseActions();
+      await dispatchMarqueePointerAt("pointercancel", 0, 0);
       await browser.setWindowSize(originalWindowSize.width, originalWindowSize.height);
     }
   });

@@ -198,7 +198,7 @@ export class BlockMarquee {
     doc.addEventListener("scroll", this.schedule, options);
     this.window.addEventListener("resize", this.schedule, options);
     this.window.addEventListener("blur", this.cancel, options);
-    view.dom.setPointerCapture?.(pointerId);
+    if (event.isTrusted) view.dom.setPointerCapture?.(pointerId);
   };
 
   private readonly handlePointerMove = (event: PointerEvent) => {

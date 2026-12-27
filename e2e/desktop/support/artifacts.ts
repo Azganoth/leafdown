@@ -52,8 +52,8 @@ export const captureFailureArtifacts = async (testError?: unknown) => {
   }
 
   try {
-    const diagnostics = await browser.tauri.execute(
-      ({ core }) => core.invoke("get_diagnostics_summary") as Promise<DiagnosticsSummary>,
+    const diagnostics = await browser.tauri.execute(({ core }) =>
+      core.invoke<DiagnosticsSummary>("get_diagnostics_summary"),
     );
     await writeJson("diagnostics.json", diagnostics);
   } catch (error) {

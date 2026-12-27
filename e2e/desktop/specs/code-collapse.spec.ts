@@ -8,10 +8,10 @@ const control = (name: string) => `pre .leafdown-code-control[aria-label="${name
 const block = () => $("[data-testid=active-document-host] .ProseMirror pre");
 
 const centerOf = async (selector: string) =>
-  (await $(selector).execute((node) => {
+  await $(selector).execute((node) => {
     const rect = node.getBoundingClientRect();
     return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
-  })) as { x: number; y: number };
+  });
 
 const click = async (point: { x: number; y: number }) => {
   await browser
@@ -41,12 +41,12 @@ describe("desktop code block collapse", () => {
     await openRecentPath(fixture.path);
     await expect(block()).toHaveAttribute("data-leafdown-code-collapse", "collapsed");
 
-    const shownLines = (await block().execute((pre) => {
+    const shownLines = await block().execute((pre) => {
       const code = pre.querySelector("code")!;
       return (
         code.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(code).lineHeight)
       );
-    })) as number;
+    });
     expect(Math.round(shownLines)).toBe(8);
     await expect($("pre .leafdown-code-expand")).toBeDisplayed();
     await expect($("pre .leafdown-code-collapse")).not.toExist();

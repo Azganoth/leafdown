@@ -185,13 +185,13 @@ const getHandleSelectorForText = async (text: string) => {
 };
 
 const getHandlePoint = async (handle: ReturnType<typeof $>) =>
-  (await handle.execute((node) => {
+  await handle.execute((node) => {
     const rect = node.getBoundingClientRect();
     return {
       x: Math.round(rect.left + rect.width / 2),
       y: Math.round(rect.top + rect.height / 2),
     };
-  })) as { x: number; y: number };
+  });
 
 const moveToHandle = async (handle: ReturnType<typeof $>) => {
   const point = await getHandlePoint(handle);
@@ -363,7 +363,7 @@ describe("desktop block selection", () => {
     ]) {
       const target = $(selector);
       await target.scrollIntoView();
-      const point = (await target.execute((node) => {
+      const point = await target.execute((node) => {
         const text = node.firstChild;
         if (!(text instanceof Text)) throw new Error("Expected ordinary text.");
         const range = document.createRange();
@@ -374,7 +374,7 @@ describe("desktop block selection", () => {
           x: Math.round(rect.left + rect.width / 2),
           y: Math.round(rect.top + rect.height / 2),
         };
-      })) as { x: number; y: number };
+      });
       await ctrlClickAt(point);
       await expect(
         $$("[data-testid=active-document-host] .ProseMirror-selectednode"),
@@ -450,11 +450,11 @@ describe("desktop block selection", () => {
     await expect(list.$("dt")).toHaveText("Definition term");
     await expect(list.$("dd")).toHaveText("Definition body");
     await expect(list.$("dd")).toHaveAttribute("data-marker", "~");
-    const styles = (await list.execute((node) => ({
+    const styles = await list.execute((node) => ({
       borderWidth: getComputedStyle(node).borderInlineStartWidth,
       termColor: getComputedStyle(node.querySelector("dt")!).color,
       definitionColor: getComputedStyle(node.querySelector("dd")!).color,
-    }))) as { borderWidth: string; termColor: string; definitionColor: string };
+    }));
     expect(styles.borderWidth).toBe("0px");
     expect(styles.definitionColor).toBe(styles.termColor);
 
@@ -481,29 +481,27 @@ describe("desktop block selection", () => {
     await dismissToasts();
     const target = await getGeometryForText("Nested first");
     const root = await getGeometryForText("Root paragraph with projected source.");
-    const rootPoint = (await $(
+    const rootPoint = await $(
       `.leafdown-block-gutter[data-leafdown-block-pos="${root.pos}"] .leafdown-block-gutter__insertion-slot`,
     ).execute((node) => {
       const rect = node.getBoundingClientRect();
       return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + 4) };
-    })) as { x: number; y: number };
+    });
     await browser
       .action("pointer")
       .move({ origin: "viewport", x: rootPoint.x, y: rootPoint.y })
       .perform();
     const button = $("[data-leafdown-block-insert]");
     await expect(button).toBeDisplayed();
-    const rootButtonX = (await button.execute(
-      (node) => node.getBoundingClientRect().left,
-    )) as number;
+    const rootButtonX = await button.execute((node) => node.getBoundingClientRect().left);
     const selector = `.leafdown-block-gutter[data-leafdown-block-pos="${target.pos}"] .leafdown-block-gutter__insertion-slot`;
-    const point = (await $(selector).execute((node) => {
+    const point = await $(selector).execute((node) => {
       const rect = node.getBoundingClientRect();
       return {
         x: Math.round(rect.left + rect.width / 2),
         y: Math.round(rect.top + Math.min(rect.height - 2, 20)),
       };
-    })) as { x: number; y: number };
+    });
     await browser.action("pointer").move({ origin: "viewport", x: point.x, y: point.y }).perform();
     await expect(button).toBeDisplayed();
     expect(await button.execute((node) => node.getBoundingClientRect().left)).toBeGreaterThan(
@@ -516,9 +514,9 @@ describe("desktop block selection", () => {
       .action("pointer")
       .move({ origin: "viewport", x: point.x, y: Math.round(target.blockTop + 2) })
       .perform();
-    const lineTop = (await $(".leafdown-block-insertion-indicator").execute(
+    const lineTop = await $(".leafdown-block-insertion-indicator").execute(
       (node) => node.getBoundingClientRect().top,
-    )) as number;
+    );
     expect(lineTop).toBeCloseTo(target.blockTop, 0);
     await browser.action("pointer").move({ origin: "viewport", x: point.x, y: point.y }).perform();
     await button.click();
@@ -550,10 +548,10 @@ describe("desktop block selection", () => {
       ),
     );
     const rtlSlot = $(selector);
-    const rtlPoint = (await rtlSlot.execute((node) => {
+    const rtlPoint = await rtlSlot.execute((node) => {
       const rect = node.getBoundingClientRect();
       return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + 4) };
-    })) as { x: number; y: number };
+    });
     await browser
       .action("pointer")
       .move({ origin: "viewport", x: rtlPoint.x, y: rtlPoint.y })
@@ -718,7 +716,7 @@ describe("desktop block selection", () => {
       await dismissToasts();
       const viewport = $(SURFACE_SELECTOR);
       const rectangle = $(".leafdown-block-marquee");
-      const scrollTop = async () => (await viewport.execute((node) => node.scrollTop)) as number;
+      const scrollTop = async () => await viewport.execute((node) => node.scrollTop);
       await viewport.execute((node) => (node.scrollTop = 0));
 
       const points = await browser.execute((surfaceSelector) => {

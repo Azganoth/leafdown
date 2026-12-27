@@ -67,10 +67,10 @@ describe("desktop frontmatter", () => {
 
     const originalWindowSize = await browser.getWindowSize();
     await browser.setWindowSize(640, 720);
-    const geometry = (await block().execute((element) => {
+    const geometry = await block().execute((element) => {
       const rect = element.getBoundingClientRect();
       return { left: rect.left, right: rect.right, viewport: document.documentElement.clientWidth };
-    })) as { left: number; right: number; viewport: number };
+    });
     expect(geometry.left).toBeGreaterThanOrEqual(0);
     expect(geometry.right).toBeLessThanOrEqual(geometry.viewport + 1);
     const titleGeometry = () =>

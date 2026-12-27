@@ -19,7 +19,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 desktop-e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
 
 [build-dependencies]
-tauri-build = { version = "2.7.6", features = [] }
+tauri-build = { version = "2.8.1", features = [] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 
@@ -28,17 +28,17 @@ getrandom = "0.4.4"
 subtle = "2.6.1"
 base64 = "0.23.1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
-tauri = { version = "2.12.7", features = ["devtools", "protocol-asset", "tray-icon"] }
+tauri = { version = "2.13.1", features = ["devtools", "protocol-asset", "tray-icon"] }
 tauri-plugin-opener = "2.7.3"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tauri-plugin-frame = "1.1.8"
 tauri-plugin-zustand = "1.2.1"
-tauri-plugin-dialog = "2.8.4"
+tauri-plugin-dialog = "2.9.0"
 notify = "9.0.1"
 tauri-plugin-log = "2.10.2"
-tauri-plugin-wdio = { version = "=1.5.1", optional = true }
-tauri-plugin-wdio-webdriver = { version = "=1.5.1", optional = true }
+tauri-plugin-wdio = { version = "=2.0.0", optional = true }
+tauri-plugin-wdio-webdriver = { version = "=2.0.0", optional = true }
 log = "0.4.35"
 dunce = "1.0.5"
 time = { version = "0.3.55", features = ["formatting"] }
@@ -71,7 +71,7 @@ rustix = { version = "1.1.7", features = ["fs"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2.5.5"
-tauri-plugin-window-state = "2.5.0"
+tauri-plugin-window-state = "2.5.1"
 
 [target.'cfg(windows)'.dependencies]
 aws-lc-rs = "1.20.0"

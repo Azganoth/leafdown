@@ -585,11 +585,8 @@ describe("desktop article navigator actions", () => {
     await pressMenuKey("Enter");
     await browser.waitUntil(
       async () => {
-        const windows = await browser.tauri.execute(
-          ({ core }) =>
-            core.invoke("plugin:wdio|get_window_states") as Promise<
-              { label: string; is_focused: boolean }[]
-            >,
+        const windows = await browser.tauri.execute(({ core }) =>
+          core.invoke<{ label: string; is_focused: boolean }[]>("plugin:wdio|get_window_states"),
         );
         return windows.some((window) => window.label === child && window.is_focused);
       },

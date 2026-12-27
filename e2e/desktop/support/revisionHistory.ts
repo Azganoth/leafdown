@@ -7,18 +7,17 @@ interface Revision {
 
 export const listRevisions = (documentPath: string) =>
   browser.tauri.execute(
-    ({ core }, path: string) =>
-      core.invoke("list_document_revisions", { path }) as Promise<Revision[]>,
+    ({ core }, path: string) => core.invoke<Revision[]>("list_document_revisions", { path }),
     documentPath,
   );
 
 export const readRevision = (documentPath: string, id: string) =>
   browser.tauri.execute(
     async ({ core }, path: string, revisionId: string) => {
-      const bytes = (await core.invoke("read_document_revision", {
+      const bytes = await core.invoke<ArrayBuffer>("read_document_revision", {
         path,
         revisionId,
-      })) as ArrayBuffer;
+      });
       return new TextDecoder().decode(new Uint8Array(bytes));
     },
     documentPath,

@@ -20,7 +20,7 @@ const getBox = async (element: ReturnType<typeof $>): Promise<ElementBox> => {
     return { height, width };
   });
 
-  return result as ElementBox;
+  return result;
 };
 
 const getRect = async (element: ReturnType<typeof $>): Promise<ElementRect> => {
@@ -30,7 +30,7 @@ const getRect = async (element: ReturnType<typeof $>): Promise<ElementRect> => {
     return { height, width, x, y };
   });
 
-  return result as ElementRect;
+  return result;
 };
 
 const getTrailingImageLayout = (element: ReturnType<typeof $>) =>
@@ -67,12 +67,12 @@ describe("desktop rendered images", () => {
       expect(Math.abs(layout.insideGap)).toBeLessThan(0.5);
       expect(layout.marginBottom).toBe("20px");
     }
-    const adjacentImageGap = (await missingPlaceholder.execute((node) => {
+    const adjacentImageGap = await missingPlaceholder.execute((node) => {
       const first = node.closest(".leafdown-image-view");
       const next = node.closest("p")?.nextElementSibling?.querySelector(".leafdown-image-view");
       if (!first || !next) throw new Error("Adjacent image paragraphs were not found.");
       return next.getBoundingClientRect().top - first.getBoundingClientRect().bottom;
-    })) as number;
+    });
     expect(Math.abs(adjacentImageGap - 20)).toBeLessThan(0.5);
 
     const [visibleBox, linkedBox, tinyBox] = await Promise.all([
@@ -236,7 +236,7 @@ describe("desktop rendered images", () => {
 
     const fragments = $$('[data-leafdown-source~="image"]');
     await expect(fragments[0]).toBeDisplayed();
-    const line = (await fragments[0].execute((node) => ({
+    const line = await fragments[0].execute((node) => ({
       source: Array.from(
         node.parentElement!.querySelectorAll('[data-leafdown-source~="image"]'),
         (fragment) => fragment.textContent,
@@ -248,13 +248,7 @@ describe("desktop rendered images", () => {
       overflowX: getComputedStyle(node.parentElement!).overflowX,
       scrollWidth: node.parentElement!.scrollWidth,
       visibleWidth: node.parentElement!.clientWidth,
-    }))) as {
-      source: string;
-      fragmentTops: number[];
-      overflowX: string;
-      scrollWidth: number;
-      visibleWidth: number;
-    };
+    }));
 
     expect(line.source).toContain("Long description for a projected image source");
     expect(new Set(line.fragmentTops.map(Math.round)).size).toBe(1);
@@ -276,7 +270,7 @@ describe("desktop rendered images", () => {
 
     const source = $('[data-leafdown-source~="image"]');
     await expect(source).toBeDisplayed();
-    const paragraphTextLines = (await source.execute((node) => {
+    const paragraphTextLines = await source.execute((node) => {
       const paragraph = node.parentElement!;
       const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
       let trailingText = walker.nextNode();
@@ -287,7 +281,7 @@ describe("desktop rendered images", () => {
       const range = document.createRange();
       range.selectNodeContents(trailingText);
       return range.getClientRects().length;
-    })) as number;
+    });
 
     expect(paragraphTextLines).toBeGreaterThan(1);
   });

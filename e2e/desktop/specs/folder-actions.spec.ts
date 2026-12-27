@@ -619,20 +619,29 @@ describe("desktop article navigator actions", () => {
     const { folderActions } = await getDesktopE2ERunContext();
     await openRecentPath(folderActions.path);
     await selectFileMenuItem("New");
-    await appendToNamedDraft("Left right");
+    const draft = "Left right " + "W".repeat(160);
+    await appendToNamedDraft(draft);
     const tabs = await countDocumentTabs();
     const row = await findTreeItem("readme.md");
     await row.scrollIntoView();
     const drag = async (cancel: boolean) => {
-      await row.execute(
+      const previewY = await row.execute(
         (source, selector, cancelDrag) => {
           const paragraph = document.querySelector(selector + " p")!;
           const range = document.createRange();
-          range.setStart(paragraph.firstChild!, 5);
-          range.collapse(true);
-          const point = range.getBoundingClientRect();
+          if (cancelDrag) {
+            range.selectNodeContents(paragraph.firstChild!);
+          } else {
+            range.setStart(paragraph.firstChild!, 5);
+            range.collapse(true);
+          }
+          const lines = range.getClientRects();
+          const point = cancelDrag ? lines[lines.length - 2] : range.getBoundingClientRect();
+          if (!point) throw new Error("Expected a soft wrap in the draft");
+          const clientX = cancelDrag ? point.right - 1 : point.left;
+          const clientY = point.top + point.height / 2;
           const origin = source.getBoundingClientRect();
-          const target = document.elementFromPoint(point.left, point.top + point.height / 2)!;
+          const target = document.elementFromPoint(clientX, clientY)!;
           const options = { bubbles: true, cancelable: true, button: 0 };
           source.dispatchEvent(
             new MouseEvent("mousedown", {
@@ -642,24 +651,35 @@ describe("desktop article navigator actions", () => {
               clientY: origin.top + 10,
             }),
           );
-          const end = { ...options, clientX: point.left, clientY: point.top + point.height / 2 };
+          const end = { ...options, clientX, clientY };
           target.dispatchEvent(new MouseEvent("mousemove", { ...end, buttons: 1 }));
-          if (cancelDrag)
-            source.dispatchEvent(new KeyboardEvent("keydown", { ...options, key: "Escape" }));
+          if (cancelDrag) return clientY;
           target.dispatchEvent(new MouseEvent("mouseup", end));
+          return null;
         },
         ACTIVE_EDITOR,
         cancel,
       );
+      if (previewY !== null) {
+        const caret = $('//div[text()="Insert link"]/preceding-sibling::div[1]');
+        await caret.waitForDisplayed();
+        const { top, bottom } = await caret.execute((element) => {
+          const rect = element.getBoundingClientRect();
+          return { top: rect.top, bottom: rect.bottom };
+        });
+        await browser.keys(Key.Escape);
+        expect(previewY).toBeGreaterThan(top);
+        expect(previewY).toBeLessThan(bottom);
+      }
     };
     await drag(true);
-    await expect($(ACTIVE_EDITOR)).toHaveText("Left right");
+    await expect($(ACTIVE_EDITOR)).toHaveText(draft);
     await drag(false);
-    await expect($(ACTIVE_EDITOR)).toHaveText("Left readme.mdright");
+    await expect($(ACTIVE_EDITOR)).toHaveText(draft.replace("Left ", "Left readme.md"));
     expect(await countDocumentTabs()).toBe(tabs);
     await $("aria/Edit").click();
     await (await findMenuItem((text) => text.startsWith("Undo"))).click();
-    await expect($(ACTIVE_EDITOR)).toHaveText("Left right");
+    await expect($(ACTIVE_EDITOR)).toHaveText(draft);
     await drag(false);
     const link = $(ACTIVE_EDITOR + " a");
     await link.waitForDisplayed();

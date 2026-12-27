@@ -20,6 +20,24 @@ import {
 const mountEditor = setupMilkdownEditorMount();
 
 describe("editor link insertion commands", () => {
+  it("keeps the drop caret on the pointer's side of a soft wrap", async () => {
+    const { view } = await mountEditor("a wrapped line");
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(view.dom);
+    const lineEnd = { left: 300, right: 300, top: 20, bottom: 40 };
+    const lineStart = { left: 10, right: 10, top: 40, bottom: 60 };
+    vi.spyOn(view, "posAtCoords").mockImplementation(({ top }) => ({
+      pos: 11,
+      inside: 0,
+      affinity: top < 40 ? -1 : 1,
+    }));
+    vi.spyOn(view, "coordsAtPos").mockImplementation((_pos, side) =>
+      side === -1 ? lineEnd : lineStart,
+    );
+
+    expect(prepareLinkDrop(view, 300, 30)?.caret).toEqual(lineEnd);
+    expect(prepareLinkDrop(view, 10, 50)?.caret).toEqual(lineStart);
+  });
+
   it("inserts a mixed group at the pointer, round-trips punctuation and undoes only the drop", async () => {
     const { view, getMarkdown } = await mountEditor("Start end");
     view.dispatch(view.state.tr.insertText("!", 10));

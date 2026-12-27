@@ -88,7 +88,7 @@ export const prepareLinkDrop = (view: EditorView, left: number, top: number) => 
     return null;
 
   return {
-    caret: view.coordsAtPos(pos),
+    caret: view.coordsAtPos(pos, point.affinity || 1),
     insert: (links: InsertLinkTargetOptions[]) => {
       if (!links.length || view.state.doc !== doc || getDropPoint(view, left, top)?.pos !== pos)
         return false;

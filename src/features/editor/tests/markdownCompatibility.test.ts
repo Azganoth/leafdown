@@ -623,10 +623,8 @@ describe("Escape precision", () => {
     // escape it cannot be shown to have outgrown.
     { saved: "\\**em*", source: "\\**em*" },
     // Two runs the same text holds are measured by that same sum, and here both parts are known,
-    // so a pair the sum rules out leaves the run literal without a backslash. The character beside
-    // the run is what puts it in reach of the rule: micromark reads a run facing another attention
-    // marker as able to play both parts, which is the condition the sum is stated under.
-    { saved: "_**a*", source: "_\\*\\*a*" },
+    // so a pair the sum rules out leaves the run literal without a backslash. GFM lets a run
+    // facing a tilde play both parts, which is the condition the sum is stated under.
     { saved: "~**a*", source: "~\\*\\*a*" },
     { saved: "x****strong**", source: "x\\*\\*\\*\\*strong**" },
     // A delimiter inside the span could take the pairing the merged run is measured against, and
@@ -913,6 +911,7 @@ describe("Escape precision", () => {
 
   it.each([
     "\\*not emphasis*",
+    "_\\*\\*a*",
     "\\*\\*not strong emphasis**",
     "\\_not emphasis_",
     "\\_\\_not strong emphasis__",
@@ -1051,6 +1050,19 @@ describe("Escape precision", () => {
     expect(mounted.getMarkdown()).toBe(`${source}\n`);
   });
 
+  it("keeps emphasis next to a literal underscore and asterisk", async () => {
+    const mounted = await mountEditor("_**underscore and one asterisk stay literal*");
+
+    expect(mounted.view.dom.querySelector("em")?.textContent).toBe(
+      "underscore and one asterisk stay literal",
+    );
+    expect(mounted.getMarkdown()).toBe("_\\**underscore and one asterisk stay literal*\n");
+
+    const reopened = await mountEditor(mounted.getMarkdown());
+
+    expect(reopened.view.state.doc.toJSON()).toEqual(mounted.view.state.doc.toJSON());
+  });
+
   // Both spellings of a surplus delimiter reopen as the same document, which is why neither the
   // corpus round trip nor the document-preservation guard can see the escape. These rows assert
   // the bytes and the document together, so a relaxation that damaged the document fails here
@@ -1067,7 +1079,7 @@ describe("Escape precision", () => {
     "x___strong__",
     // A run the sum rule leaves nothing to pair with reopens as its own text whether or not a
     // backslash holds it, which is the same blind spot.
-    "_**underscore and one asterisk stay literal*",
+    "~**tilde and asterisks stay literal*",
     "x****strong**",
     // A backtick nothing can close reopens as its own text whether or not a backslash holds it,
     // which is the same blind spot, in the block that opened it and in the line a fence would take.

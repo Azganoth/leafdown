@@ -17,7 +17,9 @@ import {
   getEditorNodePosition,
   getEditorTextContent,
   runKeyDownHandlers,
+  setSelectionAtDocumentEnd,
   setTextSelection,
+  typeText,
 } from "@/test/utils/prosemirror";
 
 import { runEditorCommand } from "../commands";
@@ -100,6 +102,17 @@ const leaveLabel = (mounted: MountedMilkdownEditor) => {
 };
 
 describe("footnote definition label", () => {
+  it("does not create a definition when typing an unresolved reference", async () => {
+    const mounted = await mountEditor("Text[^draft");
+    setSelectionAtDocumentEnd(mounted.view);
+
+    typeText(mounted.view, "]");
+
+    expect(getEditorTextContent(mounted)).toBe("Text[^draft]");
+    expect(getCommittedLabels(mounted)).toEqual([]);
+    expect(getReferenceLabels(mounted)).toEqual([]);
+  });
+
   it("spells the label once, as the content the definition opens with", async () => {
     const mounted = await mountEditor("Text[^note]\n\n[^note]: Detail");
     const definition = getEditorDomElement(mounted, DEFINITION_SELECTOR);

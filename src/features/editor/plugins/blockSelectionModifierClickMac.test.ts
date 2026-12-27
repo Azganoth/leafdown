@@ -27,7 +27,7 @@ describe("macOS block selection modifier", () => {
     async (markdown, metaOnRelease) => {
       const mounted = await mountEditor(markdown);
       const target = mounted.view.nodeDOM(0) as HTMLElement;
-      vi.spyOn(mounted.view, "posAtCoords").mockReturnValue({ pos: 3, inside: 0 });
+      vi.spyOn(mounted.view, "posAtCoords").mockReturnValue({ pos: 3, inside: 0, affinity: 0 });
 
       for (const type of ["mousedown", "mouseup", "click"]) {
         dispatchMouseEvent(target, type, {

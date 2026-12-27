@@ -25,7 +25,7 @@ describe("editor link insertion commands", () => {
     view.dispatch(view.state.tr.insertText("!", 10));
     setTextSelection(view, 1, 6);
     vi.spyOn(document, "elementFromPoint").mockReturnValue(view.dom);
-    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 7, inside: 0 });
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 7, inside: 0, affinity: 0 });
     vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 20, right: 20, top: 40, bottom: 60 });
     const drop = prepareLinkDrop(view, 20, 50);
     expect(view.posAtCoords).toHaveBeenCalledWith({ left: 20, top: 50 });
@@ -57,7 +57,7 @@ describe("editor link insertion commands", () => {
   it("keeps subsequent typing outside the link and undoes it separately", async () => {
     const { view, getMarkdown } = await mountEditor("");
     vi.spyOn(document, "elementFromPoint").mockReturnValue(view.dom);
-    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 1, inside: 0 });
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 1, inside: 0, affinity: 0 });
     vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 1, top: 1, right: 1, bottom: 12 });
     expect(prepareLinkDrop(view, 1, 4)?.insert([{ label: "Plan", target: "plan.md" }])).toBe(true);
     view.dispatch(view.state.tr.insertText("X"));
@@ -78,20 +78,20 @@ describe("editor link insertion commands", () => {
     const editor = await mountEditor("See [link](page.md) below.\n\n~~~\ncode\n~~~");
     const { view } = editor;
     const hit = vi.spyOn(document, "elementFromPoint").mockReturnValue(document.body);
-    const point = vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 2, inside: 0 });
+    const point = vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 2, inside: 0, affinity: 0 });
     vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 1, top: 1, right: 1, bottom: 8 });
     expect(prepareLinkDrop(view, 1, 2)).toBeNull();
     hit.mockReturnValue(view.dom);
     const stale = prepareLinkDrop(view, 1, 2);
-    point.mockReturnValue({ pos: view.state.doc.content.size - 2, inside: 0 });
+    point.mockReturnValue({ pos: view.state.doc.content.size - 2, inside: 0, affinity: 0 });
     expect(prepareLinkDrop(view, 1, 2)).toBeNull();
     const links = [{ label: "Plan", target: "Plan.md" }];
     expect(stale?.insert(links)).toBe(false);
     enterProjection(editor, "a");
-    point.mockReturnValue({ pos: 7, inside: 0 });
+    point.mockReturnValue({ pos: 7, inside: 0, affinity: 0 });
     expect(prepareLinkDrop(view, 1, 2)).toBeNull();
     expect(stale?.insert(links)).toBe(false);
-    point.mockReturnValue({ pos: view.state.doc.firstChild!.nodeSize - 1, inside: 0 });
+    point.mockReturnValue({ pos: view.state.doc.firstChild!.nodeSize - 1, inside: 0, affinity: 0 });
     expect(prepareLinkDrop(view, 1, 2)?.insert(links)).toBe(true);
     expect(editor.getMarkdown()).toContain("See [link](page.md) below.[Plan](Plan.md)");
     expect(undo(view)).toBe(true);

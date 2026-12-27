@@ -10,7 +10,8 @@ import { closeHistory, isHistoryTransaction } from "@milkdown/kit/prose/history"
 import { DOMParser, type Node as ProseMirrorNode, type Slice } from "@milkdown/kit/prose/model";
 import type { EditorState, Selection, Transaction } from "@milkdown/kit/prose/state";
 import { Plugin, PluginKey, TextSelection } from "@milkdown/kit/prose/state";
-import type { EditorView } from "@milkdown/kit/prose/view";
+import { AddMarkStep, RemoveMarkStep } from "@milkdown/kit/prose/transform";
+import type { EditorProps, EditorView } from "@milkdown/kit/prose/view";
 import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 import { $prose, $proseAsync } from "@milkdown/kit/utils";
 
@@ -151,6 +152,28 @@ export const createSourceProjectionProsePlugin = (adapters: readonly SourceProje
     // against coordinates the commit discards. `filterTransaction` is the only hook that runs
     // before the history plugin reads the meta.
     filterTransaction: (transaction, state) => {
+      // Consecutive history steps can restore a caret at the end of a mark. If it spans the
+      // selection, keep the range so projecting its delimiters cannot remap the next step.
+      const { selection } = state;
+      if (
+        isHistoryTransaction(transaction) &&
+        selection instanceof TextSelection &&
+        !selection.empty &&
+        transaction.selection.empty &&
+        transaction.selection.head === selection.to &&
+        transaction.steps.length > 0 &&
+        transaction.steps.every(
+          (step) =>
+            (step instanceof AddMarkStep || step instanceof RemoveMarkStep) &&
+            step.from === selection.from &&
+            step.to === selection.to,
+        )
+      ) {
+        transaction.setSelection(
+          TextSelection.create(transaction.doc, selection.anchor, selection.head),
+        );
+      }
+
       if (transaction.docChanged && hasActiveSourceProjection(state)) {
         const { session } = getSourceProjectionState(state);
 
@@ -198,7 +221,7 @@ export const createSourceProjectionProsePlugin = (adapters: readonly SourceProje
         },
         paste: (view, event) => handleProjectionPaste(view, event),
       },
-      handleDrop: (view, event, slice, moved) => handleProjectionDrop(view, event, slice, moved),
+      handleDrop: handleProjectionDrop,
       handleKeyDown: (view, event) => {
         keyboardEntryDirection = getKeyboardEntryDirection(event.key);
         const handled = handleProjectionKeyDown(view, event);
@@ -1308,7 +1331,12 @@ const handleProjectionSourceTextInput = (
   return true;
 };
 
-const handleProjectionDrop = (view: EditorView, event: DragEvent, slice: Slice, moved: boolean) => {
+const handleProjectionDrop: NonNullable<EditorProps["handleDrop"]> = (
+  view,
+  event,
+  slice,
+  moved,
+) => {
   const session = getSourceProjectionState(view.state).session;
 
   if (!session || moved) {

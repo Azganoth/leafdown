@@ -39,9 +39,11 @@ export const createLeafdownTrailingParagraphPlugin = () =>
 
               const transaction = view.state.tr.insert(view.state.doc.content.size, paragraph);
 
+              event.preventDefault();
               view.dispatch(transaction.setSelection(Selection.atEnd(transaction.doc)));
+              view.focus();
 
-              return false;
+              return true;
             },
           },
         },

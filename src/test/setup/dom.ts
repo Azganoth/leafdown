@@ -1,5 +1,36 @@
 import "@testing-library/jest-dom/vitest";
 
+// Browsers queue one selectionchange task per document. Happy DOM dispatches synchronously,
+// so ProseMirror can read a half-written selection while syncing a transaction to the DOM.
+if (typeof document !== "undefined") {
+  // A fake timer discarded between tests must not leave the document permanently scheduled.
+  const schedule = window.setTimeout.bind(window);
+  let scheduled = false;
+  let deferred: Event | undefined;
+  document.addEventListener(
+    "selectionchange",
+    (event) => {
+      if (event.target !== document || event === deferred) return;
+      event.stopImmediatePropagation();
+      if (scheduled) return;
+      scheduled = true;
+      schedule(() => {
+        scheduled = false;
+        deferred = new Event("selectionchange");
+        document.dispatchEvent(deferred);
+        deferred = undefined;
+      });
+    },
+    true,
+  );
+}
+
+// Happy DOM has no visual line boundaries. Leaving the selection in place makes ProseMirror
+// fall back to the document position when probing which side of a line wrap was clicked.
+if (typeof Selection !== "undefined") {
+  Selection.prototype.modify ??= () => undefined;
+}
+
 const createTestDomRect = (): DOMRect => ({
   bottom: 0,
   height: 0,

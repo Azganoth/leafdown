@@ -278,7 +278,7 @@ describe("block selection interaction", () => {
       createRect(100, 88),
     ]);
     const [first, second] = blocks.map(({ pos }) => pos);
-    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 4, inside: first });
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 4, inside: first, affinity: 0 });
     const chooseMatch = () =>
       view.dispatch(
         setSearchUpdate(view.state.tr, {
@@ -312,7 +312,7 @@ describe("block selection interaction", () => {
     const mounted = await mountEditor(markdown, { onContentChanged });
     const { view } = mounted;
     const { highlighted } = await layOutMarqueeBlocks(mounted, [createRect(100, 40)]);
-    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 4, inside: 0 });
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 4, inside: 0, affinity: 0 });
 
     expect(marqueePointer(view.dom, "pointerdown", 185, 145).defaultPrevented).toBe(true);
     marqueePointer(view.dom, "pointermove", 185, 55);
@@ -459,7 +459,7 @@ describe("block selection interaction", () => {
       await withWindowsUserAgent(async () => {
         const mounted = await mountEditor(markdown);
         const target = mounted.view.nodeDOM(0) as HTMLElement;
-        vi.spyOn(mounted.view, "posAtCoords").mockReturnValue({ pos: 3, inside: 0 });
+        vi.spyOn(mounted.view, "posAtCoords").mockReturnValue({ pos: 3, inside: 0, affinity: 0 });
 
         dispatchMouseDown(target, { ctrl: true, clientX: 10, clientY: 10 });
         const release = dispatchMouseUp(target, { ctrl: ctrlOnRelease, clientX: 10, clientY: 10 });
@@ -479,7 +479,7 @@ describe("block selection interaction", () => {
     await withWindowsUserAgent(async () => {
       const mounted = await mountEditor("---\n\nParagraph\n");
       const target = mounted.view.nodeDOM(0) as HTMLElement;
-      vi.spyOn(mounted.view, "posAtCoords").mockReturnValue({ pos: 0, inside: 0 });
+      vi.spyOn(mounted.view, "posAtCoords").mockReturnValue({ pos: 0, inside: 0, affinity: 0 });
 
       for (const ctrl of [false, true]) {
         mounted.view.dispatch(
@@ -1180,7 +1180,7 @@ describe("block selection interaction", () => {
     const lastPos = mounted.view.posAtDOM(cells[3], 0);
     vi.spyOn(mounted.view, "posAtCoords").mockImplementation(({ left }) => {
       const pos = left === 10 ? firstPos : lastPos;
-      return { pos, inside: pos - 1 };
+      return { pos, inside: pos - 1, affinity: 0 };
     });
 
     dispatchMouseDown(cells[0], { clientX: 10, clientY: 10 });

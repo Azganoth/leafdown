@@ -42,7 +42,7 @@ const dropNode = (
 ) => {
   const { view } = mounted;
 
-  view.posAtCoords = () => ({ inside: -1, pos: dropPosition });
+  view.posAtCoords = () => ({ inside: -1, pos: dropPosition, affinity: 0 });
   view.dragging =
     nodePosition === undefined
       ? null

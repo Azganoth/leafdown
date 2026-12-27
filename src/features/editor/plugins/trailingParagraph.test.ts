@@ -55,9 +55,10 @@ describe("trailing paragraph plugin", () => {
     const mounted = await mountEditor(initialMarkdown, { onContentChanged });
     const childCount = mounted.view.state.doc.childCount;
 
-    dispatchClickBelowDocument(mounted.view);
+    expect(dispatchClickBelowDocument(mounted.view).defaultPrevented).toBe(true);
 
     expect(mounted.view.state.doc.childCount).toBe(childCount + 1);
+    expect(mounted.view.hasFocus()).toBe(true);
     expect(getLastChildDescription(mounted.view)).toEqual({ size: 0, type: "paragraph" });
     expect(mounted.view.state.selection.from).toBe(mounted.view.state.doc.content.size - 1);
     expect(onContentChanged).toHaveBeenCalled();

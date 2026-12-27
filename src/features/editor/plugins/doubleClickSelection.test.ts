@@ -23,13 +23,17 @@ import { hasActiveSourceProjection } from "./sourceProjection";
 const mountEditor = setupMilkdownEditorMount();
 
 const dispatchEditorDoubleClick = (view: EditorView, position: number, button = 0) => {
-  const posAtCoords = vi.spyOn(view, "posAtCoords").mockReturnValue({ inside: -1, pos: position });
-  const eventOptions = { button, clientX: 20, clientY: 20 };
+  const posAtCoords = vi
+    .spyOn(view, "posAtCoords")
+    .mockReturnValue({ inside: -1, pos: position, affinity: 0 });
+  const eventOptions = { button, clientX: 20, clientY: 20, detail: 1 };
   const target = view.dom.firstElementChild ?? view.dom;
 
   dispatchMouseEvent(target, "mousedown", eventOptions);
   dispatchMouseEvent(target, "mouseup", eventOptions);
-  const secondMouseDown = dispatchMouseEvent(target, "mousedown", eventOptions);
+  const secondClick = { ...eventOptions, detail: 2 };
+  const secondMouseDown = dispatchMouseEvent(target, "mousedown", secondClick);
+  dispatchMouseEvent(target.isConnected ? target : view.dom, "mouseup", secondClick);
 
   posAtCoords.mockRestore();
 
@@ -73,12 +77,16 @@ describe("double-click selection plugin", () => {
     expect(getSelectedEditorText(mounted)).toBe("A");
   });
 
-  it("leaves non-text and non-primary interactions native", async () => {
+  it("leaves non-text and non-primary interactions to ProseMirror", async () => {
     const mounted = await mountEditor(HELLO_WORLD_TEXT);
 
-    expect(dispatchEditorDoubleClick(mounted.view, 0).defaultPrevented).toBe(false);
+    dispatchEditorDoubleClick(mounted.view, 0);
+    expect(mounted.view.state.selection.empty).toBe(true);
     expect(dispatchEditorDoubleClick(mounted.view, 3, 2).defaultPrevented).toBe(false);
+    expect(mounted.view.state.selection.empty).toBe(true);
+  });
 
+  it("selects only the active word in projected source", async () => {
     const projectionEditor = await mountEditor(BOLD_PLAIN_MARKDOWN);
     const strong = getEditorDomElement(projectionEditor, "strong");
     setSelectionAtElementTextEnd(projectionEditor.view, strong);

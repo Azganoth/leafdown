@@ -33,6 +33,7 @@ mod navigation;
 mod path_utils;
 mod remote_image;
 mod revision_history;
+mod sha256;
 #[cfg(test)]
 mod test_http_server;
 #[cfg(test)]

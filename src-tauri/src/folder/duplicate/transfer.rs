@@ -130,7 +130,7 @@ impl<F: FnMut(&Path, u64, u64) -> bool> CopyJob<F> {
             }
             hash.update(&self.buffer[..count]);
         }
-        Ok(Some(format!("{:x}", hash.finalize())))
+        Ok(Some(crate::sha256::hex(hash.finalize())))
     }
 
     pub(super) fn merge_children(

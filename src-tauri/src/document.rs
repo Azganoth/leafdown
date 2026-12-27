@@ -1,6 +1,5 @@
 use std::{
     cmp::Ordering,
-    fmt::Write as _,
     fs,
     io::{self, Read},
     path::{Path, PathBuf},
@@ -804,13 +803,7 @@ pub(crate) fn fingerprint_reader(mut reader: impl Read) -> io::Result<String> {
         hasher.update(chunk.as_slice());
 
         if (chunk.len() as u64) < FINGERPRINT_CHUNK_SIZE {
-            return Ok(hasher.finalize().iter().fold(
-                String::with_capacity(64),
-                |mut hex, byte| {
-                    let _ = write!(hex, "{byte:02x}");
-                    hex
-                },
-            ));
+            return Ok(crate::sha256::hex(hasher.finalize()));
         }
     }
 }

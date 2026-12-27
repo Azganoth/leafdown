@@ -284,6 +284,45 @@ fn outages_empty_renewal_and_broken_keys_cannot_replace_a_good_pair() {
 }
 
 #[test]
+fn inspection_rechecks_dns_for_the_served_certificate_without_renewing() {
+    let _owner = private::TestOwner::current_user();
+    let local = TestDirectory::new("easy-dns");
+    let store = Store::open(&local.path).unwrap();
+    let root = local.create_directory("books");
+    let provider = Provider::new();
+    store.prepare(&provider, &root, selected(), None).unwrap();
+    let saved = store.read().unwrap().active.unwrap();
+    let status = Status {
+        host: Uuid::new_v4(),
+        easy_configuration: Some(saved.id),
+        folder: root.clone(),
+        url: format!("https://{}/api/v1/test", saved.hostname),
+        certificate_sha256: saved.fingerprint,
+        write: false,
+        organize: false,
+    };
+    provider.mode.set(Mode::Filtered);
+    assert!(matches!(
+        store.renew(&provider, &root, saved.id),
+        Err(Error::Dns)
+    ));
+    let inspect = || overview(&store, &provider, Some(status.clone())).unwrap();
+    for _ in 0..2 {
+        let blocked = inspect();
+        assert_eq!(blocked.network_error, Some(Error::Dns));
+        assert!(!blocked.restart_required);
+        assert_eq!(blocked.restart_error, None);
+    }
+    assert_eq!(
+        overview(&store, &provider, None).unwrap().network_error,
+        None
+    );
+    provider.mode.set(Mode::Unchanged);
+    assert_eq!(inspect().network_error, None);
+    assert_eq!(provider.calls.borrow().len(), 1);
+}
+
+#[test]
 fn loss_does_not_register_or_switch_and_retirement_requires_an_inactive_id() {
     let _owner = private::TestOwner::current_user();
     let local = TestDirectory::new("easy-loss");

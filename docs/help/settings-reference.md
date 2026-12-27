@@ -58,7 +58,14 @@ Choose **Files > Clear all history** in Preferences and confirm to remove the sa
 
 In **Preferences > Files**, scroll to **Document hosting** on Windows. Choose a folder on a local drive. Leave both permissions off for read-only access. **Allow moves and deletion** permits permanent deletion without using the Recycle Bin. Choose **Start hosting** and check which permissions are active. Drives that cannot protect a write against other programs stay read-only.
 
-Only this computer can connect by default. To share on a private network, enable **Allow other devices on a private network** before starting. Enter the host's DNS name, private IPv4 address and port. Choose a trusted PEM certificate chain for that name and the matching private key outside the shared folder. Keep the key on the host. Check that the client trusts the certificate and the address matches exactly. Stop if there is a certificate warning.
+Only this computer can connect by default. To share with a phone, turn on **Allow other devices on a private network** before starting.
+
+- **Easy setup** suggests a network, private address and port. Choose **Review setup**. Lancert publishes the name and private address and keeps registration data even after you disable the name. Read the terms. Choose **Cancel** or allow publication, accept the terms and choose **Register address**. Registration leaves hosting off.
+- **Manual setup** uses your DNS name, private address and port. Choose a trusted PEM certificate chain and the matching private key outside the shared folder. Keep the key on the host.
+
+Choose **Start hosting**. Check that the address matches exactly. Stop if there is a certificate warning. After Easy setup renews the certificate, wait for the restart instructions. Stop hosting, check the same folder and permissions and start again. Keep your installed app. If the network drops, reconnect and choose **Check again** before restarting.
+
+If your PC’s private address changes, **Change address** offers a new name. Before switching addresses, disabling a name or removing the old app, check each device. Desktop cannot see disconnected drafts. Sync or use **Export draft** for each pending Markdown document. Back up images separately. If the old name may be unsafe, stay offline and use only a trusted copy already on the device. Keep the old copy. For a new address, scan or type it again, install separately if wanted and pair again.
 
 Under **Connected folder access**, check the folder and choose **Open browser pairing**. On your phone, scan or type the trusted address. If you want to install Leafdown, do that first and launch the app. Choose **Request access**. Compare all six digits on both screens. On Desktop, leave the switches off for read-only access or select the changes this browser can make. Choose **Approve** for the matching number. Deny unfamiliar requests. Pairing closes after two minutes.
 

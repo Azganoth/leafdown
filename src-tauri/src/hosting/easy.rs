@@ -406,21 +406,24 @@ fn overview(
 ) -> Result<Overview, Error> {
     let state = store.read()?;
     let adapters = network::adapters(true)?;
-    let network_error = state
-        .active
-        .as_ref()
-        .and_then(|c| services.check(c.endpoint).err());
-    let restart = status
+    let running = status
         .zip(state.active.as_ref())
-        .filter(|(run, c)| {
-            run.easy_configuration == Some(c.id) && run.certificate_sha256 != c.fingerprint
+        .filter(|(run, c)| run.easy_configuration == Some(c.id));
+    let network_error = state.active.as_ref().and_then(|c| {
+        services.check(c.endpoint).err().or_else(|| {
+            running.as_ref()?;
+            c.validate(store)
+                .and_then(|()| services.dns(c.endpoint, &c.hostname))
+                .err()
         })
+    });
+    let restart = running
+        .filter(|(run, c)| run.certificate_sha256 != c.fingerprint)
         .map(|(run, c)| {
             if let Some(error) = network_error {
                 return Err(error);
             }
-            c.recorded(store, services, &run.folder)?;
-            services.dns(c.endpoint, &c.hostname)
+            c.recorded(store, services, &run.folder).map(|_| ())
         });
     Ok(Overview {
         adapters,

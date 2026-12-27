@@ -2,6 +2,7 @@ import type { DrawingAsset, DrawingScene } from "@/features/document";
 
 import type * as Documents from "../types/documents";
 import type { DroppedPath, InspectDroppedPathArgs } from "../types/drops";
+import type { EasyAction, EasyOverview, EasyProblem } from "../types/easyHosting";
 import type * as Folders from "../types/folders";
 import type { HostingAccess } from "../types/hostingAccess";
 import type * as Images from "../types/images";
@@ -121,6 +122,7 @@ export interface FilePlatform {
 }
 
 export interface HostingSettings {
+  easyConfiguration?: string;
   remote?: { address: string; port: number; hostname: string; chain: string; key: string };
   folder: string;
   write: boolean;
@@ -131,6 +133,8 @@ export interface HostingSettings {
 }
 
 export interface HostingStatus {
+  host: string;
+  easyConfiguration: string | null;
   folder: string;
   url: string;
   certificateSha256: string;
@@ -139,6 +143,8 @@ export interface HostingStatus {
 }
 
 export interface Hosting {
+  easy(action: EasyAction): Promise<EasyOverview>;
+  onEasyProblem: Subscribe<EasyProblem>;
   openConnection?(): Promise<void>;
   status(): Promise<HostingStatus | null>;
   start(settings: HostingSettings): Promise<HostingStatus>;

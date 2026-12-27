@@ -773,7 +773,7 @@ describe("desktop block selection", () => {
       await expect($("[data-testid=document-tab][data-active] [data-unsaved]")).not.toExist();
 
       const handle = $(await getHandleSelectorForText("Root paragraph with projected source."));
-      await dispatchHandleGesture(handle);
+      await clickAt(await getHandlePoint(handle));
       await expect(popup).toBeDisplayed();
       expect(await selection()).toEqual(["Root paragraph with projected source."]);
 

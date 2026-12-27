@@ -20,19 +20,22 @@ export interface EditorClipboardPayload {
 
 const TRAILING_NEWLINE_PATTERN = /\n$/u;
 
-// Milkdown's clipboard plugin writes a slice holding one unmarked text node as its own characters,
-// so text the save path escapes reaches the clipboard as live Markdown. `someProp` moves on from a
-// falsy result, which hands every other slice back to that plugin.
+// Milkdown copies unmarked text without Markdown escaping and trims the final newline from
+// formatted paragraphs. Keep the save path's escapes and the newline for formatted content.
 export const createClipboardTextSerializer =
   (ctx: Ctx): NonNullable<EditorProps["clipboardTextSerializer"]> =>
   (slice, view) => {
-    if (!isTextOnlySlice(slice) || hasActiveSourceProjection(view.state)) {
+    const plainText = isTextOnlySlice(slice);
+    const paragraph =
+      slice.content.childCount === 1 && slice.content.firstChild?.type.name === "paragraph";
+    if ((!plainText && !paragraph) || hasActiveSourceProjection(view.state)) {
       return "";
     }
 
     const doc = ctx.get(schemaCtx).topNodeType.createAndFill(undefined, slice.content);
+    const markdown = doc ? ctx.get(serializerCtx)(doc) : "";
 
-    return doc ? ctx.get(serializerCtx)(doc).replace(TRAILING_NEWLINE_PATTERN, "") : "";
+    return plainText ? markdown.replace(TRAILING_NEWLINE_PATTERN, "") : markdown;
   };
 
 export const getDefaultClipboardPayload = (view: EditorView): EditorClipboardPayload | null => {

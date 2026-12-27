@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { Selection } from "@milkdown/kit/prose/state";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { setupMilkdownEditorMount } from "@/test/utils/milkdown";
 
@@ -51,8 +51,9 @@ describe("BlockSelection", () => {
 
     expect(restored.eq(selection)).toBe(true);
     expect(bookmarked.eq(selection)).toBe(true);
-    expect((restored as BlockSelection).$anchorBlock.pos).toBe(paragraphs[2].pos);
-    expect((restored as BlockSelection).$headBlock.pos).toBe(paragraphs[0].pos);
+    assert.instanceOf(restored, BlockSelection);
+    expect(restored.$anchorBlock.pos).toBe(paragraphs[2].pos);
+    expect(restored.$headBlock.pos).toBe(paragraphs[0].pos);
   });
 
   it("preserves exact cross-parent endpoints", async () => {
@@ -120,8 +121,9 @@ describe("BlockSelection", () => {
 
     expect(restored.eq(selection)).toBe(true);
     expect(bookmarked.eq(selection)).toBe(true);
-    expect((restored as BlockSelection).$anchorBlock.pos).toBe(listItems[2].pos);
-    expect((restored as BlockSelection).$headBlock.pos).toBe(listItems[1].pos);
+    assert.instanceOf(restored, BlockSelection);
+    expect(restored.$anchorBlock.pos).toBe(listItems[2].pos);
+    expect(restored.$headBlock.pos).toBe(listItems[1].pos);
   });
 
   it("keeps exact ordered-list item endpoints across delimiter groups", async () => {
@@ -203,10 +205,11 @@ describe("BlockSelection", () => {
     transaction.insertText("Edited ", transaction.mapping.map(listItems[1].pos + 2));
     const mapped = selection.map(transaction.doc, transaction.mapping);
 
-    expect(mapped).toBeInstanceOf(BlockSelection);
-    expect(
-      getSelectedBlockTargets(mapped as BlockSelection).map(({ node }) => node.textContent),
-    ).toEqual(["Edited Second hyphen item", "Plus item starts another list"]);
+    assert.instanceOf(mapped, BlockSelection);
+    expect(getSelectedBlockTargets(mapped).map(({ node }) => node.textContent)).toEqual([
+      "Edited Second hyphen item",
+      "Plus item starts another list",
+    ]);
   });
 
   it("replaces only the selected block range", async () => {

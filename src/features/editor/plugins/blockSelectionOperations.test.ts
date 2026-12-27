@@ -2,7 +2,7 @@
 
 import { TextSelection } from "@milkdown/kit/prose/state";
 import { markdownToSlice } from "@milkdown/kit/utils";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { TEXT_PLAIN_MIME_TYPE } from "@/lib/mime";
 import { createClipboardData, dispatchClipboardEvent } from "@/test/utils/events";
@@ -120,10 +120,8 @@ describe("block selection operations", () => {
       mounted.getMarkdown().indexOf("First"),
     );
     const selection = mounted.view.state.selection;
-    expect(selection).toBeInstanceOf(BlockSelection);
-    expect((selection as BlockSelection).$anchorBlock.pos).toBeGreaterThan(
-      (selection as BlockSelection).$headBlock.pos,
-    );
+    assert.instanceOf(selection, BlockSelection);
+    expect(selection.$anchorBlock.pos).toBeGreaterThan(selection.$headBlock.pos);
     expect(await runEditorCommand(mounted.editor, "edit.undo")).toBe(true);
     expect(mounted.getMarkdown().indexOf("First")).toBeLessThan(
       mounted.getMarkdown().indexOf("Third"),

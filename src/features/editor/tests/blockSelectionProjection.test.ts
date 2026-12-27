@@ -38,7 +38,7 @@ describe("block selection source projection integration", () => {
 
     expect(hasActiveSourceProjection(mounted.view.state)).toBe(false);
     expect(mounted.view.state.selection).toBeInstanceOf(BlockSelection);
-    expect((mounted.view.state.selection as BlockSelection).content().content.childCount).toBe(2);
+    expect(mounted.view.state.selection.content().content.childCount).toBe(2);
     expect(mounted.getMarkdown()).toBe(`${MARKDOWN}\n`);
     expect(onContentChanged).not.toHaveBeenCalled();
   });

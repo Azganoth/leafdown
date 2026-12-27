@@ -2,7 +2,7 @@
 
 import { NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 import { CellSelection } from "@milkdown/kit/prose/tables";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { createLocalization, localizer, PSEUDO_LOCALE } from "@/lib/i18n";
 import {
@@ -488,8 +488,8 @@ describe("block selection interaction", () => {
         dispatchMouseDown(target, { ctrl, clientX: 10, clientY: 10 });
         dispatchMouseUp(target, { ctrl, clientX: 10, clientY: 10 });
         dispatchMouseEvent(target, "click", { ctrl, clientX: 10, clientY: 10 });
-        expect(mounted.view.state.selection).toBeInstanceOf(NodeSelection);
-        expect((mounted.view.state.selection as NodeSelection).node.type.name).toBe("hr");
+        assert.instanceOf(mounted.view.state.selection, NodeSelection);
+        expect(mounted.view.state.selection.node.type.name).toBe("hr");
       }
     });
   });
@@ -970,16 +970,18 @@ describe("block selection interaction", () => {
     dispatchMouseUp(getHandle(paragraphs[2].pos), { button: 0 });
     dispatchMouseDown(getHandle(paragraphs[0].pos), { button: 0, shift: true });
 
-    const reversed = mounted.view.state.selection as BlockSelection;
+    const reversed = mounted.view.state.selection;
+    assert.instanceOf(reversed, BlockSelection);
     expect(reversed.$anchorBlock.pos).toBe(paragraphs[2].pos);
     expect(reversed.$headBlock.pos).toBe(paragraphs[0].pos);
     expect(reversed.content().content.childCount).toBe(3);
 
     dispatchMouseDown(getHandle(paragraphs[1].pos), { button: 0 });
-    expect((mounted.view.state.selection as BlockSelection).content().content.childCount).toBe(3);
+    expect(mounted.view.state.selection.content().content.childCount).toBe(3);
     dispatchMouseUp(getHandle(paragraphs[1].pos), { button: 0 });
 
-    const collapsed = mounted.view.state.selection as BlockSelection;
+    const collapsed = mounted.view.state.selection;
+    assert.instanceOf(collapsed, BlockSelection);
     expect(collapsed.$anchorBlock.pos).toBe(paragraphs[1].pos);
     expect(collapsed.$headBlock.pos).toBe(paragraphs[1].pos);
   });
@@ -1000,7 +1002,8 @@ describe("block selection interaction", () => {
     dispatchMouseUp(getHandle(listItems[1].pos), { button: 0 });
     dispatchMouseDown(getHandle(listItems[2].pos), { button: 0, shift: true });
 
-    const selection = mounted.view.state.selection as BlockSelection;
+    const selection = mounted.view.state.selection;
+    assert.instanceOf(selection, BlockSelection);
     expect(getSelectedBlockTargets(selection).map(({ node }) => node.textContent)).toEqual([
       "Second hyphen item",
       "Plus item starts another list",

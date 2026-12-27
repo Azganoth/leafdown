@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import type { SurfaceBlockComponent } from "@blocksuite/affine/blocks/surface";
 import { FrameBlockModel } from "@blocksuite/affine/model";
 import { ToolbarContext, ToolbarRegistryIdentifier } from "@blocksuite/affine/shared/services";
 import { InteractivityIdentifier } from "@blocksuite/affine/std/gfx";
@@ -108,7 +107,11 @@ it("keeps highlighter identity and crop layering when Alt-dragging a selection",
   try {
     await runtime.restore(scene, new AbortController().signal);
     const interactivity = runtime.std.get(InteractivityIdentifier);
-    runtime.std.view.setBlock({ model: runtime.surface } as SurfaceBlockComponent);
+    const surface = document.createElement("affine-surface");
+    surface.store = runtime.doc;
+    surface.std = runtime.std;
+    surface.dataset.blockId = runtime.surface.id;
+    runtime.std.view.setBlock(surface);
     runtime.gfx.layer.mounted();
     interactivity.interactExtensions.get("alt-clone")!.mounted();
     const clone = await interactivity.requestElementClone({ elements: runtime.gfx.gfxElements });

@@ -2,7 +2,7 @@
 
 import { CellSelection } from "@milkdown/kit/prose/tables";
 import { StrictMode, useState } from "react";
-import { describe, expect, it, vi, type Mock } from "vitest";
+import { assert, describe, expect, it, vi, type Mock } from "vitest";
 
 import { createActiveEditorCommandState, createEditorCommandState } from "@/test/factories/editor";
 import { EXTENDED_TABLE_MARKDOWN } from "@/test/fixtures/editorMarkdown";
@@ -457,10 +457,12 @@ describe("editor-context-popup", () => {
       await waitFor(() => expect(screen.getByRole("button", { name: "Row 2" })).toHaveFocus());
       await host.user.keyboard("{ArrowRight}{Enter}");
       expect(screen.getByRole("button", { name: "Column 2" })).toHaveFocus();
-      expect((mounted.view.state.selection as CellSelection).isColSelection()).toBe(true);
+      assert.instanceOf(mounted.view.state.selection, CellSelection);
+      expect(mounted.view.state.selection.isColSelection()).toBe(true);
       await host.user.keyboard("{ArrowLeft}{Enter}");
       expect(screen.getByRole("button", { name: "Row 2" })).toHaveFocus();
-      expect((mounted.view.state.selection as CellSelection).isRowSelection()).toBe(true);
+      assert.instanceOf(mounted.view.state.selection, CellSelection);
+      expect(mounted.view.state.selection.isRowSelection()).toBe(true);
       await host.user.keyboard("{Escape}");
       await waitFor(() => expect(mounted.view.dom).toHaveFocus());
     });

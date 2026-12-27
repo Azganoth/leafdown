@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { CellSelection } from "@milkdown/kit/prose/tables";
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 
 import type { ContextPopupRequest, ContextPopupSource } from "@/features/editor";
 import {
@@ -723,9 +723,11 @@ describe("context popup plugin", () => {
       });
 
       lastRequest().table!.selectAxis("row");
-      expect((mounted.view.state.selection as CellSelection).isRowSelection()).toBe(true);
+      assert.instanceOf(mounted.view.state.selection, CellSelection);
+      expect(mounted.view.state.selection.isRowSelection()).toBe(true);
       lastRequest().table!.selectAxis("column");
-      expect((mounted.view.state.selection as CellSelection).isColSelection()).toBe(true);
+      assert.instanceOf(mounted.view.state.selection, CellSelection);
+      expect(mounted.view.state.selection.isColSelection()).toBe(true);
       expect(getSelectedTableRect(mounted.view.state)).toMatchObject({ left: 1, right: 2 });
       expect(lastRequest().table).toMatchObject({
         axis: "column",

@@ -2,7 +2,7 @@
 
 import { AllSelection, NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 import { CellSelection } from "@milkdown/kit/prose/tables";
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 
 import { selectAll } from "@/features/editor/commands/editing/selection";
 import { TEXT_HTML_MIME_TYPE, TEXT_PLAIN_MIME_TYPE } from "@/lib/mime";
@@ -97,9 +97,8 @@ After
 
     runProgressiveSelectAll(mounted);
     expect(selectedBlockText(mounted)).toBe("First Second");
-    expect((mounted.view.state.selection as BlockSelection).$anchorBlock.nodeAfter?.type.name).toBe(
-      "blockquote",
-    );
+    assert.instanceOf(mounted.view.state.selection, BlockSelection);
+    expect(mounted.view.state.selection.$anchorBlock.nodeAfter?.type.name).toBe("blockquote");
   });
 
   it("moves, extends, and reverses the head through siblings without changing the anchor", async () => {
@@ -112,8 +111,9 @@ After
 
     runKeyDownHandlers(mounted.view, "ArrowUp", { shift: true });
     expect(selectedBlockText(mounted)).toBe("First Second");
-    expect((mounted.view.state.selection as BlockSelection).$anchorBlock.pos).toBeGreaterThan(
-      (mounted.view.state.selection as BlockSelection).$headBlock.pos,
+    assert.instanceOf(mounted.view.state.selection, BlockSelection);
+    expect(mounted.view.state.selection.$anchorBlock.pos).toBeGreaterThan(
+      mounted.view.state.selection.$headBlock.pos,
     );
 
     runKeyDownHandlers(mounted.view, "ArrowDown", { shift: true });

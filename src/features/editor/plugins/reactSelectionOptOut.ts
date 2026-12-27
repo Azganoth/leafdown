@@ -22,7 +22,9 @@ export const createLeafdownReactSelectionOptOutPlugin = () =>
               const value: unknown = Reflect.get(prototype, "contentEditable", dom);
               return value === "true" ? "inherit" : value;
             },
-            set: (value: string) => Reflect.set(prototype, "contentEditable", value, dom),
+            set: (value: string) => {
+              Reflect.set(prototype, "contentEditable", value, dom);
+            },
           });
 
           return {

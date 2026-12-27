@@ -1,4 +1,5 @@
 import type { BaseUIEvent } from "@base-ui/react/types";
+import type { LucideIcon } from "lucide-react";
 import {
   BanIcon,
   LinkIcon,
@@ -24,7 +25,6 @@ import {
   Trash2Icon,
   XIcon,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import {
   useEffect,
   useImperativeHandle,

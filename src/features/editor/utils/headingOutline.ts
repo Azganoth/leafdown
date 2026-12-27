@@ -89,10 +89,7 @@ export const getVisibleOutlineHeadings = (headings: OutlineHeading[], depth: Out
   return headings.filter((heading) => heading.level <= limit);
 };
 
-export const getShownHeadingPosition = (
-  visible: OutlineHeading[],
-  activePosition: number | null,
-) =>
+export const getShownHeadingPosition = (visible: OutlineHeading[], activePosition: number | null) =>
   activePosition === null
     ? null
     : (visible.findLast((heading) => heading.position <= activePosition)?.position ?? null);

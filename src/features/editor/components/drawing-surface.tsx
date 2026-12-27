@@ -46,8 +46,8 @@ import {
   type Item,
 } from "../utils/drawingGeometry";
 import { loadAsset } from "../utils/drawingRenderer";
-import { newObject, importRaster, validateMediaScene } from "../utils/drawingTools";
 import type { Tool } from "../utils/drawingTools";
+import { newObject, importRaster, validateMediaScene } from "../utils/drawingTools";
 import { EdgelessScene } from "../utils/edgelessScene";
 import type { DrawingDialogProps } from "./drawing-dialog";
 import {

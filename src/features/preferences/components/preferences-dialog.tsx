@@ -1,4 +1,5 @@
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
+import type { LucideIcon } from "lucide-react";
 import {
   FileTextIcon,
   PaletteIcon,
@@ -6,7 +7,6 @@ import {
   RotateCcwIcon,
   SlidersHorizontalIcon,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";

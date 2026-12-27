@@ -10,10 +10,12 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 - Read Leafdown and dependency licenses offline and find the source archive for your release from **About** on desktop or **Licenses** in a browser.
 - Jump from a Mermaid error to the affected line and column. Leafdown expands folded code and selects the problem text.
+- Right-click folder search results, recent items and bookmarks for actions specific to each row. Middle-click a search result to open its file in the background.
 
 ### Changed
 
 - Drawing notes use new syntax highlighting rules for DAX, GLSL and Tcl. Some advanced expressions may appear in plain text. Saved code and language labels stay the same.
+- Desktop controls and empty areas no longer show the browser menu. Text fields and selectable information keep their native editing and copying options.
 
 ### Fixed
 

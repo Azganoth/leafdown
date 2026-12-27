@@ -10,7 +10,12 @@ import {
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type Ref } from "react";
 
-import { ARTICLE_NAVIGATOR_ENTRY_ACTIONS, getCommandLabelId, useAppCommands } from "@/commands";
+import {
+  ARTICLE_NAVIGATOR_ENTRY_ACTIONS,
+  getCommandLabelId,
+  revealFileInSidebar,
+  useAppCommands,
+} from "@/commands";
 import { AboutDialog } from "@/components/layout/about-dialog";
 import { CommandMenubar } from "@/components/layout/command-menubar";
 import { CommandPalette } from "@/components/layout/command-palette";
@@ -41,6 +46,7 @@ import { DocumentTypographyPreview } from "@/features/editor";
 import {
   ArticleNavigator,
   ArticleNavigatorSkeleton,
+  getArticleAncestorDirectoryPaths,
   type ArticleNavigatorHandle,
 } from "@/features/folder-context";
 import { FolderSearchPanel, useFolderSearchStore } from "@/features/folder-search";
@@ -109,8 +115,8 @@ const handleOpenBackgroundArticle = (path: string) => {
   });
 };
 
-const handleActivateFolderSearchMatch = (match: Parameters<typeof openFolderSearchMatch>[0]) => {
-  void openFolderSearchMatch(match).catch((error) =>
+const handleActivateFolderSearchMatch = (...args: Parameters<typeof openFolderSearchMatch>) => {
+  void openFolderSearchMatch(...args).catch((error) =>
     handleUnexpectedError(error, "openFolderSearchMatch"),
   );
 };
@@ -288,7 +294,21 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
                           folderSelector={<NamedFolderSelector />}
                           folderName={folderContext.tree.name}
                           folderPath={folderContext.path}
-                          onActivateMatch={handleActivateFolderSearchMatch}
+                          actions={{
+                            openFile: handleKeepArticle,
+                            openBackground: handleOpenBackgroundArticle,
+                            openMatch: handleActivateFolderSearchMatch,
+                            reveal: (path) => {
+                              const ancestors = getArticleAncestorDirectoryPaths(
+                                folderContext.tree,
+                                path,
+                              );
+                              return ancestors && (() => revealFileInSidebar(path, ancestors));
+                            },
+                            openLocation: ARTICLE_NAVIGATOR_ENTRY_ACTIONS.revealEntry,
+                            copyPath: ARTICLE_NAVIGATOR_ENTRY_ACTIONS.copyPath,
+                            copyMatch: ARTICLE_NAVIGATOR_ENTRY_ACTIONS.copyText,
+                          }}
                           onApply={handleApplyFolderReplacement}
                           onCancel={cancelFolderSearch}
                           onClose={closeFolderSearch}

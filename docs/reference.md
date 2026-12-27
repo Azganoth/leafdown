@@ -387,6 +387,21 @@ With focus in the tree, **Duplicate** (`Mod+D`) copies the selection or focused 
 
 The **Sort articles by** submenu selects Name, Modified date, or Type. **Show all files** reflects the current setting with a checkmark.
 
+### Search, Welcome and Bookmark Context Menus
+
+Right-click the row or press `Shift+F10` or `Menu` while it has focus. A separator divides adjacent groups.
+
+| Target | First group | Second group | Third group |
+| --- | --- | --- | --- |
+| Search file heading | Open in new tab, Open in background tab | Reveal in sidebar, Open file location | Copy path, Copy relative path |
+| Search match | Open match, Open match in new tab | Copy match | Copy path, Copy relative path |
+| Recent file on Welcome | Open | Open file location, Copy path | Remove from recent files |
+| Recent folder on Welcome | Open | Open folder location, Copy path | Remove from recent folders |
+| Bookmark on Welcome, in the picker or in the dialog | Edit, Remove bookmark | Open in new window |  |
+| Current unbookmarked folder in the picker or dialog | Bookmark folder |  |  |
+
+**Reveal in sidebar** appears when the file is in the current tree. **Copy relative path** uses the searched folder as its base. Unavailable matches disable both opening actions and **Copy match**.
+
 ### Document Tab Context Menus
 
 Right-click a tab or press `Shift+F10` or `Menu` on the focused tab. Actions apply to that tab. The menu shows an application shortcut only when it applies to the target.

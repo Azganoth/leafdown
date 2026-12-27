@@ -7,7 +7,7 @@ Browse notes without losing your place, keep the documents you need, and search 
 - **Open one document:** **File > Open...** (`Mod+O`) accepts `.md`, `.markdown`, `.mdown`, and `.mkd`. With no folder open, its parent becomes the navigator's folder.
 - **Browse a folder:** **File > Open folder...** (`Mod+Shift+O`) scans for Markdown articles. It opens a matching root-level index file, such as `readme` or `index`, if present. Ignored directories are skipped.
 - **Start a note:** **File > New** (`Mod+N`) creates an untitled tab. No file is written until you save.
-- **Revisit a path:** Choose it on the welcome screen or under **File > Open recent**. Recent lists are recorded when **Record recent files and folders** is on. Removing an entry or clearing the lists does not delete files.
+- **Revisit a path:** Choose it on the welcome screen or under **File > Open recent**. Recent lists are recorded when **Record recent files and folders** is on. Right-click a recent file or folder on Welcome to open its location, copy its path or remove it from history. The remove button on the row does the same. Your files stay in place.
 
 On Windows, Leafdown is available in File Explorer's **Open with** menu and **Settings > Apps > Default apps** after installation. Installing does not change your default app. Opening an associated file starts Leafdown or brings it forward; starting Leafdown again without a path opens a new window.
 
@@ -27,7 +27,7 @@ To add a shortcut anywhere on your computer, choose **Add bookmark…**, then **
 
 Choose a file bookmark to open a regular tab in your current folder. From welcome, Leafdown opens the file’s parent folder. If a window already has that tab, Leafdown brings it forward. If a parked session has it, Leafdown restores the session and selects the tab, including unsaved edits. This also applies to **Open in new window**. Bookmarking a file alone does not keep its drafts.
 
-File bookmarks follow renames in Leafdown, including changes to a parent folder. If Leafdown cannot open a file, the shortcut stays in the list. Right-click a row (or press `Shift+F10`) for **Edit**, **Remove**, and, below the separator, **Open in new window**. Editing a bookmark's destination changes only the shortcut; it never moves documents or changes the folder already open.
+File bookmarks follow renames in Leafdown, including changes to a parent folder. If Leafdown cannot open a file, the shortcut stays in the list. Right-click a bookmark on Welcome, in the picker or in the Bookmarks dialog for **Edit**, **Remove bookmark** and **Open in new window**. You can also focus the row and press `Shift+F10` or `Menu`. Editing a bookmark's destination changes only the shortcut; it never moves documents or changes the folder already open.
 
 Choose a folder bookmark to open its session with its own tabs and drafts, including untitled notes and documents outside the root. Switching preserves the current retained session first; a failure leaves that work open. Restoring starts a fresh undo history. Entering from an unnamed session asks about its unsaved changes before replacing its tabs. A session already open elsewhere brings its window forward.
 
@@ -168,6 +168,10 @@ Choose **Copy as > Wiki link** for compatible Markdown files when the active doc
 2. Type your query. **Match case** and **Whole word** narrow matches. Search covers the folder's Markdown articles and includes open documents' unsaved edits.
 3. Choose a result to open its file and highlight the match. The arrow keys move between result rows; `Enter` opens a match.
 4. Press `Escape` to return to the navigator and document, with the match selected.
+
+Right-click a file heading to open it in a regular tab, reveal it in the sidebar or open its location. Middle-click a heading or match to open the file in the background while you keep browsing results.
+
+Right-click a match and choose **Open match in new tab** to keep the highlighted result in a regular tab. **Copy match** copies just the matching text. Both headings and matches let you copy the full path or the path relative to the searched folder. For keyboard access, press `Shift+F10` or `Menu` on the row. Press `Escape` to dismiss the menu and return to that row.
 
 Files too large to search or not valid UTF-8 or UTF-16 are skipped and listed. To search only the active note, use **Edit > Find and replace > Find...** (`Mod+F`).
 

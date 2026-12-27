@@ -1,3 +1,4 @@
+import type { BaseUIEvent } from "@base-ui/react/types";
 import {
   CaseSensitiveIcon,
   ChevronRightIcon,
@@ -19,12 +20,14 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type Ref,
+  type SyntheticEvent,
 } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Toggle } from "@/components/ui/toggle";
 import {
   createTooltipHandle,
@@ -41,6 +44,7 @@ import {
   type VirtualItem,
   type VirtualListHandle,
 } from "@/components/ui/virtual-list";
+import { handleRowContextMenuKey } from "@/lib/contextMenu";
 import { useLocalization, type Localization } from "@/lib/i18n";
 import { isPrimaryModifierEvent } from "@/lib/input";
 import { getRelativePath } from "@/lib/path";
@@ -52,7 +56,7 @@ import {
   hasCompleteReplacementPlan,
   type FolderSearchResults,
 } from "../services/folderSearchEngine";
-import { useFolderSearchStore, type FolderSearchMatchKey } from "../stores/folderSearch";
+import { useFolderSearchStore } from "../stores/folderSearch";
 import {
   getFolderSearchRows,
   getFolderSearchTraversalAction,
@@ -64,7 +68,9 @@ import {
 import { NoResultsArt } from "./folder-search-art";
 import { FolderSearchDisclosure, FolderSearchField } from "./folder-search-controls";
 import { FolderSearchFilters } from "./folder-search-filters";
+import { FolderSearchMenu, type FolderSearchActions } from "./folder-search-menu";
 
+const MIDDLE_MOUSE_BUTTON = 1;
 const ROW_HEIGHT = 28;
 const SKIPPED_FILES_SHOWN = 100;
 
@@ -72,7 +78,7 @@ export interface FolderSearchPanelProps {
   folderSelector?: ReactNode;
   folderName: string;
   folderPath: string;
-  onActivateMatch: (match: FolderSearchMatchKey) => void;
+  actions: FolderSearchActions;
   onApply: () => void;
   onCancel: () => void;
   onClose: () => void;
@@ -86,7 +92,7 @@ export function FolderSearchPanel({
   folderSelector,
   folderName,
   folderPath,
-  onActivateMatch,
+  actions,
   onApply,
   onCancel,
   onClose,
@@ -371,11 +377,7 @@ export function FolderSearchPanel({
         )}
 
         {results && results.files.length > 0 && (
-          <FolderSearchResultRows
-            onActivateMatch={onActivateMatch}
-            ref={resultRowsRef}
-            results={results}
-          />
+          <FolderSearchResultRows actions={actions} ref={resultRowsRef} results={results} />
         )}
       </CardContent>
     </Card>
@@ -674,12 +676,12 @@ interface FolderSearchResultRowsHandle {
 }
 
 interface FolderSearchResultRowsProps {
-  onActivateMatch: (match: FolderSearchMatchKey) => void;
+  actions: FolderSearchActions;
   ref?: Ref<FolderSearchResultRowsHandle>;
   results: FolderSearchResults;
 }
 
-function FolderSearchResultRows({ onActivateMatch, ref, results }: FolderSearchResultRowsProps) {
+function FolderSearchResultRows({ actions, ref, results }: FolderSearchResultRowsProps) {
   const { t } = useLocalization();
   const collapsedPaths = useFolderSearchStore((state) => state.collapsedPaths);
   const unavailableMatches = useFolderSearchStore((state) => state.unavailableMatches);
@@ -687,6 +689,8 @@ function FolderSearchResultRows({ onActivateMatch, ref, results }: FolderSearchR
   const toggleFileCollapsed = useFolderSearchStore((state) => state.toggleFileCollapsed);
   const virtualListRef = useRef<VirtualListHandle>(null);
   const rowElementsRef = useRef(new Map<string, HTMLLIElement>());
+  const menuTrigger = useRef<FolderSearchRow | null>(null);
+  const [menuTarget, setMenuTarget] = useState<FolderSearchRow | null>(null);
   const hasRowFocusRef = useRef(false);
   const [rowTooltip] = useState(() => createTooltipHandle<string>());
   // The index keeps the tab stop near where it was when results replace the focused row.
@@ -703,6 +707,18 @@ function FolderSearchResultRows({ onActivateMatch, ref, results }: FolderSearchR
   const keyedIndex = focus.key === null ? -1 : rows.findIndex((row) => row.key === focus.key);
   const focusedIndex = keyedIndex === -1 ? Math.min(focus.index, rows.length - 1) : keyedIndex;
   const focusedKey = rows[focusedIndex]?.key;
+
+  const menuIndex = menuTarget ? rows.findIndex((row) => row.key === menuTarget.key) : -1;
+  const menuRow = rows[menuIndex];
+  const menuFile = menuRow?.kind === "match" ? rows[menuRow.parentIndex] : menuRow;
+  const prepareMenu = (event: BaseUIEvent<SyntheticEvent>) => {
+    const element =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-search-index]")
+        : null;
+    menuTrigger.current = element ? rows[Number(element.dataset.searchIndex)] : null;
+    if (!menuTrigger.current) event.preventBaseUIHandler();
+  };
 
   // A requested row may sit outside the rendered window, so it is pinned first and focused once
   // that render commits.
@@ -744,7 +760,7 @@ function FolderSearchResultRows({ onActivateMatch, ref, results }: FolderSearchR
     const row = rows[index];
 
     if (row?.kind === "match" && !row.unavailable) {
-      onActivateMatch({ path: row.path, ordinal: row.match.ordinal });
+      actions.openMatch({ path: row.path, ordinal: row.match.ordinal });
     }
   };
 
@@ -776,51 +792,86 @@ function FolderSearchResultRows({ onActivateMatch, ref, results }: FolderSearchR
       estimateHeight={ROW_HEIGHT}
       getItemKey={(row) => row.key}
       items={rows}
-      pinnedIndexes={[focusedIndex]}
+      pinnedIndexes={menuIndex < 0 ? [focusedIndex] : [focusedIndex, menuIndex]}
       virtualListRef={virtualListRef}
     >
-      <VirtualListContent
-        aria-label={t("folderSearch.results")}
-        className="mx-1"
-        onBlur={() => {
-          hasRowFocusRef.current = false;
-        }}
-        onKeyDown={handleKeyDown}
-        role="tree"
+      <ContextMenu
+        open={
+          !!menuRow &&
+          (menuRow.kind === "file" ||
+            (menuTarget?.kind === "match" && menuRow.match === menuTarget.match))
+        }
+        onOpenChange={(open) => setMenuTarget(open ? menuTrigger.current : null)}
       >
-        <VirtualListItems<FolderSearchRow>>
-          {(row, virtualRow, index) => (
-            <FolderSearchTreeItem
-              isTabStop={index === focusedIndex}
-              key={row.key}
-              onActivate={() => {
-                focusRow(index);
+        <ContextMenuTrigger
+          onContextMenu={prepareMenu}
+          onTouchStart={prepareMenu}
+          render={
+            <VirtualListContent
+              aria-label={t("folderSearch.results")}
+              className="mx-1"
+              onBlur={() => {
+                hasRowFocusRef.current = false;
+              }}
+              onKeyDown={handleKeyDown}
+              role="tree"
+            />
+          }
+        >
+          <VirtualListItems<FolderSearchRow>>
+            {(row, virtualRow, index) => (
+              <FolderSearchTreeItem
+                index={index}
+                onOpenBackground={() => actions.openBackground(row.path)}
+                isTabStop={index === focusedIndex}
+                key={row.key}
+                onActivate={() => {
+                  focusRow(index);
 
-                if (row.kind === "file") {
-                  toggleFileCollapsed(row.path);
-                } else {
-                  activateRow(index);
-                }
-              }}
-              onFocus={() => {
-                hasRowFocusRef.current = true;
-                setFocus((current) => ({ ...current, index, key: row.key }));
-              }}
-              registerElement={(element) => {
-                if (element) {
-                  rowElementsRef.current.set(row.key, element);
-                } else {
-                  rowElementsRef.current.delete(row.key);
-                }
-              }}
-              replacement={results.replacement}
-              row={row}
-              tooltip={rowTooltip}
-              virtualRow={virtualRow}
+                  if (row.kind === "file") {
+                    toggleFileCollapsed(row.path);
+                  } else {
+                    activateRow(index);
+                  }
+                }}
+                onFocus={() => {
+                  hasRowFocusRef.current = true;
+                  setFocus((current) => ({ ...current, index, key: row.key }));
+                }}
+                registerElement={(element) => {
+                  if (element) {
+                    rowElementsRef.current.set(row.key, element);
+                  } else {
+                    rowElementsRef.current.delete(row.key);
+                  }
+                }}
+                replacement={results.replacement}
+                row={row}
+                tooltip={rowTooltip}
+                virtualRow={virtualRow}
+              />
+            )}
+          </VirtualListItems>
+        </ContextMenuTrigger>
+        <ContextMenuContent
+          finalFocus={() => {
+            const key = menuTrigger.current?.key;
+            return (
+              (key && rowElementsRef.current.get(key)) ||
+              (focusedKey && rowElementsRef.current.get(focusedKey)) ||
+              false
+            );
+          }}
+        >
+          {menuRow && menuFile?.kind === "file" && (
+            <FolderSearchMenu
+              actions={actions}
+              row={menuRow}
+              relativePath={menuFile.relativePath}
             />
           )}
-        </VirtualListItems>
-      </VirtualListContent>
+        </ContextMenuContent>
+      </ContextMenu>
       <Tooltip handle={rowTooltip}>
         {({ payload }) => (
           <TooltipContent className="wrap-anywhere whitespace-pre-wrap" side="right">
@@ -833,6 +884,8 @@ function FolderSearchResultRows({ onActivateMatch, ref, results }: FolderSearchR
 }
 
 interface FolderSearchTreeItemProps {
+  index: number;
+  onOpenBackground: () => void;
   isTabStop: boolean;
   onActivate: () => void;
   onFocus: () => void;
@@ -844,6 +897,8 @@ interface FolderSearchTreeItemProps {
 }
 
 function FolderSearchTreeItem({
+  index,
+  onOpenBackground,
   isTabStop,
   onActivate,
   onFocus,
@@ -901,6 +956,16 @@ function FolderSearchTreeItem({
             "aria-disabled:text-muted-foreground aria-disabled:line-through aria-disabled:opacity-70",
           )}
           data-testid={isFile ? "folder-search-file" : "folder-search-match"}
+          data-search-index={index}
+          onKeyDown={handleRowContextMenuKey}
+          onMouseDown={(event) => {
+            if (event.button === MIDDLE_MOUSE_BUTTON) event.preventDefault();
+          }}
+          onAuxClick={(event) => {
+            if (event.button !== MIDDLE_MOUSE_BUTTON) return;
+            event.preventDefault();
+            if (isFile || !row.unavailable) onOpenBackground();
+          }}
           onClick={onActivate}
           onFocus={onFocus}
           ref={registerElement}

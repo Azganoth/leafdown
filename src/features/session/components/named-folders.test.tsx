@@ -99,11 +99,65 @@ describe("named folder controls", () => {
     expect(activateNamedFolder).toHaveBeenCalledWith(folder.id);
   });
 
+  it.each(["welcome", "picker", "dialog"])(
+    "shares bookmark actions and returns focus on %s",
+    async (surface) => {
+      useNamedFoldersStore.setState({ folders: [folder], dialogOpen: surface === "dialog" });
+      const { user } = renderWithUser(
+        surface === "welcome" ? (
+          <NamedFoldersList />
+        ) : surface === "picker" ? (
+          <NamedFolderSelector />
+        ) : (
+          <NamedFoldersDialog />
+        ),
+      );
+      if (surface === "picker") await user.click(screen.getByRole("button", { name: "Bookmarks" }));
+      const row = screen.getByRole("button", { name: folder.name });
+      if (surface === "welcome") row.focus();
+      else {
+        await user.click(screen.getByRole("textbox", { name: "Search bookmarks…" }));
+        await user.keyboard("{ArrowDown}");
+      }
+      expect(row).toHaveFocus();
+      await user.keyboard("{Shift>}{F10}{/Shift}");
+      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+        "Edit",
+        "Remove bookmark",
+        "Open in new window",
+      ]);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(row).toHaveFocus());
+      expect(activateNamedFolder).not.toHaveBeenCalled();
+      await user.keyboard("{ContextMenu}");
+      await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+      expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(folder.name);
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(row).toHaveFocus());
+      await user.pointer({ target: row, keys: "[MouseRight]" });
+      await user.click(screen.getByRole("menuitem", { name: "Open in new window" }));
+      expect(activateNamedFolder).toHaveBeenCalledExactlyOnceWith(folder.id, true);
+      await waitFor(() => expect(row).toHaveFocus());
+      await user.keyboard("{ContextMenu}");
+      await user.click(screen.getByRole("menuitem", { name: "Remove bookmark" }));
+      expect(removeNamedFolder).toHaveBeenCalledExactlyOnceWith(folder);
+    },
+  );
+
   it("remembers the current folder directly from its row", async () => {
     setDefaultSession({ folderContext: createFolderContext({ path: "C:/Notes" }) });
     useNamedFoldersStore.setState({ dialogOpen: true });
     const { user } = renderWithUser(<NamedFoldersDialog />);
     expect(screen.getByRole("button", { name: "Notes" })).toHaveAttribute("aria-current", "true");
+    await user.pointer({
+      target: screen.getByRole("button", { name: "Notes" }),
+      keys: "[MouseRight]",
+    });
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Bookmark folder",
+    ]);
+    expect(within(screen.getByRole("menu")).queryByRole("separator")).toBeNull();
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Bookmark folder" }));
     expect(keepNamedFolder).toHaveBeenCalledWith("Notes");
   });
@@ -270,7 +324,7 @@ describe("named folder controls", () => {
     });
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Edit",
-      "Remove",
+      "Remove bookmark",
       "Open in new window",
     ]);
     const menu = screen.getByRole("menu");

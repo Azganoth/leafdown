@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { dispatchMouseEvent } from "@/test/utils/events";
 import { act, renderWithUser, screen, waitFor, within } from "@/test/utils/react";
 import { hoverAndQueryTooltip, hoverTooltip, setCutShort } from "@/test/utils/tooltip";
 
@@ -53,7 +54,15 @@ const createResults = (overrides: Partial<FolderSearchResults> = {}): FolderSear
 
 const renderPanel = (results: FolderSearchResults | null = createResults()) => {
   const handlers = {
-    onActivateMatch: vi.fn(),
+    actions: {
+      openMatch: vi.fn(),
+      openFile: vi.fn(),
+      openBackground: vi.fn(),
+      copyPath: vi.fn(),
+      copyMatch: vi.fn(),
+      openLocation: vi.fn(),
+      reveal: vi.fn(() => vi.fn()),
+    },
     onApply: vi.fn(),
     onCancel: vi.fn(),
     onClose: vi.fn(),
@@ -67,7 +76,7 @@ const renderPanel = (results: FolderSearchResults | null = createResults()) => {
     <FolderSearchPanel folderName="Notes" folderPath={FOLDER} {...handlers} />,
   );
 
-  return { ...rendered, ...handlers };
+  return { ...rendered, ...handlers, onActivateMatch: handlers.actions.openMatch };
 };
 
 const getQuery = () => screen.getByRole("textbox", { name: "Search in folder" });
@@ -75,6 +84,130 @@ const getRows = () =>
   within(screen.getByRole("tree", { name: "Search results" })).getAllByRole("treeitem");
 
 describe("folder search panel", () => {
+  it("targets a heading without toggling it and returns focus after keyboard dismissal", async () => {
+    const { user, actions, onClose } = renderPanel();
+    const [file] = getRows();
+    const path = FOLDER + "\\docs\\notes.md";
+    await user.pointer({ target: within(file).getByText("notes.md"), keys: "[MouseRight]" });
+    expect(file).toHaveAttribute("aria-expanded", "true");
+    const menu = screen.getByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("group")
+        .map((group) =>
+          within(group)
+            .getAllByRole("menuitem")
+            .map((item) => item.textContent),
+        ),
+    ).toEqual([
+      ["Open in new tab", "Open in background tab"],
+      ["Reveal in sidebar", "Open file location"],
+      ["Copy path", "Copy relative path"],
+    ]);
+    expect(within(menu).getAllByRole("separator")).toHaveLength(2);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(file).toHaveFocus());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(actions.openFile).not.toHaveBeenCalled();
+    for (const [name, action, value] of [
+      ["Open in new tab", actions.openFile, path],
+      ["Open in background tab", actions.openBackground, path],
+      ["Open file location", actions.openLocation, path],
+      ["Copy path", actions.copyPath, path],
+      ["Copy relative path", actions.copyPath, "docs\\notes.md"],
+    ] as const) {
+      await user.keyboard("{Shift>}{F10}{/Shift}");
+      await user.click(screen.getByRole("menuitem", { name }));
+      expect(action).toHaveBeenLastCalledWith(value);
+      await waitFor(() => expect(file).toHaveFocus());
+    }
+    const reveal = vi.fn();
+    actions.reveal.mockReturnValue(reveal);
+    await user.keyboard("{ContextMenu}");
+    await user.click(screen.getByRole("menuitem", { name: "Reveal in sidebar" }));
+    expect(actions.reveal).toHaveBeenCalledWith(path);
+    expect(reveal).toHaveBeenCalledOnce();
+  });
+
+  it("targets the indicated match and copies its exact casing without context", async () => {
+    const { user, actions } = renderPanel();
+    const row = getRows()[4];
+    const path = FOLDER + "\\guide.md";
+    await user.pointer({ target: within(row).getByText("Leaf"), keys: "[MouseRight]" });
+    const menu = screen.getByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("group")
+        .map((group) =>
+          within(group)
+            .getAllByRole("menuitem")
+            .map((item) => item.textContent),
+        ),
+    ).toEqual([
+      ["Open match", "Open match in new tab"],
+      ["Copy match"],
+      ["Copy path", "Copy relative path"],
+    ]);
+    expect(within(menu).getAllByRole("separator")).toHaveLength(2);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(row).toHaveFocus());
+    expect(actions.openMatch).not.toHaveBeenCalled();
+    await user.keyboard("{ContextMenu}");
+    await user.click(screen.getByRole("menuitem", { name: "Copy match" }));
+    expect(actions.copyMatch).toHaveBeenCalledWith("Leaf");
+    await waitFor(() => expect(row).toHaveFocus());
+    await user.keyboard("{ContextMenu}");
+    await user.click(screen.getByRole("menuitem", { name: "Copy relative path" }));
+    expect(actions.copyPath).toHaveBeenCalledWith("guide.md");
+    await waitFor(() => expect(row).toHaveFocus());
+    await user.keyboard("{ContextMenu}{ArrowDown}{Enter}");
+    expect(actions.openMatch).toHaveBeenCalledWith({ path, ordinal: 0 });
+    await user.pointer({ target: getRows()[2], keys: "[MouseRight]" });
+    await user.click(screen.getByRole("menuitem", { name: "Open match in new tab" }));
+    expect(actions.openMatch).toHaveBeenCalledWith(
+      { path: FOLDER + "\\docs\\notes.md", ordinal: 1 },
+      "regular",
+    );
+  });
+
+  it("retires the menu if a refreshed result reuses the same match number", async () => {
+    const { user, actions } = renderPanel();
+    await user.pointer({ target: getRows()[1], keys: "[MouseRight]" });
+    expect(screen.getByRole("menu")).toBeVisible();
+    const results = createResults();
+    results.files[0].matches[0].context.before = "Different ";
+    act(() => useFolderSearchStore.getState().setResults(results));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(actions.openMatch).not.toHaveBeenCalled();
+  });
+
+  it("middle-clicks either row without moving focus or the chosen match, skipping unavailable matches", async () => {
+    const { user, actions } = renderPanel();
+    const chosen = { path: FOLDER + "\\guide.md", ordinal: 0 };
+    act(() => useFolderSearchStore.getState().setChosenMatch(chosen));
+    await user.click(getQuery());
+    const rows = getRows();
+    for (const row of [rows[0], rows[2]]) {
+      expect(dispatchMouseEvent(row, "mousedown", { button: 1 }).defaultPrevented).toBe(true);
+      dispatchMouseEvent(row, "auxclick", { button: 1 });
+      expect(actions.openBackground).toHaveBeenLastCalledWith(FOLDER + "\\docs\\notes.md");
+      expect(getQuery()).toHaveFocus();
+      expect(rows[4]).toHaveAttribute("aria-selected", "true");
+    }
+    act(() =>
+      useFolderSearchStore
+        .getState()
+        .markMatchUnavailable({ path: FOLDER + "\\docs\\notes.md", ordinal: 1 }),
+    );
+    dispatchMouseEvent(rows[2], "auxclick", { button: 1 });
+    expect(actions.openBackground).toHaveBeenCalledTimes(2);
+    await user.pointer({ target: rows[2], keys: "[MouseRight]" });
+    for (const name of ["Open match", "Open match in new tab", "Copy match"]) {
+      expect(screen.getByRole("menuitem", { name })).toHaveAttribute("aria-disabled", "true");
+    }
+    expect(actions.openMatch).not.toHaveBeenCalled();
+  });
+
   it("expands file filters inline and restores focus without clearing the scope", async () => {
     const { onClose, user } = renderPanel();
     const options = within(screen.getByRole("group", { name: "Find options" }));

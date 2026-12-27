@@ -3,7 +3,7 @@ import { Key } from "webdriverio";
 
 import { waitForDiagnosticRecord } from "../support/diagnostics.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { getSaveMenuItem, openMenu, openRecentPath } from "../support/ui.js";
+import { dispatchContextMenu, getSaveMenuItem, openMenu, openRecentPath } from "../support/ui.js";
 
 describe("desktop Help pages", () => {
   it("reads bundled pages in a narrow window and restores focus", async () => {
@@ -61,6 +61,16 @@ describe("desktop Help pages", () => {
     expect(layout.dialogBottom).toBeLessThanOrEqual(layout.windowHeight);
     expect(layout.viewportHeight).toBeGreaterThan(0);
     expect(layout.contentHeight).toBeGreaterThan(layout.viewportHeight);
+    const paragraph = $("[role='dialog'] article p");
+    const selected = await paragraph.execute((element) => {
+      const selection = document.getSelection();
+      selection?.selectAllChildren(element);
+      return selection?.toString();
+    });
+    expect(selected).toBeTruthy();
+    expect(await dispatchContextMenu(await paragraph.getElement())).toBe(false);
+    expect(await browser.execute(() => document.getSelection()?.toString())).toBe(selected);
+    await browser.execute(() => document.getSelection()?.removeAllRanges());
     const scrolling = await browser.execute(() => {
       const viewport = document
         .querySelector("[role='dialog'] article")

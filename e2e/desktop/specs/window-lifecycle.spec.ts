@@ -2,7 +2,7 @@ import { $, $$, browser, expect } from "@wdio/globals";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { getDiagnosticsSummary, readRunDiagnostics } from "../support/diagnostics.js";
-import { titledDialog } from "../support/ui.js";
+import { dispatchContextMenu, titledDialog } from "../support/ui.js";
 
 const WINDOW_CONTROL_LABELS = ["Minimize window", "Maximize window", "Close window"];
 // `TITLEBAR_BUTTON_WIDTH` in src-tauri/src/lib.rs.
@@ -53,6 +53,7 @@ describe("desktop window lifecycle", () => {
 
     for (const control of controls) {
       await expect(control).toHaveAttribute("tabindex", "-1");
+      expect(await dispatchContextMenu(control)).toBe(true);
     }
 
     // The native snap region is placed from these sizes, so a control that shrank with the window
@@ -64,6 +65,8 @@ describe("desktop window lifecycle", () => {
     );
     expect(controlWidths).toEqual(WINDOW_CONTROL_LABELS.map(() => WINDOW_CONTROL_WIDTH));
 
+    expect(await dispatchContextMenu(await $("aria/New document").getElement())).toBe(true);
+    expect(await dispatchContextMenu(await $("#leafdown-titlebar").getElement())).toBe(true);
     await $("aria/New document").click();
     const editor = $('[data-testid=active-document-host] [contenteditable="true"]');
     await expect(editor).toBeDisplayed();
@@ -76,6 +79,11 @@ describe("desktop window lifecycle", () => {
     ).toBeLessThanOrEqual(1);
     await editor.addValue(" Unsaved before exit");
     await expect(editor).toHaveText(expect.stringContaining("Unsaved before exit"));
+
+    expect(await dispatchContextMenu(await editor.getElement())).toBe(true);
+    await expect($('[data-testid="editor-context-popup"]')).toBeDisplayed();
+    await browser.keys("Escape");
+    await expect($('[data-testid="editor-context-popup"]')).not.toExist();
 
     const closeControl = $("aria/Close window");
     await closeControl.click();

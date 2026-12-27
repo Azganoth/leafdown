@@ -7,7 +7,7 @@ export const dispatchContextMenu = (element: WebdriverIO.Element, offsetFromBott
   element.execute((target, bottomOffset) => {
     const { bottom, height, left, width } = target.getBoundingClientRect();
 
-    target.dispatchEvent(
+    return !target.dispatchEvent(
       new MouseEvent("contextmenu", {
         bubbles: true,
         button: 2,

@@ -399,7 +399,10 @@ const reportMatchGone = (match: FolderSearchMatchKey) => {
  * Opens the file holding a match through the normal open workflow, then selects the match itself.
  * A file that changed is searched again; a match it no longer holds is marked rather than chosen.
  */
-export const openFolderSearchMatch = async (match: FolderSearchMatchKey) => {
+export const openFolderSearchMatch = async (
+  match: FolderSearchMatchKey,
+  mode: "preview" | "regular" = "preview",
+) => {
   const { results } = useFolderSearchStore.getState();
   const file = results?.files.find((candidate) => isSamePath(candidate.path, match.path));
   const found = file?.matches.find((candidate) => candidate.ordinal === match.ordinal);
@@ -414,6 +417,7 @@ export const openFolderSearchMatch = async (match: FolderSearchMatchKey) => {
 
   if (openTab) {
     useSessionStore.getState().activateTab(openTab.id);
+    if (mode === "regular") useSessionStore.getState().keepTab(openTab.id);
   } else {
     if (file.version.source === "disk") {
       const state = await inspectMarkdownDocument({
@@ -433,7 +437,10 @@ export const openFolderSearchMatch = async (match: FolderSearchMatchKey) => {
     }
 
     try {
-      if (!(await openMarkdownFileAtPath(file.path, { preview: true })) || !isCurrent()) {
+      if (
+        !(await openMarkdownFileAtPath(file.path, { preview: mode === "preview" })) ||
+        !isCurrent()
+      ) {
         return;
       }
     } catch (error) {

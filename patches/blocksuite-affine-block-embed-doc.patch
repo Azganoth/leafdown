@@ -1,0 +1,83 @@
+diff --git a/src/embed-linked-doc-block/embed-linked-doc-block.ts b/src/embed-linked-doc-block/embed-linked-doc-block.ts
+--- a/src/embed-linked-doc-block/embed-linked-doc-block.ts
++++ b/src/embed-linked-doc-block/embed-linked-doc-block.ts
+@@ -239,8 +239,12 @@
+     );
+   });
+
++  private get leafdownToolNames() {
++    return Reflect.get(this.store, 'leafdownToolNames') as Record<string, string>;
++  }
++
+   get docTitle() {
+-    return this.model.props.title || this.linkedDoc?.meta?.title || 'Untitled';
++    return this.model.props.title || this.linkedDoc?.meta?.title || this.leafdownToolNames.untitled;
+   }
+
+   get editorMode() {
+@@ -352,18 +356,18 @@
+       : isLoading
+         ? LoadingIcon()
+         : this.icon$.value;
+-    const title = isLoading ? 'Loading...' : this.title$;
++    const title = isLoading ? this.leafdownToolNames.cardLoading : this.title$;
+     const description = this.model.props.description$;
+
+     const showDefaultNoteContent = isError || isLoading || isDeleted || isEmpty;
+     const defaultNoteContent = isError
+-      ? 'This linked doc failed to load.'
++      ? this.leafdownToolNames.cardFailed
+       : isLoading
+         ? ''
+         : isDeleted
+-          ? 'This linked doc is deleted.'
++          ? this.leafdownToolNames.cardDeleted
+           : isEmpty
+-            ? 'Preview of the doc will be displayed here.'
++            ? this.leafdownToolNames.cardEmpty
+             : '';
+
+     const dateText =
+@@ -432,13 +436,13 @@
+                       class="affine-embed-linked-doc-card-content-reload-button"
+                       @click=${this.refreshData}
+                     >
+-                      ${ResetIcon()} <span>Reload</span>
++                      ${ResetIcon()} <span>${this.leafdownToolNames.reload}</span>
+                     </div>
+                   </div>
+                 `
+               : html`
+                   <div class="affine-embed-linked-doc-content-date">
+-                    <span>Updated</span>
++                    <span>${this.leafdownToolNames.updated}</span>
+
+                     <span>${dateText}</span>
+                   </div>
+diff --git a/src/embed-linked-doc-block/configs/toolbar.ts b/src/embed-linked-doc-block/configs/toolbar.ts
+--- a/src/embed-linked-doc-block/configs/toolbar.ts
++++ b/src/embed-linked-doc-block/configs/toolbar.ts
+@@ -1,5 +1,5 @@
+ import { toast } from '@blocksuite/affine-components/toast';
+-import { EditorChevronDown } from '@blocksuite/affine-components/toolbar';
++import { EditorChevronDown, leafdownLabel } from '@blocksuite/affine-components/toolbar';
+ import {
+   type EmbedCardStyle,
+   EmbedLinkedDocModel,
+@@ -79,7 +79,7 @@
+
+     const originalTitle =
+       ctx.std.get(DocDisplayMetaProvider).title(model.props.pageId).value ||
+-      'Untitled';
++      leafdownLabel(block, 'Untitled');
+     const open = (event: MouseEvent) => block.open({ event });
+
+     return html`<affine-linked-doc-title
+@@ -127,6 +127,7 @@
+       const shouldOpenInActiveView = openMode === 'open-in-active-view';
+       return {
+         ...action,
++        label: leafdownLabel(block, action.label),
+         disabled: shouldOpenInActiveView
+           ? block.model.props.pageId === ctx.store.id
+           : false,

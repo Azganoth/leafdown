@@ -1,3 +1,10 @@
+import { DefaultTool } from "@blocksuite/affine/blocks/surface";
+import { ViewExtensionManager } from "@blocksuite/affine/ext-loader";
+import { getInternalViewExtensions } from "@blocksuite/affine/extensions/view";
+import { ConnectorPathGenerator } from "@blocksuite/affine/gfx/connector";
+import { mindMapSeniorTool } from "@blocksuite/affine/gfx/mindmap";
+import { templateSeniorTool } from "@blocksuite/affine/gfx/template";
+import { Bound } from "@blocksuite/affine/global/gfx";
 import {
   BrushElementModel,
   ShapeElementModel,
@@ -10,25 +17,34 @@ import {
   ShapeType,
   ShapeStyle,
   FontFamily,
-  LineColor,
+  FontFamilySchema,
+  FontWeightSchema,
+  TextAlignSchema,
+  DefaultTheme,
   FontStyle,
   FontWeight,
   TextAlign,
   type TextStyleProps,
   StrokeStyle,
   type Color,
-} from "@blocksuite/affine-model";
+} from "@blocksuite/affine/model";
+import {
+  DocModeExtension,
+  DocModeService,
+  EditorSettingExtension,
+  ParseDocUrlExtension,
+  ThemeProvider,
+  ThemeExtensionIdentifier,
+} from "@blocksuite/affine/shared/services";
+import { BlockStdScope } from "@blocksuite/affine/std";
 import {
   GfxControllerIdentifier,
   SurfaceBlockModel,
   generateKeyBetweenV2,
-} from "@blocksuite/block-std/gfx";
-import { AffineSchemas, ConnectorPathGenerator, ThemeProvider } from "@blocksuite/blocks";
-import { effects as blockEffects } from "@blocksuite/blocks/effects";
-import { Bound } from "@blocksuite/global/utils";
-import { EdgelessEditor } from "@blocksuite/presets";
-import { effects } from "@blocksuite/presets/effects";
-import { Schema, DocCollection, Text } from "@blocksuite/store";
+} from "@blocksuite/affine/std/gfx";
+import { Text } from "@blocksuite/affine/store";
+import { signal as createSignal } from "@preact/signals-core";
+import * as Y from "yjs";
 
 import type {
   DrawingScene,
@@ -45,13 +61,28 @@ import type { Translate } from "@/lib/i18n";
 
 import { brushPoints } from "./drawingGeometry";
 import { readNote, restoreNote } from "./drawingNotes";
+import { drawingToolbar } from "./drawingToolbar";
 import { newObject } from "./drawingTools";
+import { DrawingWorkspace } from "./drawingWorkspace";
 
 import "@toeverything/theme/style.css";
 import "@toeverything/theme/fonts.css";
 
-blockEffects();
-effects();
+const viewExtensions = new ViewExtensionManager(getInternalViewExtensions())
+  .get("edgeless")
+  .filter(
+    (extension) =>
+      extension !== mindMapSeniorTool &&
+      extension !== templateSeniorTool &&
+      !("key" in extension && extension.key === "dbl-click-add-edgeless-text"),
+  );
+
+class DrawingMode extends DocModeService {
+  override getEditorMode() {
+    return "edgeless" as const;
+  }
+}
+
 const modes = ["straight", "elbow", "curve"];
 const endpoint = (key: Endpoint) => key[0].toUpperCase() + key.slice(1);
 const positive = ([x, y, w, h]: Bounds): Bounds => [x, y, Math.max(1, w), Math.max(1, h)];
@@ -80,7 +111,7 @@ const shared = <T extends object>(before: T | undefined, item: T): T =>
     : item;
 
 const connectorLabel = () => ({
-  color: LineColor.White,
+  color: DefaultTheme.pureWhite,
   fontFamily: FontFamily.Inter,
   fontSize: 16,
   fontWeight: FontWeight.Regular,
@@ -90,11 +121,11 @@ const connectorLabel = () => ({
 
 const textStyle = (l: DrawingLabel): TextStyleProps => ({
   color: l.color,
-  fontFamily: ("blocksuite:surface:" + l.family) as FontFamily,
+  fontFamily: FontFamilySchema.parse("blocksuite:surface:" + l.family),
   fontSize: l.size,
-  fontWeight: l.weight as FontWeight,
+  fontWeight: FontWeightSchema.parse(l.weight),
   fontStyle: l.italic ? FontStyle.Italic : FontStyle.Normal,
-  textAlign: l.align as TextAlign,
+  textAlign: TextAlignSchema.parse(l.align),
 });
 
 export class EdgelessScene {
@@ -106,17 +137,6 @@ export class EdgelessScene {
   set marker(value: boolean) {
     Reflect.set(this.doc, "leafdownMarker", value);
     this.editor.dataset.brush = value ? "highlighter" : "pen";
-  }
-  initializeConnector(id: string) {
-    const model = this.surface.getElementById(id);
-    if (
-      model instanceof ConnectorElementModel &&
-      !model.text?.length &&
-      model.labelStyle.color === LineColor.Black
-    )
-      this.surface.updateElement(id, {
-        labelStyle: { ...model.labelStyle, color: LineColor.White },
-      });
   }
   applyMarker(id: string) {
     const model = this.surface.getElementById(id);
@@ -130,8 +150,9 @@ export class EdgelessScene {
     this.nativeIds.set(id, native);
     this.ids.set(native, id);
   }
-  readonly collection = new DocCollection({ schema: new Schema().register(AffineSchemas) });
-  readonly editor = new EdgelessEditor();
+  readonly collection = new DrawingWorkspace();
+  readonly editor = document.createElement("edgeless-editor");
+  readonly std;
   readonly ids = new Map<string, string>();
   readonly media = new Map<string, DrawingAsset>();
   readonly links = new Map<string, DrawingObject>();
@@ -140,11 +161,11 @@ export class EdgelessScene {
   readonly page;
   readonly pixel = document.createElement("canvas").getContext("2d");
   constructor(t: Translate) {
-    this.collection.meta.initialize();
-    this.doc = this.collection.createDoc();
+    this.doc = this.collection.createDoc().getStore();
     this.doc.load();
     Object.assign(this.doc, {
       leafdownCrops: true,
+      leafdownMarkers: this.markers,
       leafdownToolNames: {
         reload: t("drawing.reload"),
         updated: t("drawing.updated"),
@@ -157,19 +178,15 @@ export class EdgelessScene {
         commandHint: t("drawing.commandHint"),
         frameName: (number: number) => t("drawing.name", { number }),
         slide: (ratio: string) => t("drawing.slide", { ratio }),
-        select: t("drawing.select"),
-        hand: t("drawing.hand"),
         frame: t("drawing.frame"),
         card: t("drawing.card"),
         connector: t("drawing.connector"),
         custom: t("drawing.custom"),
-        eraser: t("drawing.eraser"),
         curve: t("drawing.curve"),
         elbow: t("drawing.elbow"),
         straight: t("drawing.straight"),
-        note: t("drawing.note"),
         pen: t("drawing.pen"),
-        shape: t("drawing.shape"),
+        highlighter: t("drawing.highlighter"),
         image: t("drawing.image"),
         previous: t("drawing.previousTools"),
         next: t("drawing.nextTools"),
@@ -180,15 +197,36 @@ export class EdgelessScene {
     const model = this.doc.getBlock(parent)?.model;
     if (!(model instanceof SurfaceBlockModel)) throw new Error("Missing drawing layer");
     this.surface = model;
-    this.editor.doc = this.doc;
+    const darkTheme = createSignal<ColorScheme>(ColorScheme.Dark);
+    this.std = new BlockStdScope({
+      store: this.doc,
+      extensions: [
+        ...viewExtensions,
+        ...drawingToolbar(t),
+        DocModeExtension(new DrawingMode()),
+        EditorSettingExtension({ setting$: createSignal({}) }),
+        {
+          setup: (di) =>
+            di.addImpl(ThemeExtensionIdentifier, () => ({
+              getAppTheme: () => darkTheme,
+              getEdgelessTheme: () => darkTheme,
+            })),
+        },
+        ParseDocUrlExtension({ parseDocUrl: () => undefined }),
+      ],
+    });
+    const viewport = document.createElement("div");
+    viewport.className = "affine-edgeless-viewport";
+    viewport.append(this.std.render());
+    this.editor.append(viewport);
     this.marker = false;
-    this.doc.slots.blockUpdated.on((event) => {
+    this.doc.slots.blockUpdated.subscribe((event) => {
       if (event.type === "add" && event.model instanceof FrameBlockModel)
         event.model.connectable = false;
     });
   }
   get gfx() {
-    return this.editor.std.get(GfxControllerIdentifier);
+    return this.std.get(GfxControllerIdentifier);
   }
   id(native: string) {
     return this.ids.get(native) ?? native;
@@ -197,7 +235,9 @@ export class EdgelessScene {
     return this.nativeIds.get(id) ?? id;
   }
   color(value: Color) {
-    const c = this.editor.std.get(ThemeProvider).getColorValue(value, "transparent", true);
+    const c = this.std.get(ThemeProvider).getColorValue(value, "transparent", true);
+    if (/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/iu.test(c))
+      return c.slice(7) === "00" ? "transparent" : c.slice(0, 7).toLowerCase();
     if (!this.pixel || !c || c === "transparent") return "transparent";
     this.pixel.fillStyle = c;
     const result = this.pixel.fillStyle;
@@ -233,11 +273,11 @@ export class EdgelessScene {
   addCard(o: DrawingObject, index = this.gfx.layer.generateIndex()) {
     const pageId = "local-" + o.id;
     if (!this.collection.getDoc(pageId)) {
-      const page = this.collection.createDoc({ id: pageId });
+      const page = this.collection.createDoc(pageId).getStore();
       page.load(() => {
         page.addBlock("affine:page", { title: new Text(o.text) });
       });
-      this.collection.setDocMeta(pageId, { title: o.text });
+      this.collection.meta.setDocMeta(pageId, { title: o.text });
     }
     this.links.set(pageId, o);
     return this.doc.addBlock(
@@ -301,7 +341,7 @@ export class EdgelessScene {
       const common = { index: layer, lockedBySelf: !!o.locked, rotate: o.rotation ?? 0 };
       const xywh = new Bound(...o.bounds).serialize();
       const strokeStyle = o.style === "dashed" ? "dash" : o.style;
-      const text = o.text ? new DocCollection.Y.Text(o.text) : undefined;
+      const text = o.text ? new Y.Text(o.text) : undefined;
       let id: string;
       switch (o.kind) {
         case "image": {
@@ -415,11 +455,8 @@ export class EdgelessScene {
   async mount(container: HTMLElement, signal: AbortSignal) {
     this.editor.style.visibility = "hidden";
     container.append(this.editor);
-    const theme = this.editor.std.get(ThemeProvider);
-    theme.edgeless$.value = ColorScheme.Dark;
-    theme.app$.value = ColorScheme.Dark;
 
-    await this.editor.updateComplete;
+    await this.std.host.updateComplete;
     signal.throwIfAborted();
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
@@ -481,17 +518,17 @@ export class EdgelessScene {
       end.id && this.gfx.getElementById(end.id)
         ? { id: this.id(end.id), ...(end.position && { position: [...end.position] as Point }) }
         : undefined;
-    for (const model of this.doc.getBlocks()) {
+    for (const model of this.doc.getAllModels()) {
       const id = this.id(model.id);
       if (model instanceof FrameBlockModel) {
         const old = scene.frames.find((f) => f.id === id);
         frames.push(
           shared(old, {
             id,
-            title: model.title.toString(),
+            title: model.props.title.toString(),
             ...(model.isLockedBySelf() && { locked: true }),
-            ...(this.color(model.background) !== "transparent" && {
-              background: this.color(model.background),
+            ...(this.color(model.props.background) !== "transparent" && {
+              background: this.color(model.props.background),
             }),
             bounds: bound(model),
             order: old?.order ?? frames.length,
@@ -499,7 +536,7 @@ export class EdgelessScene {
           }),
         );
       } else if (model instanceof NoteBlockModel) {
-        const { style, scale, collapse, collapsedHeight } = model.edgeless;
+        const { style, scale, collapse, collapsedHeight } = model.props.edgeless;
         objects.push({
           ...base(id, "note", model),
           note: {
@@ -512,11 +549,11 @@ export class EdgelessScene {
             ...(collapsedHeight !== undefined && { height: collapsedHeight }),
           },
           bounds: bound(model),
-          fill: this.color(model.background),
+          fill: this.color(model.props.background),
           ...readNote(model),
         });
       } else if (model instanceof EmbedLinkedDocModel) {
-        const card = this.links.get(model.pageId);
+        const card = this.links.get(model.props.pageId);
         if (!card) throw new Error("Unrecognized link");
         objects.push({
           ...base(id, "card", model),
@@ -525,7 +562,7 @@ export class EdgelessScene {
           bounds: bound(model),
         });
       } else if (model instanceof ImageBlockModel) {
-        const asset = model.sourceId && this.media.get(model.sourceId);
+        const asset = model.props.sourceId && this.media.get(model.props.sourceId);
         if (!asset) throw new Error("Unvalidated image");
         assets.set(asset.digest, asset);
         objects.push({ ...base(id, "image", model), bounds: bound(model), target: asset.digest });
@@ -562,7 +599,7 @@ export class EdgelessScene {
           ...(model.text?.length && {
             label: {
               ...this.label({
-                fontFamily: model.fontFamily as FontFamily,
+                fontFamily: FontFamilySchema.parse(model.fontFamily),
                 color: model.color,
                 fontSize: model.fontSize,
                 fontStyle: model.fontStyle,
@@ -624,7 +661,7 @@ export class EdgelessScene {
     };
   }
   dispose() {
-    if (this.editor.isConnected) this.gfx.tool.setTool("default");
+    if (this.editor.isConnected) this.gfx.tool.setTool(DefaultTool);
     this.editor.remove();
     this.collection.dispose();
   }

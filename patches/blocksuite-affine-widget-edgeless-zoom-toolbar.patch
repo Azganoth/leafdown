@@ -1,0 +1,11 @@
+diff --git a/src/zoom-toolbar.ts b/src/zoom-toolbar.ts
+--- a/src/zoom-toolbar.ts
++++ b/src/zoom-toolbar.ts
+@@ -189,6 +189,7 @@
+           .disabled=${locked}
+         >
+           ${formattedZoom}
++          <affine-tooltip>Reset zoom</affine-tooltip>
+         </button>
+         <edgeless-tool-icon-button
+           .tooltip=${'Zoom in'}

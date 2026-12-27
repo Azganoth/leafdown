@@ -1,0 +1,47 @@
+diff --git a/src/edgeless-toolbar.ts b/src/edgeless-toolbar.ts
+--- a/src/edgeless-toolbar.ts
++++ b/src/edgeless-toolbar.ts
+@@ -509,6 +509,7 @@
+   }
+
+   private _renderContent() {
++    const labels = Reflect.get(this.std.store, 'leafdownToolNames') as Record<string, string>;
+     return html`
+       <div class="quick-tools">
+         ${this._quickTools
+@@ -522,6 +523,7 @@
+           ?disabled=${!this._denseQuickTools}
+           .size=${20}
+           class="quick-tool-more-button"
++          data-leafdown-label="more"
+           @click=${this._openMoreQuickToolsMenu}
+           ?active=${this._quickTools
+             .slice(this._visibleQuickToolSize)
+@@ -539,6 +541,7 @@
+           .size=${20}
+           class="senior-nav-button"
+           ?disabled=${this._seniorScrollPrevDisabled}
++          aria-label=${this._seniorPrevTooltip || labels.previous}
+           @click=${this._onSeniorNavPrev}
+         >
+           ${ArrowLeftSmallIcon({ width: '20px', height: '20px' })}
+@@ -566,6 +569,7 @@
+           .size=${20}
+           class="senior-nav-button"
+           ?disabled=${this._seniorScrollNextDisabled}
++          aria-label=${this._seniorNextTooltip || labels.next}
+           @click=${this._onSeniorNavNext}
+         >
+           ${ArrowRightSmallIcon({ width: '20px', height: '20px' })}
+diff --git a/src/button/tool-icon-button.ts b/src/button/tool-icon-button.ts
+--- a/src/button/tool-icon-button.ts
++++ b/src/button/tool-icon-button.ts
+@@ -94,6 +94,8 @@
+   override connectedCallback() {
+     super.connectedCallback();
+     this.role = 'button';
++    this.tabIndex = 0;
++    this.dataset.leafdownTool = '';
+   }
+
+   override render() {

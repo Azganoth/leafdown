@@ -1,0 +1,23 @@
+diff --git a/src/watchers/drag-event-watcher.ts b/src/watchers/drag-event-watcher.ts
+--- a/src/watchers/drag-event-watcher.ts
++++ b/src/watchers/drag-event-watcher.ts
+@@ -108,7 +108,7 @@
+ export class DragEventWatcher {
+   dropIndicator: null | DropIndicator = null;
+
+-  previewHelper = new PreviewHelper(this.widget);
++  previewHelper: PreviewHelper;
+
+   dropTargetCleanUps: Map<string, (() => void)[]> = new Map();
+
+@@ -1398,7 +1398,9 @@
+     this.resetOpacityCallbacks = resetCallbacks;
+   };
+
+-  constructor(readonly widget: AffineDragHandleWidget) {}
++  constructor(readonly widget: AffineDragHandleWidget) {
++    this.previewHelper = new PreviewHelper(widget);
++  }
+
+   private async _dropToModel(
+     snapshot: SliceSnapshot,

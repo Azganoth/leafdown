@@ -1,0 +1,39 @@
+diff --git a/src/note-edgeless-block.css.ts b/src/note-edgeless-block.css.ts
+--- a/src/note-edgeless-block.css.ts
++++ b/src/note-edgeless-block.css.ts
+@@ -2,7 +2,7 @@
+ import { cssVar } from '@toeverything/theme';
+ import { style } from '@vanilla-extract/css';
+
+-export const ACTIVE_NOTE_EXTRA_PADDING = 20;
++export const ACTIVE_NOTE_EXTRA_PADDING = 0;
+
+ export const edgelessNoteContainer = style({
+   height: '100%',
+diff --git a/src/components/edgeless-note-display-mode-dropdown-menu.ts b/src/components/edgeless-note-display-mode-dropdown-menu.ts
+--- a/src/components/edgeless-note-display-mode-dropdown-menu.ts
++++ b/src/components/edgeless-note-display-mode-dropdown-menu.ts
+@@ -1,4 +1,4 @@
+-import { EditorChevronDown } from '@blocksuite/affine-components/toolbar';
++import { EditorChevronDown, leafdownLabel } from '@blocksuite/affine-components/toolbar';
+ import { NoteDisplayMode } from '@blocksuite/affine-model';
+ import { ShadowlessElement } from '@blocksuite/std';
+ import { html } from 'lit';
+@@ -23,7 +23,7 @@
+     const { displayMode, mode } = this;
+
+     return html`
+-      <span class="display-mode-button-label">Show in</span>
++      <span class="display-mode-button-label">${leafdownLabel(this, 'Show in')}</span>
+       <editor-menu-button
+         .contentPadding=${'8px'}
+         .button=${html`
+@@ -33,7 +33,7 @@
+             .justify="${'space-between'}"
+             .labelHeight="${'20px'}"
+           >
+-            <span class="label">${mode}</span>
++            <span class="label">${leafdownLabel(this, mode)}</span>
+             ${EditorChevronDown}
+           </editor-icon-button>
+         `}

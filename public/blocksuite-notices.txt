@@ -1,34 +1,113 @@
 BlockSuite and AFFiNE theme by toeverything
 
-Leafdown uses BlockSuite 0.19.5 and the AFFiNE theme 1.1.23 under the Mozilla
-Public License 2.0. The license and the upstream source are available here.
+The BlockSuite 0.22.4 npm manifests identify the packages as MIT licensed.
+The upstream release includes the Mozilla Public License 2.0. Both notices
+are preserved here. Leafdown makes its BlockSuite modifications available
+under the Mozilla Public License 2.0. The AFFiNE theme 1.1.23 is distributed
+under the Mozilla Public License 2.0.
 
 License: https://www.mozilla.org/MPL/2.0/
-BlockSuite source: https://github.com/toeverything/blocksuite/tree/v0.19.5
+BlockSuite source: https://github.com/toeverything/blocksuite/tree/v0.22.4
 AFFiNE theme source: https://github.com/toeverything/design/tree/1.1.23/packages/theme
 
-Leafdown distributes modified versions of the four packages listed below.
-The npm archives contain the original source under src and the files to
-which Leafdown applies its patches under dist. The patches are available under
-the Mozilla Public License 2.0.
+The blocksuite-patches directory beside this notice contains the changes
+to the original package sources listed below. To reproduce a modified
+package, extract its archive, open the package directory and apply the
+corresponding patch with git apply. The paths are relative to that directory.
 
-@blocksuite/affine-block-embed
-https://registry.npmjs.org/@blocksuite/affine-block-embed/-/affine-block-embed-0.19.5.tgz
-https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.7/patches/blocksuite-affine-block-embed.patch
+@blocksuite/affine-block-code
+https://registry.npmjs.org/@blocksuite/affine-block-code/-/affine-block-code-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-block-code.patch
+
+@blocksuite/affine-block-embed-doc
+https://registry.npmjs.org/@blocksuite/affine-block-embed-doc/-/affine-block-embed-doc-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-block-embed-doc.patch
+
+@blocksuite/affine-block-frame
+https://registry.npmjs.org/@blocksuite/affine-block-frame/-/affine-block-frame-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-block-frame.patch
+
+@blocksuite/affine-block-image
+https://registry.npmjs.org/@blocksuite/affine-block-image/-/affine-block-image-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-block-image.patch
+
+@blocksuite/affine-block-list
+https://registry.npmjs.org/@blocksuite/affine-block-list/-/affine-block-list-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-block-list.patch
+
+@blocksuite/affine-block-note
+https://registry.npmjs.org/@blocksuite/affine-block-note/-/affine-block-note-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-block-note.patch
+
+@blocksuite/affine-block-root
+https://registry.npmjs.org/@blocksuite/affine-block-root/-/affine-block-root-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-block-root.patch
+
+@blocksuite/affine-block-surface-ref
+https://registry.npmjs.org/@blocksuite/affine-block-surface-ref/-/affine-block-surface-ref-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-block-surface-ref.patch
+
+@blocksuite/affine-block-table
+https://registry.npmjs.org/@blocksuite/affine-block-table/-/affine-block-table-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-block-table.patch
 
 @blocksuite/affine-components
-https://registry.npmjs.org/@blocksuite/affine-components/-/affine-components-0.19.5.tgz
-https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.7/patches/blocksuite-affine-components.patch
+https://registry.npmjs.org/@blocksuite/affine-components/-/affine-components-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-components.patch
 
-@blocksuite/block-std
-https://registry.npmjs.org/@blocksuite/block-std/-/block-std-0.19.5.tgz
-https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.7/patches/blocksuite-block-std.patch
+@blocksuite/affine-gfx-brush
+https://registry.npmjs.org/@blocksuite/affine-gfx-brush/-/affine-gfx-brush-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-gfx-brush.patch
 
-@blocksuite/blocks
-https://registry.npmjs.org/@blocksuite/blocks/-/blocks-0.19.5.tgz
-https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.7/patches/blocksuite-blocks.patch
+@blocksuite/affine-gfx-connector
+https://registry.npmjs.org/@blocksuite/affine-gfx-connector/-/affine-gfx-connector-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-gfx-connector.patch
 
-BlockSuite Icons 2.1.75
+@blocksuite/affine-gfx-note
+https://registry.npmjs.org/@blocksuite/affine-gfx-note/-/affine-gfx-note-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-gfx-note.patch
+
+@blocksuite/affine-widget-drag-handle
+https://registry.npmjs.org/@blocksuite/affine-widget-drag-handle/-/affine-widget-drag-handle-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-widget-drag-handle.patch
+
+@blocksuite/affine-widget-edgeless-selected-rect
+https://registry.npmjs.org/@blocksuite/affine-widget-edgeless-selected-rect/-/affine-widget-edgeless-selected-rect-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-widget-edgeless-selected-rect.patch
+
+@blocksuite/affine-widget-edgeless-toolbar
+https://registry.npmjs.org/@blocksuite/affine-widget-edgeless-toolbar/-/affine-widget-edgeless-toolbar-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-widget-edgeless-toolbar.patch
+
+@blocksuite/affine-widget-edgeless-zoom-toolbar
+https://registry.npmjs.org/@blocksuite/affine-widget-edgeless-zoom-toolbar/-/affine-widget-edgeless-zoom-toolbar-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-widget-edgeless-zoom-toolbar.patch
+
+@blocksuite/affine-widget-slash-menu
+https://registry.npmjs.org/@blocksuite/affine-widget-slash-menu/-/affine-widget-slash-menu-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-widget-slash-menu.patch
+
+@blocksuite/affine-widget-toolbar
+https://registry.npmjs.org/@blocksuite/affine-widget-toolbar/-/affine-widget-toolbar-0.22.4.tgz
+blocksuite-patches/blocksuite-affine-widget-toolbar.patch
+
+@blocksuite/data-view
+https://registry.npmjs.org/@blocksuite/data-view/-/data-view-0.22.4.tgz
+blocksuite-patches/blocksuite-data-view.patch
+
+@blocksuite/global
+https://registry.npmjs.org/@blocksuite/global/-/global-0.22.4.tgz
+blocksuite-patches/blocksuite-global.patch
+
+@blocksuite/std
+https://registry.npmjs.org/@blocksuite/std/-/std-0.22.4.tgz
+blocksuite-patches/blocksuite-std.patch
+
+@blocksuite/sync
+https://registry.npmjs.org/@blocksuite/sync/-/sync-0.22.4.tgz
+blocksuite-patches/blocksuite-sync.patch
+
+BlockSuite 0.22.4 and BlockSuite Icons 2.2.17
 
 MIT License
 

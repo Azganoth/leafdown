@@ -1,5 +1,8 @@
-import { BrushElementModel } from "@blocksuite/affine-model";
-import { Bound, getCommonBoundWithRotation } from "@blocksuite/global/utils";
+import { DefaultTool } from "@blocksuite/affine/blocks/surface";
+import { EraserTool } from "@blocksuite/affine/gfx/brush";
+import { PanTool } from "@blocksuite/affine/gfx/pointer";
+import { Bound, getCommonBoundWithRotation } from "@blocksuite/affine/global/gfx";
+import { BrushElementModel } from "@blocksuite/affine/model";
 import {
   FocusIcon,
   ScanIcon,
@@ -217,7 +220,7 @@ export default function DrawingSurface(props: Props) {
     const session = runtime.current;
     if (!session) return;
     if (session.pendingConnector) {
-      session.gfx.tool.setTool("default");
+      session.gfx.tool.setTool(DefaultTool);
       return;
     }
     if (session?.gfx.selection.editing) {
@@ -358,7 +361,7 @@ export default function DrawingSurface(props: Props) {
         if (!frames) return false;
         session.restoring = true;
         try {
-          gfx.tool.setTool("default");
+          gfx.tool.setTool(DefaultTool);
           selection.clear();
           doc.transact(() => {
             for (const frame of frames) {
@@ -390,14 +393,14 @@ export default function DrawingSurface(props: Props) {
       session.editor.style.visibility = "";
       session.marker = marker.current;
       if (restoreFocus.current) {
-        session.editor.std.host.focus({ preventScroll: true });
+        session.std.host.focus({ preventScroll: true });
         restoreFocus.current = false;
       }
       setColor(undefined);
       select(pending[0] ?? "");
       setStatus("ready");
       let editing = false;
-      const selectionChange = selection.slots.updated.on(() => {
+      const selectionChange = selection.slots.updated.subscribe(() => {
         if (editing !== selection.editing) {
           editing = selection.editing;
           doc.captureSync();
@@ -414,6 +417,7 @@ export default function DrawingSurface(props: Props) {
       host.addEventListener(
         "leafdown-color",
         (event) => {
+          event.preventDefault();
           const detail = (event as CustomEvent<Omit<ColorRequest, "rect">>).detail;
           const currentColor = session.color(detail.color || "transparent");
           setPanel(null);
@@ -426,8 +430,7 @@ export default function DrawingSurface(props: Props) {
         },
         { signal },
       );
-      const added = session.surface.elementAdded.on(({ id }) => {
-        session.initializeConnector(id);
+      const added = session.surface.elementAdded.subscribe(({ id }) => {
         const model = session.surface.getElementById(id);
         if (
           model instanceof BrushElementModel &&
@@ -438,7 +441,7 @@ export default function DrawingSurface(props: Props) {
           session.applyMarker(id);
         }
       });
-      const updated = session.surface.elementUpdated.on(({ id, props: changes }) => {
+      const updated = session.surface.elementUpdated.subscribe(({ id, props: changes }) => {
         if ("color" in changes) session.applyMarker(id);
       });
       host.addEventListener(
@@ -464,9 +467,9 @@ export default function DrawingSurface(props: Props) {
       cleanup.push(() => {
         doc.spaceDoc.off("update", onChange);
         unwatch();
-        selectionChange.dispose();
-        added.dispose();
-        updated.dispose();
+        selectionChange.unsubscribe();
+        added.unsubscribe();
+        updated.unsubscribe();
       });
       host.addEventListener(
         "pointerdown",
@@ -481,7 +484,7 @@ export default function DrawingSurface(props: Props) {
       host.addEventListener(
         "leafdown-link",
         () => {
-          gfx.tool.setTool("default");
+          gfx.tool.setTool(DefaultTool);
           setPanel("links");
         },
         { signal },
@@ -591,7 +594,7 @@ export default function DrawingSurface(props: Props) {
   const navigate = (id: string) => {
     const session = runtime.current;
     if (!session) return;
-    session.gfx.tool.setTool("default");
+    session.gfx.tool.setTool(DefaultTool);
     session.gfx.selection.set({ elements: id ? [session.native(id)] : [] });
     focus(session, items.find((item) => item.id === id)?.bounds);
   };
@@ -611,7 +614,7 @@ export default function DrawingSurface(props: Props) {
         [74, 20, 94, 20],
         false,
       );
-      session.editor.std.host.focus({ preventScroll: true });
+      session.std.host.focus({ preventScroll: true });
     }
   };
   const apply = (item: Item) => {
@@ -651,17 +654,17 @@ export default function DrawingSurface(props: Props) {
         picker.current?.click();
         return;
       case "card":
-        tools.setTool("default");
+        tools.setTool(DefaultTool);
         setPanel("links");
         return;
       case "select":
-        tools.setTool("default");
+        tools.setTool(DefaultTool);
         return;
       case "hand":
-        tools.setTool("pan", { panning: false });
+        tools.setTool(PanTool, { panning: false });
         return;
       case "eraser":
-        tools.setTool("eraser");
+        tools.setTool(EraserTool);
         return;
       case "frame":
         apply({
@@ -696,8 +699,7 @@ export default function DrawingSurface(props: Props) {
       initialFocus={false}
       tabIndex={-1}
       onPointerDownCapture={(event) => {
-        if (!host?.contains(event.target as Node))
-          runtime.current?.editor.std.selection.clear(["text"]);
+        if (!host?.contains(event.target as Node)) runtime.current?.std.selection.clear(["text"]);
       }}
       onKeyDownCapture={(event) => {
         if (!event.currentTarget.contains(event.target as Node)) return;
@@ -748,12 +750,12 @@ export default function DrawingSurface(props: Props) {
           ) {
             event.preventDefault();
             event.stopPropagation();
-            session.editor.std.selection.clear(["text"]);
-            session.gfx.tool.setTool("default");
+            session.std.selection.clear(["text"]);
+            session.gfx.tool.setTool(DefaultTool);
             requestAnimationFrame(() => {
               if (runtime.current !== session) return;
               session.gfx.selection.clear();
-              session.editor.std.host.focus();
+              session.std.host.focus();
             });
           } else close();
           return;
@@ -785,7 +787,7 @@ export default function DrawingSurface(props: Props) {
           event.preventDefault();
           event.stopPropagation();
           if (key === "@") {
-            session?.gfx.tool.setTool("default");
+            session?.gfx.tool.setTool(DefaultTool);
             setPanel("links");
           }
           return;
@@ -864,7 +866,7 @@ export default function DrawingSurface(props: Props) {
             const session = runtime.current;
             if (session) {
               focus(session);
-              session.editor.std.host.focus({ preventScroll: true });
+              session.std.host.focus({ preventScroll: true });
             }
           }}
         >

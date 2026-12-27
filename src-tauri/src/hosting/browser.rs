@@ -34,6 +34,10 @@ pub(super) async fn asset(method: Method, uri: Uri) -> Result<Response, StatusCo
         Some("png") => "image/png",
         Some("webp") => "image/webp",
         Some("wasm") => "application/wasm",
+        Some("txt") if path == "/assets/blocksuite-notices.txt" => "text/plain; charset=utf-8",
+        Some("patch") if path.starts_with("/assets/blocksuite-patches/") => {
+            "text/plain; charset=utf-8"
+        }
         _ => return Err(StatusCode::NOT_FOUND),
     };
     Ok(([(header::CONTENT_TYPE, mime)], data).into_response())

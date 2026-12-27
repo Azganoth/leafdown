@@ -4,15 +4,15 @@ import {
   derive,
   getDerivedProps,
   LayerManager,
+  type GfxController,
   type GfxPrimitiveElementModel,
-} from "@blocksuite/block-std/gfx";
-import type { Doc } from "@blocksuite/store";
+} from "@blocksuite/affine/std/gfx";
 import { expect, it, vi } from "vitest";
 
 it("keeps ordered layer restoration linear and inserts after equal indices", () => {
-  const layers = new LayerManager({ getBlocks: () => [] } as unknown as Doc, null, {
-    watch: false,
-  });
+  const layers = new LayerManager({
+    std: { store: { getAllModels: () => [] } },
+  } as unknown as GfxController);
   let reads = 0;
   const add = (index: string, id = index) =>
     layers.add({
@@ -35,7 +35,7 @@ it("keeps ordered layer restoration linear and inserts after equal indices", () 
     "1500a",
     "1501",
   ]);
-  layers.dispose();
+  layers.unmounted();
 });
 
 it("runs each distinct derived property callback once across repeated scene restores", () => {

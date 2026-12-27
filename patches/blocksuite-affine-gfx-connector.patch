@@ -1,0 +1,147 @@
+diff --git a/src/connector-tool.ts b/src/connector-tool.ts
+--- a/src/connector-tool.ts
++++ b/src/connector-tool.ts
+@@ -89,10 +89,25 @@
+     }
+
+     this._connector = connector as ConnectorElementModel;
+-  }
+-
+-  override click() {
+-    if (this._mode === ConnectorToolMode.Dragging) return;
++    return this._connector;
++  }
++
++  override click(e: PointerEventState) {
++    if (this._mode === ConnectorToolMode.Dragging) {
++      if (!Reflect.get(this.doc, 'leafdownCrops')) return;
++
++      if (this._connector) {
++        this.findTargetByPoint([e.x, e.y]);
++        this.dragEnd();
++      } else {
++        const connector = this._createConnector();
++        if (connector) {
++          this._allowCancel = true;
++          Reflect.set(this.doc, 'leafdownPendingConnector', connector.id);
++        }
++      }
++      return;
++    }
+     if (!this._connector) return;
+
+     const { id, source, target } = this._connector;
+@@ -109,6 +124,10 @@
+
+   override deactivate() {
+     const id = this._connector?.id;
++
++    if (id && Reflect.get(this.doc, 'leafdownPendingConnector') === id) {
++      Reflect.deleteProperty(this.doc, 'leafdownPendingConnector');
++    }
+
+     if (this._allowCancel && id) {
+       this.gfx.surface?.deleteElement(id);
+@@ -128,7 +147,8 @@
+     if (!this._connector) return;
+
+     const connector = this._connector;
+-
++    this._allowCancel = false;
++    Reflect.deleteProperty(this.doc, 'leafdownPendingConnector');
+     this.doc.captureSync();
+
+     this.gfx.tool.setTool(DefaultTool);
+@@ -140,6 +160,7 @@
+   }
+
+   override dragStart() {
++    if (Reflect.get(this.doc, 'leafdownPendingConnector')) return;
+     if (this._mode === ConnectorToolMode.Quick) return;
+
+     this._createConnector();
+@@ -162,11 +183,16 @@
+   }
+
+   override pointerDown(e: PointerEventState) {
++    if (Reflect.get(this.doc, 'leafdownPendingConnector')) return;
+     this._startPoint = this.gfx.viewport.toModelCoord(e.x, e.y);
+     this._source = this._overlay?.renderConnector(this._startPoint) ?? null;
+   }
+
+   override pointerMove(e: PointerEventState) {
++    if (Reflect.get(this.doc, 'leafdownPendingConnector')) {
++      this.findTargetByPoint([e.x, e.y]);
++      return;
++    }
+     if (this._mode === ConnectorToolMode.Dragging) return;
+     if (!this._sourceBounds) return;
+     if (!this._connector) return;
+diff --git a/src/text/edgeless-connector-label-editor.ts b/src/text/edgeless-connector-label-editor.ts
+--- a/src/text/edgeless-connector-label-editor.ts
++++ b/src/text/edgeless-connector-label-editor.ts
+@@ -2,7 +2,7 @@
+   DefaultTool,
+   EdgelessCRUDIdentifier,
+ } from '@blocksuite/affine-block-surface';
+-import { getLineHeight } from '@blocksuite/affine-gfx-text';
++import { getLineHeight, normalizeTextBound } from '@blocksuite/affine-gfx-text';
+ import type { ConnectorElementModel } from '@blocksuite/affine-model';
+ import type { RichText } from '@blocksuite/affine-rich-text';
+ import { ThemeProvider } from '@blocksuite/affine-shared/services';
+@@ -147,6 +147,18 @@
+       connector.labelOffset.distance
+     );
+     const bounds = Bound.fromCenter(center, newWidth, newHeight);
++    if (Reflect.get(this.std.store, 'leafdownCrops') && connector.text?.length) {
++      const measured = normalizeTextBound(
++        {
++          yText: connector.text,
++          ...connector.labelStyle,
++          ...connector.labelConstraints,
++        },
++        bounds.clone()
++      );
++      bounds.w = Math.ceil(Math.max(bounds.w, measured.w));
++      bounds.center = center;
++    }
+     const labelXYWH = bounds.toXYWH();
+
+     if (
+diff --git a/src/toolbar/connector-dense-menu.ts b/src/toolbar/connector-dense-menu.ts
+--- a/src/toolbar/connector-dense-menu.ts
++++ b/src/toolbar/connector-dense-menu.ts
+@@ -26,28 +26,29 @@
+         edgeless.std.get(EditPropsStore).recordLastProps('connector', { mode });
+     };
+
++  const labels = Reflect.get(gfx.doc, 'leafdownToolNames') as Record<string, string>;
+   const iconSize = { width: '20', height: '20' };
+   return menu.subMenu({
+-    name: 'Connector',
++    name: labels.connector,
+     prefix: ConnectorCIcon(iconSize),
+     select: createSelect(prevMode, false),
+     isSelected,
+     options: {
+       items: [
+         menu.action({
+-          name: 'Curve',
++          name: labels.curve,
+           prefix: ConnectorCIcon(iconSize),
+           select: createSelect(ConnectorMode.Curve),
+           isSelected: isSelected && prevMode === ConnectorMode.Curve,
+         }),
+         menu.action({
+-          name: 'Elbowed',
++          name: labels.elbow,
+           prefix: ConnectorEIcon(iconSize),
+           select: createSelect(ConnectorMode.Orthogonal),
+           isSelected: isSelected && prevMode === ConnectorMode.Orthogonal,
+         }),
+         menu.action({
+-          name: 'Straight',
++          name: labels.straight,
+           prefix: ConnectorLIcon(iconSize),
+           select: createSelect(ConnectorMode.Straight),
+           isSelected: isSelected && prevMode === ConnectorMode.Straight,

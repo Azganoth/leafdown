@@ -1,0 +1,12 @@
+diff --git a/src/adapters/html.ts b/src/adapters/html.ts
+--- a/src/adapters/html.ts
++++ b/src/adapters/html.ts
+@@ -72,7 +72,7 @@
+             properties: {
+               src: `assets/${blobName}`,
+               alt: blobName,
+-              title: (o.node.props.caption as string | undefined) ?? null,
++              title: o.node.props.caption as string | undefined,
+               ...widthStyle,
+             },
+             children: [],

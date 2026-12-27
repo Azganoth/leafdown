@@ -47,6 +47,10 @@
 .drawing-host edgeless-editor {
   @apply absolute inset-0 block size-full;
 }
+.drawing-host edgeless-editor > .affine-edgeless-viewport,
+.drawing-host edgeless-editor > .affine-edgeless-viewport > editor-host {
+  @apply block size-full;
+}
 .drawing-host affine-drag-handle-widget {
   @apply hidden!;
 }

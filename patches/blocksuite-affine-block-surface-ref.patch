@@ -1,0 +1,12 @@
+diff --git a/src/surface-ref-block.ts b/src/surface-ref-block.ts
+--- a/src/surface-ref-block.ts
++++ b/src/surface-ref-block.ts
+@@ -384,7 +384,7 @@
+         })}
+         data-theme=${edgelessTheme}
+       >
+-        ${guard(this._previewDoc, () => {
++        ${guard([this._previewDoc], () => {
+           return this._previewDoc
+             ? new BlockStdScope({
+                 store: this._previewDoc,

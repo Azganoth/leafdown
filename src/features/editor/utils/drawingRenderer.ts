@@ -1,4 +1,4 @@
-import { getSolidStrokePoints } from "@blocksuite/global/utils";
+import { getSolidStrokePoints } from "@blocksuite/affine/global/gfx";
 
 import type {
   Bounds,

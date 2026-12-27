@@ -3,7 +3,7 @@
 import { expect, it, vi } from "vitest";
 
 import { localizer, PSEUDO_LOCALE } from "@/lib/i18n";
-import { act, renderWithUser, screen } from "@/test/utils/react";
+import { act, renderWithUser, screen, waitFor } from "@/test/utils/react";
 import { hoverTooltip, queryTooltip } from "@/test/utils/tooltip";
 
 import { DrawingControls, DrawingColor, DrawingLinks } from "./drawing-tools";
@@ -32,13 +32,10 @@ it("renders the shared shortcut keycap for a native tooltip and dismisses it on 
   const host = document.createElement("div");
   const anchor = document.createElement("button");
   const tip = document.createElement("affine-tooltip");
-  const label = document.createElement("span");
-  label.className = "tooltip__label";
-  label.textContent = "Pen";
-  const shortcut = document.createElement("span");
-  shortcut.className = "tooltip__shortcut";
-  shortcut.textContent = "P";
-  tip.append(label, shortcut);
+  const content = document.createElement("affine-tooltip-content-with-shortcut");
+  content.dataset.tip = "Pen";
+  content.dataset.shortcut = "P";
+  tip.append(content);
   anchor.append(tip);
   host.append(anchor);
   document.body.append(host);
@@ -54,9 +51,61 @@ it("renders the shared shortcut keycap for a native tooltip and dismisses it on 
     const tooltip = await hoverTooltip(user, anchor);
     expect(tooltip).toHaveTextContent("Pen");
     expect(tooltip.querySelector('[data-slot="keycap"]')).toHaveTextContent("P");
+    act(() => localizer.setLanguage(PSEUDO_LOCALE, []));
+    content.dataset.tip = "Highlighter";
+    content.dataset.shortcut = "⇧ P";
+    const translated = localizer.current.t("drawing.highlighter");
+    await waitFor(() => expect(anchor).toHaveAccessibleName(translated));
+    expect(queryTooltip()).toHaveTextContent(translated);
+    expect(queryTooltip()?.querySelectorAll('[data-slot="keycap"]')).toHaveLength(2);
+    expect(content.dataset.tip).toBe("Highlighter");
     act(() => controller.abort());
     expect(queryTooltip()).toBeNull();
   } finally {
+    act(() => localizer.setLanguage("en", []));
+    host.remove();
+  }
+});
+
+it("translates native zoom controls but keeps linked document titles literal", () => {
+  const host = document.createElement("div");
+  const controller = new AbortController();
+  document.body.append(host);
+  try {
+    renderWithUser(<DrawingTooltips host={host} />);
+    act(() => localizer.setLanguage(PSEUDO_LOCALE, []));
+    for (const title of [false, true]) {
+      const anchor = document.createElement("editor-icon-button");
+      anchor.tabIndex = 0;
+      anchor.setAttribute("role", "button");
+      if (title) {
+        anchor.dataset.leafdownTitle = "";
+        anchor.setAttribute("aria-label", localizer.current.t("drawing.control.docTitle"));
+      }
+      const tip = document.createElement("affine-tooltip");
+      tip.textContent = "Zoom in";
+      const wrapper = document.createElement("div");
+      wrapper.append(tip);
+      anchor.attachShadow({ mode: "open" }).append(wrapper);
+      host.append(anchor);
+      tip.dispatchEvent(
+        new CustomEvent("leafdown-tooltip", {
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+          detail: { tip, signal: controller.signal },
+        }),
+      );
+      const translated = localizer.current.t("drawing.in");
+      expect(anchor).toHaveAccessibleName(
+        title ? localizer.current.t("drawing.control.docTitle") : translated,
+      );
+      act(() => anchor.focus());
+      expect(queryTooltip()).toHaveTextContent(title ? "Zoom in" : translated);
+    }
+  } finally {
+    act(() => controller.abort());
+    act(() => localizer.setLanguage("en", []));
     host.remove();
   }
 });
@@ -186,6 +235,9 @@ it("activates a focused dock tool through its shadow tooltip without reading its
     await user.keyboard(" ");
     expect(click).toHaveBeenCalledTimes(2);
     await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(click).toHaveBeenCalledTimes(2);
+    Reflect.set(tool, "disabled", true);
+    await user.keyboard("{Enter}");
     expect(click).toHaveBeenCalledTimes(2);
   } finally {
     act(() => controller.abort());

@@ -1,11 +1,31 @@
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
+import { transform as transformStyles } from "@vanilla-extract/integration";
+import { vanillaExtractPlugin } from "@vanilla-extract/vite-plugin";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { transformSync } from "esbuild";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+
+// BlockSuite exports TypeScript with decorated auto-accessors. Lower them before
+// the Vite transform leaves TypeScript-only override modifiers in JavaScript.
+const blockSuiteDecorators = (): Plugin => ({
+  name: "leafdown:blocksuite-decorators",
+  enforce: "pre",
+  transform: {
+    filter: { id: /[/\\]@blocksuite[/\\].*\.ts$/u, code: /\baccessor\b|^\s*@\w+/mu },
+    handler(code, id) {
+      return transformSync(code, {
+        loader: "ts",
+        target: "es2022",
+        sourcefile: id,
+        sourcemap: true,
+      });
+    },
+  },
+});
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -36,6 +56,16 @@ const standaloneBrowser = (): Plugin => ({
         ),
   },
   generateBundle(_, bundle) {
+    const patches = new URL("./patches/", import.meta.url);
+    for (const name of readdirSync(patches)) {
+      if (name.startsWith("blocksuite-") && name.endsWith(".patch")) {
+        this.emitFile({
+          type: "asset",
+          fileName: "assets/blocksuite-patches/" + name,
+          source: readFileSync(new URL(name, patches)),
+        });
+      }
+    }
     const directory = new URL("./public/", import.meta.url);
     for (const name of readdirSync(directory)) {
       if (name.endsWith(".svg") || name === "blocksuite-notices.txt") {
@@ -204,10 +234,36 @@ export default defineConfig({
     browserShell(),
     katexWoff2Fonts(),
     bundledMermaidFrame(),
+    blockSuiteDecorators(),
+    vanillaExtractPlugin(
+      process.env.NODE_ENV === "production" ? {} : { unstable_mode: "transform" },
+    ),
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
   ],
+  // The dev server prebundles BlockSuite before Vite's CSS plugin can assign file scopes.
+  optimizeDeps: {
+    rolldownOptions: {
+      plugins: [
+        {
+          name: "leafdown:blocksuite-style-scopes",
+          transform: {
+            filter: { id: /[/\\]@blocksuite[/\\].*\.css\.ts$/u },
+            handler(source, filePath) {
+              return transformStyles({
+                source,
+                filePath,
+                rootPath: import.meta.dirname,
+                packageName: "leafdown",
+                identOption: "short",
+              });
+            },
+          },
+        },
+      ],
+    },
+  },
   clearScreen: false,
   build: {
     // BlockSuite resolves services by constructor name.

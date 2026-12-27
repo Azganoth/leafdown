@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { chromium } from "playwright-core";
 
@@ -48,6 +49,18 @@ try {
   page.setDefaultTimeout(10000);
   await page.goto(origin);
   assert.equal(await page.evaluate(() => "__TAURI_INTERNALS__" in window), false);
+  const notice = await page.evaluate(async () => {
+    const response = await fetch("/assets/blocksuite-notices.txt");
+    return response.text();
+  });
+  for (const name of readdirSync("patches").filter((file) =>
+    /^blocksuite-.*\.patch$/u.test(file),
+  )) {
+    const path = "blocksuite-patches/" + name;
+    assert.ok(notice.includes(path));
+    const patch = await page.evaluate(async (url) => (await fetch(url)).text(), "/assets/" + path);
+    assert.equal(patch, readFileSync("patches/" + name, "utf8"));
+  }
   await page.getByRole("button", { name: "Use a one-time code" }).click();
   await page.getByLabel("One-time pairing code").fill(code);
   const passphrase = "temporary offline test";

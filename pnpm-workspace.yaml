@@ -5,9 +5,30 @@ allowBuilds:
   lefthook: true
 minimumReleaseAge: 0
 patchedDependencies:
-  "@blocksuite/affine-block-embed@0.19.5": patches/blocksuite-affine-block-embed.patch
-  "@blocksuite/affine-components@0.19.5": patches/blocksuite-affine-components.patch
-  "@blocksuite/block-std@0.19.5": patches/blocksuite-block-std.patch
-  "@blocksuite/blocks@0.19.5": patches/blocksuite-blocks.patch
+  "@blocksuite/affine-block-code@0.22.4": patches/blocksuite-affine-block-code.patch
+  "@blocksuite/affine-block-embed-doc@0.22.4": patches/blocksuite-affine-block-embed-doc.patch
+  "@blocksuite/affine-block-frame@0.22.4": patches/blocksuite-affine-block-frame.patch
+  "@blocksuite/affine-block-image@0.22.4": patches/blocksuite-affine-block-image.patch
+  "@blocksuite/affine-block-list@0.22.4": patches/blocksuite-affine-block-list.patch
+  "@blocksuite/affine-block-note@0.22.4": patches/blocksuite-affine-block-note.patch
+  "@blocksuite/affine-block-root@0.22.4": patches/blocksuite-affine-block-root.patch
+  "@blocksuite/affine-block-surface-ref@0.22.4": patches/blocksuite-affine-block-surface-ref.patch
+  "@blocksuite/affine-block-table@0.22.4": patches/blocksuite-affine-block-table.patch
+  "@blocksuite/affine-components@0.22.4": patches/blocksuite-affine-components.patch
+  "@blocksuite/affine-gfx-brush@0.22.4": patches/blocksuite-affine-gfx-brush.patch
+  "@blocksuite/affine-gfx-connector@0.22.4": patches/blocksuite-affine-gfx-connector.patch
+  "@blocksuite/affine-gfx-note@0.22.4": patches/blocksuite-affine-gfx-note.patch
+  "@blocksuite/affine-widget-drag-handle@0.22.4": patches/blocksuite-affine-widget-drag-handle.patch
+  "@blocksuite/affine-widget-edgeless-selected-rect@0.22.4": patches/blocksuite-affine-widget-edgeless-selected-rect.patch
+  "@blocksuite/affine-widget-edgeless-toolbar@0.22.4": patches/blocksuite-affine-widget-edgeless-toolbar.patch
+  "@blocksuite/affine-widget-edgeless-zoom-toolbar@0.22.4": patches/blocksuite-affine-widget-edgeless-zoom-toolbar.patch
+  "@blocksuite/affine-widget-slash-menu@0.22.4": patches/blocksuite-affine-widget-slash-menu.patch
+  "@blocksuite/affine-widget-toolbar@0.22.4": patches/blocksuite-affine-widget-toolbar.patch
+  "@blocksuite/data-view@0.22.4": patches/blocksuite-data-view.patch
+  "@blocksuite/global@0.22.4": patches/blocksuite-global.patch
+  "@blocksuite/std@0.22.4": patches/blocksuite-std.patch
+  "@blocksuite/sync@0.22.4": patches/blocksuite-sync.patch
 overrides:
-  "@blocksuite/icons": 2.1.75
+  # The published data-view sources exclude tests and never import their Vitest 3 runner.
+  "@blocksuite/data-view@0.22.4>vitest": "-"
+  "@blocksuite/icons": 2.2.17

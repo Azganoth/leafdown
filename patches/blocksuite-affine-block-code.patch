@@ -1,0 +1,25 @@
+diff --git a/src/code-block-service.ts b/src/code-block-service.ts
+--- a/src/code-block-service.ts
++++ b/src/code-block-service.ts
+@@ -4,11 +4,10 @@
+ import { type Signal, signal } from '@preact/signals-core';
+ import {
+   createHighlighterCore,
+-  createOnigurumaEngine,
+   type HighlighterCore,
+   type MaybeGetter,
+ } from 'shiki';
+-import getWasm from 'shiki/wasm';
++import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
+
+ import { CodeBlockConfigExtension } from './code-block-config.js';
+ import {
+@@ -48,7 +47,7 @@
+     super.mounted();
+
+     createHighlighterCore({
+-      engine: createOnigurumaEngine(() => getWasm),
++      engine: createJavaScriptRegexEngine(),
+     })
+       .then(this._loadTheme)
+       .catch(console.error);

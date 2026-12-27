@@ -53,7 +53,7 @@ const selectTool = async (tool: "connector" | "shape" | "brush" | "highlighter")
         "containerWidth" in node && Math.abs(Number(node.containerWidth) - node.clientWidth) < 1,
     ),
   );
-  const selector = `edgeless-${tool === "highlighter" ? "brush" : tool}-tool-button`;
+  const selector = `edgeless-${tool === "highlighter" || tool === "brush" ? "pen" : tool}-tool-button`;
   await browser.waitUntil(
     async () => {
       if (await toolbar.shadow$$(selector).length) return true;
@@ -72,8 +72,8 @@ const selectTool = async (tool: "connector" | "shape" | "brush" | "highlighter")
   const control = {
     connector: ".edgeless-connector-button",
     shape: "edgeless-toolbar-shape-draggable",
-    brush: ".edgeless-brush-button",
-    highlighter: ".edgeless-brush-button",
+    brush: ".edgeless-pen-button",
+    highlighter: ".edgeless-pen-button",
   }[tool];
   await button.shadow$(control).click();
   await expect($(".drawing-surface edgeless-editor")).toHaveAttribute(
@@ -81,7 +81,7 @@ const selectTool = async (tool: "connector" | "shape" | "brush" | "highlighter")
     tool === "highlighter" ? "brush" : tool,
   );
   if (tool === "highlighter") {
-    const menu = button.shadow$("edgeless-brush-menu");
+    const menu = button.shadow$("edgeless-pen-menu");
     const highlighter = menu.shadow$("button[aria-label=Highlighter]");
     const pen = menu.shadow$("button[aria-label=Pen]");
     await highlighter.waitForDisplayed();

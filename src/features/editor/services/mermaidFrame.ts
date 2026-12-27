@@ -9,15 +9,15 @@ const mermaid = (
 
 const baseConfig: MermaidConfig = {
   startOnLoad: false,
-  securityLevel: "strict",
-  htmlLabels: false,
+  securityLevel: "stricter",
+  imageLabels: false,
   maxTextSize: 10_000,
   maxEdges: 200,
   suppressErrorRendering: true,
   secure: [
     "secure",
     "securityLevel",
-    "htmlLabels",
+    "imageLabels",
     "startOnLoad",
     "maxTextSize",
     "maxEdges",
@@ -67,7 +67,6 @@ const configure = (theme: MermaidTheme) => {
   mermaid.initialize({
     ...baseConfig,
     theme: "base",
-    look: "classic",
     darkMode: theme.dark,
     fontFamily,
     themeVariables: {

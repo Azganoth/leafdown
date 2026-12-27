@@ -153,11 +153,18 @@ describe("native editor clipboard events", () => {
     const createTableMarkdown = (cell: string) => `| h | i |\n| - | - |\n| ${cell} | x |\n\nend\n`;
     const createParagraphMarkdown = (text: string) => `${text}\n\nend\n`;
 
-    const pasteAfterQ = async (markdown: string, source: string) => {
+    const pasteAfterQ = async (
+      markdown: string,
+      source: string,
+      extra: Readonly<Record<string, string>> = {},
+    ) => {
       const mounted = await mountEditor(markdown);
 
       setTextSelection(mounted.view, getEditorTextPosition(mounted, "q") + 1);
-      dispatchClipboardEvent(mounted.view.dom, "paste", { [TEXT_PLAIN_MIME_TYPE]: source });
+      dispatchClipboardEvent(mounted.view.dom, "paste", {
+        [TEXT_PLAIN_MIME_TYPE]: source,
+        ...extra,
+      });
       setSelectionAtDocumentEnd(mounted.view);
 
       return mounted;
@@ -182,6 +189,33 @@ describe("native editor clipboard events", () => {
         source: String.raw`[y ${CODE}b \| c${CODE}](./doc.md)`,
       },
     ];
+
+    it.each(["markdown", "plaintext"])(
+      "reads a VS Code %s paste into a cell as prose despite syntax highlighting",
+      async (mode) => {
+        const { source } = sources[0];
+        const mounted = await pasteAfterQ(createTableMarkdown("a q d"), source, {
+          "vscode-editor-data": JSON.stringify({ mode }),
+          [TEXT_HTML_MIME_TYPE]: "<span>highlighted</span>",
+        });
+        const opened = await openDocument(createTableMarkdown(`a q${source} d`));
+
+        expect(mounted.view.state.doc.toJSON()).toEqual(opened.toJSON());
+        expect((await openDocument(mounted.getMarkdown())).toJSON()).toEqual(opened.toJSON());
+      },
+    );
+
+    it.each(["invalid", "null", '{"mode":42}'])(
+      "keeps rich HTML when VS Code metadata is unusable (%s)",
+      async (metadata) => {
+        const mounted = await pasteAfterQ(createTableMarkdown("a q d"), sources[0].source, {
+          "vscode-editor-data": metadata,
+          [TEXT_HTML_MIME_TYPE]: "<strong>Rich</strong>",
+        });
+
+        expect(mounted.getMarkdown()).toContain("a q**Rich** d");
+      },
+    );
 
     it.each(sources)(
       "reads $name pasted into a table cell as the cell reads it",

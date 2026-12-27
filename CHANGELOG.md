@@ -6,6 +6,10 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Pasting Markdown into a paragraph now keeps headings and fenced code in separate blocks. Pasting Markdown or plain text from VS Code into a table also preserves literal pipes in inline code.
+
 ## [0.1.0-alpha.7] - 2026-12-27
 
 ### Highlights

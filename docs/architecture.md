@@ -277,6 +277,8 @@ Two adapters apply that shared policy. A ProseMirror plugin owns native `copy` a
 
 Copy/Cut shortcut metadata remains available for menu labels, but those native gestures are excluded from the application keydown dispatcher. Focused controls outside Milkdown retain their native browser/WebView behavior. Leafdown supplies editor HTML fragments while the browser/WebView owns platform clipboard transport. The shared HTML ingress unwraps one qualifying ProseMirror fragment, preserving its content and structural context; unrelated external HTML remains unchanged.
 
+Paste as Markdown and the default command's plain-text fallback pass the text through the editor's paste handlers. Milkdown joins ordinary paragraphs at the insertion point and preserves the boundaries of headings and fenced code. In a table cell, Leafdown parses escaped pipes as it would when opening the file, including when VS Code supplies highlighted HTML for Markdown or plain text. A source projection always takes literal text.
+
 ### Source Projection
 
 Source projection temporarily exposes supported Markdown source as editable, unmarked document text. [Specification](./specification.md#inline-content) owns the visible behavior; the engine owns the active session, projected range, local history, dirty-state integration, and finalization.

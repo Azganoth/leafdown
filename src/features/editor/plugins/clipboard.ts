@@ -16,6 +16,18 @@ import { FRONTMATTER_NODE_NAME } from "./frontmatter";
 
 const VSCODE_EDITOR_DATA_MIME_TYPE = "vscode-editor-data";
 
+const readVSCodeMode = (clipboardData: DataTransfer) => {
+  const metadata = clipboardData.getData(VSCODE_EDITOR_DATA_MIME_TYPE);
+  if (!metadata) return null;
+  try {
+    const data: unknown = JSON.parse(metadata);
+    if (!data || typeof data !== "object" || !("mode" in data)) return null;
+    return typeof data.mode === "string" && data.mode ? data.mode : null;
+  } catch {
+    return null;
+  }
+};
+
 const parseFrontmatterPaste = (ctx: Ctx, text: string) => {
   if (!/^(?:---|\+\+\+|;;;)[\r\n]/u.test(text)) return null;
   const parsed = ctx.get(parserCtx)(text);
@@ -90,14 +102,20 @@ const handleCellTextPaste = (ctx: Ctx, view: EditorView, event: ClipboardEvent) 
   const text = clipboardData?.getData(TEXT_PLAIN_MIME_TYPE);
 
   if (
+    !clipboardData ||
     !text ||
-    clipboardData?.getData(TEXT_HTML_MIME_TYPE) ||
-    clipboardData?.getData(VSCODE_EDITOR_DATA_MIME_TYPE) ||
     !view.editable ||
     !isInsideTableCell(readEnclosingInlineConstructs(view.state.selection.$from))
   ) {
     return false;
   }
+
+  // Milkdown ignores VS Code's syntax highlighting for Markdown and plain text.
+  const mode = readVSCodeMode(clipboardData);
+  const isProse = mode
+    ? mode === "markdown" || mode === "plaintext"
+    : !clipboardData.getData(TEXT_HTML_MIME_TYPE);
+  if (!isProse) return false;
 
   const parsed = ctx.get(parserCtx)(text);
 

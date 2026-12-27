@@ -8,7 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
-- Drag from empty space around blocks to select several whole blocks. Hold near the top or bottom to extend the selection while scrolling, or press `Escape` to cancel.
+- Drag from empty space around blocks to select several whole blocks. Hold near the top or bottom to extend the selection while scrolling, press `Escape` to cancel the drag, or click empty space to clear the selection.
 - Connect a phone on your private network with Easy setup on Windows. Review what Lancert publishes, register an address and start sharing when ready. Manual setup is still available for your own domain and certificate.
 - Remember a personal browser for 30 days when approving folder access. Reconnect after a reload or hosting restart and revoke a lost device from Desktop even when hosting is off.
 - Set up an assistant from Preferences > Files. Copy a local MCP configuration for VS Code or Claude Desktop, or use an Assistant grant to connect over HTTPS. Start read-only and verify access with a test note.

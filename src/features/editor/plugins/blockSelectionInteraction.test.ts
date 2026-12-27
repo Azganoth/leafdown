@@ -209,7 +209,16 @@ describe("block selection interaction", () => {
   });
 
   it("starts from either side of the page inside the document viewport", async () => {
-    const mounted = await mountEditor("First\n\nSecond\n");
+    let popupOpen = false;
+    const onContextPopupRequested = vi.fn(() => (popupOpen = true));
+    const onContextPopupClosed = vi.fn(() => (popupOpen = false));
+    const onContentChanged = vi.fn();
+    const mounted = await mountEditor("First\n\nSecond\n", {
+      onContextPopupRequested,
+      onContextPopupClosed,
+      getContextPopupOpen: () => popupOpen,
+      onContentChanged,
+    });
     const { view, root } = mounted;
     root.style.overflowY = "auto";
     vi.spyOn(root, "getBoundingClientRect").mockReturnValue(createRect(0, 0, 480, 480));
@@ -229,7 +238,36 @@ describe("block selection interaction", () => {
       expect(highlighted()).toEqual([first, second]);
       marqueePointer(view.dom, "pointerup", 185, 95);
       expect(view.state.selection.toJSON()).toMatchObject({ anchor: first, head: second });
+
+      marqueePointer(root, "pointerdown", startX, 45);
+      expect(highlighted()).toEqual([first, second]);
+      marqueePointer(root, "pointerup", startX, 45);
+      expect(view.state.selection.empty).toBe(true);
+      expect(highlighted()).toEqual([]);
+      expect(popupOpen).toBe(false);
     }
+    expect(onContextPopupRequested).toHaveBeenCalledTimes(2);
+    expect(onContextPopupClosed).toHaveBeenCalledTimes(2);
+    expect(onContentChanged).not.toHaveBeenCalled();
+  });
+
+  it("clears an atomic block selection without adding an editable paragraph", async () => {
+    const markdown = "---\n";
+    const mounted = await mountEditor(markdown);
+    const { view } = mounted;
+    const { blocks, highlighted } = await layOutMarqueeBlocks(mounted, [createRect(100, 40)]);
+    const [block] = blocks;
+    view.dispatch(
+      view.state.tr.setSelection(createHierarchicalBlockSelection(view.state.doc, block.pos)),
+    );
+
+    marqueePointer(view.dom, "pointerdown", 60, 45);
+    marqueePointer(view.dom, "pointerup", 60, 45);
+
+    expect(view.state.selection.empty).toBe(true);
+    expect(highlighted()).toEqual([]);
+    expect(view.state.doc.childCount).toBe(1);
+    expect(mounted.getMarkdown()).toBe(markdown);
   });
 
   it("places the caret on a gap click and selects a whole block on a straight drag from it", async () => {
@@ -268,7 +306,7 @@ describe("block selection interaction", () => {
     expect(getSearchState(view.state).chosen).toBeNull();
   });
 
-  it("keeps a click below the final block editable without inserting during a drag", async () => {
+  it("clears selected blocks below the document before an ordinary click appends a paragraph", async () => {
     const markdown = "Last block\n";
     const onContentChanged = vi.fn();
     const mounted = await mountEditor(markdown, { onContentChanged });
@@ -285,6 +323,13 @@ describe("block selection interaction", () => {
 
     marqueePointer(view.dom, "pointerdown", 185, 145);
     expect(view.state.doc.childCount).toBe(1);
+    marqueePointer(view.dom, "pointerup", 185, 145);
+    expect(view.state.selection.empty).toBe(true);
+    expect(highlighted()).toEqual([]);
+    expect(view.state.doc.childCount).toBe(1);
+    expect(onContentChanged).not.toHaveBeenCalled();
+
+    marqueePointer(view.dom, "pointerdown", 185, 145);
     marqueePointer(view.dom, "pointerup", 185, 145);
     expect(view.state.doc.childCount).toBe(2);
     expect(view.state.doc.lastChild?.type.name).toBe("paragraph");

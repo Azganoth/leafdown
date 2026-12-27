@@ -8,7 +8,7 @@ Each card names its syntax family: **CommonMark**, **GFM** (GitHub Flavored Mark
 
 Drag from empty space around blocks with the primary mouse button. You can start in the gutter, in a page margin, or between blocks. Blocks highlight in full as the rectangle crosses them. Hold near the top or bottom of the editor to scroll and include blocks beyond the view. Release to keep the range and open its context popup, or press `Escape` during the drag to keep your previous selection.
 
-Click a block handle to select just that block, or `Shift`-click another handle to extend the selection. Drag a handle to move the block or selected range.
+Click a block handle to select just that block, or `Shift`-click another handle to extend the selection. Drag a handle to move the block or selected range. Click empty space around the blocks to clear the selection.
 
 ## Headings and paragraphs
 

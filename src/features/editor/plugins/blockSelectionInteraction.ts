@@ -890,7 +890,7 @@ class BlockSelectionView {
         x < contentLeft + scroller.clientWidth &&
         y >= contentTop &&
         y < contentTop + scroller.clientHeight
-        ? "preserveSelection"
+        ? "clearSelection"
         : null;
     }
 
@@ -902,7 +902,7 @@ class BlockSelectionView {
       (style.direction === "rtl"
         ? x <= right && x > right - Number.parseFloat(style.paddingRight)
         : x >= left && x < left + Number.parseFloat(style.paddingLeft));
-    if (inRootGutter) return "preserveSelection";
+    if (inRootGutter) return "clearSelection";
 
     const block = this.getBlockAt(target);
     if (block && this.targets.get(block.pos)?.isTextblock) return null;
@@ -910,7 +910,7 @@ class BlockSelectionView {
     const inLocalGutter = [...this.geometry.values()].some(
       ({ gutter }) => x >= gutter.left && x < gutter.right && y >= gutter.top && y < gutter.bottom,
     );
-    if (inLocalGutter) return "preserveSelection";
+    if (inLocalGutter) return "clearSelection";
 
     return target === view.dom ||
       target.matches("ul, ol, blockquote, dl[data-type=definition-list], dd")

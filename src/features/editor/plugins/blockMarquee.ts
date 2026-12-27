@@ -1,4 +1,5 @@
-import { TextSelection, type EditorState, type Selection } from "@milkdown/kit/prose/state";
+import { GapCursor } from "@milkdown/kit/prose/gapcursor";
+import { Selection, TextSelection, type EditorState } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
 import { findScrollingAncestor } from "../utils/scrollingAncestor";
@@ -8,12 +9,17 @@ import {
   type BlockMarqueeState,
 } from "./blockMarqueeState";
 import {
+  BlockSelection,
   createHierarchicalBlockSelection,
   getSelectableBlockIndexes,
   getSelectableBlockTargets,
   getSelectedBlockTargets,
   type SelectableBlockTarget,
 } from "./blockSelection";
+import {
+  getBlockSelectionEditingBookmark,
+  isStructuralBlockSelection,
+} from "./blockSelectionKeyboard";
 import { dropChosenSearchMatch } from "./search";
 
 interface Point {
@@ -30,7 +36,7 @@ const DRAG_THRESHOLD = 5;
 const SCROLL_EDGE = 48;
 const MAX_SCROLL_STEP = 18;
 
-export type BlockMarqueeClick = "preserveSelection" | "moveCaret";
+export type BlockMarqueeClick = "clearSelection" | "moveCaret";
 
 interface BlockMarqueePress {
   pointerId: number;
@@ -232,7 +238,11 @@ export class BlockMarquee {
     this.reset();
 
     if (!press.active) {
-      if (press.click === "moveCaret") this.replayBackgroundClick(press);
+      if (isStructuralBlockSelection(view.state)) {
+        this.clearSelectionOnClick(press);
+      } else if (press.click === "moveCaret") {
+        this.replayBackgroundClick(press);
+      }
       return;
     }
     if (!selection) {
@@ -245,6 +255,24 @@ export class BlockMarquee {
       view.state.tr.setSelection(selection).setMeta(leafdownBlockSelectionPluginKey, "released"),
     );
   };
+
+  private clearSelectionOnClick({ click, start }: BlockMarqueePress) {
+    const { view } = this;
+    dropChosenSearchMatch(view);
+    const { selection, doc } = view.state;
+    const hit = click === "moveCaret" ? view.posAtCoords({ left: start.x, top: start.y }) : null;
+    const remembered = getBlockSelectionEditingBookmark(view.state)?.resolve(doc);
+    const head = selection instanceof BlockSelection ? selection.$headBlock.pos + 1 : 0;
+    const $near = doc.resolve(
+      hit?.pos ?? (remembered instanceof TextSelection ? remembered.head : head),
+    );
+    const caret =
+      Selection.findFrom($near, 1, true) ??
+      Selection.findFrom($near, -1, true) ??
+      new GapCursor(doc.resolve(0));
+    view.dispatch(view.state.tr.setSelection(caret).setMeta("pointer", true));
+    view.focus();
+  }
 
   // Canceling pointerdown suppresses compatibility mouse events. Forward a plain click through
   // the editor's mouse hooks and supply the caret placement for the synthetic event.

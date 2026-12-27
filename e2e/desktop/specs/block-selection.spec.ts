@@ -810,8 +810,12 @@ describe("desktop block selection", () => {
       expect(await selection()).toEqual(["Root paragraph with projected source."]);
       await dispatchMarqueePointerAt("pointerup", points.insideX, points.startY);
       await waitForPopup(true);
-      await browser.keys(Key.Escape);
+
+      await dispatchMarqueePointerAt("pointerdown", points.marginX, points.startY);
+      await dispatchMarqueePointerAt("pointerup", points.marginX, points.startY);
       await waitForPopup(false);
+      expect(await selection()).toEqual([]);
+      await expect($("[data-testid=document-tab][data-active] [data-unsaved]")).not.toExist();
 
       expect(await dispatchMarqueePointerAt("pointerdown", points.insideX, points.gapY)).toBe(true);
       await dispatchMarqueePointerAt("pointermove", points.insideX, points.startY);

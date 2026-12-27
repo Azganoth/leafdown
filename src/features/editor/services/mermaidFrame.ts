@@ -107,6 +107,14 @@ const prepareImage = (svg: string) => {
 
 const send = (message: MermaidFrameResponse) => window.parent.postMessage(message, "*");
 
+// The standalone bundle does not expose the MermaidError constructor.
+const hasDiagnostic = (error: unknown): error is import("mermaid").MermaidError =>
+  error instanceof Error &&
+  error.name === "MermaidError" &&
+  "diagnostics" in error &&
+  Array.isArray(error.diagnostics) &&
+  error.diagnostics.length > 0;
+
 window.addEventListener("message", async (event: MessageEvent<MermaidFrameRequest>) => {
   if (event.source !== window.parent || event.data?.type !== "leafdown-mermaid-render") return;
   const { id, source, theme } = event.data;
@@ -117,7 +125,13 @@ window.addEventListener("message", async (event: MessageEvent<MermaidFrameReques
     const { svg } = await mermaid.render(`leafdown-mermaid-${id}`, source);
     send({ type: "leafdown-mermaid-result", id, svg: prepareImage(svg) });
   } catch (error) {
-    send({ type: "leafdown-mermaid-result", id, error: String(error) });
+    const result = { type: "leafdown-mermaid-result", id } as const;
+    if (hasDiagnostic(error)) {
+      const { shortMessage, offset, length } = error;
+      send({ ...result, error: shortMessage, offset, length });
+    } else {
+      send({ ...result, error: String(error) });
+    }
   }
 });
 

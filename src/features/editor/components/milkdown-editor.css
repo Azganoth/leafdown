@@ -841,6 +841,10 @@
         @apply block text-destructive;
       }
 
+      .leafdown-code-mermaid-jump:not([hidden]) {
+        @apply mt-1 cursor-pointer rounded-sm text-foreground underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring;
+      }
+
       /* Numbering moves the scroll from the block to its code, so the gutter, positioned against
          the block, holds its place while long lines scroll beside it. Each number leaves flow at
          the top of the line it opens, so a wrapped continuation carries none. The empty

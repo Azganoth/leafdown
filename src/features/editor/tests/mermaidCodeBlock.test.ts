@@ -21,6 +21,7 @@ import {
   getSelectableBlockTargets,
 } from "../plugins/blockSelection";
 import type { CodeBlockLanguageRequest } from "../plugins/codeBlockLanguage";
+import { mermaidRenderError } from "../services/mermaidMessages";
 import { renderMermaid } from "../services/mermaidRenderer";
 
 vi.mock("../services/mermaidRenderer", () => ({
@@ -330,6 +331,41 @@ describe("Mermaid code blocks", () => {
     mounted.view.dispatch(mounted.view.state.tr.insertText("C", codePosition, codePosition + 1));
     expect(mermaidPre()).toHaveAttribute("data-mermaid-mode", "diagram");
     expect(renderMermaid).toHaveBeenCalledTimes(2);
+  });
+
+  it("reveals a diagnostic in collapsed source and drops the location after editing", async () => {
+    const source = "graph TD\n" + "A-->B\n".repeat(8) + "  A[Hello";
+    const markdown = block("```mermaid", source);
+    vi.mocked(renderMermaid).mockRejectedValueOnce(
+      mermaidRenderError(source, "Unclosed node label", source.indexOf("["), 1),
+    );
+    const mounted = await mountEditor(markdown);
+    const pre = mermaidPre();
+    const jump = pre.querySelector<HTMLButtonElement>(".leafdown-code-mermaid-jump")!;
+    await vi.waitFor(() => expect(jump).toBeVisible());
+    expect(jump).toHaveAccessibleName("Go to line 10, column 4");
+    expect(pre).toHaveAttribute("data-leafdown-code-collapse", "collapsed");
+    jump.click();
+    expect(pre).toHaveAttribute("data-leafdown-code-collapse", "expanded");
+    const { from, to } = mounted.view.state.selection;
+    expect(mounted.view.state.doc.textBetween(from, to)).toBe("[");
+    expect(mounted.getMarkdown()).toBe(markdown);
+    mounted.view.dispatch(mounted.view.state.tr.insertText("("));
+    expect(jump).not.toBeVisible();
+    expect(pre.querySelector("[role=alert]")).not.toBeVisible();
+  });
+
+  it("allows a zero-length diagnostic at the end of the source", async () => {
+    const source = "graph TD\r\nB -->";
+    vi.mocked(renderMermaid).mockRejectedValueOnce(
+      mermaidRenderError(source, "Missing node", source.length, 0),
+    );
+    const mounted = await mountEditor(block("```mermaid", source));
+    const jump = mermaidPre().querySelector<HTMLButtonElement>(".leafdown-code-mermaid-jump")!;
+    await vi.waitFor(() => expect(jump).toHaveAccessibleName("Go to line 2, column 6"));
+    jump.click();
+    expect(mounted.view.state.selection.empty).toBe(true);
+    expect(mounted.view.state.selection.head).toBe(codeRange(mounted).end);
   });
 
   it("keeps the last diagram beside a failure while editing", async () => {

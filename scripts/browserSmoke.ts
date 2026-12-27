@@ -140,6 +140,19 @@ const exercise = async (page: Page, url: string) => {
   const diagram = editor.getByRole("img", { name: "Mermaid diagram" });
   await diagram.waitFor();
   await diagram.evaluate((image: HTMLImageElement) => image.decode());
+  await diagram.click();
+  await editor.evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "graph TD\n  A[Hello\n");
+    element.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+    );
+  });
+  const jump = editor.getByRole("button", { name: "Go to line 2, column 4" });
+  await jump.focus();
+  await page.keyboard.press("Enter");
+  assert.ok(await editor.evaluate((element) => document.activeElement === element));
+  assert.equal(await page.evaluate(() => window.getSelection()?.toString()), "[");
   assert.deepEqual(errors, []);
 };
 

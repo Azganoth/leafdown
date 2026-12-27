@@ -1,5 +1,9 @@
 import { editorAssetUrl } from "../utils/assetUrl";
-import type { MermaidFrameResponse, MermaidTheme } from "./mermaidMessages";
+import {
+  mermaidRenderError,
+  type MermaidFrameResponse,
+  type MermaidTheme,
+} from "./mermaidMessages";
 
 interface RenderRequest {
   id: number;
@@ -95,7 +99,8 @@ const receive = (event: MessageEvent<MermaidFrameResponse>) => {
     startNext();
     return;
   }
-  if (event.data?.type !== "leafdown-mermaid-result" || event.data.id !== active?.id) return;
+  if (!active || event.data?.type !== "leafdown-mermaid-result" || event.data.id !== active.id)
+    return;
   const completed = active;
   active = null;
   if (renderTimer !== null) window.clearTimeout(renderTimer);
@@ -104,7 +109,14 @@ const receive = (event: MessageEvent<MermaidFrameResponse>) => {
     completed,
     typeof event.data.svg === "string"
       ? event.data.svg
-      : new Error(typeof event.data.error === "string" ? event.data.error : "Diagram failed."),
+      : typeof event.data.error === "string"
+        ? mermaidRenderError(
+            completed.source,
+            event.data.error,
+            event.data.offset,
+            event.data.length,
+          )
+        : new Error("Diagram failed."),
   );
   startNext();
 };

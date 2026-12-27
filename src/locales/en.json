@@ -1263,6 +1263,7 @@
   "editor.htmlExport.footnotes": "Footnotes",
   "editor.htmlExport.backToReference": "Back to reference {number}",
   "editor.mermaid.rendering": "Rendering diagram…",
+  "editor.mermaid.goToError": "Go to line {line}, column {column}",
   "editor.mermaid.tooLong": "Diagram source exceeds 10,000 characters. Edit the source to shorten it.",
   "editor.mermaid.configurationUnsupported": "Diagram configuration is not previewed. The source remains editable.",
   "editor.math.error": "Math error: {message}",

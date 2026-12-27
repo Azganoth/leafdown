@@ -6,6 +6,10 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added
+
+- Jump from a Mermaid error to the affected line and column. Leafdown expands folded code and selects the problem text.
+
 ### Fixed
 
 - Pasting Markdown into a paragraph now keeps headings and fenced code in separate blocks. Pasting Markdown or plain text from VS Code into a table also preserves literal pipes in inline code.

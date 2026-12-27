@@ -159,8 +159,8 @@ const undo = async () => {
   await (await findMenuItem((text) => text.startsWith("Undo"))).click();
 };
 
-// The driver's pointer actions dispatch no mousedown at an arbitrary point, so the press the
-// editor's empty space below its last block answers is dispatched where a real one would land.
+// The embedded driver's pointer actions send MouseEvents. Use PointerEvents to exercise
+// the click that shares this space with the block selection drag.
 const pressBelowLastBlock = () =>
   browser.execute(() => {
     const editor = document.querySelector<HTMLElement>(
@@ -171,14 +171,16 @@ const pressBelowLastBlock = () =>
       bubbles: true,
       cancelable: true,
       button: 0,
+      pointerId: 1,
+      pointerType: "mouse",
+      isPrimary: true,
       clientX: Math.round(lastBlock.left + 8),
       clientY: Math.round(lastBlock.bottom + 24),
     };
     const target = document.elementFromPoint(init.clientX, init.clientY);
     if (target !== editor) throw new Error("The space below the last block is not the editor's.");
-    target.dispatchEvent(new MouseEvent("mousedown", { ...init, buttons: 1 }));
-    target.dispatchEvent(new MouseEvent("mouseup", init));
-    target.dispatchEvent(new MouseEvent("click", init));
+    target.dispatchEvent(new PointerEvent("pointerdown", { ...init, buttons: 1 }));
+    target.dispatchEvent(new PointerEvent("pointerup", init));
   });
 
 describe("desktop document lifecycle", () => {

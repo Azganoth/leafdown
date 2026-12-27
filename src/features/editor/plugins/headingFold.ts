@@ -16,7 +16,7 @@ import { t } from "@/lib/i18n";
 import { collectChangedRanges, type ChangedRange } from "../utils/changedRanges";
 import { getEditorSurfaceElementAt, isEditorSurfaceElement } from "../utils/editorSurface";
 import { findScrollingAncestor } from "../utils/scrollingAncestor";
-import { getBlockMarqueePreview } from "./blockMarquee";
+import { getBlockMarqueePreview } from "./blockMarqueeState";
 import { finalizeSourceProjection } from "./sourceProjection";
 
 export interface HeadingSection {

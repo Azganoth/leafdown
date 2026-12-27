@@ -15,12 +15,8 @@ import {
 } from "../utils/editorSurface";
 import { getRenderedLinkAtTarget } from "../utils/renderedLinks";
 import { findScrollingAncestor } from "../utils/scrollingAncestor";
-import {
-  BlockMarquee,
-  getBlockMarqueePreview,
-  leafdownBlockSelectionPluginKey,
-  type MeasuredBlock,
-} from "./blockMarquee";
+import { BlockMarquee, type BlockMarqueeClick, type MeasuredBlock } from "./blockMarquee";
+import { getBlockMarqueePreview, leafdownBlockSelectionPluginKey } from "./blockMarqueeState";
 import {
   BlockSelection,
   createHierarchicalBlockSelection,
@@ -232,7 +228,7 @@ class BlockSelectionView {
     this.marquee = new BlockMarquee(
       view,
       this.overlay,
-      this.canStartMarquee,
+      this.getMarqueeClickBehavior,
       this.measureBlocks,
       () => {
         this.clearHover();
@@ -864,13 +860,16 @@ class BlockSelectionView {
     this.setHoveredHandleGutter(null);
   };
 
-  private readonly canStartMarquee = ({ target, clientX: x, clientY: y }: PointerEvent) => {
+  private readonly getMarqueeClickBehavior = (
+    target: Element,
+    x: number,
+    y: number,
+  ): BlockMarqueeClick | null => {
     const { view } = this;
     if (
       this.insertionMenuOpen ||
       this.pressedHandle ||
-      !(target instanceof Element) ||
-      !view.dom.contains(target) ||
+      !isEditorSurfaceElement(view, target) ||
       target.closest(
         "a, button, input, textarea, select, td, th, [role=button], [contenteditable=false]",
       ) ||
@@ -878,7 +877,21 @@ class BlockSelectionView {
       !this.isInSurface(x, y) ||
       !isEditorSurfaceElement(view, getEditorSurfaceElementAt(view, x, y))
     ) {
-      return false;
+      return null;
+    }
+
+    if (!view.dom.contains(target)) {
+      const scroller = findScrollingAncestor(view.dom);
+      if (!scroller?.contains(target)) return null;
+      const { left, top } = scroller.getBoundingClientRect();
+      const contentLeft = left + scroller.clientLeft;
+      const contentTop = top + scroller.clientTop;
+      return x >= contentLeft &&
+        x < contentLeft + scroller.clientWidth &&
+        y >= contentTop &&
+        y < contentTop + scroller.clientHeight
+        ? "preserveSelection"
+        : null;
     }
 
     const { left, right, top, bottom } = view.dom.getBoundingClientRect();
@@ -889,14 +902,20 @@ class BlockSelectionView {
       (style.direction === "rtl"
         ? x <= right && x > right - Number.parseFloat(style.paddingRight)
         : x >= left && x < left + Number.parseFloat(style.paddingLeft));
-    if (inRootGutter) return true;
+    if (inRootGutter) return "preserveSelection";
 
     const block = this.getBlockAt(target);
-    if (block && this.targets.get(block.pos)?.isTextblock) return false;
+    if (block && this.targets.get(block.pos)?.isTextblock) return null;
 
-    return [...this.geometry.values()].some(
+    const inLocalGutter = [...this.geometry.values()].some(
       ({ gutter }) => x >= gutter.left && x < gutter.right && y >= gutter.top && y < gutter.bottom,
     );
+    if (inLocalGutter) return "preserveSelection";
+
+    return target === view.dom ||
+      target.matches("ul, ol, blockquote, dl[data-type=definition-list], dd")
+      ? "moveCaret"
+      : null;
   };
 
   private updateSelectionPresentation() {

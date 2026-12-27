@@ -686,7 +686,7 @@ describe("desktop block selection", () => {
     }
   });
 
-  it("selects from empty gutter space, autoscrolls in both directions, and restores on Escape", async () => {
+  it("selects from empty space around blocks, autoscrolls in both directions, and restores on Escape", async () => {
     const { blocks } = await getDesktopE2ERunContext();
     const originalWindowSize = await browser.getWindowSize();
     const editorSelector = "[data-testid=active-document-host] .ProseMirror";
@@ -726,11 +726,15 @@ describe("desktop block selection", () => {
           "[data-testid=active-document-host] .ProseMirror",
         )!;
         const surface = document.querySelector(surfaceSelector)!.getBoundingClientRect();
+        const editorRect = editor.getBoundingClientRect();
+        const heading = editor.querySelector("h1")!.getBoundingClientRect();
         const paragraph = editor.querySelector("p")!.getBoundingClientRect();
         return {
-          startX: Math.round(editor.getBoundingClientRect().left + 5),
+          startX: Math.round(editorRect.left + 5),
           startY: Math.round(paragraph.top + paragraph.height / 2),
           insideX: Math.round(paragraph.left + 6),
+          marginX: Math.round((editorRect.right + surface.right) / 2),
+          gapY: Math.round((heading.bottom + paragraph.top) / 2),
           topY: Math.ceil(surface.top + 4),
           bottomY: Math.floor(surface.bottom - 4),
         };
@@ -797,6 +801,24 @@ describe("desktop block selection", () => {
       await expect(rectangle).toBeDisplayed();
       expect(await selection()).toEqual(["Nested first", "Nested second"]);
       await dispatchMarqueePointerAt("pointerup", secondX, secondY);
+
+      expect(await dispatchMarqueePointerAt("pointerdown", points.marginX, points.startY)).toBe(
+        true,
+      );
+      await dispatchMarqueePointerAt("pointermove", points.insideX, points.startY);
+      await expect(rectangle).toBeDisplayed();
+      expect(await selection()).toEqual(["Root paragraph with projected source."]);
+      await dispatchMarqueePointerAt("pointerup", points.insideX, points.startY);
+      await waitForPopup(true);
+      await browser.keys(Key.Escape);
+      await waitForPopup(false);
+
+      expect(await dispatchMarqueePointerAt("pointerdown", points.insideX, points.gapY)).toBe(true);
+      await dispatchMarqueePointerAt("pointermove", points.insideX, points.startY);
+      await expect(rectangle).toBeDisplayed();
+      expect(await selection()).toEqual(["Root paragraph with projected source."]);
+      await dispatchMarqueePointerAt("pointerup", points.insideX, points.startY);
+      await waitForPopup(true);
     } finally {
       await dispatchMarqueePointerAt("pointercancel", 0, 0);
       await browser.setWindowSize(originalWindowSize.width, originalWindowSize.height);

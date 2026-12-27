@@ -253,7 +253,7 @@ export const takeChosenSearchMatch = (view: EditorView) => {
   return true;
 };
 
-const dropChosenSearchMatch = (view: EditorView) => {
+export const dropChosenSearchMatch = (view: EditorView) => {
   if (getSearchState(view.state).chosen) {
     view.dispatch(
       view.state.tr.setMeta(leafdownSearchPluginKey, {

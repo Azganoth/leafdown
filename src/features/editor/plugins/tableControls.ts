@@ -25,7 +25,7 @@ import {
   type TableAxis,
   type TableAxisRange,
 } from "../utils/tables";
-import { getBlockMarqueePreview } from "./blockMarquee";
+import { getBlockMarqueePreview } from "./blockMarqueeState";
 import { finalizeSourceProjection } from "./sourceProjection";
 
 export const leafdownTableControlsPluginKey = new PluginKey("leafdownTableControls");

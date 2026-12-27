@@ -1,15 +1,20 @@
-import { PluginKey, type EditorState, type Selection } from "@milkdown/kit/prose/state";
+import { TextSelection, type EditorState, type Selection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
 import { findScrollingAncestor } from "../utils/scrollingAncestor";
+import {
+  getBlockMarqueePreview,
+  leafdownBlockSelectionPluginKey,
+  type BlockMarqueeState,
+} from "./blockMarqueeState";
 import {
   createHierarchicalBlockSelection,
   getSelectableBlockIndexes,
   getSelectableBlockTargets,
   getSelectedBlockTargets,
-  type BlockSelection,
   type SelectableBlockTarget,
 } from "./blockSelection";
+import { dropChosenSearchMatch } from "./search";
 
 interface Point {
   x: number;
@@ -21,37 +26,31 @@ export interface MeasuredBlock extends SelectableBlockTarget {
   rect: DOMRect;
 }
 
-type BlockMarqueeState = { selection: BlockSelection | null } | "released" | null;
-
-export const leafdownBlockSelectionPluginKey = new PluginKey<BlockMarqueeState>(
-  "leafdownBlockSelection",
-);
-
-export const getBlockMarqueePreview = (state: EditorState) => {
-  const value = leafdownBlockSelectionPluginKey.getState(state);
-  return typeof value === "object" ? value : null;
-};
-
 const DRAG_THRESHOLD = 5;
 const SCROLL_EDGE = 48;
 const MAX_SCROLL_STEP = 18;
 
+export type BlockMarqueeClick = "preserveSelection" | "moveCaret";
+
 interface BlockMarqueePress {
   pointerId: number;
+  target: Element;
   origin: Point;
   start: Point;
   pointer: Point;
   scroller: Element | null;
   doc: EditorState["doc"];
   selection: Selection;
+  click: BlockMarqueeClick;
   active: boolean;
 }
 
 const getBounds = (origin: Point, pointer: Point) => {
+  const left = Math.min(origin.x, pointer.x);
   const top = Math.min(origin.y, pointer.y);
   return {
-    left: Math.min(origin.x, pointer.x),
-    right: Math.max(origin.x, pointer.x),
+    left,
+    right: Math.max(origin.x, pointer.x, left + 1),
     top,
     bottom: Math.max(origin.y, pointer.y, top + 1),
   };
@@ -77,7 +76,6 @@ const getMarqueeSelection = (
   blocks: MeasuredBlock[],
   backward: boolean,
 ) => {
-  if (bounds.left === bounds.right) return null;
   const { doc } = view.state;
   const hits = blocks.filter(
     ({ rect }) =>
@@ -119,7 +117,11 @@ export class BlockMarquee {
   constructor(
     view: EditorView,
     overlay: HTMLElement,
-    private readonly canStart: (event: PointerEvent) => boolean,
+    private readonly getClickBehavior: (
+      target: Element,
+      x: number,
+      y: number,
+    ) => BlockMarqueeClick | null,
     private readonly measureBlocks: (top: number, bottom: number) => MeasuredBlock[],
     private readonly onActivate: () => void,
   ) {
@@ -156,8 +158,10 @@ export class BlockMarquee {
   }
 
   private readonly handlePointerDown = (event: PointerEvent) => {
+    const { target, clientX: x, clientY: y, pointerId } = event;
     if (
       this.press ||
+      !(target instanceof Element) ||
       event.defaultPrevented ||
       event.pointerType !== "mouse" ||
       !event.isPrimary ||
@@ -165,24 +169,27 @@ export class BlockMarquee {
       event.altKey ||
       event.ctrlKey ||
       event.metaKey ||
-      event.shiftKey ||
-      !this.canStart(event)
+      event.shiftKey
     ) {
       return;
     }
 
+    const click = this.getClickBehavior(target, x, y);
+    if (!click) return;
+
     event.preventDefault();
     const { view } = this;
-    const { clientX: x, clientY: y, pointerId } = event;
     const { left, top } = view.dom.getBoundingClientRect();
     const scroller = findScrollingAncestor(view.dom);
     this.press = {
       pointerId,
+      target,
       origin: { x: x - left, y: y - top },
       start: { x, y },
       pointer: { x, y },
       doc: view.state.doc,
       selection: view.state.selection,
+      click,
       scroller,
       active: false,
     };
@@ -224,15 +231,46 @@ export class BlockMarquee {
     const selection = press.active ? this.measure(press).selection : null;
     this.reset();
 
-    if (!selection) {
-      if (press.active) this.setPreview(null);
+    if (!press.active) {
+      if (press.click === "moveCaret") this.replayBackgroundClick(press);
       return;
     }
+    if (!selection) {
+      this.setPreview(null);
+      return;
+    }
+    dropChosenSearchMatch(view);
     view.focus();
     view.dispatch(
       view.state.tr.setSelection(selection).setMeta(leafdownBlockSelectionPluginKey, "released"),
     );
   };
+
+  // Canceling pointerdown suppresses compatibility mouse events. Forward a plain click through
+  // the editor's mouse hooks and supply the caret placement for the synthetic event.
+  private replayBackgroundClick({ target, start }: BlockMarqueePress) {
+    if (!target.isConnected) return;
+    const { view } = this;
+    const previous = view.state.selection;
+    const mouse = {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: start.x,
+      clientY: start.y,
+    };
+    if (target.dispatchEvent(new MouseEvent("mousedown", { ...mouse, buttons: 1 }))) {
+      if (view.state.selection.eq(previous)) {
+        const hit = view.posAtCoords({ left: start.x, top: start.y });
+        if (hit) {
+          const caret = TextSelection.near(view.state.doc.resolve(hit.pos));
+          view.dispatch(view.state.tr.setSelection(caret).setMeta("pointer", true));
+        }
+      }
+      view.focus();
+    }
+    (target.isConnected ? target : view.dom).dispatchEvent(new MouseEvent("mouseup", mouse));
+  }
 
   private readonly handleLostPointer = (event: PointerEvent) => {
     if (event.pointerId === this.press?.pointerId) this.cancel();

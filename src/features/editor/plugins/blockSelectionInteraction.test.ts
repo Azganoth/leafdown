@@ -25,6 +25,7 @@ import {
   getSelectedBlockTargets,
 } from "./blockSelection";
 import type { BlockInsertionRequest } from "./blockSelectionInteraction";
+import { getSearchState, setSearchUpdate } from "./search";
 
 const mountEditor = setupMilkdownEditorMount();
 
@@ -205,6 +206,92 @@ describe("block selection interaction", () => {
     expect(onContextPopupRequested).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ selectionKind: "block", source: "pointer" }),
     );
+  });
+
+  it("starts from either side of the page inside the document viewport", async () => {
+    const mounted = await mountEditor("First\n\nSecond\n");
+    const { view, root } = mounted;
+    root.style.overflowY = "auto";
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue(createRect(0, 0, 480, 480));
+    vi.spyOn(root, "clientWidth", "get").mockReturnValue(460);
+    vi.spyOn(root, "clientHeight", "get").mockReturnValue(480);
+    const { blocks, highlighted } = await layOutMarqueeBlocks(mounted, [
+      createRect(100, 40),
+      createRect(100, 88),
+    ]);
+    vi.mocked(view.dom.getBoundingClientRect).mockReturnValue(createRect(35, 0, 480, 325));
+    const [first, second] = blocks.map(({ pos }) => pos);
+
+    expect(marqueePointer(root, "pointerdown", 475, 45).defaultPrevented).toBe(false);
+    for (const startX of [20, 420]) {
+      expect(marqueePointer(root, "pointerdown", startX, 45).defaultPrevented).toBe(true);
+      marqueePointer(view.dom, "pointermove", 185, 95);
+      expect(highlighted()).toEqual([first, second]);
+      marqueePointer(view.dom, "pointerup", 185, 95);
+      expect(view.state.selection.toJSON()).toMatchObject({ anchor: first, head: second });
+    }
+  });
+
+  it("places the caret on a gap click and selects a whole block on a straight drag from it", async () => {
+    const mounted = await mountEditor("First\n\n**Second**\n");
+    const { view } = mounted;
+    const { blocks, highlighted, rectangle } = await layOutMarqueeBlocks(mounted, [
+      createRect(100, 40),
+      createRect(100, 88),
+    ]);
+    const [first, second] = blocks.map(({ pos }) => pos);
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 4, inside: first });
+    const chooseMatch = () =>
+      view.dispatch(
+        setSearchUpdate(view.state.tr, {
+          change: { chosen: { from: second + 1, to: second + 4 } },
+        }),
+      );
+
+    chooseMatch();
+    expect(marqueePointer(view.dom, "pointerdown", 185, 78).defaultPrevented).toBe(true);
+    marqueePointer(view.dom, "pointerup", 185, 78);
+    expect(rectangle.hidden).toBe(true);
+    expect(view.state.selection).toBeInstanceOf(TextSelection);
+    expect(view.state.selection.anchor).toBe(4);
+    expect(view.hasFocus()).toBe(true);
+    expect(getSearchState(view.state).chosen).toBeNull();
+
+    view.dom.blur();
+    chooseMatch();
+    marqueePointer(view.dom, "pointerdown", 185, 78);
+    marqueePointer(view.dom, "pointermove", 185, 55);
+    expect(rectangle.style.width).toBe("1px");
+    expect(highlighted()).toEqual([first]);
+    marqueePointer(view.dom, "pointerup", 185, 55);
+    expect(view.state.selection.toJSON()).toMatchObject({ anchor: first, head: first });
+    expect(getSearchState(view.state).chosen).toBeNull();
+  });
+
+  it("keeps a click below the final block editable without inserting during a drag", async () => {
+    const markdown = "Last block\n";
+    const onContentChanged = vi.fn();
+    const mounted = await mountEditor(markdown, { onContentChanged });
+    const { view } = mounted;
+    const { highlighted } = await layOutMarqueeBlocks(mounted, [createRect(100, 40)]);
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: 4, inside: 0 });
+
+    expect(marqueePointer(view.dom, "pointerdown", 185, 145).defaultPrevented).toBe(true);
+    marqueePointer(view.dom, "pointermove", 185, 55);
+    expect(highlighted()).toEqual([0]);
+    marqueePointer(view.dom, "pointerup", 185, 55);
+    expect(mounted.getMarkdown()).toBe(markdown);
+    expect(onContentChanged).not.toHaveBeenCalled();
+
+    marqueePointer(view.dom, "pointerdown", 185, 145);
+    expect(view.state.doc.childCount).toBe(1);
+    marqueePointer(view.dom, "pointerup", 185, 145);
+    expect(view.state.doc.childCount).toBe(2);
+    expect(view.state.doc.lastChild?.type.name).toBe("paragraph");
+    expect(view.state.doc.lastChild?.content.size).toBe(0);
+    expect(view.state.selection.from).toBe(view.state.doc.content.size - 1);
+    expect(view.hasFocus()).toBe(true);
+    expect(onContentChanged).toHaveBeenCalledOnce();
   });
 
   it.each(["Escape", "pointercancel", "empty release"])(

@@ -23,7 +23,7 @@ import {
   type TableAxis,
   type TableAxisRange,
 } from "../utils/tables";
-import { getBlockMarqueePreview, leafdownBlockSelectionPluginKey } from "./blockMarquee";
+import { getBlockMarqueePreview, leafdownBlockSelectionPluginKey } from "./blockMarqueeState";
 import { isStructuralBlockSelection } from "./blockSelectionKeyboard";
 import { SOURCE_PROJECTION_ENTRY_SUPPRESSION_META } from "./sourceProjection";
 import { TABLE_DRAGGING_ATTRIBUTE, TABLE_GRIP_SELECTOR } from "./tableControls";

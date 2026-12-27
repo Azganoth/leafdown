@@ -106,10 +106,16 @@ const scrollDocument = async () => {
   expect(offset).toBeGreaterThan(0);
 };
 
-const expectDocumentAtTop = async (marker: string) => {
-  await expect($("[data-testid=active-document-host] .ProseMirror")).toHaveText(
-    expect.stringContaining(marker),
+// Inactive tabs keep their editors mounted, so a text matcher can keep polling the previous tab.
+const waitForActiveEditorText = (marker: string) =>
+  browser.waitUntil(
+    async () =>
+      (await $("[data-testid=active-document-host] .ProseMirror").getText()).includes(marker),
+    { timeoutMsg: `The active editor did not show "${marker}".` },
   );
+
+const expectDocumentAtTop = async (marker: string) => {
+  await waitForActiveEditorText(marker);
   await browser.waitUntil(async () => (await viewportGeometry()).firstBlockVisible, {
     timeoutMsg: "The newly opened document's first block was outside its viewport.",
   });
@@ -117,9 +123,7 @@ const expectDocumentAtTop = async (marker: string) => {
 };
 
 const expectDocumentScrolled = async (marker: string) => {
-  await expect($("[data-testid=active-document-host] .ProseMirror")).toHaveText(
-    expect.stringContaining(marker),
-  );
+  await waitForActiveEditorText(marker);
   await browser.waitUntil(async () => (await viewportGeometry()).scrollTop === 800, {
     timeoutMsg: "The tab did not keep the place it was scrolled to.",
   });

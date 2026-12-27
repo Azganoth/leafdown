@@ -14,19 +14,19 @@ the Mozilla Public License 2.0.
 
 @blocksuite/affine-block-embed
 https://registry.npmjs.org/@blocksuite/affine-block-embed/-/affine-block-embed-0.19.5.tgz
-https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.6/patches/blocksuite-affine-block-embed.patch
+https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.7/patches/blocksuite-affine-block-embed.patch
 
 @blocksuite/affine-components
 https://registry.npmjs.org/@blocksuite/affine-components/-/affine-components-0.19.5.tgz
-https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.6/patches/blocksuite-affine-components.patch
+https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.7/patches/blocksuite-affine-components.patch
 
 @blocksuite/block-std
 https://registry.npmjs.org/@blocksuite/block-std/-/block-std-0.19.5.tgz
-https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.6/patches/blocksuite-block-std.patch
+https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.7/patches/blocksuite-block-std.patch
 
 @blocksuite/blocks
 https://registry.npmjs.org/@blocksuite/blocks/-/blocks-0.19.5.tgz
-https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.6/patches/blocksuite-blocks.patch
+https://github.com/Azganoth/leafdown/blob/v0.1.0-alpha.7/patches/blocksuite-blocks.patch
 
 BlockSuite Icons 2.1.75
 

@@ -6,29 +6,50 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [0.1.0-alpha.7] - 2026-12-27
+
+### Highlights
+
+#### Take your notes to your phone
+
+![](src/features/release-notes/highlights/phone-access.svg)
+
+Share a folder from your Windows PC and approve your phone’s browser on the same private network. Download a passphrase-protected copy to edit offline, then reconnect to sync your changes.
+
+#### Move files and keep links working
+
+![](src/features/release-notes/highlights/move-files.svg)
+
+Select several files in the article navigator and drag them into a folder. Review the links Leafdown can update when you move or rename them.
+
+#### Connect an assistant to one folder
+
+![](src/features/release-notes/highlights/assistant-access.svg)
+
+Open **Preferences > Files > Assistant setup** to connect an MCP client locally or over HTTPS. Start with read-only access so your assistant can search your notes without changing them.
+
 ### Added
 
 - Drag from empty space around blocks to select several whole blocks. Hold near the top or bottom to extend the selection while scrolling, press `Escape` to cancel the drag, or click empty space to clear the selection.
-- Connect a phone on your private network with Easy setup on Windows. Review what Lancert publishes, register an address and start sharing when ready. Manual setup is still available for your own domain and certificate.
-- Remember a personal browser for 30 days when approving folder access. Reconnect after a reload or hosting restart and revoke a lost device from Desktop even when hosting is off.
-- Set up an assistant from Preferences > Files. Copy a local MCP configuration for VS Code or Claude Desktop, or use an Assistant grant to connect over HTTPS. Start read-only and verify access with a test note.
-- Download a connected document, folder or entire project with its linked images for offline use. Check what’s available, retry incomplete downloads and free device space while keeping pending edits and conflicts.
+- Share a folder over HTTPS from **Preferences > Files > Document hosting** on Windows. Hosting starts off and defaults to this computer. Give clients read access and optionally allow edits, moves or deletion. Revoke clients individually.
+- Connect a phone on your private network with **Easy setup** on Windows. Review what Lancert publishes, register an address and start sharing when ready. Choose **Manual setup** to use your own domain and certificate.
 - Approve a browser from Leafdown Desktop. Scan or type the trusted HTTPS address, compare the six digits on both screens and choose what that browser can do. A one-time pairing code is still available.
-- Open a folder from the command line, including its configured index file, by passing its path to Leafdown.
-- Keep a passphrase-protected offline copy of connected documents. Save while disconnected, reopen pending drafts, and reconnect to sync or recover changes alongside the host version.
-- Connect an assistant to a hosted Markdown folder over HTTPS with Streamable HTTP MCP. Start with read access and optionally allow revision-checked edits, new documents, folders and saved copies.
-- Install Leafdown Web from a supported browser, reopen its application shell offline, and use touch controls to select entries and choose a destination on phones and tablets.
-- Try Leafdown in a standalone browser build with two editable Markdown examples. Copy your Markdown before reloading to keep changes.
-- Give a local AI assistant read-only access to a chosen Markdown folder on Windows through MCP. On supported NTFS drives, separately allow new files, updates, or organization into folders.
-- On Windows, share a folder over HTTPS from Preferences > Files. Hosting starts off and defaults to this computer. Configure a trusted certificate to allow other devices on a private network. Give clients read access and optionally allow edits, moves or deletion. Revoke clients individually.
+- Remember a personal browser for 30 days when approving folder access. Reconnect after a reload or hosting restart and revoke a lost device from Desktop even when hosting is off.
 - Connect from Windows or pair a browser to edit a shared folder. Review conflicting saves without losing your draft. Move a document with its verified drawing and keep authored links unchanged.
+- Install Leafdown Web from a supported browser, reopen its application shell offline, and use touch controls to select entries and choose a destination on phones and tablets.
+- Keep a passphrase-protected offline copy of connected documents. Save while disconnected, reopen pending drafts, and reconnect to sync or recover changes alongside the host version.
+- Download a document, folder or entire project with supported local images for offline use. Check what’s available, retry incomplete downloads and free device space while keeping pending edits and conflicts. Drawings stay on the host.
+- Try Leafdown in a standalone browser build with two editable Markdown examples. Copy your Markdown before reloading to keep changes.
+- Set up an assistant from **Preferences > Files**. Copy a local MCP configuration for VS Code or Claude Desktop, or use an Assistant grant to connect over HTTPS. Start read-only and verify access with a test note.
+- Give a local AI assistant read-only access to a chosen Markdown folder on Windows through MCP. On supported NTFS drives, separately allow new files, updates, or organization into folders.
+- Connect an assistant to a hosted Markdown folder over HTTPS with Streamable HTTP MCP. Start with read access and optionally allow revision-checked edits, new documents, folders and saved copies.
 - View valid YAML, TOML, and JSON frontmatter in a collapsible Properties section. Click values to edit them in place, manage list entries, or open the editable source. Property edits preserve the surrounding authored text.
+- Open a folder from the command line, including its configured index file, by passing its path to Leafdown.
 - Drag files and folders within the article navigator to move them. Hold `Ctrl` to copy them. Hover over a folder to expand it or near the edge of the list to scroll.
 - Cut, copy and paste files and folders between the article navigator and Windows File Explorer. Press `Escape` in the tree to cancel a pending cut.
 - Review and update links when you move or rename files and folders in the article navigator. Choose **Always** or **Never** in General preferences to skip the prompt.
 - Move files and folders with **Move to…** in the article navigator. Open edits, drawings, bookmarks and saved revisions follow the move.
 - Drag files and folders from your file manager onto the article navigator to import copies. Drop onto a folder, the header, or empty space to choose where they go while keeping your current document open.
-
 - Copy selected files and folders to another project folder or an external destination with **Copy to…**. Merge folders and choose how to handle matching names.
 - Copy names, paths, Markdown links or wiki links from the article navigator's **Copy as** submenu. Copy a selection as one line per entry without opening any of the targets.
 - Duplicate files and folders beside their originals with **Duplicate** or `Mod+D` in the article navigator. Choose whether to save pending edits first and whether to include ignored folders.

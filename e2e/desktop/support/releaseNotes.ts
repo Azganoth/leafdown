@@ -7,4 +7,4 @@ export const CURRENT_VERSION = (
 ).version;
 
 export const CURRENT_RELEASE_HIGHLIGHT =
-  "Draw on a shared canvas and show different parts of it as frames in your Markdown.";
+  "Share a folder from your Windows PC and approve your phone’s browser on the same private network.";

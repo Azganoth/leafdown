@@ -77,7 +77,7 @@ tauri-plugin-window-state = "2.5.0"
 aws-lc-rs = "1.20.0"
 rustls-platform-verifier = "0.7.1"
 x509-parser = "0.18.1"
-windows-sys = { version = "0.61.2", features = [
+windows-sys = { version = "0.101.0", features = [
   "Win32_NetworkManagement_IpHelper",
   "Win32_NetworkManagement_Ndis",
   "Win32_Networking_WinSock",

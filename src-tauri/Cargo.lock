@@ -2518,7 +2518,7 @@ dependencies = [
  "tower",
  "trash",
  "uuid",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "x509-parser",
 ]
 

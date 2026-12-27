@@ -42,6 +42,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Changed
 
+- Keep the editor popup open while combining text formats, changing block types or lists, aligning columns, and moving blocks, rows or columns. Undo each change separately.
 - Select table rows and columns with animated edge grips. Move along a boundary to insert there. The compact table popup shows the full selection range and labels actions that delete the whole table.
 - Start a draft, open a file or folder, or return to bookmarks and recent items from a more compact welcome screen. Start typing as soon as a new document opens.
 - Narrow windows put the menus below the titlebar, the navigator above the editor and Preferences sections above their settings. Selection, focus and pressed states are easier to distinguish. Menus, dialogs and notifications respect reduced motion.

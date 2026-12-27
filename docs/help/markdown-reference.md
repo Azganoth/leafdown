@@ -33,6 +33,8 @@ Second line
 
 Use pairs of markers around the words you want to format. Backticks keep code literal, so its stars are not emphasis.
 
+Select a word and choose **Strong** in the popup, then **Emphasis** to apply both. The popup stays open and highlights the active formats. Choose a highlighted format again to remove it, or press `Escape` to close the popup.
+
 ```text example=commonmark
 **Strong**, _emphasis_, and `a * b`.
 ```
@@ -133,7 +135,7 @@ Use pipes between cells and a separator row after the header. Colons in that sep
 
 **Try it:** **Insert > Table** creates a table. **Format > Table** adds, moves, or deletes rows and columns, and **Format > Table > Column alignment** aligns the current or selected columns. In the document, table controls provide those actions beside the table too.
 
-Right-click in a table, or press `Shift+F10`, to open its commands. Choose the row or column selector above the action icons to select that scope and show its actions. The selectors name the current row or column, or the selected range; the header is named **Header row**, and body rows start at one. Hover an action to read its name. In column scope, **Align left**, **Align center**, and **Align right** set the columns' alignment; choose the highlighted one again to remove it. **Delete table** appears at the bottom. When removing all body rows or all columns would delete the table, the popup says so.
+Right-click in a table, or press `Shift+F10`, to open its commands. Choose the row or column selector above the action icons to select that scope and show its actions. The selectors name the current row or column, or the selected range; the header is named **Header row**, and body rows start at one. Hover an action to read its name. The popup stays open while you move rows or columns and try different alignments. In column scope, **Align left**, **Align center**, and **Align right** set the columns' alignment; choose the highlighted one again to remove it. **Delete table** appears at the bottom. When removing all body rows or all columns would delete the table, the popup says so.
 
 Click the slim grip on the left edge to select a row, including the header. The grip on the top edge selects a column. Drag a grip to move a body row or column. The header stays at the top.
 

@@ -411,6 +411,8 @@ Include selection and hand navigation, custom and 1:1, 4:3, 16:9 and 2:1 frames,
 - `Mod+Alt+P` previews the footnote definition the caret's reference names, or the document the caret's link resolves to, leaving focus in the editor; `Escape` dismisses it. A footnote reference inside a link label previews its definition.
 - The popup offers the actions of the context it opens in: a caret, a text selection, or a structural block selection. A code block, frontmatter, or table holding the caret or selection leaves out the actions that cannot change it. A table adds its row, column, and table commands, and a footnote, image, or fenced code block adds its own actions while they apply. [Reference](./reference.md#popup-contexts) lists each context's actions. A context keeps its unavailable commands visible but disabled, and every command a context leaves out stays in the menu bar and the command palette. The popup follows the selection to a new context, as it does to a new position.
 - Hovering over a submenu trigger opens it after a short delay. The pointer can move from its trigger into the submenu to choose a command or open another submenu. Clicking a trigger also opens it.
+- Strong, Emphasis, Inline code and column alignment keep the popup open and update their pressed states. Choosing a block type, list or quote closes only its submenu. Each adjustment is independently undoable. Other commands dismiss the popup unless they move blocks, rows or columns.
+- After a move the popup follows the moved content. Selected rows or columns stay selected as a range. Keyboard focus stays on the command, or moves to the reverse direction when the command reaches a boundary. Typing, collapsing a selection or clicking outside dismisses the popup.
 - The popup is one command toolbar, and focus enters it on its first available command:
   - `ArrowLeft` and `ArrowRight`: Move between commands in order, wrapping at either end.
   - `ArrowUp` and `ArrowDown`: Move between rows at the nearest available column, wrapping at either end and skipping a row whose commands are all unavailable. On a submenu, `ArrowDown` opens it instead.
@@ -422,7 +424,7 @@ Include selection and hand navigation, custom and 1:1, 4:3, 16:9 and 2:1 frames,
 - The popup anchors to the part of its selection that is visible in the document surface and follows that text as the selection changes and as the document scrolls. Scrolling does not close the popup.
 - A selection taller than the visible area, or one that fills it, has no room beside it, so the popup sits inside the selection at its first visible line.
 - While no part of the selection is visible the popup is hidden rather than closed, and it returns when the selection scrolls back into view.
-- A popup opened from the keyboard, or holding focus for any other reason, stays visible and stays where it is.
+- A popup opened from the keyboard, or holding focus for any other reason, stays visible and holds its position through scrolling. Moving the selection with a popup command pins it at the new location.
 - Structural editing and native text gestures retain their normal editor behavior. Leafdown commands provide the same semantic operations across menus, keyboard shortcuts, and the context popup.
 - The app intercepts and disables default webview reload and navigation shortcuts, including `Mod+R` and `Mod+Shift+R`, to prevent accidental state resets.
 

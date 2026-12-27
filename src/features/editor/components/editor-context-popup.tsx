@@ -79,7 +79,12 @@ import { cn } from "@/lib/utils";
 import type { EditorCommandId, EditorCommandState } from "../commands";
 import type { CalloutTypeChoice, CalloutTypeChoices } from "../commands/formatting/callouts";
 import { getEditorCommandLabelId } from "../commands/metadata";
-import type { ContextPopupRequest, ContextPopupTable } from "../plugins/contextPopup";
+import {
+  isContextPopupAdjustment,
+  isContextPopupMove,
+  type ContextPopupRequest,
+  type ContextPopupTable,
+} from "../plugins/contextPopup";
 import { isDismissedFromOutside } from "../utils/popoverDismissal";
 import type { TableAxis } from "../utils/tables";
 import { CalloutTypeIcon } from "./callout-type-icon";
@@ -468,6 +473,7 @@ export function EditorContextPopup({
   // Sticky for one open popup, so that focus moving into a portalled submenu does not clear it.
   const hasHeldFocusRef = useRef(false);
   const pinnedRectRef = useRef<DOMRect | null>(null);
+  const movedControlRef = useRef<HTMLElement | null>(null);
   const previousRequestRef = useRef<ContextPopupRequest | null>(null);
   // The positioner registers the anchor once per object identity and Floating UI measures only
   // when it does, so scroll and resize aside, a fresh identity is the one thing that moves the
@@ -495,11 +501,34 @@ export function EditorContextPopup({
     [request],
   );
   const canExecute = (commandId: EditorCommandId) => isCommandEnabled(commandId, commandState);
-  const isChecked = (commandId: EditorCommandId) => commandState.checkedCommands[commandId];
+  const isChecked = (commandId: EditorCommandId) =>
+    request?.inlineFormatting?.[commandId] ?? commandState.checkedCommands[commandId];
   const releaseHeldFocus = () => {
     hasHeldFocusRef.current = false;
     pinnedRectRef.current = null;
   };
+
+  const executeButton = (commandId: EditorCommandId) => {
+    const focused = document.activeElement;
+    const keepFocus =
+      isContextPopupAdjustment(commandId) &&
+      focused instanceof HTMLElement &&
+      contentRef.current?.contains(focused);
+    if (isContextPopupMove(commandId)) {
+      pinnedRectRef.current = null;
+      movedControlRef.current = keepFocus ? focused : null;
+    }
+    onExecute(commandId);
+    if (keepFocus) focused.focus({ preventScroll: true });
+  };
+
+  useLayoutEffect(() => {
+    const control = movedControlRef.current;
+    movedControlRef.current = null;
+    if (control?.matches(":disabled")) {
+      contentRef.current?.querySelector<HTMLElement>("[data-popup-move]:not(:disabled)")?.focus();
+    }
+  }, [request, commandState]);
 
   // Strict Mode must not mistake an opening placement for a later selection request.
   useEffect(() => {
@@ -698,7 +727,7 @@ export function EditorContextPopup({
               <ContextCommandRow
                 commands={contextRow.commands}
                 inTable={inTable}
-                onExecute={onExecute}
+                onExecute={executeButton}
                 canExecute={canExecute}
                 isChecked={isChecked}
                 row={row}
@@ -777,6 +806,7 @@ function ContextCommandRow({
             <Button
               aria-label={label}
               aria-pressed={checked}
+              data-popup-move={isContextPopupMove(commandId) ? "" : undefined}
               className={cn(
                 "h-auto min-h-8 gap-1.5 rounded-sm px-1.5 py-1 whitespace-normal aria-pressed:bg-primary/10 aria-pressed:text-primary",
                 inTable ? "min-w-0 flex-1" : "w-full",
@@ -786,6 +816,9 @@ function ContextCommandRow({
                 showLabels && commands.length === 2 && "gap-1 px-1",
               )}
               disabled={!enabled}
+              onMouseDown={(event) => {
+                if (isContextPopupAdjustment(commandId)) event.preventDefault();
+              }}
               onClick={() => onExecute(checked && uncheckCommandId ? uncheckCommandId : commandId)}
               size="sm"
               type="button"
@@ -879,6 +912,7 @@ function ContextTableScope({ axis, table, onSelectAxis, row }: ContextTableScope
           render={
             <Button
               aria-pressed={axis === choice}
+              onMouseDown={(event) => event.preventDefault()}
               className="h-auto min-h-8 min-w-0 flex-auto rounded-sm whitespace-normal aria-pressed:bg-muted aria-pressed:font-semibold aria-pressed:inset-ring aria-pressed:inset-ring-border"
               onClick={() => onSelectAxis(choice)}
               size="sm"
@@ -980,7 +1014,6 @@ function ContextCommandSubmenu({
       <DropdownMenuGroup aria-label={label}>
         {commands.map(({ commandId, icon: CommandIcon }) => (
           <DropdownMenuItem
-            closeOnClick={false}
             disabled={!canExecute(commandId)}
             inset={!CommandIcon}
             key={commandId}

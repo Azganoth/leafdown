@@ -312,16 +312,17 @@ describe("desktop table controls", () => {
     await expect(popupControl("Align center")).toHaveAttribute("aria-pressed", "true");
     await expect(popupControl("Align right")).toHaveAttribute("aria-pressed", "false");
     await popupControl("Align right").click();
-    await expect(contextPopup()).not.toExist();
+    await expect(popupControl("Align center")).toHaveAttribute("aria-pressed", "false");
     await waitForColumnAlignments(
       ["center", "right", "center"],
       "Align right did not align the column the grip selected.",
     );
 
     // Pressing the checked alignment again returns the column to the default.
-    await clickGrip(await cellPoint(1, 1), COLUMN_GRIP_SELECTOR);
     await expect(popupControl("Align right")).toHaveAttribute("aria-pressed", "true");
     await popupControl("Align right").click();
+    await expect(popupControl("Align right")).toHaveAttribute("aria-pressed", "false");
+    await browser.keys(Key.Escape);
     await expect(contextPopup()).not.toExist();
     await waitForColumnAlignments(
       ["center", "left", "center"],

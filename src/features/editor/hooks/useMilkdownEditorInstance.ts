@@ -1,4 +1,5 @@
 import { editorViewCtx, serializerCtx } from "@milkdown/kit/core";
+import { closeHistory } from "@milkdown/kit/prose/history";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import {
@@ -59,7 +60,7 @@ import type { CalloutTypeRequest } from "../plugins/calloutType";
 import { setCodeBlockSoftWrapEnabled, type CodeBlockSetting } from "../plugins/codeBlockControls";
 import type { CodeBlockLanguageRequest } from "../plugins/codeBlockLanguage";
 import { setCodeLineNumbersEnabled } from "../plugins/codeLineNumbers";
-import type { ContextPopupRequest } from "../plugins/contextPopup";
+import { isContextPopupAdjustment, type ContextPopupRequest } from "../plugins/contextPopup";
 import type { ControlTooltipRequest } from "../plugins/controlTooltip";
 import type { FootnotePreviewRequest } from "../plugins/footnotePreview";
 import type { LinkPreviewRequest } from "../plugins/linkPreview";
@@ -251,6 +252,7 @@ export const useMilkdownEditorInstance = ({
     wikiCompletionPaths,
   });
   const contextPopupOpenRef = useRef(false);
+  const adjustingContextPopupRef = useRef(false);
 
   useLayoutEffect(() => {
     translationRef.current = t;
@@ -597,15 +599,34 @@ export const useMilkdownEditorInstance = ({
   }, []);
 
   const runFromContextPopup = useCallback(
-    (run: (editor: MilkdownEditorInstance) => boolean | Promise<boolean>, operation: string) => {
+    (
+      run: (editor: MilkdownEditorInstance) => boolean | Promise<boolean>,
+      operation: string,
+      keepOpen = false,
+    ) => {
       const editor = editorRef.current;
 
       if (!editor) {
         return;
       }
 
+      const execute = () => {
+        void Promise.resolve(run(editor)).catch((error) => handleUnexpectedError(error, operation));
+      };
+      if (keepOpen) {
+        const view = editor.ctx.get(editorViewCtx);
+        adjustingContextPopupRef.current = true;
+        try {
+          view.dispatch(closeHistory(view.state.tr));
+          execute();
+          view.dispatch(closeHistory(view.state.tr));
+        } finally {
+          adjustingContextPopupRef.current = false;
+        }
+        return;
+      }
       closeContextPopup();
-      void Promise.resolve(run(editor)).catch((error) => handleUnexpectedError(error, operation));
+      execute();
       window.requestAnimationFrame(() => {
         if (
           editorRef.current === editor &&
@@ -626,6 +647,7 @@ export const useMilkdownEditorInstance = ({
       runFromContextPopup(
         (editor) => runEditorCommand(editor, commandId),
         "runEditorContextCommand",
+        isContextPopupAdjustment(commandId),
       ),
     [runFromContextPopup],
   );
@@ -664,6 +686,7 @@ export const useMilkdownEditorInstance = ({
         readOnly,
         initialMarkdown: liveOptionsRef.current.initialMarkdown,
         contextPopup: {
+          isAdjusting: () => adjustingContextPopupRef.current,
           isOpen: () => contextPopupOpenRef.current,
           onClose: closeContextPopup,
           onRequest: requestContextPopup,

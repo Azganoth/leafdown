@@ -82,6 +82,7 @@ const popupRequest = (
 ) => ({
   anchor: expect.objectContaining({ getRect: expect.any(Function) }),
   container: null,
+  ...(selectionKind === "text" ? { inlineFormatting: expect.any(Object) } : {}),
   selectionKind,
   source,
 });

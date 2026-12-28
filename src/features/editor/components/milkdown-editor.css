@@ -1139,6 +1139,7 @@
         @apply block;
       }
 
+      img.ProseMirror-separator:has(+ .leafdown-image-view),
       .leafdown-image-view + img.ProseMirror-separator {
         @apply absolute;
       }

@@ -5,6 +5,12 @@ import { waitForDiagnosticRecord } from "../support/diagnostics.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import { dispatchContextMenu, getSaveMenuItem, openMenu, openRecentPath } from "../support/ui.js";
 
+const readSelection = () =>
+  browser.execute(() => ({
+    offset: document.getSelection()?.anchorOffset,
+    text: document.getSelection()?.anchorNode?.textContent,
+  }));
+
 describe("desktop Help pages", () => {
   it("reads bundled pages in a narrow window and restores focus", async () => {
     const { document: fixtureDocument } = await getDesktopE2ERunContext();
@@ -13,10 +19,7 @@ describe("desktop Help pages", () => {
     await editor.click();
     await browser.keys([Key.Ctrl, Key.End, Key.NULL]);
     await editor.addValue(" Help draft");
-    const selectionBeforeHelp = await browser.execute(() => ({
-      offset: document.getSelection()?.anchorOffset,
-      text: document.getSelection()?.anchorNode?.textContent,
-    }));
+    const selectionBeforeHelp = await readSelection();
     await expect(await getSaveMenuItem()).not.toHaveAttribute("data-disabled");
     await browser.keys("Escape");
 
@@ -116,16 +119,17 @@ describe("desktop Help pages", () => {
     await expect(editor).toHaveText(expect.stringContaining("Help draft"));
     await expect(await getSaveMenuItem()).not.toHaveAttribute("data-disabled");
     await browser.keys("Escape");
-    const selectionAfterHelp = await browser.execute(() => {
-      document
-        .querySelector<HTMLElement>('[data-testid=active-document-host] [contenteditable="true"]')
-        ?.focus();
-      return {
-        offset: document.getSelection()?.anchorOffset,
-        text: document.getSelection()?.anchorNode?.textContent,
-      };
-    });
-    expect(selectionAfterHelp).toEqual(selectionBeforeHelp);
+    await editor.execute((element) => element.focus());
+    await browser.waitUntil(
+      async () => {
+        const selection = await readSelection();
+        return (
+          selection.offset === selectionBeforeHelp.offset &&
+          selection.text === selectionBeforeHelp.text
+        );
+      },
+      { timeoutMsg: "The editor did not restore its caret after selecting Help text." },
+    );
     await browser.keys([Key.Ctrl, "z", Key.NULL]);
     await expect(editor).not.toHaveText(expect.stringContaining("Help draft"));
   });

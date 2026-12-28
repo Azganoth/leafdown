@@ -50,10 +50,12 @@ const replaceInOpenedEditor = async (markdown: string, search: TextSearchQuery, 
 };
 
 describe("folder replacement plans a file as the opened editor replaces it", () => {
-  it.each(CORPUS_FILES)("replaces matches in %s as Replace all and Save do", async (path) => {
-    const markdown = readFileSync(join(CORPUS_ROOT, path), "utf8");
+  it.each(CORPUS_FILES.flatMap((path) => ["the", "a"].map((text) => ({ path, text }))))(
+    "replaces $text in $path as Replace all and Save do",
+    async ({ path, text }) => {
+      const markdown = readFileSync(join(CORPUS_ROOT, path), "utf8");
 
-    for (const search of [query("the"), query("a")]) {
+      const search = query(text);
       const plan = parser.planReplacement(markdown, search, "R*[x]");
       const [baseline, replaced] =
         plan.matches.length === 0
@@ -65,8 +67,8 @@ describe("folder replacement plans a file as the opened editor replaces it", () 
 
       expect(plan.baseline).toBe(baseline);
       expect(plan.replaced).toBe(replaced);
-    }
-  });
+    },
+  );
 
   it("refuses a replacement the document would not take as shown", () => {
     const markdown = "Text.[^one][^two]\n\n[^one]: First.\n\n[^two]: Second.\n";

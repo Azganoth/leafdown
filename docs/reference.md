@@ -307,7 +307,7 @@ Separators distinguish text and metadata; Link, Image, and Footnote; lists and c
 - **Support / Donate** (Deferred)
 - **Open DevTools**
 - **Diagnostics...**
-- **About**
+- **About** includes **Licenses**, which shows bundled notices and the source archive for the running version.
 
 `What's new...` opens on the running version's bundled release notes, led by that release's highlights when it names any, or a no-notes state when none are available, and pages to any earlier release's notes. `Changelog` shows the complete bundled changelog. Both are read-only dialogs and work without a network connection.
 

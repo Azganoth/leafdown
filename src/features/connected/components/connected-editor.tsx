@@ -13,6 +13,7 @@ import {
   useImperativeHandle,
   useSyncExternalStore,
   useState,
+  type ReactNode,
 } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,7 @@ export interface Workspace {
 
 interface Props extends Workspace {
   desktop?: DesktopConnection;
+  headerAction: ReactNode;
   actions: NavigatorCopyActions;
   onDisconnect: () => void;
   closeGuard: { current: () => Promise<boolean> };
@@ -63,6 +65,7 @@ export function ConnectedEditor({
   connection: initialConnection,
   folder,
   desktop,
+  headerAction,
   actions,
   onDisconnect,
   closeGuard,
@@ -274,6 +277,7 @@ export function ConnectedEditor({
           >
             {t("connected.disconnect")}
           </Button>
+          {headerAction}
         </header>
         {!scope && !pending && warning}
         {!!drafts.size && (

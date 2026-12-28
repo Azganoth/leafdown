@@ -9,6 +9,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
+import { licenseAssets } from "./scripts/licenses/assets.js";
+
 // BlockSuite exports TypeScript with decorated auto-accessors. Lower them before
 // the Vite transform leaves TypeScript-only override modifiers in JavaScript.
 const blockSuiteDecorators = (): Plugin => ({
@@ -56,19 +58,9 @@ const standaloneBrowser = (): Plugin => ({
         ),
   },
   generateBundle(_, bundle) {
-    const patches = new URL("./patches/", import.meta.url);
-    for (const name of readdirSync(patches)) {
-      if (name.startsWith("blocksuite-") && name.endsWith(".patch")) {
-        this.emitFile({
-          type: "asset",
-          fileName: "assets/blocksuite-patches/" + name,
-          source: readFileSync(new URL(name, patches)),
-        });
-      }
-    }
     const directory = new URL("./public/", import.meta.url);
     for (const name of readdirSync(directory)) {
-      if (name.endsWith(".svg") || name === "blocksuite-notices.txt") {
+      if (name.endsWith(".svg")) {
         this.emitFile({
           type: "asset",
           fileName: "assets/" + name,
@@ -129,7 +121,7 @@ const browserShell = (): Plugin => ({
       for (const name of Object.keys(bundle).toSorted()) {
         if (
           name.startsWith("assets/") &&
-          (scripts.has(name) || /\.(?:css|woff2|png|svg|webmanifest)$/u.test(name))
+          (scripts.has(name) || /\.(?:css|woff2|png|svg|webmanifest|txt|patch)$/u.test(name))
         )
           paths.push("/" + name);
         else if (name !== "index.html") continue;
@@ -225,11 +217,15 @@ const katexWoff2Fonts = (): Plugin => ({
   },
 });
 
+const pkg: { version: string } = JSON.parse(readFileSync("package.json", "utf8"));
+
 export default defineConfig({
+  define: { "import.meta.env.VITE_LEAFDOWN_VERSION": JSON.stringify(pkg.version) },
   resolve: {
     tsconfigPaths: true,
   },
   plugins: [
+    licenseAssets(),
     standaloneBrowser(),
     browserShell(),
     katexWoff2Fonts(),

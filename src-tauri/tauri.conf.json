@@ -32,6 +32,9 @@
     "active": true,
     "targets": ["nsis", "msi"],
     "resources": {
+      "../LICENSE": "leafdown-license.txt",
+      "../licenses/npm.txt": "npm-notices.txt",
+      "../licenses/cargo.txt": "cargo-notices.txt",
       "../public/blocksuite-notices.txt": "blocksuite-notices.txt",
       "../patches/blocksuite-*.patch": "blocksuite-patches/",
       "windows/lancert/": "lancert/",

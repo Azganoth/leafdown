@@ -49,10 +49,17 @@ try {
   page.setDefaultTimeout(10000);
   await page.goto(origin);
   assert.equal(await page.evaluate(() => "__TAURI_INTERNALS__" in window), false);
-  const notice = await page.evaluate(async () => {
-    const response = await fetch("/assets/blocksuite-notices.txt");
-    return response.text();
-  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Licenses").click();
+  const licenses = page.getByRole("dialog", { name: "Licenses and source" });
+  const noticeText = (name: string, hasText: string) =>
+    licenses.getByRole("tabpanel", { name }).filter({ hasText });
+  await noticeText("Leafdown", "GNU GENERAL PUBLIC LICENSE").waitFor();
+  await licenses.getByRole("tab", { name: "npm" }).click();
+  await noticeText("npm", "Leafdown npm dependency notices").waitFor();
+  await licenses.getByRole("tab", { name: "BlockSuite" }).click();
+  const notice = await noticeText("BlockSuite", "blocksuite-patches/").innerText();
+  await licenses.getByRole("button", { name: "Close" }).click();
   for (const name of readdirSync("patches").filter((file) =>
     /^blocksuite-.*\.patch$/u.test(file),
   )) {
@@ -67,7 +74,6 @@ try {
   await page.getByLabel("Keep an offline copy on this device").check();
   await page.getByLabel("Local name").fill("Travel");
   await page.getByLabel("Offline passphrase").fill(passphrase);
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Pair this browser").click();
   const entry = (name: string) => page.getByRole("treeitem", { name, exact: true });
   const activePage = page.locator(".web-page:not([hidden])");
@@ -222,6 +228,10 @@ try {
   await button("Open offline copy").click();
   await entry("Draft.md").click();
   await editor.getByText(/First offline/u).waitFor();
+  await button("Licenses").click();
+  await noticeText("Leafdown", "GNU GENERAL PUBLIC LICENSE").waitFor();
+  await page.keyboard.press("Escape");
+  await licenses.waitFor({ state: "hidden" });
   await append(" Second offline");
   await button("Save").click();
   await page.getByText("2 pending saves").waitFor();

@@ -37,7 +37,16 @@ pub(super) async fn asset(method: Method, uri: Uri) -> Result<Response, StatusCo
         Some("png") => "image/png",
         Some("webp") => "image/webp",
         Some("wasm") => "application/wasm",
-        Some("txt") if path == "/assets/blocksuite-notices.txt" => "text/plain; charset=utf-8",
+        Some("txt")
+            if matches!(
+                path,
+                "/assets/blocksuite-notices.txt"
+                    | "/assets/leafdown-license.txt"
+                    | "/assets/npm-notices.txt"
+            ) =>
+        {
+            "text/plain; charset=utf-8"
+        }
         Some("patch") if path.starts_with("/assets/blocksuite-patches/") => {
             "text/plain; charset=utf-8"
         }

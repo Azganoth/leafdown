@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Read Leafdown and dependency licenses offline and find the source archive for your version from **About** on desktop or **Licenses** in a browser.
 - Jump from a Mermaid error to the affected line and column. Leafdown expands folded code and selects the problem text.
 
 ### Fixed

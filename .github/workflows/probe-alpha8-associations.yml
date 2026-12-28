@@ -116,10 +116,17 @@ jobs:
             $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name.StartsWith('.md,')
           } | Select-Object -First 1
           if (!$entry) { throw 'The .md default association entry did not appear.' }
-          $entry.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-          Start-Sleep -Seconds 2
-          $controls = foreach ($window in $root.FindAll($children, $all) | Where-Object { ! $_.Current.IsOffscreen }) {
-            $window.FindAll($descendants, $all)
+          $entry.SetFocus()
+          [Windows.Forms.SendKeys]::SendWait(' ')
+          $confirm = $null
+          for ($i = 0; $i -lt 24 -and !$confirm; $i++) {
+            $controls = foreach ($window in $root.FindAll($children, $all) | Where-Object { ! $_.Current.IsOffscreen }) {
+              $window.FindAll($descendants, $all)
+            }
+            $confirm = $controls | Where-Object {
+              $_.Current.Name -eq 'Set default' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button'
+            } | Select-Object -First 1
+            if (!$confirm) { Start-Sleep -Milliseconds 500 }
           }
           $controls | Where-Object {
             $_.Current.Name -match 'Notepad|Set default|Choose|Select an app|\.md' -or $_.Current.ControlType.ProgrammaticName -in 'ControlType.RadioButton','ControlType.ListItem'
@@ -129,9 +136,6 @@ jobs:
           $notepadItems = @($controls | Where-Object {
             $_.Current.Name -eq 'Notepad' -and $_.Current.ControlType.ProgrammaticName -in 'ControlType.RadioButton','ControlType.ListItem'
           })
-          $confirm = $controls | Where-Object {
-            $_.Current.Name -eq 'Set default' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button'
-          } | Select-Object -First 1
           if ($notepadItems.Count -ne 1 -or !$confirm) { throw 'The default app picker did not expose an unambiguous Notepad choice.' }
           $pattern = $null
           if ($notepadItems[0].TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {

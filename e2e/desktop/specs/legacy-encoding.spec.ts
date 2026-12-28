@@ -13,7 +13,7 @@ const replaceDocumentText = async (text: string) => {
   await editor.click();
   await browser.keys([Key.Ctrl, "a"]);
   await browser.keys(Key.NULL);
-  await editor.addValue(text);
+  await browser.keys(text);
 };
 
 const save = () => browser.keys([Key.Ctrl, "s", Key.NULL]);

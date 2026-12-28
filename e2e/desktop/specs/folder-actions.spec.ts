@@ -177,8 +177,6 @@ const typeName = async (inputLabel: string, name: string) => {
   await browser.keys(name);
 };
 
-// The WebDriver keyboard appends to an input's value whatever its selection, so a rename first
-// checks what the editor selected, then replaces the value outright.
 const replaceName = async (inputLabel: string, selectedText: string, name: string) => {
   const input = await waitForNameEditor(inputLabel);
   const selection = await input.execute((element) => {
@@ -188,7 +186,7 @@ const replaceName = async (inputLabel: string, selectedText: string, name: strin
   });
 
   expect(selection).toBe(selectedText);
-  await input.setValue(name);
+  await browser.keys(name);
 };
 
 const treeItemNames = async () => {

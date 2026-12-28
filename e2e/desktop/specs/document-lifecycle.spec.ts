@@ -339,7 +339,7 @@ describe("desktop document lifecycle", () => {
     await editor.click();
     await browser.keys([Key.Ctrl, "a"]);
     await browser.keys(Key.NULL);
-    await editor.addValue(document.savedMarker);
+    await browser.keys(document.savedMarker);
 
     const original = await readFile(document.path, "utf8");
     const copy = path.join(path.dirname(document.path), "snapshot.md");

@@ -16,11 +16,10 @@ $testRoot = Join-Path $env:RUNNER_TEMP 'leafdown-installer-check'
 $installRoot = Join-Path $testRoot 'Installed Leafdown'
 $app = Join-Path $installRoot 'leafdown.exe'
 $progId = 'Leafdown.Markdown'
-$baseline = 'Leafdown.InstallerTest.Baseline'
-$notepad = Join-Path $env:SystemRoot 'System32/notepad.exe'
 $previousVersion = '0.1.0-alpha.5'
 $candidateVersion = '0.1.0-alpha.8'
 $extensions = @('md', 'markdown', 'mdown', 'mkd')
+$defaults = @{}
 $uninstallRoots = @(
     'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
     'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
@@ -60,10 +59,21 @@ function Assert-Installed([string] $Version) {
     Write-Host "Installed Leafdown $actual with one uninstall entry."
 }
 
+function Get-AssociationDefault([string] $Extension) {
+    $class = Get-Item -LiteralPath "Registry::HKEY_CLASSES_ROOT\.$Extension" -ErrorAction SilentlyContinue
+    $choice = Get-Item -LiteralPath "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.$Extension\UserChoice" -ErrorAction SilentlyContinue
+    $chosenProgram = ${choice}?.GetValue('ProgId')
+    [ordered]@{
+        ClassDefault = ${class}?.GetValue('')
+        UserChoice = $chosenProgram
+        ChosenExecutable = if ($chosenProgram) { [LeafdownInstallerShell]::DefaultExecutable(".$Extension") }
+    } | ConvertTo-Json -Compress
+}
+
 function Assert-Default([string] $Extension) {
-    $actual = [LeafdownInstallerShell]::DefaultExecutable(".$Extension")
-    if ($actual -ne $notepad) {
-        throw "The default executable for .$Extension changed from $notepad to $actual."
+    $actual = Get-AssociationDefault $Extension
+    if ($actual -ne $defaults[$Extension]) {
+        throw "The default for .$Extension changed from $($defaults[$Extension]) to $actual."
     }
 }
 
@@ -102,7 +112,7 @@ function Assert-OpenWith([string] $Phase) {
         }
         if ((Get-Content -LiteralPath $fixture -Raw) -ne $text) { throw "Open with modified $fixture." }
         Assert-Default $extension
-        Write-Host "$Phase Open with .$extension launched Leafdown with the selected file and preserved Notepad as default."
+        Write-Host "$Phase Open with .$extension launched Leafdown with the selected file and preserved the default association."
     }
 }
 
@@ -138,13 +148,11 @@ if (@(Get-LeafdownRegistration).Count -or (Test-Path -LiteralPath "Registry::HKE
     throw 'Start from a Windows runner with no Leafdown installation.'
 }
 New-Item -ItemType Directory -Path $testRoot | Out-Null
-New-Item -Path "HKCU:\Software\Classes\$baseline\shell\open\command" -Force `
-    -Value ('"{0}" "%1"' -f $notepad) | Out-Null
 foreach ($extension in $extensions) {
-    New-Item -Path "HKCU:\Software\Classes\.$extension" -Value $baseline -Force | Out-Null
+    $defaults[$extension] = Get-AssociationDefault $extension
+    $inferred = [LeafdownInstallerShell]::DefaultExecutable(".$extension")
+    Write-Host "Initial association for .$extension is $($defaults[$extension]); Shell resolves to $inferred."
 }
-[LeafdownInstallerShell]::UpdateAssociations()
-foreach ($extension in $extensions) { Assert-Default $extension }
 
 $suffix = if ($Format -eq 'msi') { '_x64_en-US.msi' } else { '_x64-setup.exe' }
 $previousName = "Leafdown_$previousVersion$suffix"

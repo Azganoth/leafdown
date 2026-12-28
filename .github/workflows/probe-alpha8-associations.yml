@@ -1,4 +1,4 @@
-name: Probe Windows association defaults
+name: Rehearse installer checks on published builds
 
 on:
   push:
@@ -8,141 +8,42 @@ permissions:
   contents: read
 
 jobs:
-  probe:
+  rehearse:
     runs-on: windows-2025-vs2026
-    timeout-minutes: 8
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [nsis, msi]
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Compare pre-existing Windows association types
+      - name: Exercise the lifecycle harness on published packages
+        env:
+          INSTALLER_FORMAT: ${{ matrix.format }}
         run: |
-          Add-Type -Path scripts/licenses/verify-alpha8-shell.cs
-          $progId = 'Leafdown.InstallerTest.Baseline'
-          $notepad = Join-Path $env:SystemRoot 'System32/notepad.exe'
-          $installRoot = Join-Path $env:RUNNER_TEMP 'association probe'
-          $app = Join-Path $installRoot 'leafdown.exe'
-          $extensions = @('.md', '.markdown', '.mdown', '.mkd')
-
-          function Show-Associations([string] $phase) {
-            foreach ($extension in $extensions) {
-              $userKey = Get-Item -LiteralPath "HKCU:\Software\Classes\$extension" -ErrorAction SilentlyContinue
-              $machineKey = Get-Item -LiteralPath "HKLM:\Software\Classes\$extension" -ErrorAction SilentlyContinue
-              $mergedKey = Get-Item -LiteralPath "Registry::HKEY_CLASSES_ROOT\$extension" -ErrorAction SilentlyContinue
-              $choiceKey = Get-Item -LiteralPath "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$extension\UserChoice" -ErrorAction SilentlyContinue
-              try { $resolved = [LeafdownInstallerShell]::DefaultExecutable($extension) }
-              catch { $resolved = $_.Exception.Message }
-              try { $offered = [LeafdownInstallerShell]::OffersOpenWith($extension, $app) }
-              catch { $offered = $_.Exception.Message }
-              [pscustomobject]@{
-                Phase = $phase; Extension = $extension; UserDefault = ${userKey}?.GetValue('');
-                MachineDefault = ${machineKey}?.GetValue(''); MergedDefault = ${mergedKey}?.GetValue('');
-                UserChoice = ${choiceKey}?.GetValue('ProgId'); Executable = $resolved; LeafdownOffered = $offered
-              } | ConvertTo-Json -Compress | Write-Host
-            }
-          }
-
-          Show-Associations before
-          foreach ($hive in 'HKCU:', 'HKLM:') {
-            New-Item -Path "$hive\Software\Classes\$progId\shell\open\command" -Force `
-              -Value ('"{0}" "%1"' -f $notepad) | Out-Null
-          }
-          New-Item -Path 'HKCU:\Software\Classes\.md' -Force -Value $progId | Out-Null
-          New-Item -Path 'HKLM:\Software\Classes\.markdown' -Force -Value $progId | Out-Null
-          New-Item -Path 'HKCU:\Software\Classes\.mdown' -Force -Value $progId | Out-Null
-          $openWith = New-Item -Path 'HKCU:\Software\Classes\.mdown\OpenWithProgids' -Force
-          New-ItemProperty -LiteralPath $openWith.PSPath -Name $progId -Value '' | Out-Null
-          New-Item -Path 'HKCU:\Software\Classes\.mkd' -Force -Value 'Applications\notepad.exe' | Out-Null
-          [LeafdownInstallerShell]::UpdateAssociations()
-          Show-Associations seeded
-
-          $package = Join-Path $env:RUNNER_TEMP 'Leafdown_0.1.0-alpha.5_x64-setup.exe'
-          Invoke-WebRequest -Uri 'https://github.com/Azganoth/leafdown/releases/download/v0.1.0-alpha.5/Leafdown_0.1.0-alpha.5_x64-setup.exe' -OutFile $package
-          if ((Get-FileHash -LiteralPath $package).Hash -ne 'cbdb45dbcf4ebd2696626a469b2f0cf9fa066edb1651e5096639438090817689') { throw 'Unexpected package digest.' }
-          $installer = Start-Process -FilePath $package -ArgumentList @('/S', "/D=$installRoot") -WindowStyle Hidden -Wait -PassThru
-          if ($installer.ExitCode) { throw "Probe installer exited $($installer.ExitCode)." }
-          Show-Associations installed
-
-          $fixture = Join-Path $env:RUNNER_TEMP 'probe.md'
-          Set-Content -LiteralPath $fixture -Value '# Open With probe'
-          [LeafdownInstallerShell]::OpenWith($fixture, $app)
-          for ($attempt = 0; $attempt -lt 15; $attempt++) {
-            $opened = Get-CimInstance Win32_Process -Filter "Name='leafdown.exe'" |
-              Where-Object { $_.ExecutablePath -eq $app -and $_.CommandLine.Contains($fixture) }
-            if ($opened) { Write-Host 'Shell Open with invoked Leafdown with the file.'; break }
-            Start-Sleep -Seconds 1
-          }
-          if (!$opened) { throw 'Open with did not invoke the installed app.' }
-
-          $opened | ForEach-Object { Stop-Process -Id $_.ProcessId }
-          Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-          $root = [System.Windows.Automation.AutomationElement]::RootElement
-          $children = [System.Windows.Automation.TreeScope]::Children
-          $descendants = [System.Windows.Automation.TreeScope]::Descendants
-          $all = [System.Windows.Automation.Condition]::TrueCondition
-          Start-Process 'ms-settings:defaultapps'
-          $settings = $null
-          for ($i = 0; $i -lt 25 -and !$settings; $i++) {
-            $settings = $root.FindAll($children, $all) | Where-Object {
-              $_.Current.Name -match '^Settings$|Default apps' -and ! $_.Current.IsOffscreen
-            } | Select-Object -First 1
-            if (!$settings) { Start-Sleep -Milliseconds 500 }
-          }
-          if (!$settings) {
-            $root.FindAll($children, $all) | ForEach-Object { Write-Host "Window $($_.Current.Name) $($_.Current.ClassName)" }
-            Get-Process -Name SystemSettings,ApplicationFrameHost -ErrorAction SilentlyContinue | Format-List ProcessName,Id,MainWindowTitle
-            throw 'Default apps settings did not open on the runner desktop.'
-          }
-          for ($i = 0; $i -lt 24; $i++) {
-            $edits = $settings.FindAll($descendants, $all) | Where-Object {
-              $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit'
-            }
-            if (@($edits).Count -ge 2) { break }
-            Start-Sleep -Milliseconds 500
-          }
-          $settings.FindAll($descendants, $all) | ForEach-Object {
-            Write-Host "Control $($_.Current.ControlType.ProgrammaticName) $($_.Current.Name) $($_.Current.AutomationId)"
-          }
-          $fileType = $edits | Where-Object { $_.Current.Name -match 'file type' } | Select-Object -First 1
-          if (!$fileType) { throw 'The Default apps file type input did not load.' }
-          Add-Type -AssemblyName System.Windows.Forms
-          $fileType.SetFocus()
-          [Windows.Forms.SendKeys]::SendWait('.md')
-          Start-Sleep -Seconds 1
-          [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-          Start-Sleep -Seconds 2
-          $entry = $settings.FindAll($descendants, $all) | Where-Object {
-            $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name.StartsWith('.md,')
-          } | Select-Object -First 1
-          if (!$entry) { throw 'The .md default association entry did not appear.' }
-          $entry.SetFocus()
-          [Windows.Forms.SendKeys]::SendWait(' ')
-          $confirm = $null
-          for ($i = 0; $i -lt 24 -and !$confirm; $i++) {
-            $controls = foreach ($window in $root.FindAll($children, $all) | Where-Object { ! $_.Current.IsOffscreen }) {
-              $window.FindAll($descendants, $all)
-            }
-            $confirm = $controls | Where-Object {
-              $_.Current.Name -eq 'Set default' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button'
-            } | Select-Object -First 1
-            if (!$confirm) { Start-Sleep -Milliseconds 500 }
-          }
-          $controls | Where-Object {
-            $_.Current.Name -match 'Notepad|Set default|Choose|Select an app|\.md' -or $_.Current.ControlType.ProgrammaticName -in 'ControlType.RadioButton','ControlType.ListItem'
-          } | ForEach-Object {
-            Write-Host "Picker $($_.Current.ControlType.ProgrammaticName) $($_.Current.Name) $($_.Current.AutomationId)"
-          }
-          $notepadItems = @($controls | Where-Object {
-            $_.Current.Name -eq 'Notepad' -and $_.Current.ControlType.ProgrammaticName -in 'ControlType.RadioButton','ControlType.ListItem'
-          })
-          if ($notepadItems.Count -ne 1 -or !$confirm) { throw 'The default app picker did not expose an unambiguous Notepad choice.' }
-          $pattern = $null
-          if ($notepadItems[0].TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
-            $pattern.Select()
+          $format = $env:INSTALLER_FORMAT
+          $suffix = if ($format -eq 'msi') { '_x64_en-US.msi' } else { '_x64-setup.exe' }
+          $folder = "src-tauri/target/release/bundle/$format"
+          New-Item -ItemType Directory -Path $folder -Force | Out-Null
+          $name = "Leafdown_0.1.0-alpha.5$suffix"
+          $package = Join-Path $folder $name
+          Invoke-WebRequest -Uri "https://github.com/Azganoth/leafdown/releases/download/v0.1.0-alpha.5/$name" -OutFile $package
+          $expected = if ($format -eq 'msi') {
+            'ba5737548d132e6d9432ca2f2114c5c7e65ff801f0d3104a01492d2ff141470b'
           } else {
-            $notepadItems[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            'cbdb45dbcf4ebd2696626a469b2f0cf9fa066edb1651e5096639438090817689'
           }
-          $confirm.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-          Start-Sleep -Seconds 1
-          Show-Associations picked
+          if ((Get-FileHash -LiteralPath $package).Hash -ne $expected) { throw 'Unexpected published installer digest.' }
+          $script = 'scripts/licenses/verify-alpha8-lifecycle.ps1'
+          $body = Get-Content -LiteralPath $script -Raw
+          $body.Replace('0.1.0-alpha.5','0.1.0-alpha.4').Replace('0.1.0-alpha.8','0.1.0-alpha.5').Replace(
+            'ba5737548d132e6d9432ca2f2114c5c7e65ff801f0d3104a01492d2ff141470b',
+            '33669b42f686c887561a85150d42d8287f77958c054f5ef00810ce0fa3be3369'
+          ).Replace(
+            'cbdb45dbcf4ebd2696626a469b2f0cf9fa066edb1651e5096639438090817689',
+            '8bf1c2f0480a96f888a28ba1c8dee93e4789f804d15c64d62a30d41d1e9cf897'
+          ) | Set-Content -LiteralPath $script
+          pwsh -NoProfile -STA -File $script -Format $format

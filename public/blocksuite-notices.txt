@@ -1,13 +1,55 @@
-BlockSuite and AFFiNE theme by toeverything
+BlockSuite and AFFiNE in Leafdown
+=================================
 
-The BlockSuite 0.22.4 npm manifests identify the packages as MIT licensed.
-The upstream release includes the Mozilla Public License 2.0. Both notices
-and license texts appear below. Leafdown distributes its BlockSuite patches
-and the AFFiNE theme 1.1.23 under the Mozilla Public License 2.0.
+Source and modifications
+------------------------
 
-License: https://www.mozilla.org/MPL/2.0/
-BlockSuite source: https://github.com/toeverything/blocksuite/tree/v0.22.4
-AFFiNE theme source: https://github.com/toeverything/design/tree/1.1.23/packages/theme
+Leafdown is distributed under the GNU General Public License, version 3 or
+later (GPL-3.0-or-later). To obtain the corresponding source, visit
+https://github.com/Azganoth/leafdown/releases
+
+Open the release tagged v<version> and download Leafdown-<version>-source.tar.gz.
+Use the version number without the leading "v" in the file name. The archive
+contains the Leafdown source and patches.
+
+BlockSuite 0.22.4 was synchronized from the blocksuite directory of AFFiNE.
+The package manifests specify MIT. AFFiNE licenses its own code in that
+directory under the MIT License and preserves the original licenses of
+third-party components. The BlockSuite release also carries MPL 2.0 in its
+root LICENSE, README and package manifest. Both upstream notices are included.
+
+BlockSuite release and source
+https://github.com/toeverything/blocksuite/tree/v0.22.4
+https://github.com/toeverything/blocksuite/commit/a5091e72365a47351f370ca23f212ef43a9d42f0
+https://github.com/toeverything/blocksuite/pull/9147
+https://github.com/toeverything/blocksuite/blob/v0.22.4/packages/affine/all/package.json
+https://github.com/toeverything/blocksuite/blob/v0.22.4/LICENSE
+
+Corresponding AFFiNE source and license scope
+https://github.com/toeverything/AFFiNE/tree/dc55518c5be20e2c46f9c840c74b7cf78cf693b4/blocksuite
+https://github.com/toeverything/AFFiNE/blob/dc55518c5be20e2c46f9c840c74b7cf78cf693b4/LICENSE
+
+AFFiNE theme 1.1.23 (@toeverything/theme)
+https://github.com/toeverything/design/tree/1.1.23/packages/theme
+https://registry.npmjs.org/@toeverything/theme/-/theme-1.1.23.tgz
+
+Leafdown modified the BlockSuite files named in the patch headers. The
+drawing changes date from 2026-12-23 and were revised for BlockSuite 0.22.4
+on 2026-12-27. Leafdown makes its patches and the modified files available
+under the Mozilla Public License, version 2.0 (MPL-2.0). The AFFiNE theme
+source is also available under MPL-2.0.
+
+Under section 3.3 of MPL-2.0, Leafdown additionally distributes the MPL-covered
+source in this combination under GPL-3.0-or-later. Recipients of this combined
+work may redistribute that covered source under either license. The separate
+MIT, BSD and font licenses below continue to apply to their respective works.
+
+MPL-2.0 text and guidance
+https://www.mozilla.org/MPL/2.0/
+https://www.mozilla.org/en-US/MPL/2.0/FAQ/
+
+Reproducing the modified files
+------------------------------
 
 The blocksuite-patches directory beside this notice contains the changes
 to the original package sources listed below. To reproduce a modified
@@ -493,7 +535,33 @@ You may add additional accurate notices of copyright ownership.
 This Source Code Form is "Incompatible With Secondary Licenses", as
 defined by the Mozilla Public License, v. 2.0.
 
-BlockSuite 0.22.4 and BlockSuite Icons 2.2.17
+AFFiNE first-party code in BlockSuite 0.22.4
+https://github.com/toeverything/AFFiNE/blob/dc55518c5be20e2c46f9c840c74b7cf78cf693b4/LICENSE-MIT
+
+The MIT License (MIT)
+
+Copyright (c) 2022-present TOEVERYTHING PTE. LTD. and its affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+BlockSuite Icons 2.2.17 (@blocksuite/icons)
+https://registry.npmjs.org/@blocksuite/icons/-/icons-2.2.17.tgz
 
 MIT License
 
@@ -517,7 +585,128 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+Incorporated components under the MIT License
+--------------------------------------------
+
+The MIT permission and warranty terms following these credits apply to
+each component in this section. Paths under packages/ refer to the BlockSuite
+0.22.4 source identified above.
+
+perfect-freehand
+Copyright (c) 2021 Stephen Ruiz Ltd
+https://github.com/toeverything/blocksuite/blob/v0.22.4/packages/framework/global/src/gfx/perfect-freehand/LICENSE
+
+path-data-parser, points-on-curve and rough
+Copyright (c) 2020 Preet Shihn
+https://github.com/toeverything/blocksuite/blob/v0.22.4/packages/affine/blocks/surface/src/utils/path-data-parser/LICENSE
+https://github.com/toeverything/blocksuite/blob/v0.22.4/packages/affine/blocks/surface/src/utils/points-on-curve/LICENSE
+https://github.com/toeverything/blocksuite/blob/v0.22.4/packages/affine/blocks/surface/src/utils/rough/LICENSE
+
+points-on-path
+Copyright (c) 2020 Preet
+https://github.com/toeverything/blocksuite/blob/v0.22.4/packages/affine/blocks/surface/src/utils/points-on-path/LICENSE
+
+GFM adapter
+Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
+packages/affine/shared/src/adapters/markdown/gfm.ts
+
+figma-squircle
+Copyright (c) 2021 Tien Pham
+packages/affine/shared/src/utils/figma-squircle/index.ts
+https://github.com/phamfoo/figma-squircle/blob/45622dc2e9b23d69a44be673d15d1152c50df8d8/LICENSE
+
+stable-hash
+Created by Shu Ding. Released under the MIT License.
+packages/framework/global/src/di/stable-hash.ts
+https://github.com/shuding/stable-hash/blob/071d855e20d5ef4958610a3e44dbeb936a3411ca/README.md
+
+estree-walker
+Copyright (c) 2015-20 [these people](https://github.com/Rich-Harris/estree-walker/graphs/contributors)
+packages/framework/store/src/adapter/base.ts
+https://github.com/Rich-Harris/estree-walker/blob/8f7c1ebe458461ce9018d3f08464fb6fc0ac4bce/LICENSE
+
+Floating UI
+Copyright (c) 2021-present Floating UI contributors
+packages/affine/components/src/hover/middlewares/safe-area.ts
+https://github.com/floating-ui/floating-ui/blob/267c995f139f2beabf9d38a2e3c5fa2f02ddaddd/packages/react/LICENSE
+
+Excalidraw
+Copyright (c) 2020 Excalidraw
+packages/affine/blocks/surface/src/utils/index.ts
+https://github.com/excalidraw/excalidraw/blob/65d0ecd9010eb5aaba3e504ca7c5bf851e36489e/LICENSE
+
+jQuery visibility check
+Copyright JS Foundation and other contributors, https://js.foundation/
+packages/affine/data-view/src/core/utils/utils.ts
+https://github.com/jquery/jquery/blob/3.3.1/LICENSE.txt
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Additional references credited in BlockSuite source
+----------------------------------------------------
+
+Roman numeral conversion in packages/affine/blocks/list/src/utils/get-number-prefix.ts
+https://gist.github.com/imilu/00f32c61e50b7ca296f91e9d96d8e976
+
+Curve flatness in packages/affine/blocks/surface/src/utils/points-on-curve/index.ts
+https://seant23.wordpress.com/2010/11/12/offset-bezier-curves/
+
+Lit signal integration (BSD-3-Clause)
+------------------------------------
+
+packages/framework/global/src/lit/signal-watcher.ts
+https://github.com/lit/lit/blob/42d7d267dfecb5aeb5c72207a162b42027f9961a/packages/labs/preact-signals/LICENSE
+
+BSD 3-Clause License
+
+Copyright (c) The Lit Project Contributors.
+Copyright (c) 2023 Google LLC. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 Fonts distributed with @toeverything/theme
+https://github.com/toeverything/design/tree/1.1.23/packages/theme/fonts
 
 IBM Plex Mono
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
@@ -530,6 +719,7 @@ Copyright (c) 2014, Indian Type Foundry (info@indiantypefoundry.com).
 
 Source Code Pro
 Copyright 2010, 2012 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. All Rights Reserved. Source is a trademark of Adobe Systems Incorporated in the United States and/or other countries.
+© 2010 - 2020 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name ‘Source’.
 
 Source Serif 4
 © 2014 - 2021 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name ‘Source’.

@@ -41,6 +41,8 @@ Do not provide vulnerability details, credentials, private files, personal infor
 
 By submitting a contribution, you confirm that you have the right to contribute it under Leafdown's [GPL-3.0-or-later license](./LICENSE).
 
+For changes to BlockSuite patches or other MPL-covered files, you also confirm that you can provide your changes under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/). Keep existing copyright, license and attribution notices. Identify the upstream version, changed files and modification date in the [drawing notices](./public/blocksuite-notices.txt). Leafdown distributes the covered source under MPL 2.0 and additionally under GPL-3.0-or-later as part of the combined work under MPL section 3.3.
+
 ## Find Or Propose Work
 
 Track actionable outcomes using single, focused issues. Maintainers shape and schedule them as described under [Maintainer Issue Management](#maintainer-issue-management).

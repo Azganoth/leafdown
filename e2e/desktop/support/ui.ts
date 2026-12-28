@@ -17,6 +17,9 @@ export const dispatchContextMenu = (element: WebdriverIO.Element, offsetFromBott
     );
   }, offsetFromBottom);
 
+export const titledDialog = (title: string) =>
+  $(`//*[@role="dialog"][.//*[@data-slot="dialog-title" and normalize-space(.)="${title}"]]`);
+
 const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]';
 
 const findByText = async (

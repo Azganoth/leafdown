@@ -14,6 +14,7 @@ import {
 } from "../support/namedFolders.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
+  titledDialog,
   countDocumentTabs,
   ctrlClickElement,
   dispatchContextMenu,
@@ -747,7 +748,7 @@ describe("desktop article navigator actions", () => {
     await folder.execute((element) => element.focus());
     await browser.keys([Key.Ctrl, "v", Key.NULL]);
     await waitForPath(path.join(folderActions.path, "notes", "clipboard.txt"), true);
-    await $("aria/Move results").waitForDisplayed();
+    await titledDialog("Move results").waitForDisplayed();
     expect(await exists(asset)).toBe(false);
     await checkClipboard([missing], 2);
     await browser.keys("Escape");

@@ -12,6 +12,7 @@ import {
   findMenuItem,
   findTreeItem,
   openMenu,
+  openSubmenu,
   openRecentPath,
   selectFileMenuItem,
 } from "../support/ui.js";
@@ -335,8 +336,8 @@ describe("desktop folder search", () => {
       async () => (await status().getText()) === "4 replacements in 2 files",
       { timeoutMsg: "The replacement was not planned." },
     );
-    expect(await $('[data-testid="folder-search-panel"] del').getText()).toBe("lantern");
-    expect(await $('[data-testid="folder-search-panel"] ins').getText()).toBe("lamp");
+    expect(await $$('[data-testid="folder-search-panel"] del')[0].getText()).toBe("lantern");
+    expect(await $$('[data-testid="folder-search-panel"] ins')[0].getText()).toBe("lamp");
     expect(await readFile(folderSearch.nearPath, "utf8")).toBe(nearMarkdown);
     expect(await readFile(folderSearch.farPath, "utf8")).toBe(farMarkdown);
 
@@ -493,7 +494,7 @@ describe("desktop folder search", () => {
 
   it("opens from the Edit menu with the query field focused", async () => {
     await openMenu("Edit");
-    await (await findMenuItem((text) => text.startsWith("Find and replace"))).click();
+    await openSubmenu("Find and replace");
     await (await findMenuItem((text) => text.startsWith("Find in folder..."))).click();
 
     await expect(panel()).toBeDisplayed();

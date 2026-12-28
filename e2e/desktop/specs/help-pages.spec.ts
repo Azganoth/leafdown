@@ -87,7 +87,7 @@ describe("desktop Help pages", () => {
 
     await $("article").$("button=Markdown reference").click();
     await expect($("[data-slot='dialog-title']")).toHaveText("Markdown reference");
-    await expect($("article pre")).toBeDisplayed();
+    await expect($$("article pre")[0]).toBeDisplayed();
     expect(await browser.getUrl()).not.toContain("github.com");
 
     await $("article").$("button=Specification").scrollIntoView();

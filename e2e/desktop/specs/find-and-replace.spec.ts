@@ -4,7 +4,13 @@ import path from "node:path";
 
 import { ARTIFACTS_DIR } from "../support/artifacts.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { dismissToasts, findMenuItem, openMenu, openRecentPath } from "../support/ui.js";
+import {
+  dismissToasts,
+  findMenuItem,
+  openMenu,
+  openSubmenu,
+  openRecentPath,
+} from "../support/ui.js";
 
 const panel = () => $('[data-testid="editor-search-panel"]');
 const queryField = () => $('[data-testid="editor-search-panel"] input[aria-label="Find"]');
@@ -203,7 +209,7 @@ describe("desktop find and replace", () => {
 
   it("opens from the Edit menu with the query field focused", async () => {
     await openMenu("Edit");
-    await (await findMenuItem((text) => text.startsWith("Find and replace"))).click();
+    await openSubmenu("Find and replace");
     await (await findMenuItem((text) => text.startsWith("Find..."))).click();
 
     await expect(panel()).toBeDisplayed();

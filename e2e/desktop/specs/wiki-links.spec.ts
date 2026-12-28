@@ -5,6 +5,7 @@ import { Key } from "webdriverio";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
+  titledDialog,
   countDocumentTabs,
   ctrlClickElement,
   findDocumentTab,
@@ -121,7 +122,7 @@ describe("desktop wiki links", () => {
     await expect(link("[[missing|Missing]]")).toHaveAttribute("data-wiki-status", "unresolved");
 
     await ctrlClickElement(await link("[[missing|Missing]]").getElement());
-    await expect($("aria/Link target not found.")).toBeDisplayed();
+    await expect(titledDialog("Link target not found.")).toBeDisplayed();
 
     await ctrlClickElement(await link("[[#Local heading|Jump local]]").getElement());
     await browser.waitUntil(caretIsInHeading, {

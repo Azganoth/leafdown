@@ -1,8 +1,8 @@
-import { $, browser, expect } from "@wdio/globals";
+import { browser, expect } from "@wdio/globals";
 
-import { findMenuItem, openMenu } from "../support/ui.js";
+import { titledDialog, findMenuItem, openMenu } from "../support/ui.js";
 
-const dialog = () => $("aria/Keyboard shortcuts");
+const dialog = () => titledDialog("Keyboard shortcuts");
 
 const pressKey = (key: string, init: KeyboardEventInit = {}) =>
   browser.execute(

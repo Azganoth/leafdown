@@ -118,7 +118,7 @@ describe("desktop rendered images", () => {
       );
     });
 
-    const projection = $('.leafdown-source-projection[data-leafdown-source~="image"]');
+    const projection = $$('.leafdown-source-projection[data-leafdown-source~="image"]')[0];
     const projectedImage = $('img[alt="Visible SVG"]');
 
     await expect(projection).toBeDisplayed();
@@ -200,7 +200,7 @@ describe("desktop rendered images", () => {
       );
     });
 
-    const projection = $('.leafdown-source-projection[data-leafdown-source~="image"]');
+    const projection = $$('.leafdown-source-projection[data-leafdown-source~="image"]')[0];
 
     await expect(projection).toBeDisplayed();
     await expect(missingPlaceholder).not.toBeDisplayed();
@@ -268,7 +268,7 @@ describe("desktop rendered images", () => {
       );
     });
 
-    const source = $('[data-leafdown-source~="image"]');
+    const source = $$('[data-leafdown-source~="image"]')[0];
     await expect(source).toBeDisplayed();
     const paragraphTextLines = await source.execute((node) => {
       const paragraph = node.parentElement!;

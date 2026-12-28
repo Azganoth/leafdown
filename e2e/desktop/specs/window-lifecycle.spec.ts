@@ -2,6 +2,7 @@ import { $, $$, browser, expect } from "@wdio/globals";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { getDiagnosticsSummary, readRunDiagnostics } from "../support/diagnostics.js";
+import { titledDialog } from "../support/ui.js";
 
 const WINDOW_CONTROL_LABELS = ["Minimize window", "Maximize window", "Close window"];
 // `TITLEBAR_BUTTON_WIDTH` in src-tauri/src/lib.rs.
@@ -80,7 +81,7 @@ describe("desktop window lifecycle", () => {
     await closeControl.click();
     const prompt = $('[data-slot="dialog-content"][data-open]');
     await expect(prompt).toBeDisplayed();
-    await expect($("aria/Unsaved changes")).toBeDisplayed();
+    await expect(titledDialog("Unsaved changes")).toBeDisplayed();
     await browser.keys("Escape");
     await expect(prompt).not.toExist();
     await expect(editor).toBeDisplayed();

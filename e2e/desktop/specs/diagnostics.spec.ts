@@ -2,14 +2,14 @@ import { $, browser, expect } from "@wdio/globals";
 
 import { getDiagnosticsSummary } from "../support/diagnostics.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { openMenu } from "../support/ui.js";
+import { titledDialog, openMenu } from "../support/ui.js";
 
 describe("desktop diagnostics", () => {
   it("opens Diagnostics through Help and corroborates the summary through real IPC", async () => {
     await openMenu("Help");
     await $("aria/Diagnostics...").click();
 
-    const dialog = $("aria/Diagnostics");
+    const dialog = titledDialog("Diagnostics");
     await expect(dialog).toBeDisplayed();
 
     await $("aria/Show summary").click();

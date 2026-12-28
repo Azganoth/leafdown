@@ -45,7 +45,7 @@ describe("desktop frontmatter", () => {
     await expect(await getSaveMenuItem()).not.toHaveAttribute("data-disabled");
     await browser.keys(Key.Escape);
     await block().$("button=Edit source").click();
-    await expect(block().$(".leafdown-frontmatter-delimiter")).toHaveText("---");
+    await expect(block().$$(".leafdown-frontmatter-delimiter")[0]).toHaveText("---");
     await expect(block().$("code")).toHaveText(
       expect.stringContaining("title: Revised garden report"),
     );

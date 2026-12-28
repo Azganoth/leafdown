@@ -2,14 +2,20 @@ import { $, browser, expect } from "@wdio/globals";
 import { readFile } from "node:fs/promises";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { findMenuItem, openMenu, openRecentPath, selectFileMenuItem } from "../support/ui.js";
+import {
+  titledDialog,
+  findMenuItem,
+  openMenu,
+  openRecentPath,
+  selectFileMenuItem,
+} from "../support/ui.js";
 
 describe("desktop persistence before restart", () => {
   it("keeps preference choices in view when changing sections in a narrow window", async () => {
     const originalSize = await browser.getWindowSize();
     try {
       await selectFileMenuItem("Preferences");
-      await expect($("aria/Preferences")).toBeDisplayed();
+      await expect(titledDialog("Preferences")).toBeDisplayed();
       await browser.setWindowSize(480, 450);
       const preferences = $('[data-slot="dialog-content"][data-open]');
       await preferences.$("button=Files").click();

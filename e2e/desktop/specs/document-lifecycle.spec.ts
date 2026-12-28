@@ -6,6 +6,7 @@ import { Key } from "webdriverio";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
+  titledDialog,
   closeAllDocuments,
   confirmExternalReload,
   countDocumentTabs,
@@ -395,7 +396,7 @@ describe("desktop document lifecycle", () => {
     const prompt = $('[data-slot="dialog-content"][data-open]');
     await expect(prompt).toBeDisplayed();
     await expect(prompt).toHaveAttribute("aria-labelledby");
-    await expect($("aria/Unsaved changes")).toBeDisplayed();
+    await expect(titledDialog("Unsaved changes")).toBeDisplayed();
     await expect($("aria/Keep editing")).toBeDisplayed();
     await expect($("aria/Discard changes")).toBeDisplayed();
     await $("#leafdown-titlebar [data-tauri-drag-region]").click();

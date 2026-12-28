@@ -94,7 +94,7 @@ describe("desktop multiple windows", () => {
     await writeFile(dialogResponsePath, JSON.stringify(folder.path));
     await preferences.$("button=Choose folder").scrollIntoView();
     await preferences.$("button=Choose folder").click();
-    const allowWrite = $("aria/Allow creating and editing");
+    const allowWrite = $("label=Allow creating and editing");
     await allowWrite.scrollIntoView();
     await allowWrite.click();
     await preferences.$("button=Start hosting").scrollIntoView();

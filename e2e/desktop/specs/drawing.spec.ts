@@ -152,7 +152,7 @@ describe("linked drawing frames", () => {
   it("inserts a preview, edits the shared surface and saves its companion", async () => {
     const { drawing } = await getDesktopE2ERunContext();
     await openRecentPath(drawing.path);
-    await $("[data-testid=active-document-host] .ProseMirror p").click();
+    await $("[data-testid=active-document-host] .ProseMirror > p:first-of-type").click();
     await $('button[aria-label="Drawing surface"]').click();
     const surface = $(".drawing-surface .affine-edgeless-viewport");
     await surface.waitForDisplayed();
@@ -218,7 +218,7 @@ describe("linked drawing frames", () => {
     }
     await done.click();
     await expect($(".drawing-frame")).not.toExist();
-    await $("[data-testid=active-document-host] .ProseMirror p").click();
+    await $("[data-testid=active-document-host] .ProseMirror > p:first-of-type").click();
     await openMenu("Insert");
     await (await findMenuItem((text) => text === "Drawing frame...")).click();
     await $("button=New frame").click();

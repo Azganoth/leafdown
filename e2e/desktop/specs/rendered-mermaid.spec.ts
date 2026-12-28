@@ -214,7 +214,7 @@ describe("desktop Mermaid diagrams", () => {
     );
     expect(await failed.$("[role='alert']").getComputedRole()).toBe("alert");
 
-    await $("[data-testid=active-document-host] .ProseMirror p").click();
+    await $("[data-testid=active-document-host] .ProseMirror > p:first-of-type").click();
     await browser.execute(() =>
       document.querySelectorAll("pre[data-mermaid-mode]")[2]?.scrollIntoView(),
     );

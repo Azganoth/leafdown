@@ -35,7 +35,7 @@ const pressKey = (key: string, init: KeyboardEventInit = {}) =>
   );
 
 const focusEditorAtStart = async () => {
-  await $("[data-testid=active-document-host] .ProseMirror p").click();
+  await $("[data-testid=active-document-host] .ProseMirror > p:first-of-type").click();
   await pressKey("Home", { ctrlKey: true });
 };
 

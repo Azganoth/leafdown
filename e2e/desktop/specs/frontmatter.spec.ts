@@ -9,6 +9,7 @@ import {
   findMenuItem,
   getSaveMenuItem,
   openMenu,
+  openSubmenu,
   openRecentPath,
   selectFileMenuItem,
 } from "../support/ui.js";
@@ -147,7 +148,7 @@ describe("desktop frontmatter", () => {
 
     await selectFileMenuItem("New");
     await openMenu("Insert");
-    await (await findMenuItem((text) => text === "Frontmatter")).click();
+    await openSubmenu("Frontmatter");
     await (await findMenuItem((text) => text === "JSON")).click();
     await expect(block()).toHaveAttribute("data-format", "json");
     expect(

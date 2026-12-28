@@ -137,8 +137,13 @@ export function checkBundledModules(
   packages: NpmPackage[],
   ids: string[],
   replaced = new Set<string>(),
+  mode = "production",
 ) {
   const known = new Set(packages.map((pkg) => pkg.name + "@" + pkg.version));
+  if (mode === "desktop-e2e") {
+    const plugin = manifest("node_modules/@wdio/tauri-plugin/package.json");
+    known.add("@wdio/tauri-plugin@" + plugin.version);
+  }
   const selected = new Map<string, Set<string>>();
   const seen = new Set<string>();
   for (const id of ids) {

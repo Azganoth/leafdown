@@ -43,6 +43,26 @@ void test("only reviewed highlighting modules are distributed with matching sour
   );
 });
 
+void test("only desktop E2E may bundle the WebdriverIO bridge", () => {
+  const bridge = ["node_modules/@wdio/tauri-plugin/dist-js/index.js"];
+  checkBundledModules(packages, bridge, undefined, "desktop-e2e");
+  for (const mode of ["production", "browser"])
+    assert.throws(
+      () => checkBundledModules(packages, bridge, undefined, mode),
+      /missing from npm notices/u,
+    );
+  assert.throws(
+    () =>
+      checkBundledModules(
+        packages,
+        ["node_modules/vite/dist/node/index.js"],
+        undefined,
+        "desktop-e2e",
+      ),
+    /missing from npm notices/u,
+  );
+});
+
 void test("a dev-only package entering the production output must be reviewed", () => {
   checkBundledModules(packages, [
     "src/main.tsx",

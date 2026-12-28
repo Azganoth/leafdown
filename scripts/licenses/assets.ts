@@ -4,6 +4,7 @@ import type { Plugin } from "vite";
 import { checkNpm, checkBundledModules } from "./npm.js";
 
 export function licenseAssets(replaced: Set<string>): Plugin {
+  let mode = "";
   const files = new Map([
     ["leafdown-license.txt", "LICENSE"],
     ["blocksuite-notices.txt", "public/blocksuite-notices.txt"],
@@ -16,6 +17,7 @@ export function licenseAssets(replaced: Set<string>): Plugin {
   return {
     name: "leafdown:license-assets",
     configResolved(config) {
+      mode = config.mode;
       if (config.mode !== "browser") files.set("cargo-notices.txt", "licenses/cargo.txt");
     },
     configureServer(server) {
@@ -33,6 +35,7 @@ export function licenseAssets(replaced: Set<string>): Plugin {
           file.type === "chunk" ? Object.keys(file.modules) : file.originalFileNames,
         ),
         replaced,
+        mode,
       );
       for (const [name, path] of files)
         this.emitFile({ type: "asset", fileName: "assets/" + name, source: readFileSync(path) });

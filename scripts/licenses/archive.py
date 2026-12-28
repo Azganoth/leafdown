@@ -179,7 +179,7 @@ def editable_sources(package, data):
     package["selected"] = selected
 
 
-def build(destination, commit, packages):
+def build(destination, commit, packages, notices):
     checksums = {}
 
     def add(path, data, mode=0o644):
@@ -206,6 +206,11 @@ def build(destination, commit, packages):
                     raise ValueError("Unsupported Git entry " + item.name)
                 add("leafdown/" + item.name, repository.extractfile(item).read(),
                     0o755 if item.mode & 0o111 else 0o644)
+        for name in ("npm", "cargo"):
+            text = notices[name]
+            if not text.strip():
+                raise ValueError("Empty notices for " + name)
+            add("leafdown/licenses/" + name + ".txt", text.encode("utf-8"))
         inventory = []
         modules, sources = {}, {}
         with ThreadPoolExecutor(max_workers=6) as pool:
@@ -262,7 +267,8 @@ def release_version():
 
 
 def main():
-    packages = json.load(sys.stdin.buffer)
+    payload = json.load(sys.stdin.buffer)
+    packages = payload["packages"]
     if not packages or git("status", "--porcelain"):
         raise ValueError("Build source archives from a clean checkout with a full inventory")
     version = release_version()
@@ -271,7 +277,7 @@ def main():
     name = "Leafdown-" + version + "-source.tar.gz"
     with tempfile.TemporaryDirectory(dir=TARGET) as work:
         path = Path(work) / name
-        build(path, commit, packages)
+        build(path, commit, packages, payload["notices"])
         with path.open("rb") as source:
             digest = hashlib.file_digest(source, "sha256").hexdigest()
         path.replace(TARGET / name)

@@ -1,10 +1,12 @@
 import { readFileSync, readdirSync } from "node:fs";
 import type { Plugin } from "vite";
 
-import { checkNpm, checkBundledModules } from "./npm.js";
+import { generateNotices } from "./generate.js";
+import { checkBundledModules } from "./npm.js";
 
 export function licenseAssets(replaced: Set<string>): Plugin {
   let mode = "";
+  let packages: ReturnType<typeof generateNotices>;
   const files = new Map([
     ["leafdown-license.txt", "LICENSE"],
     ["blocksuite-notices.txt", "public/blocksuite-notices.txt"],
@@ -18,6 +20,8 @@ export function licenseAssets(replaced: Set<string>): Plugin {
     name: "leafdown:license-assets",
     configResolved(config) {
       mode = config.mode;
+      if (mode === "test" && config.command === "serve") return;
+      packages = generateNotices(mode !== "browser");
       if (config.mode !== "browser") files.set("cargo-notices.txt", "licenses/cargo.txt");
     },
     configureServer(server) {
@@ -30,7 +34,7 @@ export function licenseAssets(replaced: Set<string>): Plugin {
     },
     generateBundle(_, bundle) {
       checkBundledModules(
-        checkNpm(),
+        packages,
         Object.values(bundle).flatMap((file) =>
           file.type === "chunk" ? Object.keys(file.modules) : file.originalFileNames,
         ),

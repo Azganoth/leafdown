@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { parseAllDocuments } from "yaml";
@@ -237,22 +237,3 @@ export function npmNotices(packages: NpmPackage[]) {
     ].join("\n\n") + "\n"
   );
 }
-
-export function checkNpm(write = false) {
-  const packages = npmPackages();
-  const output = npmNotices(packages);
-  const path = "licenses/npm.txt";
-  if (write) writeFileSync(path, output);
-  if (readFileSync(path, "utf8") !== output)
-    throw new Error(
-      "Stale npm notices. Review changes with pnpm exec tsx scripts/licenses/npm.ts --write.",
-    );
-  return packages;
-}
-
-if (import.meta.main)
-  console.log(
-    "Checked npm notices for",
-    checkNpm(process.argv.includes("--write")).length,
-    "packages",
-  );

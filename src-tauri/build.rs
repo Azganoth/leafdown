@@ -9,6 +9,18 @@ const NSIS_MARKDOWN_FILE_EXTENSIONS_PATH: &str = "gen/windows/markdown-file-exte
 const WIX_MARKDOWN_FILE_EXTENSIONS_PATH: &str = "gen/windows/markdown-file-extensions.wxi";
 
 fn main() {
+    // Direct Cargo builds skip Tauri's Vite hooks, but still copy the installer resources.
+    if ["../licenses/npm.txt", "../licenses/cargo.txt"]
+        .iter()
+        .any(|path| !std::path::Path::new(path).is_file())
+    {
+        let status = std::process::Command::new("node")
+            .current_dir("..")
+            .args(["--import", "tsx", "scripts/licenses/generate.ts"])
+            .status()
+            .expect("Install Node and run pnpm install before building Leafdown");
+        assert!(status.success(), "Dependency notice generation failed");
+    }
     let extensions = read_markdown_file_extensions();
 
     generate_markdown_file_extensions(&extensions);

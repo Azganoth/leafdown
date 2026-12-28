@@ -1,12 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 const root = resolve(import.meta.dirname, "../..");
 const target = "x86_64-pc-windows-msvc";
 const registry = "registry+https://github.com/rust-lang/crates.io-index";
-const output = join(root, "licenses/cargo.txt");
 
 interface Package {
   id: string;
@@ -306,15 +305,4 @@ export function cargoInventory(crates: Crate[]) {
     sections.push("=".repeat(72) + "\n" + refs.join("\n") + "\n\n" + text);
   }
   return sections.join("\n\n") + "\n";
-}
-
-if (import.meta.main) {
-  const text = cargoInventory(cargoPackages());
-  if (process.argv.includes("--write")) {
-    writeFileSync(output, text);
-  } else if (readFileSync(output, "utf8") !== text) {
-    throw new Error(
-      "Stale licenses/cargo.txt. Run pnpm exec tsx scripts/licenses/cargo.ts --write",
-    );
-  }
 }

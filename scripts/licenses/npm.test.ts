@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { highlightingSources } from "./highlightSources.js";
-import { checkBundledModules, checkNpm, npmNotices } from "./npm.js";
+import { checkBundledModules, npmPackages, npmNotices } from "./npm.js";
 
-const packages = checkNpm();
+const packages = npmPackages();
 
 void test("direct stylesheet imports and the separately bundled Mermaid renderer have notices", () => {
   const styles = readFileSync("src/app.css", "utf8").matchAll(
@@ -17,7 +17,7 @@ void test("direct stylesheet imports and the separately bundled Mermaid renderer
       name,
     );
   }
-  const text = readFileSync("licenses/npm.txt", "utf8");
+  const text = npmNotices(packages);
   for (const part of [
     "@lit-labs/ssr-dom-shim@",
     "Copyright 2010 - 2014 Sami Samhuri",

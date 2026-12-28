@@ -527,7 +527,7 @@ A document watch starts for each saved document a tab opens or moves to, and sto
 
 Leafdown ships as Windows x64 NSIS and MSI installers built by the Tauri bundler. The NSIS installer installs for the current user and registers under `HKCU`; the MSI installs for all users and registers under `HKLM`.
 
-Both Vite builds embed the package version, the Leafdown license, npm and BlockSuite notices and drawing patches. The browser shell caches them for offline use. The hosting route allows only the named notice texts and patch assets alongside the existing browser files. The desktop build also embeds the [Windows Cargo notices](../licenses/cargo.txt). Installers carry separate copies of these resources for access outside the app.
+Both Vite builds embed the package version, the Leafdown license, npm and BlockSuite notices and drawing patches. The browser shell caches them for offline use. The hosting route allows only the named notice texts and patch assets alongside the existing browser files. The [notice generators](../scripts/licenses/generate.ts) derive the inventories from the locked dependencies and reviewed supplemental evidence. Only desktop builds include the Windows Cargo notices. Installers carry separate copies of these resources for access outside the app.
 
 The Windows release build bundles [Lancert CLI 0.7.0](https://github.com/lucor/lancert-cli/releases/tag/v0.7.0) and its license as Tauri resources. The build checks pinned SHA-256 digests for the archive and executable. Rust checks the installed executable again under a read lock before every invocation. There is no runtime download, PATH lookup, background service or scheduled task. See [development and isolated verification](../CONTRIBUTING.md#managed-https-on-windows).
 

@@ -83,16 +83,20 @@ class ArchiveTests(unittest.TestCase):
                 "name": "fixture", "path": "cargo/fixture.crate", "cache": str(source),
                 "sha256": hashlib.sha256(b"fixture").hexdigest(), "directory": directory,
             }
+            notices = {"npm": "frontend", "cargo": "native"}
             with patch.object(archive, "git", return_value=tree.getvalue()):
                 with self.assertRaisesRegex(ValueError, "Unapplied"):
-                    archive.build(path, "commit", [package])
+                    archive.build(path, "commit", [package], notices)
                 with patch.object(Path, "glob", return_value=[]):
-                    archive.build(path, "commit", [package])
+                    archive.build(path, "commit", [package], notices)
                     expected = path.read_bytes()
-                    archive.build(path, "commit", [package])
+                    archive.build(path, "commit", [package], notices)
                     self.assertEqual(path.read_bytes(), expected)
             with tarfile.open(path) as bundle:
                 self.assertIn("Leafdown-test/leafdown/LICENSE", bundle.getnames())
+                for name, text in notices.items():
+                    notice = bundle.extractfile(f"Leafdown-test/leafdown/licenses/{name}.txt")
+                    self.assertEqual(notice.read(), text.encode())
                 manifest = json.load(bundle.extractfile("Leafdown-test/upstream/sources.json"))
                 self.assertEqual(manifest["commit"], "commit")
                 self.assertNotIn(directory, str(manifest))

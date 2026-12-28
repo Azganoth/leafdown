@@ -3,9 +3,10 @@ import { basename, dirname, resolve } from "node:path";
 
 import { cargoInventory, cargoPackages } from "./cargo.js";
 import { highlightingSources } from "./highlightSources.js";
-import { checkNpm } from "./npm.js";
+import { npmPackages, npmNotices } from "./npm.js";
 
-const npm = checkNpm().map(({ name, version, integrity, directory }) => {
+const frontend = npmPackages();
+const npm = frontend.map(({ name, version, integrity, directory }) => {
   const file = basename(name) + "-" + version + ".tgz";
   return {
     name,
@@ -18,8 +19,7 @@ const npm = checkNpm().map(({ name, version, integrity, directory }) => {
   };
 });
 const crates = cargoPackages();
-if (cargoInventory(crates) !== readFileSync("licenses/cargo.txt", "utf8"))
-  throw new Error("Stale Cargo notices");
+const notices = { npm: npmNotices(frontend), cargo: cargoInventory(crates) };
 const cargo = crates.map(({ name, version, checksum, directory }) => {
   const file = name + "-" + version + ".crate";
   const registry = dirname(directory);
@@ -74,4 +74,6 @@ const editable = revisions.map(({ repo, commit, packages, sha256 }) => {
     url: "https://codeload.github.com/" + repo + "/tar.gz/" + commit,
   };
 });
-process.stdout.write(JSON.stringify([...npm, ...cargo, theme, textmate, ...editable]));
+process.stdout.write(
+  JSON.stringify({ notices, packages: [...npm, ...cargo, theme, textmate, ...editable] }),
+);

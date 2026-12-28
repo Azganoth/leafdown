@@ -39,6 +39,13 @@ $bundle = (Resolve-Path -LiteralPath $BundleDirectory).ProviderPath
 $nsis = Get-SingleBundleFile (Join-Path $bundle 'nsis') '*.exe'
 $msi = Get-SingleBundleFile (Join-Path $bundle 'msi') '*.msi'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
+Push-Location $root
+try {
+    pnpm licenses:generate --verify
+    if ($LASTEXITCODE) { throw 'Generated notices differ from the reviewed dependencies.' }
+} finally {
+    Pop-Location
+}
 $tauri = Join-Path $root 'src-tauri'
 $config = Get-Content -LiteralPath (Join-Path $tauri 'tauri.conf.json') -Raw | ConvertFrom-Json -AsHashtable
 $resources = $config.bundle.resources

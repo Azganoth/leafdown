@@ -112,6 +112,24 @@ The script uses loopback ports 15353 (DNS), 18443 (Lancert API), 14000 and 15000
 
 The test advances the renewal schedule, simulates wake, checks the served certificate and a stale grant across a same-origin restart, waits for expiry, then verifies recovery, replacement and retirement. It also closes a separate test process during issuance to exercise lock inheritance and interrupted registration recovery. It does not exercise a physical sleep, DHCP change or phone. Public registration and issuance require separate authorization.
 
+### Distribution and corresponding source
+
+Keep the [npm notices](./licenses/npm.txt), [Cargo notices](./licenses/cargo.txt) and [drawing notices](./public/blocksuite-notices.txt) with every applicable distribution. The frontend inventory follows the locked production graph and directly imported styles. Vite checks the modules in both production bundles. The Windows x64 inventory follows Cargo's locked release feature graph, including build dependencies. Both inventories can include packages removed during compilation. Review embedded code, fonts, generated grammars and external binaries separately when upgrading their providers.
+
+Run `pnpm check:licenses:npm` and `pnpm check:licenses:cargo` after dependency changes. Compare changed licenses and credits to the exact registry archives and their upstream revisions. Update supplemental evidence under `licenses/` when an archive omits a notice. Confirm license choices, source availability and any restrictions on secondary licensing before changing the reviewed digest in [npm.ts](./scripts/licenses/npm.ts) or [cargo.ts](./scripts/licenses/cargo.ts). Regenerate the affected inventory with `pnpm exec tsx scripts/licenses/npm.ts --write` or `pnpm exec tsx scripts/licenses/cargo.ts --write`. Include the reviewed changes with the dependency update.
+
+For a Windows release, start from a clean checkout with the frozen dependencies installed. Run `pnpm check`, then `pnpm package:source` with Python 3.12 or newer and Git on PATH. The second command verifies upstream archives, reapplies every BlockSuite patch, checks the result against the installed source and rereads the completed archive. It writes `Leafdown-<version>-source.tar.gz` and its SHA-256 file under `target/distribution/`. The archive separates Leafdown's files from the upstream inputs.
+
+- `leafdown/` with the release commit, notices, patches, lockfiles, build scripts and installer configuration.
+- `upstream/sources.json` with the commit ID and original download checksums. The `selected` lists identify subsets extracted from upstream archives. The remaining registry files are intact under `upstream/npm/` and `upstream/cargo/`.
+- `upstream/drawing/` with editable BlockSuite sources and icon modules, `upstream/design.tar.gz` with the theme sources and `upstream/textmate/` with the original and processed GPL and MPL grammars and processing scripts.
+
+To build from the download, compare its SHA-256 with the accompanying checksum, extract it and open `leafdown/`. Follow the development setup above. Run `pnpm install --frozen-lockfile` to apply the patches automatically, then `pnpm tauri build` for Windows installers or `pnpm build:browser` for the browser client. These commands still use the package registries and build tools. The packaged upstream files let you inspect the exact inputs without installing them.
+
+The [release workflow](./.github/workflows/release.yml) checks the tag against the application version and verifies the built assets and installer payloads before creating a draft. To repeat the installer check locally on a trusted build, run `pwsh -File scripts/licenses/verify-installers.ps1 -BundleDirectory src-tauri/target/release/bundle` on Windows with PowerShell 7.3 or later and 7-Zip. Use a directory containing only the current build. The check extracts the NSIS installer and creates an MSI administrative image. Exercise installation, upgrade and removal separately.
+
+Keep the matching source archive and checksum freely available alongside each download, including standalone web deployments. Preserve the source directions when editing the release notes. Before publishing, verify the rights to distribute past contributions under the applicable terms and confirm that recipients have the preferred forms for modification and the necessary build instructions. Registry packages can contain generated files. Resolve any missing source or permission with the rights holder or replace the affected component before distribution.
+
 ### Verification
 
 Verify a fresh development environment with:

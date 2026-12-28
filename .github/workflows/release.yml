@@ -29,13 +29,36 @@ jobs:
       - name: Run checks
         run: pnpm check
 
-      - name: Build and publish release
-        uses: tauri-apps/tauri-action@v1
+      - name: Test source packaging and assemble the release sources
+        run: |
+          python -B scripts/licenses/archive_test.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm package:source
+
+      - name: Build Windows installers
+        run: pnpm tauri build
+
+      - name: Check installed resources and both web bundles
+        run: ./scripts/licenses/verify-installers.ps1 -BundleDirectory src-tauri/target/release/bundle
+
+      - name: Create draft with installers and matching source
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Leafdown ${{ github.ref_name }}"
-          releaseBody: "See the assets below to download and install this version."
-          releaseDraft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $name = "Leafdown-$($tag.Substring(1))-source.tar.gz"
+          $files = @(
+            (Get-Item src-tauri/target/release/bundle/nsis/*.exe).FullName
+            (Get-Item src-tauri/target/release/bundle/msi/*.msi).FullName
+            (Get-Item -LiteralPath "target/distribution/$name").FullName
+            (Get-Item -LiteralPath "target/distribution/$name.sha256").FullName
+          )
+          $notes = @"
+          Download the Windows installer (.exe or .msi) below.
+
+          For the corresponding source, download **$name** from these same assets at no charge.
+          Its SHA-256 checksum is in **$name.sha256**. See leafdown/CONTRIBUTING.md for build instructions and upstream/sources.json for dependency versions and checksums.
+          "@
+          $options = @('--draft', '--verify-tag', '--title', "Leafdown $tag", '--notes', $notes)
+          if ($tag.Contains('-')) { $options += '--prerelease' }
+          gh release create $tag @options @files

@@ -109,6 +109,12 @@ jobs:
       - name: Run backend checks
         run: pnpm check:backend
 
+      - name: Test source archive integrity checks
+        run: python -B scripts/licenses/archive_test.py
+
+      - name: Smoke test the hosted browser and offline licenses
+        run: pnpm test:connected
+
       - name: Install cargo-audit
         uses: taiki-e/install-action@v2
         with:

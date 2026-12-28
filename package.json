@@ -19,6 +19,7 @@
     "test:e2e:desktop:runner": "tsx --test e2e/desktop/support/scenarioSelection.test.ts e2e/desktop/support/workerPool.test.ts",
     "preview": "vite preview",
     "tauri": "tauri",
+    "package:source": "tsx scripts/licenses/sources.ts | python -B scripts/licenses/archive.py",
     "lint": "pnpm lint:frontend && pnpm lint:backend",
     "lint:frontend": "pnpm lint:tsc && pnpm lint:oxlint",
     "lint:backend": "cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings",

@@ -162,16 +162,7 @@ jobs:
         run: pnpm build:e2e:desktop
 
       - name: Run desktop E2E suite
-        shell: pwsh
-        run: |
-          $groups = node --input-type=module -e "import {scenarioTargets} from './e2e/desktop/support/scenarioSelection.ts'; console.log(Object.keys(scenarioTargets).join('\n'))"
-          if ($LASTEXITCODE -ne 0 -or !$groups) { throw 'No desktop scenario groups' }
-          $failed = @()
-          foreach ($group in $groups) {
-            pnpm test:e2e:desktop:run -- --workers 1 --scenario $group
-            if ($LASTEXITCODE -ne 0) { $failed += $group }
-          }
-          if ($failed) { throw "Failed groups $failed" }
+        run: pnpm test:e2e:desktop:run -- --workers 1
 
       - name: Upload failure evidence
         if: failure()

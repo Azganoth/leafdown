@@ -121,6 +121,9 @@ const draw = async (tool: "shape" | "brush" | "highlighter") => {
   if (tool === "shape") {
     const cx = left + 52;
     const cy = top + 43;
+    await expect($(".drawing-surface edgeless-editor")).toHaveAttribute("data-tool", "default");
+    // BlockSuite dispatches double-clicks to the last hovered canvas element.
+    await pointOnSurface(["pointermove", cx, cy, 0]);
     await pointOnSurface(
       ["pointerdown", cx, cy, 1],
       ["pointerup", cx, cy, 0],

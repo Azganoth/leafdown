@@ -94,6 +94,24 @@ jobs:
             Get-Process -Name SystemSettings,ApplicationFrameHost -ErrorAction SilentlyContinue | Format-List ProcessName,Id,MainWindowTitle
             throw 'Default apps settings did not open on the runner desktop.'
           }
+          for ($i = 0; $i -lt 24; $i++) {
+            $edits = $settings.FindAll($descendants, $all) | Where-Object {
+              $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit'
+            }
+            if (@($edits).Count -ge 2) { break }
+            Start-Sleep -Milliseconds 500
+          }
           $settings.FindAll($descendants, $all) | ForEach-Object {
             Write-Host "Control $($_.Current.ControlType.ProgrammaticName) $($_.Current.Name) $($_.Current.AutomationId)"
+          }
+          $fileType = $edits | Where-Object { $_.Current.Name -match 'file type' } | Select-Object -First 1
+          if (!$fileType) { throw 'The Default apps file type input did not load.' }
+          Add-Type -AssemblyName System.Windows.Forms
+          $fileType.SetFocus()
+          [Windows.Forms.SendKeys]::SendWait('.md')
+          Start-Sleep -Seconds 1
+          [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+          Start-Sleep -Seconds 2
+          $settings.FindAll($descendants, $all) | ForEach-Object {
+            Write-Host "After search $($_.Current.ControlType.ProgrammaticName) $($_.Current.Name) $($_.Current.AutomationId)"
           }

@@ -102,7 +102,9 @@ describe("desktop multiple windows", () => {
     await expect(preferences.$("button=Stop hosting")).toExist();
     const address = await hostingAddress();
     expect(address).toMatch(/^https:\/\/127\.0\.0\.1:\d+\//u);
-    const client = preferences.$('section[aria-label="Connected folder access"] input');
+    const client = preferences.$(
+      'section[aria-label="Connected folder access"] input[maxlength="128"]',
+    );
     await expect(client).toExist();
     await client.scrollIntoView();
     await client.setValue("Reading browser");

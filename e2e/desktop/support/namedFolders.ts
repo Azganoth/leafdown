@@ -33,9 +33,7 @@ export const keepCurrentFolder = async (name: string) => {
 
 export const chooseNamedFolder = async (name: string) => {
   await openNamedFolders();
-  await $(NAMED_FOLDERS_DIALOG)
-    .$("aria/" + name)
-    .click();
+  await $(NAMED_FOLDERS_DIALOG).$(`button[aria-label="${name}"]`).click();
   await expect($(NAMED_FOLDERS_DIALOG)).not.toBeDisplayed();
 };
 

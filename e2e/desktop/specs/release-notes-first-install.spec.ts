@@ -28,7 +28,9 @@ describe("release notes on first installation", () => {
     await openMenu("Help");
     await (await findMenuItem((text) => text === "Changelog")).click();
     await expect(
-      $("[data-slot=dialog-description]=All bundled Leafdown release notes."),
+      $(
+        '//*[@data-slot="dialog-description" and normalize-space(.)="All bundled Leafdown release notes."]',
+      ),
     ).toBeDisplayed();
     await expect($("aria/Initial internal alpha release.")).toBeDisplayed();
     const viewportSelector = "[role='dialog'] [data-slot='scroll-area-viewport']";

@@ -119,7 +119,7 @@ const openRootMenu = async () => {
 
 const chooseMenuItem = async (label: string) => {
   if (label === "Rename" || label === "Delete" || label === "Duplicate") {
-    await $(`aria/${label}`).click();
+    await (await findMenuItem((text) => text.startsWith(label))).click();
     return;
   }
   await (await findMenuItem((text) => text === label)).click();

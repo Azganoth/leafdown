@@ -124,7 +124,19 @@ jobs:
           tool: cargo-audit
 
       - name: Audit Rust dependencies
-        run: cargo audit --file src-tauri/Cargo.lock
+        shell: pwsh
+        run: |
+          # Tauri 2 opener and single-instance require zbus 5 on Linux/BSD.
+          # Restore the full audit when the lock changes or Windows selects zbus.
+          $tree = cargo tree --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc --all-features --prefix none
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $locked = Select-String -Path src-tauri/Cargo.lock -Pattern '^name = "zbus"$' -Context 0,1
+          $options = @()
+          if ($tree -and !($tree -match '^zbus ') -and @($locked).Count -eq 1 -and $locked.Context.PostContext[0] -eq 'version = "5.19.0"') {
+            Write-Warning 'RUSTSEC-2026-0724 affects zbus 5.19.0 outside the Windows dependency tree'
+            $options = @('--ignore', 'RUSTSEC-2026-0724')
+          }
+          cargo audit --file src-tauri/Cargo.lock @options
 
   test-e2e-desktop:
     name: Desktop E2E

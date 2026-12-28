@@ -3,7 +3,13 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { findMenuItem, getSaveMenuItem, openMenu, openRecentPath } from "../support/ui.js";
+import {
+  findMenuItem,
+  openSubmenu,
+  getSaveMenuItem,
+  openMenu,
+  openRecentPath,
+} from "../support/ui.js";
 
 const EDITOR = "[data-testid=active-document-host] .ProseMirror";
 const POPUP = "[data-testid=editor-context-popup]";
@@ -63,7 +69,7 @@ const pressKey = (key: string, init: KeyboardEventInit = {}) =>
 
 const chooseLinkFileFromEditMenu = async () => {
   await openMenu("Edit");
-  await (await findMenuItem((text) => text === "Link")).click();
+  await openSubmenu("Link");
   await (await findMenuItem((text) => text === "Choose file...")).click();
 };
 

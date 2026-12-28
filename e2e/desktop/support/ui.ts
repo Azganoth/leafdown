@@ -81,13 +81,17 @@ export const findTreeItem = (label: string) =>
     scrollTreesForward,
   );
 
+export const openSubmenu = async (label: string) => {
+  const trigger = await findMenuItem((text) => text === label);
+  await trigger.moveTo();
+  await browser.waitUntil(async () => (await trigger.getAttribute("aria-expanded")) === "true", {
+    timeoutMsg: `${label} submenu did not expand.`,
+  });
+};
+
 export const openRecentMenu = async () => {
   await openMenu("File");
-  const openRecent = await findMenuItem((text) => text === "Open recent");
-  await openRecent.moveTo();
-  await browser.waitUntil(async () => (await openRecent.getAttribute("aria-expanded")) === "true", {
-    timeoutMsg: "Open recent submenu did not expand.",
-  });
+  await openSubmenu("Open recent");
 };
 
 export const openRecentPath = async (path: string) => {

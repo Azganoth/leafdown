@@ -6,6 +6,7 @@ import { Key } from "webdriverio";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
   findMenuItem,
+  openSubmenu,
   getSaveMenuItem,
   openMenu,
   openRecentPath,
@@ -47,7 +48,7 @@ describe("desktop callouts", () => {
       await expect($(callout)).toBeDisplayed();
     }
     await expect($(`${github} .leafdown-callout-toggle`)).not.toBeDisplayed();
-    await expect($(`${github} .leafdown-callout-header span`)).toHaveText("Note");
+    await expect($(`${github} .leafdown-callout-label`)).toHaveText("Note");
     await expect($(`${mkdocs} .leafdown-callout-body`)).not.toBeDisplayed();
     await expect($(`${vitepress} .leafdown-callout-body`)).not.toBeDisplayed();
     await expect($(`${docusaurus} .leafdown-callout-body`)).toHaveText("Docusaurus body.");
@@ -189,10 +190,10 @@ describe("desktop callouts", () => {
       const active = "[data-testid=active-document-host]";
       await selectFileMenuItem("New");
       await openMenu("Insert");
-      await (await findMenuItem((text) => text === "Callout")).click();
+      await openSubmenu("Callout");
 
       if (label) {
-        await (await findMenuItem((text) => text === label)).click();
+        await openSubmenu(label);
       }
 
       await (await findMenuItem((text) => text === type)).click();
@@ -218,8 +219,8 @@ describe("desktop callouts", () => {
 
     await selectFileMenuItem("New");
     await openMenu("Insert");
-    await (await findMenuItem((text) => text === "Callout")).click();
-    await (await findMenuItem((text) => text === "MkDocs")).click();
+    await openSubmenu("Callout");
+    await openSubmenu("MkDocs");
     await (await findMenuItem((text) => text === "Bug")).click();
 
     // The embedded driver drops Shift from F10, so raise the chord on the focused editor.
@@ -246,7 +247,7 @@ describe("desktop callouts", () => {
     await expect($(`${active} .leafdown-callout[data-dialect=vitepress]`)).toBeDisplayed();
     await browser.keys(Key.Escape);
     await openMenu("Insert");
-    await (await findMenuItem((text) => text === "Callout")).click();
+    await openSubmenu("Callout");
     await expect(await findMenuItem((text) => text === "Caution")).toBeDisplayed();
     await browser.keys([Key.Escape, Key.Escape]);
   });

@@ -1,0 +1,58 @@
+name: Verify alpha.8 installers
+
+on:
+  push:
+    branches: [chore/verify-alpha8-installers]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify ${{ matrix.format }} lifecycle
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [nsis, msi]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify candidate source
+        run: |
+          $candidate = 'aa3ab349b1a0a03de2123d2e5087934094eafafe'
+          git diff --exit-code $candidate HEAD -- . `
+            ':(exclude).github/workflows/verify-alpha8-installers.yml' `
+            ':(exclude)scripts/licenses/verify-alpha8-lifecycle.ps1' `
+            ':(exclude)scripts/licenses/verify-alpha8-shell.cs'
+          if ($LASTEXITCODE) { throw 'Candidate build inputs differ from the release PR.' }
+
+      - uses: ./.github/actions/setup
+        with:
+          rust-workspace: "./src-tauri -> target"
+          save-rust-cache: "false"
+
+      - name: Build release candidate
+        env:
+          INSTALLER_FORMAT: ${{ matrix.format }}
+        run: |
+          $env:GITHUB_REF = 'refs/tags/v0.1.0-alpha.8'
+          pnpm tauri build --ci --bundles $env:INSTALLER_FORMAT
+
+      - name: Exercise fresh install, upgrade and removal
+        env:
+          INSTALLER_FORMAT: ${{ matrix.format }}
+        run: |
+          pwsh -NoProfile -STA -File scripts/licenses/verify-alpha8-lifecycle.ps1 -Format $env:INSTALLER_FORMAT
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.format }}-installer-logs
+          path: ${{ runner.temp }}/leafdown-installer-check/*.log
+          if-no-files-found: ignore
+          retention-days: 7

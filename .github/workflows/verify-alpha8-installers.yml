@@ -34,7 +34,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust-workspace: "./src-tauri -> target"
-          save-rust-cache: "false"
 
       - name: Build release candidate
         env:

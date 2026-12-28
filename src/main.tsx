@@ -12,6 +12,7 @@ import { installStorage } from "@/features/storage";
 
 import { App } from "./app";
 import { installUnexpectedErrorDiagnostics } from "./features/diagnostics";
+import { suppressBrowserMenu } from "./lib/contextMenu";
 import { installUnexpectedErrorHandlers, invariant } from "./lib/errors";
 import { Providers } from "./providers";
 
@@ -23,8 +24,11 @@ if (import.meta.env.MODE === "desktop-e2e") {
 const cleanupUnexpectedErrorHandlers = installUnexpectedErrorHandlers();
 const cleanupUnexpectedErrorDiagnostics = installUnexpectedErrorDiagnostics();
 
+document.addEventListener("contextmenu", suppressBrowserMenu);
+
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
+    document.removeEventListener("contextmenu", suppressBrowserMenu);
     cleanupUnexpectedErrorHandlers();
     cleanupUnexpectedErrorDiagnostics();
   });

@@ -144,6 +144,7 @@ describe("desktop folder search", () => {
       timeoutMsg: "The query field did not take focus.",
     });
 
+    expect(await dispatchContextMenu(await queryField().getElement())).toBe(false);
     await searchFor("lantern", "4 results in 2 files");
     await expect($("aria/1 file skipped")).toBeDisplayed();
 
@@ -172,6 +173,37 @@ describe("desktop folder search", () => {
 
     await mkdir(ARTIFACTS_DIR, { recursive: true });
     await browser.saveScreenshot(path.join(ARTIFACTS_DIR, "folder-search-chosen-match.png"));
+
+    const chosenRow = $('[data-testid="folder-search-match"][aria-selected="true"]');
+    await expect(chosenRow).toBeFocused();
+    expect(await pressKey("F10", { shiftKey: true })).toBe(true);
+    await expect(await findMenuItem((text) => text === "Copy match")).toBeDisplayed();
+    await browser.keys("Escape");
+    await expect(chosenRow).toBeFocused();
+
+    const background = (await fileRows().getElements())[1];
+    expect(
+      await background.execute((row) => {
+        const options = { bubbles: true, cancelable: true, button: 1 };
+        const down = new MouseEvent("mousedown", options);
+        row.dispatchEvent(down);
+        row.dispatchEvent(new MouseEvent("mouseup", options));
+        row.dispatchEvent(new MouseEvent("auxclick", options));
+        return down.defaultPrevented;
+      }),
+    ).toBe(true);
+    const tab = await findDocumentTab(path.basename(folderSearch.nearPath));
+    await expect(tab).toHaveAttribute("aria-selected", "false");
+    await expect(tab).not.toHaveAttribute("data-preview");
+    await expect(chosenRow).toBeFocused();
+    expect(await getChosenMatch()).toEqual(far);
+    await tab.execute((element) => {
+      element.dispatchEvent(
+        new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }),
+      );
+    });
+    await browser.waitUntil(async () => (await countDocumentTabs()) === 1);
+    await expect(chosenRow).toBeFocused();
 
     await pressKey("Escape");
     await expect(panel()).not.toExist();

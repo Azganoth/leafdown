@@ -1,8 +1,21 @@
 import { FilePlusIcon, ListXIcon, XIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 
-import { COMMAND_DEFINITIONS, getShortcutKeys, type AppCommandId } from "@/commands";
+import {
+  ARTICLE_NAVIGATOR_ENTRY_ACTIONS,
+  COMMAND_DEFINITIONS,
+  getShortcutKeys,
+  type AppCommandId,
+} from "@/commands";
 import { Button } from "@/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { ShortcutKeys } from "@/components/ui/shortcut-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getOpenMarkdownFileErrorMessage } from "@/features/document";
@@ -21,6 +34,7 @@ import {
   pickAndOpenMarkdownFile,
   NamedFoldersList,
 } from "@/features/session";
+import { handleRowContextMenuKey } from "@/lib/contextMenu";
 import { notifyOperationFailure } from "@/lib/errors";
 import { localizer, useLocalization, type MessageId } from "@/lib/i18n";
 import { getPathParts } from "@/lib/path";
@@ -36,11 +50,13 @@ const RECENT_ITEMS_MESSAGE_IDS = {
     title: "welcome.recentFiles.title",
     empty: "welcome.recentFiles.empty",
     remove: "welcome.recentFiles.remove",
+    removeAction: "welcome.recentFiles.removeAction",
   },
   folders: {
     title: "welcome.recentFolders.title",
     empty: "welcome.recentFolders.empty",
     remove: "welcome.recentFolders.remove",
+    removeAction: "welcome.recentFolders.removeAction",
   },
 } as const satisfies Record<RecentItemsKind, Record<string, MessageId>>;
 
@@ -335,53 +351,105 @@ function RecentItemRow({
   onRemoveItem,
 }: RecentItemRowProps) {
   const { formatRelativeTime, t } = useLocalization();
+  const openButton = useRef<HTMLButtonElement>(null);
+  const removeOnClose = useRef(false);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const { name, parent } = getPathParts(path);
   const messageIds = RECENT_ITEMS_MESSAGE_IDS[kind];
 
   return (
-    <li className="group/recent-item relative flex min-w-0 items-center rounded-md transition-colors focus-within:bg-foreground/5 hover:bg-foreground/5 motion-reduce:transition-none">
-      <Tooltip>
-        <TooltipTrigger
-          whenCutShort
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenItem(path)}
-              className="h-auto min-w-0 flex-1 justify-start gap-2 px-2 py-1.5 hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent pointer-coarse:pr-10"
-            />
-          }
-        >
-          <span className="flex min-w-0 flex-1 flex-col items-start text-left">
-            <span className="w-full truncate">{name}</span>
-            <span className="w-full truncate text-xs font-normal text-muted-foreground">
-              {parent}
-            </span>
-          </span>
-          <span className="flex min-w-7 shrink-0 justify-end">
-            {openedAt !== undefined && (
-              <time
-                dateTime={new Date(openedAt).toISOString()}
-                className="text-xs font-normal text-muted-foreground transition-opacity group-hover/recent-item:opacity-0 group-has-[:focus-visible]/recent-item:opacity-0 motion-reduce:transition-none pointer-coarse:opacity-100"
-              >
-                {formatRelativeTime(openedAt, now)}
-              </time>
-            )}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">{path}</TooltipContent>
-      </Tooltip>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        data-remove-recent=""
-        onClick={(event) => onRemoveItem(path, event.currentTarget)}
-        aria-label={t(messageIds.remove, { name })}
-        className="absolute right-1 text-muted-foreground opacity-0 group-hover/recent-item:opacity-100 group-has-[:focus-visible]/recent-item:opacity-100 hover:bg-background/70 dark:hover:bg-background/40 pointer-coarse:opacity-100"
+    <ContextMenu
+      onOpenChangeComplete={(open) => {
+        if (!open && removeOnClose.current && removeButton.current) {
+          removeOnClose.current = false;
+          onRemoveItem(path, removeButton.current);
+        }
+      }}
+    >
+      <ContextMenuTrigger
+        render={<li />}
+        onKeyDown={handleRowContextMenuKey}
+        onContextMenu={(event) => {
+          returnFocus.current = removeButton.current?.contains(event.target as Node)
+            ? removeButton.current
+            : openButton.current;
+        }}
+        className="group/recent-item relative flex min-w-0 items-center rounded-md transition-colors focus-within:bg-foreground/5 hover:bg-foreground/5 motion-reduce:transition-none"
       >
-        <XIcon />
-      </Button>
-    </li>
+        <Tooltip>
+          <TooltipTrigger
+            whenCutShort
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                ref={openButton}
+                onClick={() => onOpenItem(path)}
+                className="h-auto min-w-0 flex-1 justify-start gap-2 px-2 py-1.5 hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent pointer-coarse:pr-10"
+              />
+            }
+          >
+            <span className="flex min-w-0 flex-1 flex-col items-start text-left">
+              <span className="w-full truncate">{name}</span>
+              <span className="w-full truncate text-xs font-normal text-muted-foreground">
+                {parent}
+              </span>
+            </span>
+            <span className="flex min-w-7 shrink-0 justify-end">
+              {openedAt !== undefined && (
+                <time
+                  dateTime={new Date(openedAt).toISOString()}
+                  className="text-xs font-normal text-muted-foreground transition-opacity group-hover/recent-item:opacity-0 group-has-[:focus-visible]/recent-item:opacity-0 motion-reduce:transition-none pointer-coarse:opacity-100"
+                >
+                  {formatRelativeTime(openedAt, now)}
+                </time>
+              )}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">{path}</TooltipContent>
+        </Tooltip>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          ref={removeButton}
+          data-remove-recent=""
+          onClick={(event) => onRemoveItem(path, event.currentTarget)}
+          aria-label={t(messageIds.remove, { name })}
+          className="absolute right-1 text-muted-foreground opacity-0 group-hover/recent-item:opacity-100 group-has-[:focus-visible]/recent-item:opacity-100 hover:bg-background/70 dark:hover:bg-background/40 pointer-coarse:opacity-100"
+        >
+          <XIcon />
+        </Button>
+      </ContextMenuTrigger>
+      <ContextMenuContent finalFocus={() => returnFocus.current ?? openButton.current}>
+        <ContextMenuGroup>
+          <ContextMenuItem onClick={() => onOpenItem(path)}>
+            {t("articleNavigator.menu.open")}
+          </ContextMenuItem>
+        </ContextMenuGroup>
+        <ContextMenuSeparator />
+        <ContextMenuGroup>
+          <ContextMenuItem onClick={() => ARTICLE_NAVIGATOR_ENTRY_ACTIONS.revealEntry(path)}>
+            {t("articleNavigator.menu.openLocation", {
+              kind: kind === "files" ? "file" : "directory",
+            })}
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => ARTICLE_NAVIGATOR_ENTRY_ACTIONS.copyPath(path)}>
+            {t("articleNavigator.menu.copyPath")}
+          </ContextMenuItem>
+        </ContextMenuGroup>
+        <ContextMenuSeparator />
+        <ContextMenuGroup>
+          <ContextMenuItem
+            onClick={() => {
+              removeOnClose.current = true;
+            }}
+          >
+            {t(messageIds.removeAction)}
+          </ContextMenuItem>
+        </ContextMenuGroup>
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }

@@ -26,6 +26,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Bookmark } from "@/features/storage";
+import { handleRowContextMenuKey } from "@/lib/contextMenu";
 import { useLocalization } from "@/lib/i18n";
 import { getPathParts, isSamePath } from "@/lib/path";
 
@@ -292,7 +293,7 @@ function FolderPicker({ onSelected }: FolderPickerProps) {
 interface FolderRowProps {
   onRemoved: () => void;
   choice: FolderChoice;
-  onSelected: () => void;
+  onSelected?: () => void;
   onEdit: (element: HTMLElement | null) => void;
 }
 function FolderRow({
@@ -304,6 +305,7 @@ function FolderRow({
   const { t } = useLocalization();
   const rowButton = useRef<HTMLButtonElement>(null);
   const editing = useRef(false);
+  const menuFocus = useRef<HTMLElement | null>(null);
   const bookmarkLabel = t(folder ? "session.bookmarks.remove" : "session.bookmarks.keep");
   const toggleBookmark = () => {
     void runNamedFolderAction(async () => {
@@ -321,6 +323,11 @@ function FolderRow({
     >
       <ContextMenuTrigger
         render={<div />}
+        onKeyDown={handleRowContextMenuKey}
+        onContextMenu={(event) => {
+          menuFocus.current =
+            event.target instanceof Element ? event.target.closest("button") : null;
+        }}
         data-folder-row
         data-active={current}
         className="group/folder relative flex min-w-0 items-center rounded-md px-1 before:pointer-events-none before:absolute before:top-1/2 before:left-[3px] before:h-3 before:w-[3px] before:-translate-y-1/2 before:rounded-full hover:bg-muted data-[active=true]:before:bg-primary dark:hover:bg-muted/50"
@@ -352,7 +359,7 @@ function FolderRow({
             className="h-auto min-w-0 flex-1 justify-start py-2 font-normal hover:bg-transparent dark:hover:bg-transparent"
             onClick={() =>
               void runNamedFolderAction(async () => {
-                if (!folder || (await openBookmark(folder))) onSelected();
+                if (!folder || (await openBookmark(folder))) onSelected?.();
               })
             }
           >
@@ -365,7 +372,9 @@ function FolderRow({
           </Button>
         </FolderTooltip>
       </ContextMenuTrigger>
-      <ContextMenuContent finalFocus={() => (editing.current ? false : rowButton.current)}>
+      <ContextMenuContent
+        finalFocus={() => (editing.current ? false : (menuFocus.current ?? rowButton.current))}
+      >
         <ContextMenuGroup>
           {folder && (
             <ContextMenuItem
@@ -377,9 +386,7 @@ function FolderRow({
               {t("session.bookmarks.editAction")}
             </ContextMenuItem>
           )}
-          <ContextMenuItem onClick={toggleBookmark}>
-            {folder ? t("session.bookmarks.removeAction") : bookmarkLabel}
-          </ContextMenuItem>
+          <ContextMenuItem onClick={toggleBookmark}>{bookmarkLabel}</ContextMenuItem>
         </ContextMenuGroup>
         {folder && (
           <>
@@ -418,11 +425,15 @@ function BookmarkLabel({ name, path, isFile }: BookmarkLabelProps) {
 export function NamedFoldersList() {
   const { t } = useLocalization();
   const folders = useNamedFoldersStore((state) => state.folders);
+  const [editor, setEditor] = useState<Bookmark | null>(null);
+  const returnFocus = useRef<HTMLElement>(null);
+  const bookmarksButton = useRef<HTMLButtonElement>(null);
   return (
     <section aria-label={t("session.bookmarks.title")} className="flex min-w-0 flex-col">
       <Button
         variant="ghost"
         className="h-10 justify-start gap-3 px-3 hover:bg-foreground/5"
+        ref={bookmarksButton}
         onClick={showNamedFolders}
       >
         <BookmarkIcon />
@@ -430,24 +441,23 @@ export function NamedFoldersList() {
         <ChevronRightIcon className="ml-auto text-muted-foreground" />
       </Button>
       {folders.map((folder) => (
-        <Tooltip key={folder.id}>
-          <TooltipTrigger
-            whenCutShort
-            render={
-              <Button
-                className="h-auto min-w-0 justify-start gap-3 px-3 py-1.5 hover:bg-foreground/5"
-                aria-label={folder.name}
-                aria-description={folder.path}
-                variant="ghost"
-                onClick={() => void runNamedFolderAction(() => openBookmark(folder))}
-              />
-            }
-          >
-            <BookmarkLabel name={folder.name} path={folder.path} isFile={folder.isFile} />
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{folder.path}</TooltipContent>
-        </Tooltip>
+        <FolderRow
+          key={folder.id}
+          choice={{ name: folder.name, path: folder.path, folder, current: false }}
+          onEdit={(element) => {
+            returnFocus.current = element;
+            setEditor(folder);
+          }}
+          onRemoved={() => bookmarksButton.current?.focus()}
+        />
       ))}
+      {editor && (
+        <NamedFolderDialog
+          folder={editor}
+          returnFocus={returnFocus}
+          onClose={() => setEditor(null)}
+        />
+      )}
     </section>
   );
 }

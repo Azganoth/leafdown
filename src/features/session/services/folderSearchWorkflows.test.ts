@@ -262,29 +262,37 @@ describe("folder search workflows", () => {
     expect(countTauriApiCalls("saveMarkdownFile")).toBe(0);
   });
 
-  it("opens a match's file through the open workflow, then chooses the match", async () => {
-    await search("leaf");
+  it.each(["preview", "regular"] as const)(
+    "opens a match in a %s tab and chooses the match",
+    async (mode) => {
+      await search("leaf");
 
-    const { bridge, editor } = createEditor("Beta leaf and another leaf.");
-    editor.choose(1);
+      const { bridge, editor } = createEditor("Beta leaf and another leaf.");
+      editor.choose(1);
 
-    const opening = openFolderSearchMatch({ path: BETA, ordinal: 1 });
+      const opening = openFolderSearchMatch({ path: BETA, ordinal: 1 }, mode);
 
-    await vi.waitFor(() =>
-      expect(useSessionStore.getState().activeDocument).toMatchObject({ path: BETA }),
-    );
-    documentEditorBridge.set(BETA, bridge);
-    documentEditorBridge.show(BETA);
-    await opening;
+      await vi.waitFor(() =>
+        expect(useSessionStore.getState().activeDocument).toMatchObject({ path: BETA }),
+      );
+      documentEditorBridge.set(BETA, bridge);
+      documentEditorBridge.show(BETA);
+      await opening;
 
-    expect(editor.chosen).toEqual([
-      {
-        ordinal: 1,
-        context: expect.objectContaining({ before: "Beta leaf and another ", match: "leaf" }),
-      },
-    ]);
-    expect(useFolderSearchStore.getState().chosenMatch).toEqual({ path: BETA, ordinal: 1 });
-  });
+      expect(useSessionStore.getState().tabs[0].preview).toBe(mode === "preview");
+      expect(editor.chosen).toEqual([
+        {
+          ordinal: 1,
+          context: expect.objectContaining({ before: "Beta leaf and another ", match: "leaf" }),
+        },
+      ]);
+      expect(useFolderSearchStore.getState().chosenMatch).toEqual({ path: BETA, ordinal: 1 });
+
+      await openFolderSearchMatch({ path: BETA, ordinal: 1 }, "regular");
+      expect(useSessionStore.getState().tabs).toMatchObject([{ preview: false }]);
+      expect(editor.chosen).toHaveLength(2);
+    },
+  );
 
   it("opens a match's file in a new tab without asking about unsaved changes", async () => {
     setDefaultSession({

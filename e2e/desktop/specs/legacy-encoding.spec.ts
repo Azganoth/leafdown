@@ -69,7 +69,7 @@ describe("desktop legacy encoding", () => {
     await expect(unrepresentablePrompt).not.toExist();
     expect((await readFile(legacyEncoding.path)).equals(editedWindows1252)).toBe(true);
 
-    await editor.click();
+    await editor.execute((node) => node.focus());
     await save();
     await $("button=Convert to UTF-8 and save").click();
 

@@ -360,7 +360,7 @@ describe("desktop document lifecycle", () => {
     await expect(dirtySaveItem).not.toHaveAttribute("data-disabled");
     await browser.keys("Escape");
 
-    await editor.click();
+    await editor.execute((node) => node.focus());
     await browser.keys([Key.Ctrl, "s", Key.NULL]);
 
     await browser.waitUntil(
@@ -381,14 +381,14 @@ describe("desktop document lifecycle", () => {
     const reopenedEditor = $('[data-testid=active-document-host] [contenteditable="true"]');
     await expect(reopenedEditor).toHaveText(expect.stringContaining(document.savedMarker));
 
-    await reopenedEditor.click();
+    await reopenedEditor.execute((node) => node.focus());
     await browser.keys([Key.Ctrl, Key.End, Key.NULL]);
     await reopenedEditor.addValue(" Unsent edit");
     await expect(reopenedEditor).toHaveText(expect.stringContaining("Unsent edit"));
     const unsavedSaveItem = await getSaveMenuItem();
     await expect(unsavedSaveItem).not.toHaveAttribute("data-disabled");
     await browser.keys("Escape");
-    await reopenedEditor.click();
+    await reopenedEditor.execute((node) => node.focus());
     await browser.keys([Key.Ctrl, "w", Key.NULL]);
 
     const prompt = $('[data-slot="dialog-content"][data-open]');
@@ -452,7 +452,7 @@ describe("desktop document lifecycle", () => {
     await expect(editor).toHaveText(expect.stringContaining("Last paragraph."));
     expect(await editorBlocks()).toEqual(blocks);
 
-    await editor.click();
+    await editor.execute((node) => node.focus());
     // One character, so one Undo step takes the whole edit back.
     await editor.addValue("X");
     await expect(editor).toHaveText(expect.stringContaining("X"));

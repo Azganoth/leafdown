@@ -73,7 +73,7 @@ const toast = () => $('[data-slot="toast"][data-type="warning"]');
 const prompt = () => $('[data-slot="dialog-content"][data-open]');
 
 const save = async () => {
-  await editor().click();
+  await editor().execute((node) => node.focus());
   await browser.keys([Key.Ctrl, "s", Key.NULL]);
 };
 

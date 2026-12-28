@@ -43,6 +43,8 @@ describe("Dialog", () => {
   it("keeps dialogs open and restores focus after clicking the titlebar drag region", async () => {
     const { onOpenChange, user } = renderOpenDialog();
     const dialog = screen.getByRole("dialog", { name: "Preferences" });
+    const close = screen.getByRole("button", { name: "Close" });
+    await waitFor(() => expect(close).toHaveFocus());
     dialog.focus();
     expect(dialog).toHaveFocus();
 

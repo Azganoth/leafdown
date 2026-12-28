@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="144" viewBox="0 0 240 144" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="25" y="24" width="87" height="96" rx="7" stroke-width="2" style="fill:var(--art-paper,#fff);stroke:var(--art-line,#0a0a0a4d)"/>
+  <path d="M25 43h87m-55 10h22a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H57a4 4 0 0 1-4-4V57a4 4 0 0 1 4-4Zm11 18v14m-22 9 8-9 8 9-8 9Zm28 0 8-9 8 9-8 9Z" stroke-width="2" style="stroke:var(--art-line,#0a0a0a4d)"/>
+  <path d="M54 85v-7h28v7" stroke-width="2" style="stroke:var(--art-line,#0a0a0a4d)"/>
+  <rect x="136" y="24" width="79" height="96" rx="7" stroke-width="2" style="fill:var(--art-paper,#fff);stroke:var(--art-line,#0a0a0a4d)"/>
+  <path d="M136 43h79m-62 0v77" stroke-width="1.5" style="stroke:var(--art-line,#0a0a0a4d)"/>
+  <path d="M144 55h2m-2 17h2m-2 17h2m-2 17h2m16-51h37m-30 17h21m-28 34h14" stroke-width="3" style="stroke:var(--art-ink,#0a0a0a6b)"/>
+  <rect x="163" y="82" width="41" height="14" rx="3" stroke-width="2" style="stroke:var(--primary,#059669)"/>
+  <path d="M167 89h23m-84-1h42m-7-7 7 7-7 7" stroke-width="2.5" style="stroke:var(--primary,#059669)"/>
+  <circle cx="106" cy="88" r="11" stroke-width="2" style="fill:var(--primary,#059669);stroke:var(--card,#fff)"/>
+  <path d="M106 83v5m0 4h.01" stroke-width="2.5" style="stroke:var(--primary-foreground,#fafafa)"/>
+</svg>

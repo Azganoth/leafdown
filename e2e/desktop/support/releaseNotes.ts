@@ -7,4 +7,4 @@ export const CURRENT_VERSION = (
 ).version;
 
 export const CURRENT_RELEASE_HIGHLIGHT =
-  "Share a folder from your Windows PC and approve your phone’s browser on the same private network.";
+  "Right-click a folder search result, recent item or bookmark to see its available actions.";

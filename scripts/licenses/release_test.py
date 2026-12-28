@@ -52,6 +52,7 @@ class DraftTests(unittest.TestCase):
             release.upload("v1-beta", "abc", self.files)
         self.assertEqual(len(self.calls), 4)
         self.assertIn("**source**", record["body"])
+        self.assertIn("`python -m tarfile --filter data -e source`", record["body"])
 
     def test_resume_and_repeat(self):
         with patch.object(release, "gh", self.simulate):

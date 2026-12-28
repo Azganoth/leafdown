@@ -45,8 +45,15 @@ const findByText = async (
   return result.item!;
 };
 
+export const menuTrigger = (label: string) =>
+  findByText(
+    '[data-slot="menubar-trigger"]',
+    (text) => text === label,
+    `Missing ${label} menu trigger.`,
+  );
+
 export const openMenu = async (label: string) => {
-  await $(`aria/${label}`).click();
+  await (await menuTrigger(label)).click();
 };
 
 export const findMenuItem = (predicate: (text: string) => boolean) =>
@@ -74,10 +81,17 @@ export const findTreeItem = (label: string) =>
     scrollTreesForward,
   );
 
-export const openRecentPath = async (path: string) => {
+export const openRecentMenu = async () => {
   await openMenu("File");
   const openRecent = await findMenuItem((text) => text === "Open recent");
-  await openRecent.click();
+  await openRecent.moveTo();
+  await browser.waitUntil(async () => (await openRecent.getAttribute("aria-expanded")) === "true", {
+    timeoutMsg: "Open recent submenu did not expand.",
+  });
+};
+
+export const openRecentPath = async (path: string) => {
+  await openRecentMenu();
   await (await findMenuItem((text) => text === path)).click();
 };
 

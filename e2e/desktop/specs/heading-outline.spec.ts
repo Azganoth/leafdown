@@ -5,6 +5,7 @@ import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
   closeAllDocuments,
   confirmExternalReload,
+  menuTrigger,
   openRecentPath,
   selectFileMenuItem,
 } from "../support/ui.js";
@@ -52,7 +53,7 @@ const blurEditor = () =>
   browser.execute(() =>
     document.querySelector<HTMLElement>('[data-slot="menubar-trigger"]')!.focus(),
   );
-const movePointerAway = () => $("aria/File").moveTo();
+const movePointerAway = async () => (await menuTrigger("File")).moveTo();
 const waitForHeadingText = (text: string) =>
   browser.waitUntil(
     () =>

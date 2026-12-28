@@ -10,7 +10,7 @@ import {
   findDocumentTab,
   findMenuItem,
   findTreeItem,
-  openMenu,
+  openRecentMenu,
 } from "../support/ui.js";
 
 const ACTIVE_EDITOR = '[data-testid=active-document-host] [contenteditable="true"]';
@@ -47,8 +47,7 @@ describe("desktop launch document", () => {
     );
     await expect(await findTreeItem(launchDocument.siblingFileName)).toBeDisplayed();
 
-    await openMenu("File");
-    await (await findMenuItem((text) => text === "Open recent")).click();
+    await openRecentMenu();
     await expect(await findMenuItem((text) => text === launchDocument.path)).toBeDisplayed();
     await expect(await findMenuItem((text) => text === launchDocument.folderPath)).toBeDisplayed();
     await browser.keys("Escape");

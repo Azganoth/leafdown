@@ -359,7 +359,7 @@ describe("desktop block selection", () => {
 
     for (const selector of [
       "[data-testid=active-document-host] .ProseMirror h1",
-      "[data-testid=active-document-host] .ProseMirror > p",
+      "[data-testid=active-document-host] .ProseMirror > p:first-of-type",
     ]) {
       const target = $(selector);
       await target.scrollIntoView();

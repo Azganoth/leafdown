@@ -1,0 +1,76 @@
+name: Probe Windows association defaults
+
+on:
+  push:
+    branches: [chore/probe-alpha8-associations]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Compare pre-existing Windows association types
+        run: |
+          Add-Type -Path scripts/licenses/verify-alpha8-shell.cs
+          $progId = 'Leafdown.InstallerTest.Baseline'
+          $notepad = Join-Path $env:SystemRoot 'System32/notepad.exe'
+          $installRoot = Join-Path $env:RUNNER_TEMP 'association probe'
+          $app = Join-Path $installRoot 'leafdown.exe'
+          $extensions = @('.md', '.markdown', '.mdown', '.mkd')
+
+          function Show-Associations([string] $phase) {
+            foreach ($extension in $extensions) {
+              $userKey = Get-Item -LiteralPath "HKCU:\Software\Classes\$extension" -ErrorAction SilentlyContinue
+              $machineKey = Get-Item -LiteralPath "HKLM:\Software\Classes\$extension" -ErrorAction SilentlyContinue
+              $mergedKey = Get-Item -LiteralPath "Registry::HKEY_CLASSES_ROOT\$extension" -ErrorAction SilentlyContinue
+              $choiceKey = Get-Item -LiteralPath "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$extension\UserChoice" -ErrorAction SilentlyContinue
+              try { $resolved = [LeafdownInstallerShell]::DefaultExecutable($extension) }
+              catch { $resolved = $_.Exception.Message }
+              try { $offered = [LeafdownInstallerShell]::OffersOpenWith($extension, $app) }
+              catch { $offered = $_.Exception.Message }
+              [pscustomobject]@{
+                Phase = $phase; Extension = $extension; UserDefault = ${userKey}?.GetValue('');
+                MachineDefault = ${machineKey}?.GetValue(''); MergedDefault = ${mergedKey}?.GetValue('');
+                UserChoice = ${choiceKey}?.GetValue('ProgId'); Executable = $resolved; LeafdownOffered = $offered
+              } | ConvertTo-Json -Compress | Write-Host
+            }
+          }
+
+          Show-Associations before
+          foreach ($hive in 'HKCU:', 'HKLM:') {
+            New-Item -Path "$hive\Software\Classes\$progId\shell\open\command" -Force `
+              -Value ('"{0}" "%1"' -f $notepad) | Out-Null
+          }
+          New-Item -Path 'HKCU:\Software\Classes\.md' -Force -Value $progId | Out-Null
+          New-Item -Path 'HKLM:\Software\Classes\.markdown' -Force -Value $progId | Out-Null
+          New-Item -Path 'HKCU:\Software\Classes\.mdown' -Force -Value $progId | Out-Null
+          $openWith = New-Item -Path 'HKCU:\Software\Classes\.mdown\OpenWithProgids' -Force
+          New-ItemProperty -LiteralPath $openWith.PSPath -Name $progId -Value '' | Out-Null
+          New-Item -Path 'HKCU:\Software\Classes\.mkd' -Force -Value 'Applications\notepad.exe' | Out-Null
+          [LeafdownInstallerShell]::UpdateAssociations()
+          Show-Associations seeded
+
+          $package = Join-Path $env:RUNNER_TEMP 'Leafdown_0.1.0-alpha.5_x64-setup.exe'
+          Invoke-WebRequest -Uri 'https://github.com/Azganoth/leafdown/releases/download/v0.1.0-alpha.5/Leafdown_0.1.0-alpha.5_x64-setup.exe' -OutFile $package
+          if ((Get-FileHash -LiteralPath $package).Hash -ne 'cbdb45dbcf4ebd2696626a469b2f0cf9fa066edb1651e5096639438090817689') { throw 'Unexpected package digest.' }
+          $installer = Start-Process -FilePath $package -ArgumentList @('/S', "/D=$installRoot") -WindowStyle Hidden -Wait -PassThru
+          if ($installer.ExitCode) { throw "Probe installer exited $($installer.ExitCode)." }
+          Show-Associations installed
+
+          $fixture = Join-Path $env:RUNNER_TEMP 'probe.md'
+          Set-Content -LiteralPath $fixture -Value '# Open With probe'
+          [LeafdownInstallerShell]::OpenWith($fixture, $app)
+          for ($attempt = 0; $attempt -lt 15; $attempt++) {
+            $opened = Get-CimInstance Win32_Process -Filter "Name='leafdown.exe'" |
+              Where-Object { $_.ExecutablePath -eq $app -and $_.CommandLine.Contains($fixture) }
+            if ($opened) { Write-Host 'Shell Open with invoked Leafdown with the file.'; break }
+            Start-Sleep -Seconds 1
+          }
+          if (!$opened) { throw 'Open with did not invoke the installed app.' }

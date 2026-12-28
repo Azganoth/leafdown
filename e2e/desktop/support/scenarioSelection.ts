@@ -1,4 +1,4 @@
-const scenarioTargets = {
+export const scenarioTargets = {
   "block-selection": ["block-selection"],
   callouts: ["callouts"],
   citations: ["citations"],

@@ -168,6 +168,7 @@ describe("desktop callouts", () => {
     );
 
     await selectFileMenuItem("Close document");
+    await expect($("[data-testid=active-document-host] .ProseMirror")).not.toExist();
     await openRecentPath(callouts.path);
     await expect(
       $('.leafdown-callout[data-dialect="docusaurus"] .leafdown-callout-title'),

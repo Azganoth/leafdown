@@ -1050,10 +1050,18 @@ describe("desktop block selection", () => {
       }
     });
     await expect($("[data-testid='editor-context-popup']")).toBeDisplayed();
-    await expect($("aria/Move block up")).toHaveAttribute("data-disabled");
-    await expect($("aria/Move block down")).not.toHaveAttribute("data-disabled");
-    await $("aria/Move block down").click();
-    await expect($("aria/Move block up")).not.toHaveAttribute("data-disabled");
+    await expect(
+      $('[role="toolbar"][aria-label="Context actions"] button[aria-label="Move block up"]'),
+    ).toHaveAttribute("data-disabled");
+    await expect(
+      $('[role="toolbar"][aria-label="Context actions"] button[aria-label="Move block down"]'),
+    ).not.toHaveAttribute("data-disabled");
+    await $(
+      '[role="toolbar"][aria-label="Context actions"] button[aria-label="Move block down"]',
+    ).click();
+    await expect(
+      $('[role="toolbar"][aria-label="Context actions"] button[aria-label="Move block up"]'),
+    ).not.toHaveAttribute("data-disabled");
     await browser.keys(Key.Escape);
     const movedTexts = await listItemTexts();
     expect(movedTexts.join(" | ")).toContain("Nested second | Nested first");

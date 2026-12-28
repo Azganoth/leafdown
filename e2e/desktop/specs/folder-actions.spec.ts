@@ -683,7 +683,10 @@ describe("desktop article navigator actions", () => {
     const link = $(ACTIVE_EDITOR + " a");
     await link.waitForDisplayed();
     await ctrlClickElement(await link.getElement());
-    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Actions fixture marker."));
+    await browser.waitUntil(
+      async () => (await $(ACTIVE_EDITOR).getText()).includes("Actions fixture marker."),
+      { timeoutMsg: "The active editor did not open readme.md after Ctrl-click." },
+    );
     expect(await readFile(path.join(folderActions.path, "readme.md"), "utf8")).toBe(
       "Actions fixture marker.\n",
     );

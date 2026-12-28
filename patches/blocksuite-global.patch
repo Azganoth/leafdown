@@ -1,0 +1,64 @@
+diff --git a/src/di/provider.ts b/src/di/provider.ts
+--- a/src/di/provider.ts
++++ b/src/di/provider.ts
+@@ -72,7 +72,7 @@
+ }
+
+ export class ServiceResolver extends ServiceProvider {
+-  container = this.provider.container;
++  container: Container;
+
+   constructor(
+     readonly provider: BasicServiceProvider,
+@@ -80,6 +80,7 @@
+     readonly stack: ServiceIdentifierValue[] = []
+   ) {
+     super();
++    this.container = provider.container;
+   }
+
+   getAllRaw(
+diff --git a/src/disposable/index.ts b/src/disposable/index.ts
+--- a/src/disposable/index.ts
++++ b/src/disposable/index.ts
+@@ -1,3 +1,4 @@
++import type {} from '../types/index.js';
+ import { Subject, Subscription } from 'rxjs';
+
+ type DisposeCallback = () => void;
+@@ -46,7 +47,7 @@
+     eventOptions?: boolean | AddEventListenerOptions
+   ): void;
+   addFromEvent<N extends keyof HTMLElementEventMap>(
+-    element: HTMLElement,
++    element: HTMLElement | null | undefined,
+     eventName: N,
+     handler: (e: HTMLElementEventMap[N]) => void,
+     eventOptions?: boolean | AddEventListenerOptions
+@@ -65,11 +66,12 @@
+   ): void;
+
+   addFromEvent(
+-    target: HTMLElement | Window | Document | VisualViewport | VirtualKeyboard,
++    target: HTMLElement | Window | Document | VisualViewport | VirtualKeyboard | null | undefined,
+     type: string,
+     handler: (e: Event) => void,
+     eventOptions?: boolean | AddEventListenerOptions
+   ) {
++    if (!target) return;
+     this.add({
+       dispose: () => {
+         target.removeEventListener(type, handler as () => void, eventOptions);
+diff --git a/src/utils/function.ts b/src/utils/function.ts
+--- a/src/utils/function.ts
++++ b/src/utils/function.ts
+@@ -24,9 +24,7 @@
+ }
+
+ export async function nextTick() {
+-  // @ts-expect-error check window.scheduler
+   if ('scheduler' in window && 'yield' in window.scheduler) {
+-    // @ts-expect-error check window.scheduler.yield
+     return window.scheduler.yield();
+   } else if (typeof requestIdleCallback !== 'undefined') {
+     return new Promise(resolve => requestIdleCallback(resolve));

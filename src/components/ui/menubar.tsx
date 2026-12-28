@@ -126,8 +126,8 @@ function MenubarCheckboxItem({
   );
 }
 
-function MenubarRadioGroup({ ...props }: React.ComponentProps<typeof DropdownMenuRadioGroup>) {
-  return <DropdownMenuRadioGroup data-slot="menubar-radio-group" {...props} />;
+function MenubarRadioGroup<Value>(props: MenuPrimitive.RadioGroup.Props<Value>) {
+  return <DropdownMenuRadioGroup<Value> data-slot="menubar-radio-group" {...props} />;
 }
 
 function MenubarRadioItem({

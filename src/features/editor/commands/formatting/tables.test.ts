@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { CellSelection, selectedRect } from "@milkdown/kit/prose/tables";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import {
   BASIC_TABLE_MARKDOWN,
@@ -219,8 +219,8 @@ describe("editor table formatting commands", () => {
       ["1", "2"],
     ]);
     const selection = mounted.view.state.selection;
-    expect(selection).toBeInstanceOf(CellSelection);
-    expect((selection as CellSelection).isRowSelection()).toBe(true);
+    assert.instanceOf(selection, CellSelection);
+    expect(selection.isRowSelection()).toBe(true);
     expect(selectedRect(mounted.view.state)).toMatchObject({ top: 3, bottom: 4 });
 
     expect(await runEditorCommand(mounted.editor, "edit.undo")).toBe(true);
@@ -242,7 +242,8 @@ describe("editor table formatting commands", () => {
       ["6", "5"],
       ["2", "1"],
     ]);
-    expect((mounted.view.state.selection as CellSelection).isColSelection()).toBe(true);
+    assert.instanceOf(mounted.view.state.selection, CellSelection);
+    expect(mounted.view.state.selection.isColSelection()).toBe(true);
     expect(selectedRect(mounted.view.state)).toMatchObject({ left: 1, right: 2 });
     expect(mounted.view.dom.querySelectorAll("tr:first-child > th")).toHaveLength(2);
   });

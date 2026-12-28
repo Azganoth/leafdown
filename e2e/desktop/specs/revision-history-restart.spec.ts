@@ -5,7 +5,7 @@ import { Key } from "webdriverio";
 
 import { editAndSave, listRevisions, readRevision } from "../support/revisionHistory.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { openRecentPath } from "../support/ui.js";
+import { titledDialog, openRecentPath } from "../support/ui.js";
 
 describe("local revision history after restart", () => {
   it("recovers prior saves, clears them in Preferences, and reports an unavailable store", async () => {
@@ -20,10 +20,10 @@ describe("local revision history after restart", () => {
 
     await browser.keys([Key.Ctrl, ",", Key.NULL]);
     await $("aria/Files").click();
-    const preferences = $("aria/Preferences");
+    const preferences = titledDialog("Preferences");
     await preferences.$("button=Clear all history").scrollIntoView();
     await preferences.$("button=Clear all history").click();
-    await $("aria/Clear all document history?").$("button=Clear all history").click();
+    await titledDialog("Clear all document history?").$("button=Clear all history").click();
     await expect($('[data-slot="toast"][data-type="success"]')).toHaveText(
       expect.stringContaining("Cleared local document history."),
     );

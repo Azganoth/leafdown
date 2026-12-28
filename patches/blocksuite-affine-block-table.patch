@@ -1,0 +1,12 @@
+diff --git a/src/adapters/html.ts b/src/adapters/html.ts
+--- a/src/adapters/html.ts
++++ b/src/adapters/html.ts
+@@ -112,7 +112,7 @@
+           type: 'element',
+           tagName: 'table',
+           properties: {
+-            border: true,
++            border: '1',
+             style: 'border-collapse: collapse;border-spacing: 0;',
+           },
+           children: [tableBodyAst],

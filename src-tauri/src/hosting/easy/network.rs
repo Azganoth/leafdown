@@ -44,7 +44,7 @@ pub(super) fn adapters(suggest: bool) -> Result<Vec<Adapter>, Error> {
     for row in rows {
         let address =
             Ipv4Addr::from(unsafe { row.Address.Ipv4.sin_addr.S_un.S_addr }.to_ne_bytes());
-        if !address.is_private() || row.DadState != IpDadStatePreferred || row.SkipAsSource {
+        if !address.is_private() || row.DadState != IpDadStatePreferred || row.SkipAsSource != 0 {
             continue;
         }
         let mut interface = MIB_IF_ROW2 {

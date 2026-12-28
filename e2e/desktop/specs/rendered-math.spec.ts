@@ -81,11 +81,14 @@ describe("desktop rendered math", () => {
     await openRecentPath(mathCorpus.path);
 
     await expect(math("$E = mc^2$")).toHaveAttribute("data-math-rendered", "true");
-    await expect($('[data-type="math"][data-math-flow="block"]')).toHaveAttribute(
+    await expect($$('[data-type="math"][data-math-flow="block"]')[0]).toHaveAttribute(
       "data-math-rendered",
       "true",
     );
-    await expect($('pre[data-language="math"]')).toHaveAttribute("data-math-code-rendered", "true");
+    await expect($$('pre[data-language="math"]')[0]).toHaveAttribute(
+      "data-math-code-rendered",
+      "true",
+    );
 
     await pressMath(math("$E = mc^2$"));
     await waitForProjection("$E = mc^2$");
@@ -109,7 +112,10 @@ describe("desktop rendered math", () => {
     await selectFileMenuItem("Close document");
     await openRecentPath(mathCorpus.path);
     await expect(math("$E = mc^2$")).toHaveAttribute("data-math-rendered", "true");
-    await expect($('pre[data-language="math"]')).toHaveAttribute("data-math-code-rendered", "true");
+    await expect($$('pre[data-language="math"]')[0]).toHaveAttribute(
+      "data-math-code-rendered",
+      "true",
+    );
     expect(await readFile(mathCorpus.path, "utf8")).toBe(original);
   });
 
@@ -136,7 +142,7 @@ describe("desktop rendered math", () => {
       })),
     ).toEqual({ label: "x^2", tex: "x^2", visualHidden: "true" });
 
-    const display = $('[data-type="math"][data-math-flow="block"]');
+    const display = $$('[data-type="math"][data-math-flow="block"]')[0];
     await expect(display).toHaveAttribute("data-math-rendered", "true");
     expect(
       await display.execute((node) => {
@@ -248,7 +254,7 @@ describe("desktop rendered math", () => {
     await browser.waitUntil(async () => (await readFile(fixture.path, "utf8")) === edited);
     await expect(math("$zx^2$")).toHaveAttribute("data-math-rendered", "true");
 
-    const fenced = $('pre[data-language="math"]');
+    const fenced = $$('pre[data-language="math"]')[0];
     await expect(fenced).toHaveAttribute("data-math-code-rendered", "true");
     expect(
       await fenced.execute((node) => ({

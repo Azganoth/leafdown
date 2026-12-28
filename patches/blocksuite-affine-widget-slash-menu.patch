@@ -1,0 +1,20 @@
+diff --git a/src/slash-menu-popover.ts b/src/slash-menu-popover.ts
+--- a/src/slash-menu-popover.ts
++++ b/src/slash-menu-popover.ts
+@@ -108,7 +108,7 @@
+
+   private _queryState: 'off' | 'on' | 'no_result' = 'off';
+
+-  private readonly _startRange = this.inlineEditor.getInlineRange();
++  private readonly _startRange: ReturnType<AffineInlineEditor['getInlineRange']>;
+
+   private readonly _updateFilteredItems = () => {
+     const query = this._query;
+@@ -179,6 +179,7 @@
+     private readonly abortController = new AbortController()
+   ) {
+     super();
++    this._startRange = inlineEditor.getInlineRange();
+   }
+
+   override connectedCallback() {

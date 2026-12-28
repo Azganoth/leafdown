@@ -1,13 +1,14 @@
 import {
-  type CodeBlockModel,
-  type ListBlockModel,
+  CodeBlockModel,
+  ListBlockModel,
   ParagraphBlockModel,
-} from "@blocksuite/affine-model";
-import { Text, type Doc, type BlockModel } from "@blocksuite/store";
+  type ParagraphType,
+} from "@blocksuite/affine/model";
+import { Text, type BlockModel, type Store } from "@blocksuite/affine/store";
 
 import type { DrawingBlock, DrawingObject, DrawingRun } from "@/features/document";
 
-export const restoreNote = (doc: Doc, id: string, { text: markdown, blocks }: DrawingObject) => {
+export const restoreNote = (doc: Store, id: string, { text: markdown, blocks }: DrawingObject) => {
   if (blocks?.length) {
     const parents = [id];
     for (const { depth, kind, runs, checked, language, collapsed } of blocks) {
@@ -52,7 +53,7 @@ export const restoreNote = (doc: Doc, id: string, { text: markdown, blocks }: Dr
       doc.addBlock("affine:code", { text: new Text(line.slice(1, -1)) }, id);
     } else {
       const type = heading
-        ? (("h" + heading[1].length) as ParagraphBlockModel["type"])
+        ? (("h" + heading[1].length) as ParagraphType)
         : line.startsWith("> ")
           ? "quote"
           : "text";
@@ -90,19 +91,20 @@ export const readNote = (model: BlockModel) => {
     for (const child of parent.children) {
       const runs = runsFor(child);
       if (child instanceof ParagraphBlockModel) {
-        if (!/^(text|quote|h[1-6])$/u.test(child.type)) throw new Error("Unsupported paragraph");
-        blocks.push({ depth, kind: child.type, runs, ...(child.collapsed && { collapsed: true }) });
-      } else if (child.flavour === "affine:list") {
-        const list = child as ListBlockModel;
+        const { type, collapsed } = child.props;
+        if (!/^(text|quote|h[1-6])$/u.test(type)) throw new Error("Unsupported paragraph");
+        blocks.push({ depth, kind: type, runs, ...(collapsed && { collapsed: true }) });
+      } else if (child instanceof ListBlockModel) {
+        const { type, collapsed, checked } = child.props;
         blocks.push({
           depth,
-          kind: list.type,
-          ...(list.collapsed && { collapsed: true }),
+          kind: type,
+          ...(collapsed && { collapsed: true }),
           runs,
-          ...(list.type === "todo" && { checked: list.checked }),
+          ...(type === "todo" && { checked }),
         });
-      } else if (child.flavour === "affine:code") {
-        const language = (child as CodeBlockModel).language;
+      } else if (child instanceof CodeBlockModel) {
+        const { language } = child.props;
         blocks.push({
           depth,
           kind: "code",

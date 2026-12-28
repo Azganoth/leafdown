@@ -13,7 +13,7 @@ type ModifierKeys = Extract<keyof KeyboardEventInit, "altKey" | "ctrlKey" | "met
 
 type ModifierEventInit = ModifierAliases & Pick<KeyboardEventInit, ModifierKeys>;
 
-export type TestKeyboardEventOptions = Omit<KeyboardEventInit, ModifierKeys | "key"> &
+export type TestKeyboardEventOptions = Omit<KeyboardEventInit, ModifierKeys | "key" | "keyCode"> &
   ModifierEventInit & {
     keyCode?: number;
   };
@@ -68,7 +68,6 @@ const normalizeModifierOptions = <T extends ModifierEventInit>(options: T) => {
 
 export const createKeyboardEvent = (key: string, init: TestKeyboardEventOptions = {}) => {
   // ProseMirror's keymap reads `keyCode`, so tests exercising it have to supply one.
-  // oxlint-disable-next-line typescript/no-deprecated
   const { keyCode, ...eventInit } = normalizeModifierOptions(init);
   const event = new KeyboardEvent("keydown", {
     bubbles: true,

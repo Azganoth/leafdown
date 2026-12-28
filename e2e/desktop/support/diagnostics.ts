@@ -27,9 +27,7 @@ export interface DiagnosticRecord {
 }
 
 export const getDiagnosticsSummary = () =>
-  browser.tauri.execute(
-    ({ core }) => core.invoke("get_diagnostics_summary") as Promise<DiagnosticsSummary>,
-  );
+  browser.tauri.execute(({ core }) => core.invoke<DiagnosticsSummary>("get_diagnostics_summary"));
 
 export const readRunDiagnostics = async ({ logFilePath, runId }: DiagnosticsSummary) => {
   const contents = await readFile(logFilePath, "utf8");

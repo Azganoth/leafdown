@@ -1,0 +1,12 @@
+diff --git a/src/adapters/html.ts b/src/adapters/html.ts
+--- a/src/adapters/html.ts
++++ b/src/adapters/html.ts
+@@ -141,7 +141,7 @@
+               style:
+                 o.node.props.type === 'todo'
+                   ? 'list-style-type: none; padding-inline-start: 18px;'
+-                  : null,
++                  : undefined,
+               className: [o.node.props.type + '-list'],
+             },
+             children: [],

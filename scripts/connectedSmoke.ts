@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import assert from "node:assert/strict";
 import { createHash, X509Certificate } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { chromium } from "playwright-core";
 
@@ -48,13 +49,31 @@ try {
   page.setDefaultTimeout(10000);
   await page.goto(origin);
   assert.equal(await page.evaluate(() => "__TAURI_INTERNALS__" in window), false);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Licenses").click();
+  const licenses = page.getByRole("dialog", { name: "Licenses and source" });
+  const noticeText = (name: string, hasText: string) =>
+    licenses.getByRole("tabpanel", { name }).filter({ hasText });
+  await noticeText("Leafdown", "GNU GENERAL PUBLIC LICENSE").waitFor();
+  await licenses.getByRole("tab", { name: "npm" }).click();
+  await noticeText("npm", "Leafdown npm dependency notices").waitFor();
+  await licenses.getByRole("tab", { name: "BlockSuite" }).click();
+  const notice = await noticeText("BlockSuite", "blocksuite-patches/").innerText();
+  await licenses.getByRole("button", { name: "Close" }).click();
+  for (const name of readdirSync("patches").filter((file) =>
+    /^blocksuite-.*\.patch$/u.test(file),
+  )) {
+    const path = "blocksuite-patches/" + name;
+    assert.ok(notice.includes(path));
+    const patch = await page.evaluate(async (url) => (await fetch(url)).text(), "/assets/" + path);
+    assert.equal(patch, readFileSync("patches/" + name, "utf8"));
+  }
   await page.getByRole("button", { name: "Use a one-time code" }).click();
   await page.getByLabel("One-time pairing code").fill(code);
   const passphrase = "temporary offline test";
   await page.getByLabel("Keep an offline copy on this device").check();
   await page.getByLabel("Local name").fill("Travel");
   await page.getByLabel("Offline passphrase").fill(passphrase);
-  const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Pair this browser").click();
   const entry = (name: string) => page.getByRole("treeitem", { name, exact: true });
   const activePage = page.locator(".web-page:not([hidden])");
@@ -64,6 +83,12 @@ try {
     if (request.url() === "https://127.0.0.1/test.png") errors.push("Direct external request");
   });
   await entry("Links.md").click();
+  const diagram = activePage.getByRole("img", { name: "Mermaid diagram" });
+  await diagram.evaluate((image: HTMLImageElement) => image.decode());
+  assert.ok((await diagram.getAttribute("src"))?.startsWith("blob:"));
+  const renderer = page.locator('iframe[src="/assets/mermaid-renderer.html"]');
+  assert.equal(await renderer.getAttribute("sandbox"), "allow-scripts");
+  assert.ok(await renderer.evaluate((frame: HTMLIFrameElement) => frame.contentDocument === null));
   await button("Load image").waitFor();
   assert.equal(externalRequests.length, 0);
   await button("Load image").click();
@@ -203,6 +228,10 @@ try {
   await button("Open offline copy").click();
   await entry("Draft.md").click();
   await editor.getByText(/First offline/u).waitFor();
+  await button("Licenses").click();
+  await noticeText("Leafdown", "GNU GENERAL PUBLIC LICENSE").waitFor();
+  await page.keyboard.press("Escape");
+  await licenses.waitFor({ state: "hidden" });
   await append(" Second offline");
   await button("Save").click();
   await page.getByText("2 pending saves").waitFor();

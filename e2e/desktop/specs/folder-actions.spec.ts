@@ -14,6 +14,7 @@ import {
 } from "../support/namedFolders.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
+  titledDialog,
   countDocumentTabs,
   ctrlClickElement,
   dispatchContextMenu,
@@ -118,7 +119,7 @@ const openRootMenu = async () => {
 
 const chooseMenuItem = async (label: string) => {
   if (label === "Rename" || label === "Delete" || label === "Duplicate") {
-    await $(`aria/${label}`).click();
+    await (await findMenuItem((text) => text.startsWith(label))).click();
     return;
   }
   await (await findMenuItem((text) => text === label)).click();
@@ -176,8 +177,6 @@ const typeName = async (inputLabel: string, name: string) => {
   await browser.keys(name);
 };
 
-// The WebDriver keyboard appends to an input's value whatever its selection, so a rename first
-// checks what the editor selected, then replaces the value outright.
 const replaceName = async (inputLabel: string, selectedText: string, name: string) => {
   const input = await waitForNameEditor(inputLabel);
   const selection = await input.execute((element) => {
@@ -187,7 +186,7 @@ const replaceName = async (inputLabel: string, selectedText: string, name: strin
   });
 
   expect(selection).toBe(selectedText);
-  await input.setValue(name);
+  await browser.keys(name);
 };
 
 const treeItemNames = async () => {
@@ -585,11 +584,8 @@ describe("desktop article navigator actions", () => {
     await pressMenuKey("Enter");
     await browser.waitUntil(
       async () => {
-        const windows = await browser.tauri.execute(
-          ({ core }) =>
-            core.invoke("plugin:wdio|get_window_states") as Promise<
-              { label: string; is_focused: boolean }[]
-            >,
+        const windows = await browser.tauri.execute(({ core }) =>
+          core.invoke<{ label: string; is_focused: boolean }[]>("plugin:wdio|get_window_states"),
         );
         return windows.some((window) => window.label === child && window.is_focused);
       },
@@ -622,20 +618,29 @@ describe("desktop article navigator actions", () => {
     const { folderActions } = await getDesktopE2ERunContext();
     await openRecentPath(folderActions.path);
     await selectFileMenuItem("New");
-    await appendToNamedDraft("Left right");
+    const draft = "Left right " + "W".repeat(160);
+    await appendToNamedDraft(draft);
     const tabs = await countDocumentTabs();
     const row = await findTreeItem("readme.md");
     await row.scrollIntoView();
     const drag = async (cancel: boolean) => {
-      await row.execute(
+      const previewY = await row.execute(
         (source, selector, cancelDrag) => {
           const paragraph = document.querySelector(selector + " p")!;
           const range = document.createRange();
-          range.setStart(paragraph.firstChild!, 5);
-          range.collapse(true);
-          const point = range.getBoundingClientRect();
+          if (cancelDrag) {
+            range.selectNodeContents(paragraph.firstChild!);
+          } else {
+            range.setStart(paragraph.firstChild!, 5);
+            range.collapse(true);
+          }
+          const lines = range.getClientRects();
+          const point = cancelDrag ? lines[lines.length - 2] : range.getBoundingClientRect();
+          if (!point) throw new Error("Expected a soft wrap in the draft");
+          const clientX = cancelDrag ? point.right - 1 : point.left;
+          const clientY = point.top + point.height / 2;
           const origin = source.getBoundingClientRect();
-          const target = document.elementFromPoint(point.left, point.top + point.height / 2)!;
+          const target = document.elementFromPoint(clientX, clientY)!;
           const options = { bubbles: true, cancelable: true, button: 0 };
           source.dispatchEvent(
             new MouseEvent("mousedown", {
@@ -645,24 +650,35 @@ describe("desktop article navigator actions", () => {
               clientY: origin.top + 10,
             }),
           );
-          const end = { ...options, clientX: point.left, clientY: point.top + point.height / 2 };
+          const end = { ...options, clientX, clientY };
           target.dispatchEvent(new MouseEvent("mousemove", { ...end, buttons: 1 }));
-          if (cancelDrag)
-            source.dispatchEvent(new KeyboardEvent("keydown", { ...options, key: "Escape" }));
+          if (cancelDrag) return clientY;
           target.dispatchEvent(new MouseEvent("mouseup", end));
+          return null;
         },
         ACTIVE_EDITOR,
         cancel,
       );
+      if (previewY !== null) {
+        const caret = $('//div[text()="Insert link"]/preceding-sibling::div[1]');
+        await caret.waitForDisplayed();
+        const { top, bottom } = await caret.execute((element) => {
+          const rect = element.getBoundingClientRect();
+          return { top: rect.top, bottom: rect.bottom };
+        });
+        await browser.keys(Key.Escape);
+        expect(previewY).toBeGreaterThan(top);
+        expect(previewY).toBeLessThan(bottom);
+      }
     };
     await drag(true);
-    await expect($(ACTIVE_EDITOR)).toHaveText("Left right");
+    await expect($(ACTIVE_EDITOR)).toHaveText(draft);
     await drag(false);
-    await expect($(ACTIVE_EDITOR)).toHaveText("Left readme.mdright");
+    await expect($(ACTIVE_EDITOR)).toHaveText(draft.replace("Left ", "Left readme.md"));
     expect(await countDocumentTabs()).toBe(tabs);
     await $("aria/Edit").click();
     await (await findMenuItem((text) => text.startsWith("Undo"))).click();
-    await expect($(ACTIVE_EDITOR)).toHaveText("Left right");
+    await expect($(ACTIVE_EDITOR)).toHaveText(draft);
     await drag(false);
     const link = $(ACTIVE_EDITOR + " a");
     await link.waitForDisplayed();
@@ -730,7 +746,7 @@ describe("desktop article navigator actions", () => {
     await folder.execute((element) => element.focus());
     await browser.keys([Key.Ctrl, "v", Key.NULL]);
     await waitForPath(path.join(folderActions.path, "notes", "clipboard.txt"), true);
-    await $("aria/Move results").waitForDisplayed();
+    await titledDialog("Move results").waitForDisplayed();
     expect(await exists(asset)).toBe(false);
     await checkClipboard([missing], 2);
     await browser.keys("Escape");

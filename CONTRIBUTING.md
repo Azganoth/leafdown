@@ -41,6 +41,8 @@ Do not provide vulnerability details, credentials, private files, personal infor
 
 By submitting a contribution, you confirm that you have the right to contribute it under Leafdown's [GPL-3.0-or-later license](./LICENSE).
 
+For changes to BlockSuite patches or other MPL-covered files, you also confirm that you can provide your changes under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/). Keep existing copyright, license and attribution notices. Identify the upstream version, changed files and modification date in the [drawing notices](./public/blocksuite-notices.txt). Leafdown distributes the covered source under MPL 2.0 and additionally under GPL-3.0-or-later as part of the combined work under MPL section 3.3.
+
 ## Find Or Propose Work
 
 Track actionable outcomes using single, focused issues. Maintainers shape and schedule them as described under [Maintainer Issue Management](#maintainer-issue-management).
@@ -56,20 +58,21 @@ Windows is Leafdown's current development and polish target. Keep changes cross-
 Before cloning the repository, install:
 
 - Git
-- Node.js 24 (or later)
+- Node.js 26.12.1 or later, or Node.js 24.22.1 through 24.x
 - Rust (through `rustup`; the repository pins the toolchain version)
 - [Tauri v2 prerequisites for Windows](https://v2.tauri.app/start/prerequisites/#windows)
 
 After forking and cloning the repository, install the required toolchains and project dependencies from the repository root:
 
 ```powershell
+npm install --global corepack
 corepack enable pnpm
 corepack install
 pnpm install
 rustup toolchain install
 ```
 
-> Corepack installs the exact pnpm version configured by the repository. `pnpm install` then installs project dependencies, the Node version the repository pins for running its scripts, and, through Lefthook, the Git hooks defined in [`lefthook.yml`](./lefthook.yml) for basic linting and formatting checks. `rustup toolchain install` takes no toolchain argument because [`rust-toolchain.toml`](./rust-toolchain.toml) pins the version and components.
+> Skip the first command if Corepack is already installed. Corepack installs the exact pnpm version configured by the repository. `pnpm install` then installs project dependencies, the Node version the repository pins for running its scripts, and, through Lefthook, the Git hooks defined in [`lefthook.yml`](./lefthook.yml) for basic linting and formatting checks. `rustup toolchain install` takes no toolchain argument because [`rust-toolchain.toml`](./rust-toolchain.toml) pins the version and components.
 
 Start the desktop application with:
 
@@ -109,6 +112,33 @@ The script uses loopback ports 15353 (DNS), 18443 (Lancert API), 14000 and 15000
 
 The test advances the renewal schedule, simulates wake, checks the served certificate and a stale grant across a same-origin restart, waits for expiry, then verifies recovery, replacement and retirement. It also closes a separate test process during issuance to exercise lock inheritance and interrupted registration recovery. It does not exercise a physical sleep, DHCP change or phone. Public registration and issuance require separate authorization.
 
+### Distribution and corresponding source
+
+Vite generates `licenses/npm.txt` for both clients and `licenses/cargo.txt` for desktop builds and development. Keep these ignored outputs and the [drawing notices](./public/blocksuite-notices.txt) with every applicable distribution. The source packager regenerates both inventories directly from the locked dependencies. Installer verification independently regenerates and compares them before checking the installed files. The frontend inventory follows the locked production graph and directly imported styles. Vite checks the modules in both production bundles. The Windows x64 inventory follows Cargo's locked release feature graph, including build dependencies. Both inventories can include packages removed during compilation. Review embedded code, fonts, generated grammars and external binaries separately when upgrading their providers.
+
+Run `pnpm check:licenses:npm` and `pnpm check:licenses:cargo` after dependency changes. Compare changed licenses and credits to the exact registry archives and their upstream revisions. Update supplemental evidence under `licenses/` when an archive omits a notice. Confirm license choices, source availability and any restrictions on secondary licensing before updating the [npm](./licenses/npm.tsv) or [Cargo](./licenses/cargo.tsv) review records. Run `pnpm licenses:generate` to inspect the full notices or prepare for direct Cargo commands. Commit the reviewed inputs with the dependency update.
+
+Run `pnpm licenses:report` to compare the locked dependencies with the reviewed records. CI compares them with the pull request base or previous main commit and writes the changes to the job summary. A new baseline reports the inventory size. Each row records a package name, license declaration and selection, and a fingerprint of its attribution evidence. Versions with identical terms share a row. Source checksums also count for dependencies that need a separate source review.
+
+A mismatch fails the check. Inspect the proposed inventories and records in `target/license-review/`. Once reviewed, copy only the affected `.tsv` files into `licenses/`, check the diff and rerun the report. Builds never update the review records.
+
+For a Windows release, start from a clean checkout with the frozen dependencies installed. Run `pnpm check`, then `pnpm package:source` with Python 3.12 or newer and Git on PATH. The second command verifies upstream archives, reapplies every BlockSuite patch, checks the result against the installed source and rereads the completed archive. It writes `Leafdown-<version>-source.tar.gz` and its SHA-256 file under `target/distribution/`. The archive separates Leafdown's files from the upstream inputs.
+
+- `leafdown/` with the release commit, notices, patches, lockfiles, build scripts and installer configuration.
+- `upstream/editable/` with additional upstream source trees and build scripts for compiled packages. The [revision manifest](./scripts/licenses/source-revisions.json) pins the original archive digests and maps them to package versions. Review new compiled runtime inputs when updating the bundle. Prefer npm provenance or the published Git revision, then verify version tags and the package manifests. For react-style-singleton 2.2.3 the reported Git revision was unavailable. Its published JavaScript matches 2.2.2 byte for byte, so the source tree uses that revision alongside the actual 2.2.3 npm archive.
+- `upstream/sources.json` with the commit ID and original download checksums. The `selected` lists identify subsets extracted from upstream archives. The remaining registry files are intact under `upstream/npm/` and `upstream/cargo/`.
+- `upstream/drawing/` with editable BlockSuite sources and icon modules, `upstream/design.tar.gz` with the theme sources and `upstream/textmate/` with the original and processed GPL and MPL grammars and processing scripts.
+
+To build from the download, compare its SHA-256 with the accompanying checksum, extract it and open `leafdown/`. Follow the development setup above. To reproduce the tagged build’s source link, set `$env:GITHUB_REF` to `refs/tags/v<version>` using the version from that release. Leave it unset for development builds so they cannot point to an older release with the same package version. Run `pnpm install --frozen-lockfile` to apply the patches automatically, then `pnpm tauri build` for Windows installers or `pnpm build:browser` for the browser client. These commands still use the package registries and build tools. The packaged upstream files let you inspect the exact inputs without installing them.
+
+The [release workflow](./.github/workflows/release.yml) checks the tag against the application version and verifies the built assets and installer payloads before creating a draft. To repeat the installer check locally on a trusted build, run `pwsh -File scripts/licenses/verify-installers.ps1 -BundleDirectory src-tauri/target/release/bundle` on Windows with PowerShell 7.3 or later and 7-Zip. Use a directory containing only the current build. The check extracts the NSIS installer and creates an MSI administrative image. Exercise installation, upgrade and removal separately.
+
+Keep the matching source archive and checksum freely available alongside each download, including standalone web deployments. Preserve the source directions when editing the release notes. The [BlockSuite declaration](./licenses/blocksuite-contributions.md) records redistribution rights for the 23 reviewed patches. Check subsequent contributions against the [contribution terms](#contribution-terms).
+
+Before publishing, verify redistribution rights for other contributions and confirm that recipients have the preferred forms for modification and the necessary build instructions. Registry packages can contain generated files. Resolve any missing source or permission with the rights holder or replace the affected component before distribution.
+
+If a release upload stops, rerun the same tagged workflow. It resumes only its own draft for that commit, skips matching assets and replaces incomplete or changed build outputs. Keep the hidden commit marker and source directions when editing the notes. A published release, a different commit, an unrelated draft or unexpected assets require manual review. See the [historical distribution audit](./licenses/release-audit.md) before revisiting older releases.
+
 ### Verification
 
 Verify a fresh development environment with:
@@ -116,6 +146,10 @@ Verify a fresh development environment with:
 ```powershell
 pnpm check
 ```
+
+While iterating on frontend tests, use `pnpm test:frontend --last-failed` to rerun failures or `pnpm test:frontend --since-last-run` to include tests whose recorded dependencies changed. Both filters use Vitest's local cache. With a cold cache, `--since-last-run` can select the full suite. With no recorded failures, `--last-failed` reports an empty selection and exits with code 1. For a specific file, pass its name without either filter. Use the full project checks before submitting.
+
+When checking the resizable sidebar in a development build, resize across the `34rem` layout breakpoint and inspect the panel group for `data-layout-warning`. An `overfilled` group cannot fit its minimum sizes. An `underfilled` group cannot fill the available space within its maximum sizes. Check the rendered panes as well, since production builds omit this diagnostic.
 
 Run the assembled desktop E2E suite, which requires Windows, with:
 

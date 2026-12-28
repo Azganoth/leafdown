@@ -1,5 +1,5 @@
 import { getVersion } from "@tauri-apps/api/app";
-import { ExternalLinkIcon, ScaleIcon } from "lucide-react";
+import { ExternalLinkIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { filePlatform } from "@/features/storage";
 import { notifyOperationFailure } from "@/lib/errors";
 import { localizer, useLocalization } from "@/lib/i18n";
+
+import { LicensesDialog } from "./licenses-dialog";
 
 const REPOSITORY_URL = "https://github.com/Azganoth/leafdown";
 const LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html";
@@ -53,15 +55,19 @@ export function AboutDialog({ open, onOpenChange }: AboutDialogProps) {
           <DialogDescription className="text-balance">{t("about.description")}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-          <ScaleIcon className="size-3.5" />
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          className="justify-self-center text-xs text-muted-foreground"
+          onClick={() => openExternal(LICENSE_URL)}
+        >
           GPL-3.0-or-later
-        </div>
+          <ExternalLinkIcon data-icon="inline-end" />
+        </Button>
 
         <DialogFooter className="flex-row flex-wrap justify-center sm:justify-center">
-          <Button type="button" variant="outline" onClick={() => openExternal(LICENSE_URL)}>
-            {t("about.license")}
-          </Button>
+          <LicensesDialog desktop />
           <Button type="button" variant="outline" onClick={() => openExternal(REPOSITORY_URL)}>
             <ExternalLinkIcon data-icon="inline-start" />
             {t("about.repository")}

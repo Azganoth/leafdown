@@ -29,7 +29,6 @@ import {
   formatDocumentEncoding,
   getActiveDocumentKey,
   type ActiveDocumentState,
-  type TextEncodingName,
   type LineEnding,
 } from "@/features/document";
 import {
@@ -278,7 +277,7 @@ function LineEndingMenu({ commandState, lineEnding, onExecute }: LineEndingMenuP
     LINE_ENDING_COMMAND_IDS.find((commandId) => {
       const state = commandState(commandId);
       return state.enabled && state.checked;
-    }) ?? "";
+    }) ?? null;
 
   return (
     <DropdownMenu>
@@ -298,7 +297,9 @@ function LineEndingMenu({ commandState, lineEnding, onExecute }: LineEndingMenuP
       <DropdownMenuContent align="end" side="top" className="w-auto">
         <DropdownMenuRadioGroup
           value={checkedCommandId}
-          onValueChange={(commandId: AppCommandId) => onExecute(commandId)}
+          onValueChange={(commandId) => {
+            if (commandId !== null) onExecute(commandId);
+          }}
         >
           {LINE_ENDING_COMMAND_IDS.map((commandId) => (
             <DropdownMenuRadioItem
@@ -331,7 +332,7 @@ function EncodingMenu({
     commandIds.find((commandId) => {
       const state = commandState(commandId);
       return state.enabled && state.checked;
-    }) ?? "";
+    }) ?? null;
   const getItemLabel = (commandId: (typeof ENCODING_COMMAND_IDS)[number]) =>
     commandId === "edit.encoding.file" && activeDocument.status === "saved"
       ? formatDocumentEncoding(activeDocument.fileEncoding, localization)
@@ -358,7 +359,9 @@ function EncodingMenu({
           <DropdownMenuLabel>{t("statusBar.saveWithEncoding")}</DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={checkedCommandId}
-            onValueChange={(commandId: AppCommandId) => onExecute(commandId)}
+            onValueChange={(commandId) => {
+              if (commandId !== null) onExecute(commandId);
+            }}
           >
             {commandIds.map((commandId) => (
               <DropdownMenuRadioItem
@@ -379,8 +382,10 @@ function EncodingMenu({
           <DropdownMenuSubContent className="overflow-hidden">
             <ScrollArea viewportClassName={DROPDOWN_MENU_SCROLL_VIEWPORT_CLASS}>
               <DropdownMenuRadioGroup
-                value={reopenWithEncoding.checkedEncoding ?? ""}
-                onValueChange={(encoding: TextEncodingName) => reopenWithEncoding.reopen(encoding)}
+                value={reopenWithEncoding.checkedEncoding}
+                onValueChange={(encoding) => {
+                  if (encoding !== null) reopenWithEncoding.reopen(encoding);
+                }}
               >
                 {ENCODING_CHOICES.map((choice) => (
                   <DropdownMenuRadioItem key={choice.name} value={choice.name}>

@@ -1,0 +1,97 @@
+diff --git a/src/blob/impl/indexeddb.ts b/src/blob/impl/indexeddb.ts
+--- a/src/blob/impl/indexeddb.ts
++++ b/src/blob/impl/indexeddb.ts
+@@ -3,13 +3,16 @@
+ import type { BlobSource } from '../source.js';
+
+ export class IndexedDBBlobSource implements BlobSource {
+-  readonly mimeTypeStore = createStore(`${this.name}_blob_mime`, 'blob_mime');
++  readonly mimeTypeStore: ReturnType<typeof createStore>;
+
+   readonly = false;
+
+-  readonly store = createStore(`${this.name}_blob`, 'blob');
++  readonly store: ReturnType<typeof createStore>;
+
+-  constructor(readonly name: string) {}
++  constructor(readonly name: string) {
++    this.mimeTypeStore = createStore(`${name}_blob_mime`, 'blob_mime');
++    this.store = createStore(`${name}_blob`, 'blob');
++  }
+
+   async delete(key: string) {
+     await del(key, this.store);
+diff --git a/src/doc/impl/broadcast.ts b/src/doc/impl/broadcast.ts
+--- a/src/doc/impl/broadcast.ts
++++ b/src/doc/impl/broadcast.ts
+@@ -35,13 +35,14 @@
+     }
+   };
+
+-  channel = new BroadcastChannel(this.channelName);
++  channel: BroadcastChannel;
+
+   docMap = new Map<string, Uint8Array>();
+
+   name = 'broadcast-channel';
+
+   constructor(readonly channelName: string = 'blocksuite:doc') {
++    this.channel = new BroadcastChannel(channelName);
+     this.channel.addEventListener('message', this._onMessage);
+
+     this.channel.postMessage({
+diff --git a/src/doc/impl/indexeddb.ts b/src/doc/impl/indexeddb.ts
+--- a/src/doc/impl/indexeddb.ts
++++ b/src/doc/impl/indexeddb.ts
+@@ -34,7 +34,7 @@
+
+ export class IndexedDBDocSource implements DocSource {
+   // indexeddb could be shared between tabs, so we use broadcast channel to notify other tabs
+-  channel = new BroadcastChannel('indexeddb:' + this.dbName);
++  channel: BroadcastChannel;
+
+   dbPromise: Promise<IDBPDatabase<BlockSuiteBinaryDB>> | null = null;
+
+@@ -42,7 +42,9 @@
+
+   name = 'indexeddb';
+
+-  constructor(readonly dbName: string = DEFAULT_DB_NAME) {}
++  constructor(readonly dbName: string = DEFAULT_DB_NAME) {
++    this.channel = new BroadcastChannel('indexeddb:' + dbName);
++  }
+
+   getDb() {
+     if (this.dbPromise === null) {
+diff --git a/src/doc/peer.ts b/src/doc/peer.ts
+--- a/src/doc/peer.ts
++++ b/src/doc/peer.ts
+@@ -125,13 +125,6 @@
+     }>;
+     subdocLoading: boolean;
+     subdocsLoadQueue: PriorityAsyncQueue<{ id: string; doc: Doc }>;
+-  } = {
+-    connectedDocs: new Map(),
+-    pushUpdatesQueue: new PriorityAsyncQueue([], this.priorityTarget),
+-    pushingUpdate: false,
+-    pullUpdatesQueue: new PriorityAsyncQueue([], this.priorityTarget),
+-    subdocLoading: false,
+-    subdocsLoadQueue: new PriorityAsyncQueue([], this.priorityTarget),
+   };
+
+   get name() {
+@@ -156,6 +149,14 @@
+     readonly priorityTarget = new SharedPriorityTarget(),
+     readonly logger: Logger
+   ) {
++    this.state = {
++      connectedDocs: new Map(),
++      pushUpdatesQueue: new PriorityAsyncQueue([], priorityTarget),
++      pushingUpdate: false,
++      pullUpdatesQueue: new PriorityAsyncQueue([], priorityTarget),
++      subdocLoading: false,
++      subdocsLoadQueue: new PriorityAsyncQueue([], priorityTarget),
++    };
+     this.logger.debug(`doc-peer:${this.name} start`);
+
+     this.syncRetryLoop(this.abort.signal).catch(err => {

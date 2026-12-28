@@ -1,6 +1,8 @@
 use axum::http::HeaderMap;
 use uuid::Uuid;
 
+pub(crate) const MERMAID_RENDERER: &str = "/assets/mermaid-renderer.html";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Operation {
     List,

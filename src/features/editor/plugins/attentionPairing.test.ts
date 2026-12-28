@@ -190,7 +190,7 @@ describe("typing a delimiter run into literal text", () => {
 
   it.each([
     { pending: "\\*\\*\\*text*", typed: "***text*", settled: "***text*" },
-    { pending: "_**text*", typed: "_**text*", settled: "_\\**text*" },
+    { pending: "_\\*\\*text*", typed: "_**text*", settled: "_\\**text*" },
     { pending: "*\\_\\_text_", typed: "*__text_", settled: "*\\__text_" },
   ])(
     "writes $typed as literal text until the caret leaves its pending closing run",

@@ -1,0 +1,27 @@
+pdf-lib 1.17.1
+https://registry.npmjs.org/pdf-lib/-/pdf-lib-1.17.1.tgz
+
+PDFKit SVG path implementation in src/api/svgPath.ts
+Updated for pdf-lib & TypeScript by Jeremy Messenger
+https://github.com/foliojs/pdfkit/blob/1e62e6ffe24b378eb890df507a47610f4c4a7b24/LICENSE
+
+MIT LICENSE
+Copyright (c) 2014 Devon Govett
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Stream decoders in src/core/streams
+https://github.com/Hopding/pdf-lib/blob/v1.17.1/src/core/streams/FlateStream.ts
+
+Copyright 1996-2003 Glyph & Cog, LLC
+Copyright 2012 Mozilla Foundation
+
+pdf-lib ports stream classes from Mozilla's PDF.js to TypeScript. The
+FlateStream implementation also incorporates code ported from XPDF. These
+portions are licensed under the Apache License, Version 2.0, reproduced in
+this inventory.
+https://www.apache.org/licenses/LICENSE-2.0

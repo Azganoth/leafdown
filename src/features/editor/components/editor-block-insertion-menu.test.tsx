@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
+import { Schema } from "@milkdown/kit/prose/model";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -10,6 +10,8 @@ import type { CalloutTypeChoices } from "../commands/formatting/callouts";
 import type { BoundaryInsertKind } from "../commands/inserting/blocks";
 import type { BlockInsertionRequest } from "../plugins/blockSelectionInteraction";
 import { EditorBlockInsertionMenu } from "./editor-block-insertion-menu";
+
+const SCHEMA = new Schema({ nodes: { doc: { content: "text*" }, text: {} } });
 
 const CALLOUT_CHOICES: CalloutTypeChoices = {
   current: null,
@@ -45,7 +47,7 @@ const renderMenu = (kinds: readonly BoundaryInsertKind[]) => {
   const request: BlockInsertionRequest = {
     anchor,
     boundary: 4,
-    document: {} as ProseMirrorNode,
+    document: SCHEMA.topNodeType.create(),
     kinds,
     onDismiss: vi.fn(),
     source: "keyboard",
@@ -153,7 +155,7 @@ describe("EditorBlockInsertionMenu", () => {
     const request: BlockInsertionRequest = {
       anchor: document.body,
       boundary: 4,
-      document: {} as ProseMirrorNode,
+      document: SCHEMA.topNodeType.create(),
       kinds,
       onDismiss: vi.fn(),
       source: "keyboard",

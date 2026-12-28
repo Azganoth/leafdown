@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { Viewport } from "@blocksuite/block-std/gfx";
-import { Bound } from "@blocksuite/global/utils";
+import { Bound } from "@blocksuite/affine/global/gfx";
+import { Viewport } from "@blocksuite/affine/std/gfx";
 import { expect, it } from "vitest";
 
 import { emptyDrawing, type DrawingFrame } from "@/features/document";
@@ -20,7 +20,7 @@ it("uses BlockSuite viewport coordinates after fitting and panning", () => {
   el.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 600);
   Object.defineProperty(el, "offsetWidth", { value: 1000 });
   const vp = new Viewport();
-  vp.setViewportElement(el);
+  vp.setShellElement(el);
   try {
     vp.setViewportByBound(new Bound(30, 10, 500, 300), [0, 0, 0, 0]);
     expect(vp.toModelCoord(500, 300)).toEqual([280, 160]);

@@ -4,7 +4,7 @@ use std::{
 };
 
 use notify::{
-    Event, EventKind, RecursiveMode, Watcher,
+    Config, Event, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher,
     event::{CreateKind, ModifyKind, RemoveKind},
 };
 use serde::Serialize;
@@ -136,8 +136,8 @@ fn create_folder_watcher(
     let folder_path_for_events = folder_path.clone();
     let folder_path_for_payload = path_to_string(folder_path.as_path());
     let window_label = window_label.to_owned();
-    let mut watcher =
-        notify::recommended_watcher(move |result: notify::Result<Event>| match result {
+    let mut watcher = RecommendedWatcher::new(
+        move |result: notify::Result<Event>| match result {
             Ok(event) => {
                 let event_paths = relevant_event_paths(
                     &event,
@@ -183,11 +183,13 @@ fn create_folder_watcher(
                     log::error!("failed to emit folder-watch-error event: {error}");
                 }
             }
-        })
-        .map_err(|error| WatchMarkdownFolderError::WatchFailed {
-            path: serialized_path.clone(),
-            message: error.to_string(),
-        })?;
+        },
+        Config::default().with_event_kinds(EventKindMask::CORE),
+    )
+    .map_err(|error| WatchMarkdownFolderError::WatchFailed {
+        path: serialized_path.clone(),
+        message: error.to_string(),
+    })?;
 
     watcher
         .watch(path, watch_mode_for_path(path))
@@ -240,6 +242,11 @@ fn relevant_event_paths(
     ignored_directories: &[String],
 ) -> RelevantEventPaths {
     let mut event_paths = RelevantEventPaths::default();
+
+    if event.need_rescan() {
+        event_paths.paths.push(path_to_string(folder_path));
+        return event_paths;
+    }
 
     if matches!(event.kind, EventKind::Access(_)) {
         return event_paths;
@@ -396,7 +403,8 @@ mod tests {
     use notify::{
         Event, EventKind, RecursiveMode,
         event::{
-            AccessKind, CreateKind, DataChange, MetadataKind, ModifyKind, RemoveKind, RenameMode,
+            AccessKind, CreateKind, DataChange, Flag, MetadataKind, ModifyKind, RemoveKind,
+            RenameMode,
         },
     };
 
@@ -724,6 +732,20 @@ mod tests {
         );
 
         assert!(paths.is_empty());
+    }
+
+    #[test]
+    fn rescans_the_watched_folder_even_if_the_notice_is_pathless_or_names_an_ancestor() {
+        let root = TestDirectory::new("folder-watch-rescan");
+        let folder = root.create_directory("docs");
+
+        for notice in [
+            Event::new(EventKind::Other),
+            event(EventKind::Any, &root.path),
+        ] {
+            let paths = relevant_event_paths(&notice.set_flag(Flag::Rescan), &folder, &[]);
+            assert_eq!(paths, relevant(vec![folder.to_string_lossy()]));
+        }
     }
 
     #[test]

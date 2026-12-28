@@ -4,7 +4,7 @@ use std::{
 };
 
 use notify::{
-    Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher,
+    Config, Event, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher,
     event::{AccessKind, AccessMode},
 };
 use serde::Serialize;
@@ -119,7 +119,7 @@ fn create_document_watcher(
     let window_label = window_label.to_owned();
     let directories = targets.directories.clone();
     let payload_path = document_path.clone();
-    let mut watcher = notify::recommended_watcher(move |result: notify::Result<Event>| {
+    let handler = move |result: notify::Result<Event>| {
         match result {
             Ok(event) if !targets.is_relevant(&event) => return,
             Ok(_) => {}
@@ -135,10 +135,14 @@ fn create_document_watcher(
         if let Err(error) = app.emit_to(window_label.as_str(), DOCUMENT_CHANGED_EVENT, payload) {
             log::error!("failed to emit document-changed event: {error}");
         }
-    })
-    .map_err(|error| WatchMarkdownDocumentError::WatchFailed {
-        path: document_path.clone(),
-        message: error.to_string(),
+    };
+    let config =
+        Config::default().with_event_kinds(EventKindMask::CORE | EventKindMask::ACCESS_CLOSE);
+    let mut watcher = RecommendedWatcher::new(handler, config).map_err(|error| {
+        WatchMarkdownDocumentError::WatchFailed {
+            path: document_path.clone(),
+            message: error.to_string(),
+        }
     })?;
 
     for directory in &directories {
@@ -202,8 +206,12 @@ impl DocumentWatchTargets {
     }
 
     /// A non-recursive watch reports only the directory's own entries, so a matching name is
-    /// enough. The directory itself appears only when it goes away, taking the document with it.
+    /// enough. A rescan can arrive without paths or name an ancestor of the watched directory.
     fn is_relevant(&self, event: &Event) -> bool {
+        if event.need_rescan() {
+            return true;
+        }
+
         // Inspecting the file opens and reads it; only a close after writing can mean new content.
         if let EventKind::Access(kind) = event.kind
             && kind != AccessKind::Close(AccessMode::Write)
@@ -233,7 +241,8 @@ mod tests {
     use notify::{
         Event, EventKind,
         event::{
-            AccessKind, AccessMode, CreateKind, DataChange, ModifyKind, RemoveKind, RenameMode,
+            AccessKind, AccessMode, CreateKind, DataChange, Flag, ModifyKind, RemoveKind,
+            RenameMode,
         },
     };
 
@@ -309,6 +318,20 @@ mod tests {
                 targets.is_relevant(&event(kind, path.as_path())),
                 "{kind:?} should be relevant"
             );
+        }
+    }
+
+    #[test]
+    fn rechecks_the_document_when_a_rescan_does_not_name_it() {
+        let root = TestDirectory::new("document-watch-rescan");
+        let targets = DocumentWatchTargets::for_document(&root.markdown_document_path()).unwrap();
+
+        for notice in [
+            Event::new(EventKind::Other),
+            event(EventKind::Any, &root.path),
+        ] {
+            assert!(!targets.is_relevant(&notice));
+            assert!(targets.is_relevant(&notice.set_flag(Flag::Rescan)));
         }
     }
 

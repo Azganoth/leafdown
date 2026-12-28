@@ -260,7 +260,7 @@ flowchart TD
 ```
 ````
 
-**Try it:** **Insert > Code block**, then choose `mermaid` from its language badge. Click the diagram to edit its highlighted source; the preview updates after you pause. Rendering is local and loads no external resource.
+**Try it:** **Insert > Code block**, then choose `mermaid` from its language badge. Click the diagram to edit its highlighted source. The preview updates after you pause. If a diagram error shows a line and column, select **Go to line…** to jump to the problem in the code block. Rendering is local and loads no external resource.
 
 ## Callouts
 

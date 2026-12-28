@@ -6,7 +6,7 @@ import { $view } from "@milkdown/kit/utils";
 
 import { localizer, t } from "@/lib/i18n";
 
-import type { MermaidTheme } from "../services/mermaidMessages";
+import { MermaidSourceError, type MermaidTheme } from "../services/mermaidMessages";
 import { renderMermaid } from "../services/mermaidRenderer";
 import { onMermaidThemeChange, readMermaidTheme } from "../services/mermaidTheme";
 import { readCodeFenced } from "../utils/codeMarkdown";
@@ -17,6 +17,7 @@ import {
   expandAllCodeBlocks,
   expandCodeBlock,
   readCodeBlockCollapse,
+  revealCollapsedCodeRange,
   type CodeBlockCollapse,
 } from "./codeBlockCollapse";
 import {
@@ -109,6 +110,7 @@ class LeafdownCodeBlockNodeView implements NodeView {
   private readonly mermaidSource = document.createElement("span");
   private readonly mermaidStatus = document.createElement("span");
   private readonly mermaidError = document.createElement("span");
+  private readonly mermaidJump = document.createElement("button");
   private mermaidImageUrl: string | null = null;
   private mermaidRenderedSource: string | null = null;
   private mermaidRenderedKey: string | null = null;
@@ -119,11 +121,12 @@ class LeafdownCodeBlockNodeView implements NodeView {
   private mermaidThemeChange: (() => void) | null = null;
   private mermaidObserver: IntersectionObserver | null = null;
   private mermaidVisible = typeof IntersectionObserver === "undefined";
-  private mermaidFailure: string | null = null;
+  private mermaidFailure: Error | null = null;
   private mathError: string | null = null;
   private readonly localizationChange = localizer.onDidChange(() => {
     this.render();
     this.renderControls();
+    this.renderMermaid();
   });
 
   constructor(
@@ -181,6 +184,9 @@ class LeafdownCodeBlockNodeView implements NodeView {
     this.mermaidImage.setAttribute("aria-describedby", this.mermaidSource.id);
     this.mermaidError.className = "leafdown-code-mermaid-error";
     this.mermaidError.setAttribute("role", "alert");
+    this.mermaidJump.type = "button";
+    this.mermaidJump.className = "leafdown-code-mermaid-jump";
+    this.mermaidJump.addEventListener("click", this.handleMermaidJump);
     this.mermaidStatus.className = "leafdown-code-mermaid-status";
     this.mermaidStatus.setAttribute("role", "status");
     this.mermaidPanel.append(
@@ -188,6 +194,7 @@ class LeafdownCodeBlockNodeView implements NodeView {
       this.mermaidSource,
       this.mermaidStatus,
       this.mermaidError,
+      this.mermaidJump,
     );
     this.header.className = "leafdown-code-header";
     this.header.contentEditable = "false";
@@ -211,14 +218,14 @@ class LeafdownCodeBlockNodeView implements NodeView {
     }
 
     this.collapse = readCodeBlockCollapse(decorations);
-    const mathChanged =
+    const sourceChanged =
       node.textContent !== this.node.textContent ||
       node.attrs.language !== this.node.attrs.language ||
       readCodeFenced(node.attrs) !== readCodeFenced(this.node.attrs);
-    if (node.textContent !== this.node.textContent) this.mermaidFailure = null;
+    if (sourceChanged) this.mermaidFailure = null;
     this.node = node;
     this.render();
-    if (mathChanged) this.renderMath();
+    if (sourceChanged) this.renderMath();
     this.renderMermaid();
 
     return true;
@@ -270,6 +277,7 @@ class LeafdownCodeBlockNodeView implements NodeView {
     }
     this.mathPreview.removeEventListener("mousedown", this.handlePreviewMouseDown);
     this.mermaidPanel.removeEventListener("mousedown", this.handleMermaidPanelMouseDown);
+    this.mermaidJump.removeEventListener("click", this.handleMermaidJump);
     this.mermaidObserver?.disconnect();
     this.mermaidThemeChange?.();
     this.clearMermaidDelay();
@@ -377,8 +385,16 @@ class LeafdownCodeBlockNodeView implements NodeView {
     this.mermaidPanel.hidden = false;
     this.mermaidSource.textContent = source;
     this.mermaidImage.alt = t("editor.mermaid.diagramName");
-    this.mermaidError.textContent = unsupported ?? this.mermaidFailure ?? "";
+    this.mermaidError.textContent = unsupported ?? this.mermaidFailure?.message ?? "";
     this.mermaidError.hidden = !this.mermaidError.textContent;
+    const failure = this.mermaidFailure;
+    this.mermaidJump.hidden = !this.view.editable || !(failure instanceof MermaidSourceError);
+    if (failure instanceof MermaidSourceError) {
+      this.mermaidJump.textContent = t("editor.mermaid.goToError", {
+        line: failure.line,
+        column: failure.column,
+      });
+    }
     this.mermaidImage.hidden = !showImage;
     this.mermaidStatus.textContent = t("editor.mermaid.rendering");
     this.mermaidStatus.hidden = showImage || current || !!unsupported || !!this.mermaidFailure;
@@ -434,7 +450,7 @@ ${source}`;
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || this.node.textContent !== source) return;
-        this.mermaidFailure = String(error);
+        this.mermaidFailure = error instanceof Error ? error : new Error(String(error));
         this.renderMermaid();
       })
       .finally(() => {
@@ -456,6 +472,18 @@ ${source}`;
     this.mermaidDelayedKey = null;
   }
 
+  private readonly handleMermaidJump = () => {
+    const position = this.getPos();
+    const failure = this.mermaidFailure;
+    if (position === undefined || !this.view.editable || !(failure instanceof MermaidSourceError))
+      return;
+    const from = position + 1 + failure.offset;
+    const to = from + failure.length;
+    const tr = revealCollapsedCodeRange(this.view.state.tr, from, to);
+    this.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, from, to)).scrollIntoView());
+    this.view.focus();
+  };
+
   private readonly handleMermaidPanelMouseDown = (event: MouseEvent) => {
     if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey)
       return;
@@ -463,6 +491,7 @@ ${source}`;
     const position = this.getPos();
     if (position === undefined || !this.view.editable) return;
     event.preventDefault();
+    if (event.target === this.mermaidJump) return;
     if (!isEditingMermaidCodeBlock(this.view.state, position)) {
       this.view.dispatch(
         this.view.state.tr.setSelection(TextSelection.create(this.view.state.doc, position + 1)),

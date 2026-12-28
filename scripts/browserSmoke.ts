@@ -4,6 +4,36 @@ import { readFileSync } from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { preview } from "vite";
 
+const checkOfflineLicenses = async (page: Page) => {
+  const { version }: { version: string } = JSON.parse(readFileSync("package.json", "utf8"));
+  await page.setViewportSize({ width: 320, height: 480 });
+  const trigger = page.getByRole("button", { name: "Licenses" });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Licenses and source" });
+  if (process.env.GITHUB_REF === "refs/tags/v" + version) {
+    await dialog
+      .getByText(`https://github.com/Azganoth/leafdown/releases/tag/v${version}`)
+      .waitFor();
+    await dialog.getByText(`Leafdown-${version}-source.tar.gz`, { exact: false }).waitFor();
+  } else await dialog.getByText(/no release source link/u).waitFor();
+  assert.equal(await dialog.getByRole("tab", { name: "Cargo" }).count(), 0);
+  for (const [name, text] of [
+    ["Leafdown", "GNU GENERAL PUBLIC LICENSE"],
+    ["npm", "Leafdown npm dependency notices"],
+    ["BlockSuite", "blocksuite-patches/"],
+  ]) {
+    await dialog.getByRole("tab", { name }).click();
+    const panel = dialog.getByRole("tabpanel", { name }).filter({ hasText: text });
+    await panel.waitFor();
+    assert.ok(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth));
+  }
+  assert.ok(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth));
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await trigger.and(page.locator(":focus")).waitFor();
+};
+
 const exercise = async (page: Page, url: string) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -140,6 +170,19 @@ const exercise = async (page: Page, url: string) => {
   const diagram = editor.getByRole("img", { name: "Mermaid diagram" });
   await diagram.waitFor();
   await diagram.evaluate((image: HTMLImageElement) => image.decode());
+  await diagram.click();
+  await editor.evaluate((element) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "graph TD\n  A[Hello\n");
+    element.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+    );
+  });
+  const jump = editor.getByRole("button", { name: "Go to line 2, column 4" });
+  await jump.focus();
+  await page.keyboard.press("Enter");
+  assert.ok(await editor.evaluate((element) => document.activeElement === element));
+  assert.equal(await page.evaluate(() => window.getSelection()?.toString()), "[");
   assert.deepEqual(errors, []);
 };
 
@@ -195,6 +238,7 @@ try {
     const cached = await page.goto(url);
     assert.ok(cached?.fromServiceWorker());
     await page.getByRole("heading", { name: "Welcome to Leafdown" }).waitFor();
+    await checkOfflineLicenses(page);
     const keys = await page.evaluate(() => caches.keys());
     assert.ok(keys.includes("separate-cache"));
     assert.deepEqual(

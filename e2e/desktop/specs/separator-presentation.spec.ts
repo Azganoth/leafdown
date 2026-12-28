@@ -65,25 +65,25 @@ describe("desktop separator presentation", () => {
       .up({ button: 0 })
       .perform();
     await expect(separator).toHaveElementClass("ProseMirror-selectednode");
-    const directSelection = (await separator.execute((node) => {
+    const directSelection = await separator.execute((node) => {
       const style = getComputedStyle(node);
       return {
         backgroundImage: style.backgroundImage,
         boxShadow: style.boxShadow,
         outlineStyle: style.outlineStyle,
       };
-    })) as { backgroundImage: string; boxShadow: string; outlineStyle: string };
+    });
     expect(directSelection.backgroundImage).not.toBe("none");
     expect(directSelection.outlineStyle).toBe("none");
 
     const handle = $(`[data-leafdown-block-handle][data-leafdown-block-pos="${geometry.pos}"]`);
-    const handlePoint = (await handle.execute((node) => {
+    const handlePoint = await handle.execute((node) => {
       const rect = node.getBoundingClientRect();
       return {
         x: Math.round(rect.left + rect.width / 2),
         y: Math.round(rect.top + rect.height / 2),
       };
-    })) as { x: number; y: number };
+    });
     await browser
       .action("pointer")
       .move({ duration: 0, origin: "viewport", ...handlePoint })

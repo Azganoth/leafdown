@@ -6,6 +6,7 @@ import { Key } from "webdriverio";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
+  titledDialog,
   closeAllDocuments,
   confirmExternalReload,
   countDocumentTabs,
@@ -15,6 +16,7 @@ import {
   getSaveMenuItem,
   openMenu,
   openRecentPath,
+  replaceEditorText,
   selectFileMenuItem,
 } from "../support/ui.js";
 
@@ -335,10 +337,7 @@ describe("desktop document lifecycle", () => {
     await expect(cleanSaveItem).toHaveAttribute("data-disabled");
     await browser.keys("Escape");
 
-    await editor.click();
-    await browser.keys([Key.Ctrl, "a"]);
-    await browser.keys(Key.NULL);
-    await editor.addValue(document.savedMarker);
+    await replaceEditorText(document.savedMarker);
 
     const original = await readFile(document.path, "utf8");
     const copy = path.join(path.dirname(document.path), "snapshot.md");
@@ -361,7 +360,7 @@ describe("desktop document lifecycle", () => {
     await expect(dirtySaveItem).not.toHaveAttribute("data-disabled");
     await browser.keys("Escape");
 
-    await editor.click();
+    await editor.execute((node) => node.focus());
     await browser.keys([Key.Ctrl, "s", Key.NULL]);
 
     await browser.waitUntil(
@@ -382,38 +381,35 @@ describe("desktop document lifecycle", () => {
     const reopenedEditor = $('[data-testid=active-document-host] [contenteditable="true"]');
     await expect(reopenedEditor).toHaveText(expect.stringContaining(document.savedMarker));
 
-    await reopenedEditor.click();
+    await reopenedEditor.execute((node) => node.focus());
     await browser.keys([Key.Ctrl, Key.End, Key.NULL]);
     await reopenedEditor.addValue(" Unsent edit");
     await expect(reopenedEditor).toHaveText(expect.stringContaining("Unsent edit"));
     const unsavedSaveItem = await getSaveMenuItem();
     await expect(unsavedSaveItem).not.toHaveAttribute("data-disabled");
     await browser.keys("Escape");
-    await reopenedEditor.click();
+    await reopenedEditor.execute((node) => node.focus());
     await browser.keys([Key.Ctrl, "w", Key.NULL]);
 
     const prompt = $('[data-slot="dialog-content"][data-open]');
     await expect(prompt).toBeDisplayed();
     await expect(prompt).toHaveAttribute("aria-labelledby");
-    await expect($("aria/Unsaved changes")).toBeDisplayed();
+    await expect(titledDialog("Unsaved changes")).toBeDisplayed();
     await expect($("aria/Keep editing")).toBeDisplayed();
     await expect($("aria/Discard changes")).toBeDisplayed();
-    await $("#leafdown-titlebar [data-tauri-drag-region]").click();
-    await expect(prompt).toBeDisplayed();
-    expect(
-      await browser.execute(() =>
-        Boolean(globalThis.document.activeElement?.closest('[role="dialog"]')),
-      ),
-    ).toBe(true);
-    await $("aria/Maximize window").click();
-    await expect(prompt).toBeDisplayed();
-    await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          Boolean(globalThis.document.activeElement?.closest('[role="dialog"]')),
-        ),
-      { timeoutMsg: "Focus did not return to the dialog after using a window control." },
-    );
+    for (const selector of [
+      "#leafdown-titlebar [data-tauri-drag-region]",
+      "aria/Maximize window",
+    ]) {
+      await $(selector).click();
+      await expect(prompt).toBeDisplayed();
+      await browser.waitUntil(
+        () => prompt.execute((node) => node.contains(globalThis.document.activeElement)),
+        {
+          timeoutMsg: `Focus did not return to the unsaved changes dialog after clicking ${selector}.`,
+        },
+      );
+    }
 
     await browser.keys(Key.Tab);
     expect(
@@ -453,7 +449,7 @@ describe("desktop document lifecycle", () => {
     await expect(editor).toHaveText(expect.stringContaining("Last paragraph."));
     expect(await editorBlocks()).toEqual(blocks);
 
-    await editor.click();
+    await editor.execute((node) => node.focus());
     // One character, so one Undo step takes the whole edit back.
     await editor.addValue("X");
     await expect(editor).toHaveText(expect.stringContaining("X"));

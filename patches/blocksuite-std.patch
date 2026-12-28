@@ -1,0 +1,115 @@
+diff --git a/src/utils/layer.ts b/src/utils/layer.ts
+--- a/src/utils/layer.ts
++++ b/src/utils/layer.ts
+@@ -51,15 +51,18 @@
+ }
+
+ export function insertToOrderedArray(array: GfxModel[], element: GfxModel) {
+-  let idx = 0;
+-  while (
+-    idx < array.length &&
+-    [SortOrder.BEFORE, SortOrder.SAME].includes(compare(array[idx], element))
+-  ) {
+-    ++idx;
++  if (!array.length || compare(array[array.length - 1], element) !== SortOrder.AFTER) {
++    array.push(element);
++    return;
+   }
+-
+-  array.splice(idx, 0, element);
++  let low = 0;
++  let high = array.length - 1;
++  while (low < high) {
++    const middle = (low + high) >>> 1;
++    if (compare(array[middle], element) === SortOrder.AFTER) high = middle;
++    else low = middle + 1;
++  }
++  array.splice(low, 0, element);
+ }
+
+ export function removeFromOrderedArray(array: GfxModel[], element: GfxModel) {
+diff --git a/src/gfx/model/surface/decorators/derive.ts b/src/gfx/model/surface/decorators/derive.ts
+--- a/src/gfx/model/surface/decorators/derive.ts
++++ b/src/gfx/model/surface/decorators/derive.ts
+@@ -91,7 +91,8 @@
+         const derived = getDerivedMeta(proto, prop);
+
+         if (Array.isArray(derived)) {
+-          derived.push(fn as (typeof derived)[0]);
++          const callback = fn as (typeof derived)[0];
++          if (!derived.includes(callback)) derived.push(callback);
+         } else {
+           setObjectPropMeta(deriveSymbol, proto, prop as string, [fn]);
+         }
+diff --git a/src/inline/services/text.ts b/src/inline/services/text.ts
+--- a/src/inline/services/text.ts
++++ b/src/inline/services/text.ts
+@@ -125,11 +125,13 @@
+     });
+   };
+
+-  readonly transact = this.editor.transact;
++  readonly transact: InlineEditor<TextAttributes>['transact'];
+
+   get yText() {
+     return this.editor.yText;
+   }
+
+-  constructor(readonly editor: InlineEditor<TextAttributes>) {}
++  constructor(readonly editor: InlineEditor<TextAttributes>) {
++    this.transact = editor.transact;
++  }
+ }
+diff --git a/src/view/element/shadowless-element.ts b/src/view/element/shadowless-element.ts
+--- a/src/view/element/shadowless-element.ts
++++ b/src/view/element/shadowless-element.ts
+@@ -77,7 +77,7 @@
+     this.setConnectedCount(styleInjectedCount + 1);
+   }
+
+-  override createRenderRoot() {
++  override createRenderRoot(): HTMLElement | DocumentFragment {
+     return this;
+   }
+
+diff --git a/src/gfx/layer.ts b/src/gfx/layer.ts
+--- a/src/gfx/layer.ts
++++ b/src/gfx/layer.ts
+@@ -726,12 +726,17 @@
+     }
+
+     const currentIdx = elements.indexOf(element);
++    const first = Reflect.get(this._doc, 'leafdownCrops')
++      ? elements.findLastIndex(
++          model => 'flavour' in model && model.flavour === 'affine:frame'
++        ) + 1
++      : 0;
++    if (currentIdx < first) return element.index;
+
+     switch (direction) {
+       case 'forward':
+       case 'front':
+-        if (currentIdx === -1 || currentIdx === elements.length - 1)
+-          return element.index;
++        if (currentIdx === elements.length - 1) return element.index;
+
+         {
+           const next =
+@@ -752,13 +757,12 @@
+         }
+       case 'backward':
+       case 'back':
+-        if (currentIdx === -1 || currentIdx === 0) return element.index;
++        if (currentIdx === first) return element.index;
+
+         {
+-          const pre =
+-            direction === 'backward' ? elements[currentIdx - 1] : elements[0];
+-          const pre2 =
+-            direction === 'backward' ? elements[currentIdx - 2] : null;
++          const before = direction === 'backward' ? currentIdx - 1 : first;
++          const pre = elements[before];
++          const pre2 = elements[before - 1];
+
+           return generateKeyBetween(
+             !pre2 || pre2?.index >= pre.index ? null : pre2.index,

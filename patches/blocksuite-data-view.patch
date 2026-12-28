@@ -1,0 +1,33 @@
+diff --git a/src/core/group-by/trait.ts b/src/core/group-by/trait.ts
+--- a/src/core/group-by/trait.ts
++++ b/src/core/group-by/trait.ts
+@@ -145,7 +145,7 @@
+         .map(key => groupMap[key])
+         .filter((v): v is Group => v != null);
+     }),
+-    this.view.isLocked$
++    computed(() => this.view.isLocked$.value)
+   );
+
+   updateData = (data: NonNullable<unknown>) => {
+diff --git a/src/view-presets/table/pc-virtual/virtual/virtual-scroll.ts b/src/view-presets/table/pc-virtual/virtual/virtual-scroll.ts
+--- a/src/view-presets/table/pc-virtual/virtual/virtual-scroll.ts
++++ b/src/view-presets/table/pc-virtual/virtual/virtual-scroll.ts
+@@ -373,7 +373,7 @@
+     }
+     return prevGroup.bottom$.value;
+   });
+-  topNode = new GroupNode(this, this.top$, this.topElement, node => {
++  topNode = new GroupNode(this, this.top$, (group, wrapper) => this.topElement(group, wrapper), node => {
+     const height = node.height$.value;
+     if (height == null) {
+       return false;
+@@ -401,7 +401,7 @@
+   bottomNode = new GroupNode(
+     this,
+     this.lastRowBottom$,
+-    this.bottomElement,
++    (group, wrapper) => this.bottomElement(group, wrapper),
+     node => {
+       const height = node.height$.value;
+       if (height == null) {

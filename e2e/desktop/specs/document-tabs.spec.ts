@@ -43,8 +43,14 @@ const waitForProcessExit = async (processId: number) => {
 const appendToActiveEditor = async (text: string) => {
   const editor = $(ACTIVE_EDITOR);
 
-  await editor.click();
-  await editor.addValue(text);
+  await editor.execute((node) => {
+    node.focus();
+    const paragraph = node.querySelector("p");
+    if (!paragraph) throw new Error("The tab fixture has no editable paragraph.");
+    window.getSelection()!.collapse(paragraph, paragraph.childNodes.length);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await browser.keys(text);
   await expect(editor).toHaveText(expect.stringContaining(text));
 };
 

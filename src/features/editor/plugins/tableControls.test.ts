@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { CellSelection, selectedRect } from "@milkdown/kit/prose/tables";
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 
 import { dispatchMouseEvent, stubElementsFromPoint } from "@/test/utils/events";
 import { setupMilkdownEditorMount, type MountedMilkdownEditor } from "@/test/utils/milkdown";
@@ -225,8 +225,8 @@ describe("table controls", () => {
     dispatchMouseEvent(rowGrip, "mousedown", { button: 0, buttons: 1 });
 
     let selection = mounted.view.state.selection;
-    expect(selection).toBeInstanceOf(CellSelection);
-    expect((selection as CellSelection).isRowSelection()).toBe(true);
+    assert.instanceOf(selection, CellSelection);
+    expect(selection.isRowSelection()).toBe(true);
     expect(selectedRect(mounted.view.state)).toMatchObject({ top: 2, bottom: 3 });
     expect(document.activeElement).toBe(mounted.view.dom);
     expect(onContextPopupRequested).not.toHaveBeenCalled();
@@ -248,7 +248,8 @@ describe("table controls", () => {
     dispatchMouseEvent(columnGrip, "mouseup", { button: 0 });
 
     selection = mounted.view.state.selection;
-    expect((selection as CellSelection).isColSelection()).toBe(true);
+    assert.instanceOf(selection, CellSelection);
+    expect(selection.isColSelection()).toBe(true);
     expect(selectedRect(mounted.view.state)).toMatchObject({ left: 0, right: 1, top: 0 });
     await waitFor(() => {
       expect(columnGrip).toHaveAttribute("data-selected");

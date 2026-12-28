@@ -71,7 +71,10 @@ export const connectProvider = (
   };
 
   let paired = new Set<string>();
-  const open = async (path: string, token = CancellationToken.None): Promise<ConnectedDocument> => {
+  const open = async (
+    path: string,
+    token: CancellationToken = CancellationToken.None,
+  ): Promise<ConnectedDocument> => {
     const response = await raceWithCancellation(token, () =>
       call({ kind: "documents", path, method: "GET" }),
     );
@@ -111,7 +114,9 @@ export const connectProvider = (
 
   let entries = new Map<string, boolean>();
   let directories = new Map<string, string>();
-  const scan = async (token = CancellationToken.None): Promise<ScanMarkdownFolderResult> => {
+  const scan = async (
+    token: CancellationToken = CancellationToken.None,
+  ): Promise<ScanMarkdownFolderResult> => {
     const seen = new Map<string, boolean>();
     const revisions = new Map<string, string>();
     const companions = new Set<string>();

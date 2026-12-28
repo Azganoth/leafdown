@@ -53,7 +53,7 @@ const selectTool = async (tool: "connector" | "shape" | "brush" | "highlighter")
         "containerWidth" in node && Math.abs(Number(node.containerWidth) - node.clientWidth) < 1,
     ),
   );
-  const selector = `edgeless-${tool === "highlighter" ? "brush" : tool}-tool-button`;
+  const selector = `edgeless-${tool === "highlighter" || tool === "brush" ? "pen" : tool}-tool-button`;
   await browser.waitUntil(
     async () => {
       if (await toolbar.shadow$$(selector).length) return true;
@@ -72,8 +72,8 @@ const selectTool = async (tool: "connector" | "shape" | "brush" | "highlighter")
   const control = {
     connector: ".edgeless-connector-button",
     shape: "edgeless-toolbar-shape-draggable",
-    brush: ".edgeless-brush-button",
-    highlighter: ".edgeless-brush-button",
+    brush: ".edgeless-pen-button",
+    highlighter: ".edgeless-pen-button",
   }[tool];
   await button.shadow$(control).click();
   await expect($(".drawing-surface edgeless-editor")).toHaveAttribute(
@@ -81,7 +81,7 @@ const selectTool = async (tool: "connector" | "shape" | "brush" | "highlighter")
     tool === "highlighter" ? "brush" : tool,
   );
   if (tool === "highlighter") {
-    const menu = button.shadow$("edgeless-brush-menu");
+    const menu = button.shadow$("edgeless-pen-menu");
     const highlighter = menu.shadow$("button[aria-label=Highlighter]");
     const pen = menu.shadow$("button[aria-label=Pen]");
     await highlighter.waitForDisplayed();
@@ -121,6 +121,9 @@ const draw = async (tool: "shape" | "brush" | "highlighter") => {
   if (tool === "shape") {
     const cx = left + 52;
     const cy = top + 43;
+    await expect($(".drawing-surface edgeless-editor")).toHaveAttribute("data-tool", "default");
+    // BlockSuite dispatches double-clicks to the last hovered canvas element.
+    await pointOnSurface(["pointermove", cx, cy, 0]);
     await pointOnSurface(
       ["pointerdown", cx, cy, 1],
       ["pointerup", cx, cy, 0],
@@ -152,7 +155,7 @@ describe("linked drawing frames", () => {
   it("inserts a preview, edits the shared surface and saves its companion", async () => {
     const { drawing } = await getDesktopE2ERunContext();
     await openRecentPath(drawing.path);
-    await $("[data-testid=active-document-host] .ProseMirror p").click();
+    await $("[data-testid=active-document-host] .ProseMirror > p:first-of-type").click();
     await $('button[aria-label="Drawing surface"]').click();
     const surface = $(".drawing-surface .affine-edgeless-viewport");
     await surface.waitForDisplayed();
@@ -218,7 +221,7 @@ describe("linked drawing frames", () => {
     }
     await done.click();
     await expect($(".drawing-frame")).not.toExist();
-    await $("[data-testid=active-document-host] .ProseMirror p").click();
+    await $("[data-testid=active-document-host] .ProseMirror > p:first-of-type").click();
     await openMenu("Insert");
     await (await findMenuItem((text) => text === "Drawing frame...")).click();
     await $("button=New frame").click();

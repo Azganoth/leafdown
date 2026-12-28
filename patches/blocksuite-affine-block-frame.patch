@@ -1,0 +1,123 @@
+diff --git a/src/frame-manager.ts b/src/frame-manager.ts
+--- a/src/frame-manager.ts
++++ b/src/frame-manager.ts
+@@ -211,7 +211,7 @@
+     const props = this.gfx.std
+       .get(EditPropsStore)
+       .applyLastProps('affine:frame', {
+-        title: new Text(new Y.Text(`Frame ${this.frames.length + 1}`)),
++        title: new Text(new Y.Text(Reflect.get(this.gfx.doc, 'leafdownToolNames').frameName(this.frames.length + 1))),
+         xywh: bound.serialize(),
+         index: this.gfx.layer.generateIndex(true),
+         presentationIndex: this.generatePresentationIndex(),
+@@ -307,7 +307,7 @@
+    * Reset parent of elements to the frame
+    */
+   addElementsToFrame(frame: FrameBlockModel, elements: GfxModel[]) {
+-    if (frame.isLocked()) return;
++    if (Reflect.get(this.gfx.doc, 'leafdownCrops') || frame.isLocked()) return;
+
+     if (frame.props.childElementIds === undefined) {
+       this._addChildrenToLegacyFrame(frame);
+diff --git a/src/frame-tool.ts b/src/frame-tool.ts
+--- a/src/frame-tool.ts
++++ b/src/frame-tool.ts
+@@ -73,7 +73,7 @@
+       const props = this.std
+         .get(EditPropsStore)
+         .applyLastProps('affine:frame', {
+-          title: new Text(new Y.Text(`Frame ${frames.length + 1}`)),
++          title: new Text(new Y.Text(Reflect.get(this.doc, 'leafdownToolNames').frameName(frames.length + 1))),
+           xywh: Bound.fromPoints([this._startPoint, currentPoint]).serialize(),
+           index: this.gfx.layer.generateIndex(true),
+           presentationIndex: this.frameManager.generatePresentationIndex(),
+diff --git a/src/frame-block.ts b/src/frame-block.ts
+--- a/src/frame-block.ts
++++ b/src/frame-block.ts
+@@ -25,6 +25,11 @@
+ } from './frame-manager';
+
+ export class FrameBlockComponent extends GfxBlockComponent<FrameBlockModel> {
++  override createRenderRoot() {
++    if (!this.closest('edgeless-editor')) return super.createRenderRoot();
++    return this.shadowRoot ?? this.attachShadow({ mode: 'open' });
++  }
++
+   override connectedCallback() {
+     super.connectedCallback();
+
+@@ -100,6 +105,7 @@
+         style=${styleMap({
+           zIndex: `${frameIndex}`,
+           backgroundColor,
++          boxSizing: 'border-box',
+           height: '100%',
+           width: '100%',
+           borderRadius: '2px',
+diff --git a/src/edgeless-toolbar/frame-dense-menu.ts b/src/edgeless-toolbar/frame-dense-menu.ts
+--- a/src/edgeless-toolbar/frame-dense-menu.ts
++++ b/src/edgeless-toolbar/frame-dense-menu.ts
+@@ -7,21 +7,26 @@
+ import { FrameTool } from '../frame-tool';
+ import { FrameConfig } from './config.js';
+
+-export const buildFrameDenseMenu: DenseMenuBuilder = (edgeless, gfx) =>
+-  menu.subMenu({
+-    name: 'Frame',
++export const buildFrameDenseMenu: DenseMenuBuilder = (edgeless, gfx) => {
++  const labels = Reflect.get(gfx.doc, 'leafdownToolNames') as {
++    frame: string;
++    custom: string;
++    slide: (ratio: string) => string;
++  };
++  return menu.subMenu({
++    name: labels.frame,
+     prefix: FrameIcon({ width: '20px', height: '20px' }),
+     select: () => gfx.tool.setTool(FrameTool),
+     isSelected: gfx.tool.currentToolName$.peek() === 'frame',
+     options: {
+       items: [
+         menu.action({
+-          name: 'Custom',
++          name: labels.custom,
+           select: () => gfx.tool.setTool(FrameTool),
+         }),
+         ...FrameConfig.map(config =>
+           menu.action({
+-            name: `Slide ${config.name}`,
++            name: labels.slide(config.name),
+             select: () => {
+               const frame = edgeless.std.get(EdgelessFrameManagerIdentifier);
+               gfx.tool.setTool(DefaultTool);
+@@ -32,3 +37,4 @@
+       ],
+     },
+   });
++};
+diff --git a/src/edgeless-toolbar/frame-menu.ts b/src/edgeless-toolbar/frame-menu.ts
+--- a/src/edgeless-toolbar/frame-menu.ts
++++ b/src/edgeless-toolbar/frame-menu.ts
+@@ -74,10 +74,14 @@
+
+   override render() {
+     const { gfx, frameManager } = this;
++    const labels = Reflect.get(gfx.doc, 'leafdownToolNames') as {
++      custom: string;
++      slide: (ratio: string) => string;
++    };
+     return html`
+       <edgeless-slide-menu .showNext=${false}>
+         <div class="menu-content">
+-          <div class="frame-add-button custom">Custom</div>
++          <div class="frame-add-button custom">${labels.custom}</div>
+           <div class="divider"></div>
+           ${repeat(
+             FrameConfig,
+@@ -89,6 +93,7 @@
+                   frameManager.createFrameOnViewportCenter(item.wh);
+                 }}
+                 class="frame-add-button ${index}"
++                aria-label=${labels.slide(item.name)}
+                 data-name="${item.name}"
+                 data-w="${item.wh[0]}"
+                 data-h="${item.wh[1]}"

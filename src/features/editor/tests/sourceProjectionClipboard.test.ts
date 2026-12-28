@@ -364,7 +364,7 @@ describe("source projection clipboard slices", () => {
     );
 
     const handled = mounted.view.someProp("handlePaste", (handler) =>
-      handler(mounted.view, event, slice),
+      handler(mounted.view, event, slice, false),
     );
 
     expect(handled).toBe(true);
@@ -437,7 +437,7 @@ describe("source projection clipboard slices", () => {
     );
 
     expect(
-      mounted.view.someProp("handlePaste", (handler) => handler(mounted.view, event, slice)),
+      mounted.view.someProp("handlePaste", (handler) => handler(mounted.view, event, slice, false)),
     ).toBe(true);
     expect(getEditorTextContent(mounted)).toBe(`[wor${image}d](./doc.md) `);
     expect(mounted.getMarkdown()).toBe(`[wor${image}d](./doc.md) ${image}\n`);
@@ -459,7 +459,7 @@ describe("source projection clipboard slices", () => {
     );
 
     expect(
-      mounted.view.someProp("handlePaste", (handler) => handler(mounted.view, event, slice)),
+      mounted.view.someProp("handlePaste", (handler) => handler(mounted.view, event, slice, false)),
     ).toBe(true);
     expect(getEditorTextContent(mounted)).toBe("[wor[^note]d](./doc.md) TextnoteDetail");
 
@@ -486,7 +486,7 @@ describe("source projection clipboard slices", () => {
     const before = getEditorTextContent(mounted);
 
     expect(
-      mounted.view.someProp("handlePaste", (handler) => handler(mounted.view, event, slice)),
+      mounted.view.someProp("handlePaste", (handler) => handler(mounted.view, event, slice, false)),
     ).toBe(true);
     expect(getEditorTextContent(mounted)).toBe(before);
   });

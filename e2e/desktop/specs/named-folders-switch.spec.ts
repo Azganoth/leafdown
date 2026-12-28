@@ -91,7 +91,9 @@ describe("desktop named folder switching", () => {
 
     const before = await browser.getWindowHandles();
     await openNamedFolders();
-    const fileShortcut = $(NAMED_FOLDERS_DIALOG).$("aria/" + path.basename(callouts.path));
+    const fileShortcut = $(NAMED_FOLDERS_DIALOG).$(
+      `[data-folder-choice][aria-label="${path.basename(callouts.path)}"]`,
+    );
     await expect(fileShortcut).toHaveText(expect.stringContaining(callouts.path));
     await dispatchContextMenu(await fileShortcut.getElement());
     const menu = $('[data-slot="context-menu-content"][data-open]');

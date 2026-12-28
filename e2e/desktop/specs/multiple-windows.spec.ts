@@ -20,7 +20,7 @@ const OPEN_DIALOG = '[data-slot="dialog-content"][data-open]';
 
 const hostingAddress = () =>
   browser.tauri.execute(async ({ core }) => {
-    const status = (await core.invoke("hosting_status")) as { url: string } | null;
+    const status = await core.invoke<{ url: string } | null>("hosting_status");
     return status?.url ?? null;
   });
 
@@ -94,7 +94,7 @@ describe("desktop multiple windows", () => {
     await writeFile(dialogResponsePath, JSON.stringify(folder.path));
     await preferences.$("button=Choose folder").scrollIntoView();
     await preferences.$("button=Choose folder").click();
-    const allowWrite = $("aria/Allow creating and editing");
+    const allowWrite = $("label=Allow creating and editing");
     await allowWrite.scrollIntoView();
     await allowWrite.click();
     await preferences.$("button=Start hosting").scrollIntoView();
@@ -102,7 +102,9 @@ describe("desktop multiple windows", () => {
     await expect(preferences.$("button=Stop hosting")).toExist();
     const address = await hostingAddress();
     expect(address).toMatch(/^https:\/\/127\.0\.0\.1:\d+\//u);
-    const client = preferences.$('section[aria-label="Connected folder access"] input');
+    const client = preferences.$(
+      'section[aria-label="Connected folder access"] input[maxlength="128"]',
+    );
     await expect(client).toExist();
     await client.scrollIntoView();
     await client.setValue("Reading browser");
@@ -120,7 +122,7 @@ describe("desktop multiple windows", () => {
     const connected = (await browser.getWindowHandles()).find((handle) => handle !== mainWindow)!;
     await browser.switchToWindow(connected);
     const labels = await browser.tauri.execute(
-      async ({ core }) => (await core.invoke("plugin:window|get_all_windows")) as string[],
+      async ({ core }) => await core.invoke<string[]>("plugin:window|get_all_windows"),
     );
     const windowLabel = labels.find((label) => label.startsWith("connected-"));
     if (!windowLabel) throw new Error("Missing connected window");
@@ -131,12 +133,12 @@ describe("desktop multiple windows", () => {
       await $('input[name="certificate"]').waitForDisplayed();
       await browser.tauri.execute(
         async ({ core }, writable: boolean) => {
-          const summary = (await core.invoke("hosting_access")) as {
+          const summary = await core.invoke<{
             host: string;
             roots: { id: string }[];
             certificate: string;
-          };
-          const grant = (await core.invoke("grant_hosting_access", {
+          }>("hosting_access");
+          const grant = await core.invoke<{ credential: string }>("grant_hosting_access", {
             request: {
               host: summary.host,
               root: summary.roots[0].id,
@@ -144,7 +146,7 @@ describe("desktop multiple windows", () => {
               client: "desktop",
               permissions: { read: true, write: writable, moveEntries: false, delete: false },
             },
-          })) as { credential: string };
+          });
           document.querySelector<HTMLInputElement>("input[name=certificate]")!.value =
             summary.certificate;
           document.querySelector<HTMLInputElement>("input[name=token]")!.value = grant.credential;

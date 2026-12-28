@@ -3,6 +3,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
+use super::contract::MERMAID_RENDERER;
+
 include!(concat!(env!("OUT_DIR"), "/browser.rs"));
 
 pub(super) async fn asset(method: Method, uri: Uri) -> Result<Response, StatusCode> {
@@ -26,6 +28,7 @@ pub(super) async fn asset(method: Method, uri: Uri) -> Result<Response, StatusCo
         .into_response());
     }
     let mime = match path.rsplit_once('.').map(|(_, ext)| ext) {
+        Some("html") if path == MERMAID_RENDERER => "text/html; charset=utf-8",
         Some("js" | "mjs") => "text/javascript",
         Some("webmanifest") => "application/manifest+json",
         Some("css") => "text/css",
@@ -34,6 +37,19 @@ pub(super) async fn asset(method: Method, uri: Uri) -> Result<Response, StatusCo
         Some("png") => "image/png",
         Some("webp") => "image/webp",
         Some("wasm") => "application/wasm",
+        Some("txt")
+            if matches!(
+                path,
+                "/assets/blocksuite-notices.txt"
+                    | "/assets/leafdown-license.txt"
+                    | "/assets/npm-notices.txt"
+            ) =>
+        {
+            "text/plain; charset=utf-8"
+        }
+        Some("patch") if path.starts_with("/assets/blocksuite-patches/") => {
+            "text/plain; charset=utf-8"
+        }
         _ => return Err(StatusCode::NOT_FOUND),
     };
     Ok(([(header::CONTENT_TYPE, mime)], data).into_response())

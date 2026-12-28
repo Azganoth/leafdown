@@ -204,18 +204,16 @@ const readFlanking = (before: string | undefined, after: string | undefined): Fl
   };
 };
 
-// micromark reads a run as able to play a part wherever the character on that side is another
-// attention marker, past what flanking alone gives it, and the GFM extension puts the tilde in
-// that set. A tilde run is tokenized by strikethrough instead, which reads its flanking without
-// the widening, so it is answered by flanking alone.
-const facesMarker = (character: string, neighbour: string | undefined) =>
-  character !== "~" && neighbour !== undefined && ATTENTION_CHARACTERS.includes(neighbour);
+// micromark widens flanking only for markers registered by other constructs. GFM registers
+// the tilde, but its own strikethrough tokenizer reads flanking without the widening.
+const facesStrikethrough = (character: string, neighbour: string | undefined) =>
+  character !== "~" && neighbour === "~";
 
 const opensSide = (character: string, flanking: Flanking) =>
-  flanking.left || facesMarker(character, flanking.after);
+  flanking.left || facesStrikethrough(character, flanking.after);
 
 const closesSide = (character: string, flanking: Flanking) =>
-  flanking.right || facesMarker(character, flanking.before);
+  flanking.right || facesStrikethrough(character, flanking.before);
 
 const canOpenRun = (character: string, flanking: Flanking) =>
   opensSide(character, flanking) &&
@@ -1384,6 +1382,33 @@ const readLineBrackets = (
 };
 
 type StringifyState = Parameters<NonNullable<RemarkStringifyHandlers["root"]>>[2];
+
+type AttentionNode = Extract<
+  Parameters<StringifyState["containerPhrasing"]>[0],
+  { type: "emphasis" | "strong" }
+> & { marker?: string };
+
+// Escape decisions above use the delimiters each adjacent mark actually writes. Letting remark
+// swap a marker to avoid a clash would invalidate those decisions and lose the authored spelling.
+export const serializeMarkdownAttention: NonNullable<RemarkStringifyHandlers["emphasis"]> = (
+  node: AttentionNode,
+  _parent,
+  state,
+  info,
+) => {
+  const marker = node.marker ?? state.options[node.type] ?? "*";
+  const delimiter = marker.repeat(ATTENTION_MARK_DELIMITERS[node.type]);
+  const exit = state.enter(node.type);
+  const tracker = state.createTracker(info);
+  tracker.move(delimiter);
+  const content = state.containerPhrasing(node, {
+    ...tracker.current(),
+    before: delimiter,
+    after: marker,
+  });
+  exit();
+  return delimiter + content + delimiter;
+};
 
 // Milkdown builds the root from a ProseMirror document, whose direct children are always blocks,
 // so the phrasing branch the default handler chooses between is unreachable here.

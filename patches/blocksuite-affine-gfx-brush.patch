@@ -1,0 +1,168 @@
+diff --git a/src/eraser-tool.ts b/src/eraser-tool.ts
+--- a/src/eraser-tool.ts
++++ b/src/eraser-tool.ts
+@@ -3,6 +3,7 @@
+   Overlay,
+   type SurfaceBlockComponent,
+ } from '@blocksuite/affine-block-surface';
++import { FrameBlockModel } from '@blocksuite/affine-model';
+ import { isTopLevelBlock } from '@blocksuite/affine-shared/utils';
+ import {
+   Bound,
+@@ -102,6 +103,24 @@
+     this._reset();
+   }
+
++  private _pick(point: IVec) {
++    return this.gfx
++      .getElementByPoint(point[0], point[1], { all: true, hitThreshold: 6 })
++      .findLast(element => !(element instanceof FrameBlockModel) && !element.isLocked());
++  }
++
++  override click(e: PointerEventState): void {
++    const element = this._pick(this.gfx.viewport.toModelCoord(e.x, e.y));
++    if (!element) return;
++    this.doc.captureSync();
++    this.std.get(EdgelessCRUDIdentifier).deleteElements([element]);
++    this.doc.captureSync();
++  }
++
++  override deactivate(): void {
++    this.activate();
++  }
++
+   override dragEnd(_: PointerEventState): void {
+     this.gfx.std
+       .get(EdgelessCRUDIdentifier)
+@@ -112,12 +131,14 @@
+
+   override dragMove(e: PointerEventState): void {
+     const currentPoint = this.gfx.viewport.toModelCoord(e.point.x, e.point.y);
++    const hit = this._pick(currentPoint);
+     this._erasable.forEach(erasable => {
+-      if (erasable.isLocked()) return;
++      if (erasable instanceof FrameBlockModel || erasable.isLocked()) return;
+       if (this._eraseTargets.has(erasable)) return;
+       if (isTopLevelBlock(erasable)) {
+         const bound = Bound.deserialize(erasable.xywh);
+         if (
++          hit === erasable ||
+           linePolygonIntersects(this._prevPoint, currentPoint, bound.points)
+         ) {
+           this._eraseTargets.add(erasable);
+@@ -126,6 +147,7 @@
+         }
+       } else {
+         if (
++          hit === erasable ||
+           erasable.getLineIntersections(
+             this._prevPoint as IVec,
+             currentPoint as IVec
+diff --git a/src/brush-tool.ts b/src/brush-tool.ts
+--- a/src/brush-tool.ts
++++ b/src/brush-tool.ts
+@@ -3,13 +3,23 @@
+   EdgelessCRUDIdentifier,
+ } from '@blocksuite/affine-block-surface';
+ import type { BrushElementModel } from '@blocksuite/affine-model';
+-import { TelemetryProvider } from '@blocksuite/affine-shared/services';
++import { EditPropsStore, TelemetryProvider } from '@blocksuite/affine-shared/services';
+ import type { IVec } from '@blocksuite/global/gfx';
+-import type { PointerEventState } from '@blocksuite/std';
++import type { BlockStdScope, PointerEventState } from '@blocksuite/std';
+ import { BaseTool } from '@blocksuite/std/gfx';
+
+ export class BrushTool extends BaseTool {
+   static BRUSH_POP_GAP = 20;
++
++  static selectLeafdownPen(std: BlockStdScope, marker: boolean) {
++    if (Reflect.get(std.store, 'leafdownMarker') === marker) return;
++    std.host.dispatchEvent(
++      new CustomEvent('leafdown-marker', { bubbles: true, detail: marker })
++    );
++    std.get(EditPropsStore).recordLastProps('brush', {
++      lineWidth: marker ? 12 : 4,
++    });
++  }
+
+   static override toolName: string = 'brush';
+
+diff --git a/src/toolbar/components/pen/pen-menu.ts b/src/toolbar/components/pen/pen-menu.ts
+--- a/src/toolbar/components/pen/pen-menu.ts
++++ b/src/toolbar/components/pen/pen-menu.ts
+@@ -41,6 +41,13 @@
+       padding: 0 4px;
+       align-items: flex-end;
+
++      button.pen-wrapper {
++        align-self: flex-start;
++        border: none;
++        background: none;
++        padding: 0;
++      }
++
+       edgeless-tool-icon-button {
+         display: flex;
+         align-self: flex-start;
+@@ -85,6 +92,12 @@
+   });
+
+   private readonly _onPickPen = (tool: Pen) => {
++    if (Reflect.get(this.edgeless.store, 'leafdownCrops')) {
++      BrushTool.selectLeafdownPen(this.edgeless.std, tool === 'highlighter');
++      this.setEdgelessTool(BrushTool);
++      this.requestUpdate();
++      return;
++    }
+     this.pen$.value = tool;
+     if (tool === 'brush') {
+       this.setEdgelessTool(BrushTool);
+@@ -122,12 +135,40 @@
+       },
+     } = this;
+
++    const names = Reflect.get(this.edgeless.store, 'leafdownToolNames');
++    const marker = Reflect.get(this.edgeless.store, 'leafdownMarker');
+     const lineWidths =
+       type === 'brush' ? BRUSH_LINE_WIDTHS : HIGHLIGHTER_LINE_WIDTHS;
+
+     return html`
+       <edgeless-slide-menu>
+         <div class="pens" slot="prefix">
++          ${names ? html`
++            <button
++              type="button"
++              class="pen-wrapper"
++              data-leafdown-label="pen"
++              aria-label=${names.pen}
++              aria-pressed=${!marker}
++              ?data-active=${!marker}
++              style=${styleMap({ color: brushColor })}
++              @click=${() => this._onPickPen('brush')}
++            >
++              ${brushIcon}<affine-tooltip></affine-tooltip>
++            </button>
++            <button
++              type="button"
++              class="pen-wrapper"
++              data-leafdown-label="highlighter"
++              aria-label=${names.highlighter}
++              aria-pressed=${marker}
++              ?data-active=${marker}
++              style=${styleMap({ color: brushColor })}
++              @click=${() => this._onPickPen('highlighter')}
++            >
++              ${highlighterIcon}<affine-tooltip></affine-tooltip>
++            </button>
++          ` : html`
+           <edgeless-tool-icon-button
+             class="edgeless-brush-button"
+             .tooltip=${html`<affine-tooltip-content-with-shortcut
+@@ -165,6 +206,7 @@
+               ${highlighterIcon}
+             </div>
+           </edgeless-tool-icon-button>
++          `}
+           <menu-divider .vertical=${true}></menu-divider>
+         </div>
+         <div class="menu-content">

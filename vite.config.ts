@@ -1,11 +1,34 @@
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
+import { transform as transformStyles } from "@vanilla-extract/integration";
+import { vanillaExtractPlugin } from "@vanilla-extract/vite-plugin";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { transformSync } from "esbuild";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+
+import { licenseAssets } from "./scripts/licenses/assets.js";
+import { drawingShiki } from "./scripts/licenses/drawingShiki.js";
+
+// BlockSuite exports TypeScript with decorated auto-accessors. Lower them before
+// the Vite transform leaves TypeScript-only override modifiers in JavaScript.
+const blockSuiteDecorators = (): Plugin => ({
+  name: "leafdown:blocksuite-decorators",
+  enforce: "pre",
+  transform: {
+    filter: { id: /[/\\]@blocksuite[/\\].*\.ts$/u, code: /\baccessor\b|^\s*@\w+/mu },
+    handler(code, id) {
+      return transformSync(code, {
+        loader: "ts",
+        target: "es2022",
+        sourcefile: id,
+        sourcemap: true,
+      });
+    },
+  },
+});
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -38,7 +61,7 @@ const standaloneBrowser = (): Plugin => ({
   generateBundle(_, bundle) {
     const directory = new URL("./public/", import.meta.url);
     for (const name of readdirSync(directory)) {
-      if (name.endsWith(".svg") || name === "blocksuite-notices.txt") {
+      if (name.endsWith(".svg")) {
         this.emitFile({
           type: "asset",
           fileName: "assets/" + name,
@@ -99,7 +122,7 @@ const browserShell = (): Plugin => ({
       for (const name of Object.keys(bundle).toSorted()) {
         if (
           name.startsWith("assets/") &&
-          (scripts.has(name) || /\.(?:css|woff2|png|svg|webmanifest)$/u.test(name))
+          (scripts.has(name) || /\.(?:css|woff2|png|svg|webmanifest|txt|patch)$/u.test(name))
         )
           paths.push("/" + name);
         else if (name !== "index.html") continue;
@@ -195,19 +218,56 @@ const katexWoff2Fonts = (): Plugin => ({
   },
 });
 
+const pkg: { version: string } = JSON.parse(readFileSync("package.json", "utf8"));
+const replacedGrammars = new Set<string>();
+
 export default defineConfig({
+  define: {
+    "import.meta.env.VITE_LEAFDOWN_VERSION": JSON.stringify(
+      process.env.GITHUB_REF === "refs/tags/v" + pkg.version ? pkg.version : "",
+    ),
+  },
   resolve: {
     tsconfigPaths: true,
   },
   plugins: [
+    licenseAssets(replacedGrammars),
     standaloneBrowser(),
     browserShell(),
     katexWoff2Fonts(),
     bundledMermaidFrame(),
+    drawingShiki(replacedGrammars),
+    blockSuiteDecorators(),
+    vanillaExtractPlugin(
+      process.env.NODE_ENV === "production" ? {} : { unstable_mode: "transform" },
+    ),
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
   ],
+  // The dev server prebundles BlockSuite before Vite's CSS plugin can assign file scopes.
+  optimizeDeps: {
+    rolldownOptions: {
+      plugins: [
+        drawingShiki(),
+        {
+          name: "leafdown:blocksuite-style-scopes",
+          transform: {
+            filter: { id: /[/\\]@blocksuite[/\\].*\.css\.ts$/u },
+            handler(source, filePath) {
+              return transformStyles({
+                source,
+                filePath,
+                rootPath: import.meta.dirname,
+                packageName: "leafdown",
+                identOption: "short",
+              });
+            },
+          },
+        },
+      ],
+    },
+  },
   clearScreen: false,
   build: {
     // BlockSuite resolves services by constructor name.
@@ -220,7 +280,7 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     host: host || false,
-    hmr: host
+    ws: host
       ? {
           protocol: "ws",
           host,

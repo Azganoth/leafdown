@@ -1,4 +1,4 @@
-import { getSolidStrokePoints } from "@blocksuite/global/utils";
+import { getSolidStrokePoints } from "@blocksuite/affine/global/gfx";
 
 import type {
   Bounds,
@@ -278,7 +278,7 @@ export const drawObject = (
             fontSize +
             "px " +
             (block.kind === "code" || run.code ? "monospace" : "sans-serif");
-          for (const part of run.text.split(/(\n|[ 	]+)/u)) {
+          for (const part of run.text.split(/(\n|[ \t]+)/u)) {
             if (!part) continue;
             const length = ctx.measureText(part).width;
             if (part === "\n" || (pos > indent && pos + length > x + w - 8)) {

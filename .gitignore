@@ -15,6 +15,10 @@ target/
 coverage/
 /e2e/desktop/artifacts/
 
+# Generated dependency notices
+/licenses/npm.txt
+/licenses/cargo.txt
+
 # logs
 logs
 *.log

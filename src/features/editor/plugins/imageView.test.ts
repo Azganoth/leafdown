@@ -19,7 +19,10 @@ import {
   mockTauriApiCommand,
 } from "@/test/utils/tauriApi";
 
-import { IMAGE_DESTINATION_MARKER_ATTRIBUTE_NAME } from "../utils/characterReferenceMarkdown";
+import {
+  IMAGE_DESTINATION_MARKER_ATTRIBUTE_NAME,
+  writeImageNodeAttrsToDom,
+} from "../utils/characterReferenceMarkdown";
 import { readImageGrants } from "../utils/imageGrants";
 import { TITLE_MARKER_ATTRIBUTE_NAME } from "../utils/markdownTitle";
 
@@ -470,7 +473,7 @@ describe("Markdown images", () => {
 
       expect(image?.type.name).toBe("image");
       expect(image?.attrs.src).toBe("../assets/leaf.svg");
-      expect(image?.attrs.title ?? "").toBe(expectedTitle);
+      expect(image?.attrs.title).toBe(expectedTitle);
       expect(image?.attrs[IMAGE_DESTINATION_MARKER_ATTRIBUTE_NAME]).toBe("<");
       expect(image?.attrs[TITLE_MARKER_ATTRIBUTE_NAME]).toBe(expectedTitle ? "'" : '"');
 
@@ -483,6 +486,25 @@ describe("Markdown images", () => {
       expect(mounted.getMarkdown()).toBe(`${source}\n`);
     },
   );
+
+  it("keeps the authored path when an older rendered image has a null title", async () => {
+    const mounted = await mountImageEditor("text");
+    const { schema } = mounted.view.state;
+    const container = document.createElement("div");
+    const rendered = document.createElement("img");
+    rendered.src = "https://asset.localhost/resolved.png";
+    const { attrs } = schema.nodes.image.create({ src: "./original.png", alt: "Leaf" });
+    writeImageNodeAttrsToDom(rendered, { ...attrs, title: null });
+    container.append(rendered);
+
+    const parsed = ProseMirrorDOMParser.fromSchema(schema).parseSlice(container);
+
+    expect(parsed.content.firstChild?.attrs).toMatchObject({
+      src: "./original.png",
+      alt: "Leaf",
+      title: "",
+    });
+  });
 
   it("ignores malformed rendered-image provenance when parsing DOM", async () => {
     const mounted = await mountImageEditor("text");

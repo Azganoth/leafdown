@@ -1,7 +1,6 @@
 import type { Editor } from "@milkdown/kit/core";
 import type { EditorState } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
-import { markdownToSlice } from "@milkdown/kit/utils";
 
 import { TEXT_HTML_MIME_TYPE, TEXT_PLAIN_MIME_TYPE } from "@/lib/mime";
 
@@ -144,20 +143,19 @@ const pasteText = async (view: EditorView) => {
   return view.pasteText(text);
 };
 
-const pasteMarkdown = async (editor: Editor, view: EditorView) => {
+const pasteMarkdown = async (view: EditorView) => {
   const markdown = await readClipboardText();
 
   if (markdown === null) {
     return false;
   }
 
-  const slice = editor.action(markdownToSlice(markdown));
-  const tr = view.state.tr.replaceSelection(slice);
+  // Milkdown's paste handler needs the event's text to preserve headings and fences at the edges.
+  const clipboardData = new DataTransfer();
+  clipboardData.setData(TEXT_PLAIN_MIME_TYPE, markdown);
 
   view.focus();
-  view.dispatch(tr.scrollIntoView());
-
-  return true;
+  return view.pasteText(markdown, new ClipboardEvent("paste", { clipboardData }));
 };
 
 const pasteRichText = async (view: EditorView) => {
@@ -221,7 +219,7 @@ export const paste = async (editor: Editor, format: ClipboardPasteFormat) => {
     case "plainText":
       return pasteText(view);
     case "markdown":
-      return pasteMarkdown(editor, view);
+      return pasteMarkdown(view);
     case "richText":
       return pasteRichText(view);
     case "default": {
@@ -232,7 +230,7 @@ export const paste = async (editor: Editor, format: ClipboardPasteFormat) => {
         return pasteCopiedFrame(view, html) || view.pasteHTML(html);
       }
 
-      return pasteMarkdown(editor, view);
+      return pasteMarkdown(view);
     }
   }
 };

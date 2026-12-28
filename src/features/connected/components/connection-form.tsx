@@ -1,5 +1,5 @@
 import { LeafIcon } from "lucide-react";
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,12 +28,19 @@ import {
 
 interface Props {
   desktop?: DesktopConnection;
+  headerAction?: ReactNode;
   resume?: OfflineCopy;
   cancelRequest?: Ref<() => void>;
   onConnected: (connection: ConnectedFolder, folder: ScanMarkdownFolderResult) => void;
 }
 
-export function ConnectionForm({ desktop, onConnected, resume, cancelRequest }: Props) {
+export function ConnectionForm({
+  desktop,
+  headerAction,
+  onConnected,
+  resume,
+  cancelRequest,
+}: Props) {
   const { t, locale } = useLocalization();
   const [remember, setRemember] = useState(false);
   const [devices, setDevices] = useState<RememberedBrowser[]>([]);
@@ -205,6 +212,7 @@ export function ConnectionForm({ desktop, onConnected, resume, cancelRequest }: 
             <header className="flex items-center gap-2 text-sm font-medium">
               <LeafIcon className="size-5 text-primary" />
               Leafdown
+              {headerAction}
             </header>
             <div className="grid gap-2">
               <h1 className="text-xl font-semibold">

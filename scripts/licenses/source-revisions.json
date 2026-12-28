@@ -1,0 +1,222 @@
+[
+  {
+    "repo": "Borewit/token-types",
+    "commit": "ed8e412ba38d6cea8d1bfc98cd140a0f09fdb8db",
+    "sha256": "f0ccf313f399edb3f9fba68b26259769db30a1e79650f1fe9264fc5f7f944b51",
+    "packages": ["token-types@6.2.2"]
+  },
+  {
+    "repo": "Hopding/standard-fonts",
+    "commit": "41a6440267de5456042c7bcbac5ec65065e2ef69",
+    "sha256": "182feb39e334f2ec48e34909a391a4376365bac11fc307a1ae1dcff4979c2e91",
+    "packages": ["@pdf-lib/standard-fonts@1.0.0"]
+  },
+  {
+    "repo": "Hopding/upng",
+    "commit": "df6ab9a667a019e41c99f98832c29c8e7b356a89",
+    "sha256": "d41785ff72718251c6601340aff17d96cd09ed74d49dc1db1f9fd56684dbc182",
+    "packages": ["@pdf-lib/upng@1.0.1"]
+  },
+  {
+    "repo": "atlassian/pragmatic-drag-and-drop",
+    "commit": "4db3b183c3f9cf56c33af33461a0f9086a5d15a7",
+    "sha256": "080c157206008c0fefe536d842f94838c78758a702bd637d81e653b8176d19ef",
+    "packages": [
+      "@atlaskit/pragmatic-drag-and-drop-auto-scroll@2.1.5",
+      "@atlaskit/pragmatic-drag-and-drop@1.8.1"
+    ]
+  },
+  {
+    "repo": "date-fns/date-fns",
+    "commit": "cd53d2538cfa318404eff7ade6449b49bf34562e",
+    "sha256": "fc4a5643128c618f9d1359a3b939f7631ecee09256abc3206194a52e1ef0d21b",
+    "packages": ["date-fns@4.4.0"]
+  },
+  {
+    "repo": "eemeli/yaml",
+    "commit": "1440ecd3d1bff41e4ac399f8f6839e810328bd16",
+    "sha256": "ec8ef8bee775cbcf184c7be571d6b7c70f18baf6b2d6f1f26279af46c3cda6dc",
+    "packages": ["yaml@2.9.1"]
+  },
+  {
+    "repo": "eslint/js",
+    "commit": "a52a694e064952bd55cf6050049062464a0c1304",
+    "sha256": "3efd6587c603606ff5c350a30c02bc24ef84371364eb10c85f509f5565ce97b4",
+    "packages": ["eslint-visitor-keys@5.0.1"]
+  },
+  {
+    "repo": "ferreira-tb/tauri-store",
+    "commit": "d92e065fbab952996c65be410059f507c9838474",
+    "sha256": "7b34a8532da0b69005e61c9d0963aef23c2fe1a23183248423bd71a47b26e42d",
+    "packages": ["@tauri-store/shared@0.10.6", "@tauri-store/zustand@1.2.1"]
+  },
+  {
+    "repo": "floating-ui/floating-ui",
+    "commit": "799dfa3c01a50f6e777ea5bf543e5d9865f4cc9c",
+    "sha256": "a362cd57bf276521610a9f04bbe07ae992a9e98b7c28c182597b3be12ddd5904",
+    "packages": [
+      "@floating-ui/core@1.8.1",
+      "@floating-ui/dom@1.8.1",
+      "@floating-ui/react-dom@2.1.10",
+      "@floating-ui/utils@0.2.13"
+    ]
+  },
+  {
+    "repo": "inikulin/parse5",
+    "commit": "8eea616557e806822fea140df955f269fb0c51a1",
+    "sha256": "fdc53f5648a87a489a2e65f6988157e8c944b253c2be014527ab2a2255dcaabf",
+    "packages": ["parse5@8.1.1"]
+  },
+  {
+    "repo": "lukeed/clsx",
+    "commit": "925494cf31bcd97d3337aacd34e659e80cae7fe2",
+    "sha256": "90b01de6b585bd1f2a86edee60a0142e2d4ac3347ae9dc297a76033eb4b77e73",
+    "packages": ["clsx@2.1.1"]
+  },
+  {
+    "repo": "marijnh/orderedmap",
+    "commit": "6a30ebbbecd30fed8bda884c7acf4ca9c6a02405",
+    "sha256": "b4fb59def637b15ce3495965f76d7e2790d97b7c922700d0468e34a3dba07cbc",
+    "packages": ["orderedmap@2.1.1"]
+  },
+  {
+    "repo": "marijnh/rope-sequence",
+    "commit": "11db1ba5aa2abf31ff8040bdf01fabdb9db34c7a",
+    "sha256": "274113d5e291c9d6191e7a2065374428ecc614b97bc35a42983367ce71fafe64",
+    "packages": ["rope-sequence@1.3.4"]
+  },
+  {
+    "repo": "mermaid-js/mermaid",
+    "commit": "4a8460282dc6802e8c818d04d4be116b79d7d48a",
+    "sha256": "6ac23109dc93504a0930585b439121f0ca388ef7fff9b3866b58445eb705a065",
+    "packages": ["mermaid@13.0.0"]
+  },
+  {
+    "repo": "mui/base-ui",
+    "commit": "37df60d928737a60a7068da7adf8e7513147ee25",
+    "sha256": "98c80dc77562ece51b7babcc2a907d23b00f0ca335c8c4237bb091a75622042b",
+    "packages": ["@base-ui/react@1.10.0"]
+  },
+  {
+    "repo": "nirgit/simple-xml-to-json",
+    "commit": "21951a6d12aa8f33e8a9e53ffcbfa5fdd970f9ca",
+    "sha256": "0228b2ecb6d2f51ce8fbbfdb3a999f7fd400a8fa2cf4aeb5c298e99a1d6c5a8d",
+    "packages": ["simple-xml-to-json@1.2.7"]
+  },
+  {
+    "repo": "nodeca/pako",
+    "commit": "a718e4f6e5ce87b0964d8f84541d92a23263365b",
+    "sha256": "b0d4e301579b9b16db77343431a63a7f948e06052aff3622908c7ce41a766bab",
+    "packages": ["pako@1.0.11"]
+  },
+  {
+    "repo": "pacocoursey/cmdk",
+    "commit": "fb4ea04e9ec211777fbb39c6104e3c5f2ee107d2",
+    "sha256": "e556fc19417a506f8eaf0001967cb2fea0a35c76cc2a586d6ce335041aa91638",
+    "packages": ["cmdk@1.1.1"]
+  },
+  {
+    "repo": "pieroxy/lz-string",
+    "commit": "4a94308c1e684fb98866f7ba1288f3db6d9f8801",
+    "sha256": "7787f9187dcb0e7a9d1d76e8e8305882a57c207c47bd1f67fef66d8fa6277d8b",
+    "packages": ["lz-string@1.5.0"]
+  },
+  {
+    "repo": "react/react",
+    "commit": "1d34f91dfde6bba84d08b683aaba164c7194dacb",
+    "sha256": "ef34c2ad2fe4af769cdc8a067d827fbba8fde677d83f5befaa8a8cc5c3a8c6be",
+    "packages": ["scheduler@0.28.0", "use-sync-external-store@1.7.0"]
+  },
+  {
+    "repo": "react/react",
+    "commit": "61aa00df822d0eb76d0362eb8b6fdd3527693efe",
+    "sha256": "df6b860384f0be8bf6e3ca6ce970226c6be70be2f2cf1cb5ed0c7567b8e4dede",
+    "packages": ["react-dom@19.3.1", "react@19.3.1"]
+  },
+  {
+    "repo": "shikijs/shiki",
+    "commit": "19f359c568577c0e1b2dca998aad70a65b2f5a71",
+    "sha256": "1ee5c65fe8286b4c475b629536933217368042c77b6496cca03ef332f3136296",
+    "packages": [
+      "@shikijs/core@4.8.2",
+      "@shikijs/engine-javascript@4.8.2",
+      "@shikijs/langs@4.8.2",
+      "@shikijs/primitive@4.8.2",
+      "@shikijs/themes@4.8.2",
+      "@shikijs/types@4.8.2"
+    ]
+  },
+  {
+    "repo": "shikijs/shiki",
+    "commit": "2b33c0cdcedf3e00f65cac7228c62f7f1bcbf86a",
+    "sha256": "9cc94356474bdb8fa8b6466a0557ca4847282f47e4c9123b6280956185dc537a",
+    "packages": [
+      "@shikijs/core@3.23.0",
+      "@shikijs/engine-javascript@3.23.0",
+      "@shikijs/langs@3.23.0",
+      "@shikijs/themes@3.23.0",
+      "@shikijs/types@3.23.0",
+      "shiki@3.23.0"
+    ]
+  },
+  {
+    "repo": "shikijs/vscode-textmate",
+    "commit": "5c67b2bf36852688c3d3d4a5e26f3b8f2d90be7f",
+    "sha256": "4b00ac0c1b350e1ee87c56adae9485c34d3d80af93ef9accf8449f6274a92f85",
+    "packages": ["@shikijs/vscode-textmate@10.1.0"]
+  },
+  {
+    "repo": "squirrelchat/smol-toml",
+    "commit": "69aa050fef018b71799519bb2cbb54f158a0c5f9",
+    "sha256": "ac651828ba60bcf0f0378551ae0b112983852236ed19af2b5666b3a59ba3a1ba",
+    "packages": ["smol-toml@1.9.1"]
+  },
+  {
+    "repo": "tailwindlabs/tailwindcss",
+    "commit": "9b2c925c19aae46ff4f9cf54a2fa6d2dbac7fa19",
+    "sha256": "53aede28a7a24dde94b13c35e3207f8dbcc80a2d3f789f1e1dc2835aae374868",
+    "packages": ["tailwindcss@4.3.5"]
+  },
+  {
+    "repo": "theKashey/get-nonce",
+    "commit": "fe602104915e8a18049dc96dfecbc10a96c03068",
+    "sha256": "be11879c50fe54be5d2cc06dd531ed36247725b5c9ffa586cdba3741d027c3ce",
+    "packages": ["get-nonce@1.0.1"]
+  },
+  {
+    "repo": "theKashey/react-remove-scroll",
+    "commit": "ef5c312e4c1c6bc5d4cd60b03261d686b8cb165f",
+    "sha256": "726bfb5aa516ea33013bf7543c35ace347f819bc709ac35e76c7da7c2d2c8eab",
+    "packages": ["react-remove-scroll@2.7.2"]
+  },
+  {
+    "repo": "theKashey/react-remove-scroll-bar",
+    "commit": "40feef13e0eb9df430e0e425c5664de93dc2750b",
+    "sha256": "213621dd5068838ae7287ee777b0147479e55842ecf889e51df783556b9a72c5",
+    "packages": ["react-remove-scroll-bar@2.3.9"]
+  },
+  {
+    "repo": "theKashey/react-style-singleton",
+    "commit": "0855d4b3478326fda30efff7e0511540be7f57e8",
+    "sha256": "e977e545f3f378d4c8b264e9a25a3c3c326d60fc3c0dd1fd152d7eb338ff04e3",
+    "packages": ["react-style-singleton@2.2.3"]
+  },
+  {
+    "repo": "theKashey/use-callback-ref",
+    "commit": "bd99fd56601f693ecdda88e2d4455cfa03c5689d",
+    "sha256": "a655ac19c259f65c2f77901757647e6935fb58968e212794fbfada36fe8f0143",
+    "packages": ["use-callback-ref@1.3.3"]
+  },
+  {
+    "repo": "theKashey/use-sidecar",
+    "commit": "0ceffd96208b62a66883fd472fa48a2ccd4acaa8",
+    "sha256": "9d23fecd7ba3cba6e8ef12a4044609d0b07682c9ae5247eea208ad39e75da2ff",
+    "packages": ["use-sidecar@1.1.3"]
+  },
+  {
+    "repo": "ungap/structured-clone",
+    "commit": "908c3e54984439dd11efe1d08dd0d2ef5783e6fc",
+    "sha256": "d9d1a06b5ac64c48ba5e29874a9e76185da446f77a483bdf5b52d9c67d6e3ed2",
+    "packages": ["@ungap/structured-clone@1.4.1"]
+  }
+]

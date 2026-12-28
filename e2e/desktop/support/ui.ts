@@ -1,4 +1,5 @@
 import { $, $$, browser } from "@wdio/globals";
+import { Key } from "webdriverio";
 
 // The WebDriver pointer raises no contextmenu event for the right button, so the event the
 // right-click would produce is dispatched at the same point.
@@ -16,6 +17,9 @@ export const dispatchContextMenu = (element: WebdriverIO.Element, offsetFromBott
       }),
     );
   }, offsetFromBottom);
+
+export const titledDialog = (title: string) =>
+  $(`//*[@role="dialog"][.//*[@data-slot="dialog-title" and normalize-space(.)="${title}"]]`);
 
 const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]';
 
@@ -45,8 +49,15 @@ const findByText = async (
   return result.item!;
 };
 
+export const menuTrigger = (label: string) =>
+  findByText(
+    '[data-slot="menubar-trigger"]',
+    (text) => text === label,
+    `Missing ${label} menu trigger.`,
+  );
+
 export const openMenu = async (label: string) => {
-  await $(`aria/${label}`).click();
+  await (await menuTrigger(label)).click();
 };
 
 export const findMenuItem = (predicate: (text: string) => boolean) =>
@@ -74,10 +85,45 @@ export const findTreeItem = (label: string) =>
     scrollTreesForward,
   );
 
-export const openRecentPath = async (path: string) => {
+export const openSubmenu = async (label: string) => {
+  const trigger = await findMenuItem((text) => text === label);
+  await trigger.moveTo();
+  await browser.waitUntil(async () => (await trigger.getAttribute("aria-expanded")) === "true", {
+    timeoutMsg: `${label} submenu did not expand.`,
+  });
+};
+
+export const replaceEditorText = async (text: string) => {
+  const editor = $("[data-testid=active-document-host] .ProseMirror");
+  await editor.execute((node) => node.focus());
+  await browser.keys([Key.Ctrl, "a", Key.NULL]);
+  await browser.waitUntil(
+    () =>
+      editor.execute((node) => {
+        const selection = window.getSelection();
+        return (
+          !!selection &&
+          !selection.isCollapsed &&
+          node.contains(selection.anchorNode) &&
+          node.contains(selection.focusNode)
+        );
+      }),
+    { timeoutMsg: "Select all did not select the editor contents." },
+  );
+  await browser.keys(Key.Backspace);
+  await browser.waitUntil(async () => !(await editor.getText()).trim(), {
+    timeoutMsg: "Deleting the selection did not clear the editor.",
+  });
+  await browser.keys(text);
+};
+
+export const openRecentMenu = async () => {
   await openMenu("File");
-  const openRecent = await findMenuItem((text) => text === "Open recent");
-  await openRecent.click();
+  await openSubmenu("Open recent");
+};
+
+export const openRecentPath = async (path: string) => {
+  await openRecentMenu();
   await (await findMenuItem((text) => text === path)).click();
 };
 

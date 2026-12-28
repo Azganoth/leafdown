@@ -33,12 +33,37 @@ fn is_remote_navigation(url: &Url) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use tauri::Url;
+    use tauri::{Url, ipc::Origin};
 
     use super::is_remote_navigation;
+    use crate::window::MAIN_WINDOW_LABEL;
 
     fn parsed(url: &str) -> Url {
         Url::parse(url).expect("test URL should parse")
+    }
+
+    #[test]
+    fn local_windows_deny_sidecar_resolution_and_additional_tray_actions() {
+        let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let authority = context.runtime_authority_mut();
+
+        for label in [MAIN_WINDOW_LABEL, "window-2"] {
+            let allowed = |command| {
+                authority
+                    .resolve_access(command, label, label, &Origin::Local)
+                    .is_some()
+            };
+            assert!(allowed("plugin:path|join"));
+            for command in [
+                "plugin:path|resolve_external_bin",
+                "plugin:tray|set_icon_templated",
+                "plugin:tray|set_native_icon",
+                "plugin:tray|set_show_menu_on_right_click",
+                "plugin:tray|show_menu",
+            ] {
+                assert!(!allowed(command), "{label} should not allow {command}");
+            }
+        }
     }
 
     #[test]

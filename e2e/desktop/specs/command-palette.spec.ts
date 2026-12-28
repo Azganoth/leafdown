@@ -1,7 +1,13 @@
 import { $, browser, expect } from "@wdio/globals";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { findMenuItem, openMenu, openRecentPath } from "../support/ui.js";
+import {
+  titledDialog,
+  findMenuItem,
+  openMenu,
+  openSubmenu,
+  openRecentPath,
+} from "../support/ui.js";
 
 const query = () => $('input[aria-label="Search commands"]');
 
@@ -40,7 +46,7 @@ describe("desktop command palette", () => {
     const { search } = await getDesktopE2ERunContext();
     await openRecentPath(search.path);
     await expect($("[data-testid=active-document-host] .ProseMirror")).toBeDisplayed();
-    await $("[data-testid=active-document-host] .ProseMirror p").click();
+    await $("[data-testid=active-document-host] .ProseMirror > p:first-of-type").click();
     await browser.execute(() =>
       document
         .querySelector<HTMLElement>("[data-testid=active-document-host] .ProseMirror")
@@ -95,16 +101,16 @@ describe("desktop command palette", () => {
     await query().setValue("preferences");
     await pressKey("Enter");
     await expect(query()).not.toExist();
-    await expect($("aria/Preferences")).toBeDisplayed();
+    await expect(titledDialog("Preferences")).toBeDisplayed();
     await browser.keys("Escape");
-    await expect($("aria/Preferences")).not.toExist();
+    await expect(titledDialog("Preferences")).not.toExist();
   });
 
   it("keeps the palette usable at a narrow window width", async () => {
     const originalSize = await browser.getWindowSize();
     try {
       await browser.setWindowSize(640, 600);
-      await $("[data-testid=active-document-host] .ProseMirror p").click();
+      await $("[data-testid=active-document-host] .ProseMirror > p:first-of-type").click();
       await browser.execute(() =>
         document
           .querySelector<HTMLElement>("[data-testid=active-document-host] .ProseMirror")
@@ -169,7 +175,7 @@ describe("desktop command palette", () => {
       await expect(query()).toBeDisplayed();
       await expect($('[data-slot="dialog-footer"] [data-slot="button"]')).toBeDisplayed();
       await query().setValue("save");
-      await expect($('[role="option"]')).toBeDisplayed();
+      await expect($('[role="option"][aria-selected="true"]')).toBeDisplayed();
       await pressKey("End");
       const bounds = await browser.execute(() => {
         const popup = document.querySelector('[data-slot="dialog-content"]');
@@ -219,7 +225,7 @@ describe("desktop command palette", () => {
 
     await placeCaretInSentence();
     await openMenu("Edit");
-    await (await findMenuItem((text) => text === "Select")).click();
+    await openSubmenu("Select");
     await (await findMenuItem((text) => text === "Select sentence")).click();
     await browser.waitUntil(async () => (await readSelection()) === sentence, {
       timeoutMsg: `Select sentence selected: ${await readSelection()}`,
@@ -231,7 +237,9 @@ describe("desktop command palette", () => {
     expect(await pressKey("p", { ctrlKey: true, shiftKey: true })).toBe(true);
     await expect(query()).toBeFocused();
     await query().setValue("delete sentence");
-    await expect($('[role="option"]')).toHaveText(expect.stringContaining("Delete sentence"));
+    await expect($('[role="option"][aria-selected="true"]')).toHaveText(
+      expect.stringContaining("Delete sentence"),
+    );
     await pressKey("Enter");
     await expect(query()).not.toExist();
     await browser.waitUntil(

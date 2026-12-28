@@ -7,7 +7,12 @@ import { Key } from "webdriverio";
 import { waitForDiagnosticRecord } from "../support/diagnostics.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import { APP_BINARY_PATH } from "../support/suite.js";
-import { dismissToasts, getSaveMenuItem, openRecentPath } from "../support/ui.js";
+import {
+  dismissToasts,
+  getSaveMenuItem,
+  openRecentPath,
+  replaceEditorText,
+} from "../support/ui.js";
 
 const WATCHER_SETTLE_MS = 1_000;
 
@@ -67,15 +72,8 @@ const documentState = () => $('[data-testid="status-bar-document-state"]');
 const toast = () => $('[data-slot="toast"][data-type="warning"]');
 const prompt = () => $('[data-slot="dialog-content"][data-open]');
 
-const replaceDocumentText = async (text: string) => {
-  await editor().click();
-  await browser.keys([Key.Ctrl, "a"]);
-  await browser.keys(Key.NULL);
-  await editor().addValue(text);
-};
-
 const save = async () => {
-  await editor().click();
+  await editor().execute((node) => node.focus());
   await browser.keys([Key.Ctrl, "s", Key.NULL]);
 };
 
@@ -128,7 +126,7 @@ describe("desktop active document watcher", () => {
 
     await expect(documentState()).not.toExist();
 
-    await replaceDocumentText("Unsaved local edit.");
+    await replaceEditorText("Unsaved local edit.");
 
     await expect(documentState()).toHaveText("Unsaved");
 

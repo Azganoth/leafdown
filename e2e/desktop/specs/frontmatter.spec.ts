@@ -9,6 +9,7 @@ import {
   findMenuItem,
   getSaveMenuItem,
   openMenu,
+  openSubmenu,
   openRecentPath,
   selectFileMenuItem,
 } from "../support/ui.js";
@@ -44,7 +45,7 @@ describe("desktop frontmatter", () => {
     await expect(await getSaveMenuItem()).not.toHaveAttribute("data-disabled");
     await browser.keys(Key.Escape);
     await block().$("button=Edit source").click();
-    await expect(block().$(".leafdown-frontmatter-delimiter")).toHaveText("---");
+    await expect(block().$$(".leafdown-frontmatter-delimiter")[0]).toHaveText("---");
     await expect(block().$("code")).toHaveText(
       expect.stringContaining("title: Revised garden report"),
     );
@@ -67,10 +68,10 @@ describe("desktop frontmatter", () => {
 
     const originalWindowSize = await browser.getWindowSize();
     await browser.setWindowSize(640, 720);
-    const geometry = (await block().execute((element) => {
+    const geometry = await block().execute((element) => {
       const rect = element.getBoundingClientRect();
       return { left: rect.left, right: rect.right, viewport: document.documentElement.clientWidth };
-    })) as { left: number; right: number; viewport: number };
+    });
     expect(geometry.left).toBeGreaterThanOrEqual(0);
     expect(geometry.right).toBeLessThanOrEqual(geometry.viewport + 1);
     const titleGeometry = () =>
@@ -147,7 +148,7 @@ describe("desktop frontmatter", () => {
 
     await selectFileMenuItem("New");
     await openMenu("Insert");
-    await (await findMenuItem((text) => text === "Frontmatter")).click();
+    await openSubmenu("Frontmatter");
     await (await findMenuItem((text) => text === "JSON")).click();
     await expect(block()).toHaveAttribute("data-format", "json");
     expect(

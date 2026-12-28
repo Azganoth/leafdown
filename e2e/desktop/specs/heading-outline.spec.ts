@@ -5,6 +5,7 @@ import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
   closeAllDocuments,
   confirmExternalReload,
+  menuTrigger,
   openRecentPath,
   selectFileMenuItem,
 } from "../support/ui.js";
@@ -52,14 +53,15 @@ const blurEditor = () =>
   browser.execute(() =>
     document.querySelector<HTMLElement>('[data-slot="menubar-trigger"]')!.focus(),
   );
-const movePointerAway = () => $("aria/File").moveTo();
+const movePointerAway = async () => (await menuTrigger("File")).moveTo();
 const waitForHeadingText = (text: string) =>
   browser.waitUntil(
     () =>
       browser.execute(
         (value) =>
-          document.querySelector("[data-testid=active-document-host] .ProseMirror h1")
-            ?.textContent === value,
+          document.querySelector(
+            "[data-testid=active-document-host] .ProseMirror > h1:first-of-type",
+          )?.textContent === value,
         text,
       ),
     { timeoutMsg: `The editor did not show the heading "${text}".` },
@@ -159,7 +161,9 @@ describe("desktop heading outline", () => {
     const original = await readFile(outline.path, "utf8");
     try {
       await openRecentPath(outline.path);
-      await expect($("[data-testid=active-document-host] .ProseMirror h1")).toHaveText("Same");
+      await expect(
+        $("[data-testid=active-document-host] .ProseMirror > h1:first-of-type"),
+      ).toHaveText("Same");
       await expect($('[data-slot="menubar-content"]')).not.toExist();
       await movePointerAway();
       await browser.waitUntil(async () => !(await markerState()).hover);
@@ -187,8 +191,9 @@ describe("desktop heading outline", () => {
       await confirmExternalReload();
       await browser.waitUntil(
         async () =>
-          (await $("[data-testid=active-document-host] .ProseMirror h1").getText()) ===
-          "Focused reload",
+          (await $(
+            "[data-testid=active-document-host] .ProseMirror > h1:first-of-type",
+          ).getText()) === "Focused reload",
       );
       expect(await markerState()).toMatchObject({ focused: true, marker: "H1", anchorOffset: 0 });
 
@@ -197,8 +202,9 @@ describe("desktop heading outline", () => {
       await confirmExternalReload();
       await browser.waitUntil(
         async () =>
-          (await $("[data-testid=active-document-host] .ProseMirror h1").getText()) ===
-          "Unfocused reload",
+          (await $(
+            "[data-testid=active-document-host] .ProseMirror > h1:first-of-type",
+          ).getText()) === "Unfocused reload",
       );
       expect(await markerState()).toMatchObject({ focused: false, marker: null, content: "none" });
 
@@ -233,10 +239,9 @@ describe("desktop heading outline", () => {
           }),
         );
       });
-      await expect($("[data-testid=active-document-host] .ProseMirror h1")).toHaveAttribute(
-        "data-leafdown-fold",
-        "folded",
-      );
+      await expect(
+        $("[data-testid=active-document-host] .ProseMirror > h1:first-of-type"),
+      ).toHaveAttribute("data-leafdown-fold", "folded");
       await blurEditor();
       await movePointerAway();
       await browser.waitUntil(async () => !(await markerState()).hover);
@@ -248,10 +253,9 @@ describe("desktop heading outline", () => {
             new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }),
           ),
       );
-      await expect($("[data-testid=active-document-host] .ProseMirror h1")).toHaveAttribute(
-        "data-leafdown-fold",
-        "open",
-      );
+      await expect(
+        $("[data-testid=active-document-host] .ProseMirror > h1:first-of-type"),
+      ).toHaveAttribute("data-leafdown-fold", "open");
 
       await expect($('[data-testid="status-bar-document-state"]')).not.toExist();
     } finally {

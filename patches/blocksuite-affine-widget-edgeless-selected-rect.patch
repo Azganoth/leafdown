@@ -1,0 +1,63 @@
+diff --git a/src/edgeless-selected-rect.ts b/src/edgeless-selected-rect.ts
+--- a/src/edgeless-selected-rect.ts
++++ b/src/edgeless-selected-rect.ts
+@@ -269,7 +269,8 @@
+       position: absolute;
+       width: 20px;
+       height: 20px;
+-      background-image: url("data:image/svg+xml,%3Csvg width='26' height='26' viewBox='0 0 26 26' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M23 3H19C10.1634 3 3 10.1634 3 19V23' stroke='black' stroke-opacity='0.3' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E");
++      border: 2px solid currentColor;
++      border-radius: 50%;
+       background-size: contain;
+       background-repeat: no-repeat;
+     }
+@@ -404,7 +405,7 @@
+     }
+
+     if (type === 'rotate') {
+-      cursor = generateCursorUrl(angle, handle);
++      cursor = 'grab';
+     } else {
+       cursor = getRotatedResizeCursor({
+         handle,
+diff --git a/src/utils.ts b/src/utils.ts
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -52,6 +52,10 @@
+   | 'frame';
+
+ class AutoCompleteTargetOverlay extends Overlay {
++  protected get leafdownToolNames() {
++    return Reflect.get(this.gfx.doc, 'leafdownToolNames') as Record<string, string>;
++  }
++
+   xywh: XYWH;
+
+   constructor(gfx: GfxController, xywh: XYWH) {
+@@ -80,7 +84,7 @@
+     ctx.fillStyle = '#C0BFC1';
+     ctx.textAlign = 'center';
+     ctx.textBaseline = 'middle';
+-    ctx.fillText("Type '/' to insert", x + w / 2, y + h / 2);
++    ctx.fillText(this.leafdownToolNames.insertHint, x + w / 2, y + h / 2);
+   }
+ }
+
+@@ -110,7 +114,7 @@
+     ctx.fillStyle = 'black';
+     ctx.textAlign = 'left';
+     ctx.textBaseline = 'middle';
+-    ctx.fillText("Type '/' for command", x + 24, y + h / 2);
++    ctx.fillText(this.leafdownToolNames.commandHint, x + 24, y + h / 2);
+   }
+ }
+
+@@ -142,7 +146,7 @@
+     ctx.fillStyle = 'white';
+     ctx.textAlign = 'center';
+     ctx.textBaseline = 'middle';
+-    ctx.fillText('Frame', x + titleWidth / 2, titleY + titleHeight / 2);
++    ctx.fillText(this.leafdownToolNames.frame, x + titleWidth / 2, titleY + titleHeight / 2);
+
+     // frame stroke
+     ctx.globalAlpha = 0.4;

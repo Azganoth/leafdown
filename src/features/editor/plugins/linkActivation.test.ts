@@ -43,6 +43,7 @@ const dispatchLinkGesture = (
   vi.spyOn(mounted.view, "posAtCoords").mockReturnValue({
     pos: position,
     inside: mounted.view.state.doc.resolve(position).before(),
+    affinity: 0,
   });
 
   const click = dispatchEditorMouseClick(mounted.view, link, position, {
@@ -203,13 +204,17 @@ describe("Markdown links", () => {
     });
   });
 
-  it("leaves plain mousedown on a link to the native caret", async () => {
+  it("lets ProseMirror place the caret on a plain mousedown on a link", async () => {
     const mounted = await mountLinkEditor("[Guide](guide.md)");
     const link = within(mounted.view.dom).getByRole("link", { name: "Guide" });
+    vi.spyOn(mounted.view, "posAtCoords").mockReturnValue({ pos: 3, inside: 0, affinity: 0 });
 
-    const event = dispatchMouseEvent(link, "mousedown", { button: 0 });
+    dispatchMouseEvent(link, "mousedown", { button: 0 });
 
-    expect(event.defaultPrevented).toBe(false);
+    expect(mounted.view.state.selection.empty).toBe(true);
+    expect(mounted.view.state.selection.from).toBe(4);
+    expect(countTauriApiCalls("resolveMarkdownLinkTarget")).toBe(0);
+    expect(openUrl).not.toHaveBeenCalled();
   });
 
   it("uses Meta-click as the primary modifier on macOS", async () => {

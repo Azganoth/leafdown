@@ -384,6 +384,26 @@ describe("editor clipboard commands", () => {
     expect(markdownEditor.view.dom.querySelector("strong")).toBeInTheDocument();
   });
 
+  it.each(["default", "markdown"] as const)(
+    "keeps headings and fenced code separate while joining paragraphs on %s paste",
+    async (format) => {
+      const mounted = await mountEditor("leftright");
+      setTextSelection(mounted.view, 5);
+      clipboard.read.mockResolvedValue([]);
+      clipboard.readText.mockResolvedValueOnce("# Heading\n\n```js\nconst n = 1;\n```");
+
+      await expect(paste(mounted.editor, format)).resolves.toBe(true);
+      expect(mounted.getMarkdown()).toBe(
+        "left\n\n# Heading\n\n```js\nconst n = 1;\n```\n\nright\n",
+      );
+
+      setTextSelection(mounted.view, 5);
+      clipboard.readText.mockResolvedValueOnce("over");
+      await expect(paste(mounted.editor, format)).resolves.toBe(true);
+      expect(mounted.view.state.doc.firstChild?.textContent).toBe("leftover");
+    },
+  );
+
   it("pastes rich text from clipboard HTML when available", async () => {
     const mounted = await mountEditor("");
 

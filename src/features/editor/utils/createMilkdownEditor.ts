@@ -18,11 +18,14 @@ import {
   bulletListSchema,
   codeBlockKeymap,
   codeBlockSchema,
+  codeLineEndPlugin,
   commonmark,
   emphasisKeymap,
+  hardbreakClearMarkPlugin,
   hardbreakSchema,
   imageSchema,
   headingAttr,
+  headingBreakPlugin,
   headingKeymap,
   headingSchema,
   hrSchema,
@@ -45,7 +48,12 @@ import {
 } from "@milkdown/kit/preset/commonmark";
 import {
   extendListItemSchemaForTask,
+  footnoteDefinitionInputRule,
   footnoteDefinitionSchema,
+  footnoteKeymap,
+  footnotePasteRule,
+  footnotePlugin,
+  footnoteReferenceInputRule,
   gfm,
   strikethroughInputRule,
   strikethroughKeymap,
@@ -286,7 +294,11 @@ import {
   markdownReferenceContextCtx,
   type MarkdownReferenceContext,
 } from "./markdownReferences";
-import { serializeMarkdownRoot, serializeMarkdownText } from "./markdownText";
+import {
+  serializeMarkdownAttention,
+  serializeMarkdownRoot,
+  serializeMarkdownText,
+} from "./markdownText";
 import { MATH_MARKDOWN_TYPE } from "./mathSyntax";
 import {
   getRawHtmlMarkdownType,
@@ -349,6 +361,10 @@ const LINK_MARK_PRIORITY = 75;
 const COMMONMARK_PLUGINS = commonmark.filter(
   (plugin) =>
     plugin !== syncHeadingIdPlugin &&
+    // Preserve code line endings, encoded breaks in headings, and links spanning authored breaks.
+    plugin !== codeLineEndPlugin &&
+    plugin !== headingBreakPlugin &&
+    plugin !== hardbreakClearMarkPlugin &&
     plugin !== wrapInBulletListInputRule &&
     plugin !== wrapInOrderedListInputRule,
 );
@@ -570,6 +586,7 @@ export const createMilkdownEditor = async ({
           defList: serializeDefinitionList,
           defListTerm: serializeDefinitionTerm,
           defListDescription: serializeDefinitionDescription,
+          emphasis: serializeMarkdownAttention,
           heading: serializeHeading,
           image: serializeMarkdownImage,
           imageReference: serializeMarkdownImageReference,
@@ -580,6 +597,7 @@ export const createMilkdownEditor = async ({
           listItem: serializeListItem,
           paragraph: serializeParagraph,
           root: serializeMarkdownRoot,
+          strong: serializeMarkdownAttention,
           table: serializeTable,
           text: serializeMarkdownText,
           thematicBreak: serializeThematicBreak,
@@ -740,6 +758,16 @@ export const createMilkdownEditor = async ({
   // The preset resolves every reference into an inline link and deletes the definitions before the
   // parser sees them, which leaves the document with no way to carry either back to the file.
   await configuredEditor.remove(remarkInlineLinkPlugin);
+
+  // A definition's editable label must stay in sync with its attribute. The preset creates
+  // and renames definitions through the attribute alone.
+  await configuredEditor.remove([
+    footnoteDefinitionInputRule,
+    footnoteReferenceInputRule,
+    footnotePasteRule,
+    footnotePlugin,
+    ...footnoteKeymap,
+  ]);
 
   await configuredEditor.remove(strikethroughInputRule);
   await configuredEditor.remove(inlineCodeInputRule);

@@ -75,7 +75,35 @@ const open = async (write: boolean, keep = false) => {
   return { user, request, disconnect, select, close: onClose.mock.calls[0][0] };
 };
 
+it("reads hosted licenses without submitting the pairing form or requesting access", async () => {
+  const fetch = vi.fn(async (url: string) => new Response(url));
+  vi.stubGlobal("fetch", fetch);
+  const { user } = renderWithUser(<ConnectedScreen />);
+  await user.click(screen.getByRole("button", { name: "Use a one-time code" }));
+  const code = screen.getByLabelText("One-time pairing code");
+  await user.type(code, "123456");
+  const trigger = screen.getByRole("button", { name: "Licenses" });
+  await user.click(trigger);
+  expect(await screen.findByText("/assets/leafdown-license.txt")).toBeVisible();
+  expect(screen.queryByRole("tab", { name: "Cargo" })).toBeNull();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(code).toHaveValue("123456");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 describe("connected desktop window", () => {
+  it("keeps the local desktop licenses available while connected", async () => {
+    const { user, request } = await open(false);
+    const fetch = vi.fn(async (url: string) => new Response(url));
+    vi.stubGlobal("fetch", fetch);
+    request.mockClear();
+    await user.click(screen.getByRole("button", { name: "Licenses" }));
+    await user.click(await screen.findByRole("tab", { name: "Cargo" }));
+    expect(await screen.findByText("/assets/cargo-notices.txt")).toBeVisible();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("cancels, retries and removes a read-only project download without changing the host", async () => {
     vi.stubGlobal("indexedDB", new IDBFactory());
     const { user, request, select } = await open(false, true);

@@ -43,9 +43,7 @@ const clickTextOffset = async (
   offset: number,
 ) => {
   await element.execute(
-    (node, expectedTextValue, textOffsetValue) => {
-      const expectedText = String(expectedTextValue);
-      const textOffset = Number(textOffsetValue);
+    (node, expectedText, textOffset) => {
       const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
       let text = walker.nextNode();
       let renderedTextOffset = -1;
@@ -85,7 +83,7 @@ const getSelectionOffset = (element: ReturnType<typeof source>) =>
     range.setStart(node, 0);
     range.setEnd(selection.focusNode, selection.focusOffset);
     return range.toString().length;
-  }) as Promise<number>;
+  });
 
 describe("desktop raw HTML", () => {
   it("renders safe block atoms, rejects unsafe trees, and saves multiline source edits", async () => {
@@ -102,13 +100,13 @@ describe("desktop raw HTML", () => {
         '[data-testid=active-document-host] .ProseMirror img[src], [data-testid=active-document-host] .ProseMirror svg, [data-testid=active-document-host] .ProseMirror [style*="fixed"]',
       ),
     ).not.toExist();
-    const geometry = (await liveSection().execute((node) => {
+    const geometry = await liveSection().execute((node) => {
       const block = node.getBoundingClientRect();
       const next = node
         .closest('[data-type="html"]')!
         .parentElement!.nextElementSibling!.getBoundingClientRect();
       return { height: block.height, bottom: block.bottom, nextTop: next.top };
-    })) as { height: number; bottom: number; nextTop: number };
+    });
     expect(geometry.height).toBeGreaterThan(0);
     expect(geometry.height).toBeLessThan(40);
     expect(geometry.nextTop).toBeGreaterThanOrEqual(geometry.bottom);

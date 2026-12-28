@@ -2,6 +2,7 @@ import { ArrowLeftIcon, CopyIcon, LeafIcon, PanelLeftIcon } from "lucide-react";
 
 import { copyNavigatorText } from "@/commands/actions/copyNavigatorText";
 import { ConfirmationDialog } from "@/components/layout/confirmation-dialog";
+import { LicensesDialog } from "@/components/layout/licenses-dialog";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/toast";
 import { useBrowserDocuments, useBrowserLayout } from "@/features/browser";
@@ -40,6 +41,7 @@ export function BrowserScreen({ folder, documents }: BrowserScreenProps) {
         <p role="status" className="text-sm text-muted-foreground">
           {t("browser.temporary")}
         </p>
+        <LicensesDialog compact />
       </header>
       <div className="web-panes flex min-h-0 flex-1 gap-2 max-sm:flex-col">
         <aside inert={layout.narrow && !layout.browsing} className="flex w-64 flex-col gap-2">

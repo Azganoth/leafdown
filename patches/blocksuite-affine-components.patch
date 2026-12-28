@@ -1,37 +1,197 @@
-diff --git a/dist/rich-text/inline/presets/nodes/reference-node/reference-alias-popup.js b/dist/rich-text/inline/presets/nodes/reference-node/reference-alias-popup.js
---- a/dist/rich-text/inline/presets/nodes/reference-node/reference-alias-popup.js
-+++ b/dist/rich-text/inline/presets/nodes/reference-node/reference-alias-popup.js
-@@ -171,2 +171,2 @@
--    input {
-+    reference-alias-popup input {
-       display: flex;
-@@ -179,6 +179,6 @@
-     }
--    input::placeholder {
-+    reference-alias-popup input::placeholder {
-       color: var(--affine-placeholder-color);
-     }
--    input:focus {
-+    reference-alias-popup input:focus {
-       outline: none;
-diff --git a/dist/toolbar/tooltip.js b/dist/toolbar/tooltip.js
---- a/dist/toolbar/tooltip.js
-+++ b/dist/toolbar/tooltip.js
-@@ -210,6 +210,15 @@
-             super.connectedCallback();
--            this._setUpHoverController();
-+            this._leafdown = new AbortController();
-+            const handled = !this.dispatchEvent(new CustomEvent('leafdown-tooltip', {
-+                bubbles: true, composed: true, cancelable: true,
-+                detail: { tip: this, signal: this._leafdown.signal },
-+            }));
-+            if (!handled) this._setUpHoverController();
-+        }
-+        disconnectedCallback() {
-+            this._leafdown.abort();
-+            super.disconnectedCallback();
-         }
-         getPortal() {
--            return this._hoverController.portal;
-+            return this._hoverController?.portal;
-         }
+diff --git a/src/toolbar/tooltip.ts b/src/toolbar/tooltip.ts
+--- a/src/toolbar/tooltip.ts
++++ b/src/toolbar/tooltip.ts
+@@ -243,14 +243,26 @@
+     `;
+   }
+
++  private _leafdown?: AbortController;
++
+   override connectedCallback() {
+     super.connectedCallback();
+
+-    this._setUpHoverController();
++    this._leafdown = new AbortController();
++    const unhandled = this.dispatchEvent(new CustomEvent('leafdown-tooltip', {
++      bubbles: true, composed: true, cancelable: true,
++      detail: { tip: this, signal: this._leafdown.signal },
++    }));
++    if (unhandled) this._setUpHoverController();
++  }
++
++  override disconnectedCallback() {
++    this._leafdown?.abort();
++    super.disconnectedCallback();
+   }
+
+   getPortal() {
+-    return this._hoverController.portal;
++    return this._hoverController?.portal;
+   }
+
+   /**
+diff --git a/src/color-picker/button.ts b/src/color-picker/button.ts
+--- a/src/color-picker/button.ts
++++ b/src/color-picker/button.ts
+@@ -30,6 +30,14 @@
+   switchToCustomTab = (e: MouseEvent) => {
+     e.stopPropagation();
+
++    const anchor = e.currentTarget;
++    if (anchor instanceof HTMLElement && !this.dispatchEvent(new CustomEvent('leafdown-color', {
++      bubbles: true, composed: true, cancelable: true,
++      detail: {
++        anchor, color: this.color,
++        select: (value: string) => this.#pick({ key: 'custom', value }),
++      },
++    }))) return;
+     this.tabType = 'custom';
+     // refresh menu's position
+     this.menuButton.show(true);
+@@ -72,7 +80,8 @@
+     this.disposables.addFromEvent(
+       this.menuButton,
+       'toggle',
+-      (e: CustomEvent<boolean>) => {
++      e => {
++        if (!(e instanceof CustomEvent)) return;
+         const opened = e.detail;
+         if (!opened && this.tabType !== 'normal') {
+           this.tabType = 'normal';
+diff --git a/src/edgeless-shape-color-picker/color-picker.ts b/src/edgeless-shape-color-picker/color-picker.ts
+--- a/src/edgeless-shape-color-picker/color-picker.ts
++++ b/src/edgeless-shape-color-picker/color-picker.ts
+@@ -138,7 +138,20 @@
+       .includes(color);
+   }
+
+-  #switchToCustomWith(type: ColorType) {
++  #switchToCustomWith(type: ColorType, event: MouseEvent, color: string) {
++    const anchor = event.currentTarget;
++    if (anchor instanceof HTMLElement && !this.dispatchEvent(new CustomEvent('leafdown-color', {
++      bubbles: true, composed: true, cancelable: true,
++      detail: {
++        anchor, color,
++        select: (value: string) => {
++          this.colorType$.value = type;
++          this.#pickColor({ type: 'start' });
++          this.#pickColor({ type: 'pick', detail: { key: 'custom', value } });
++          this.#pickColor({ type: 'end' });
++        },
++      },
++    }))) return;
+     batch(() => {
+       this.tabType$.value = 'custom';
+       this.colorType$.value = type;
+@@ -163,7 +176,8 @@
+     this.disposables.addFromEvent(
+       this.menuButton,
+       'toggle',
+-      (e: CustomEvent<boolean>) => {
++      e => {
++        if (!(e instanceof CustomEvent)) return;
+         const opened = e.detail;
+         if (!opened && this.tabType$.peek() === 'custom') {
+           this.tabType$.value = 'normal';
+@@ -252,7 +266,7 @@
+                               slot="custom"
+                               style=${styleMap(styleInfo)}
+                               ?active=${isCustomColor}
+-                              @click=${() => this.#switchToCustomWith(type)}
++                              @click=${(event: MouseEvent) => this.#switchToCustomWith(type, event, value)}
+                             ></edgeless-color-custom-button>
+                           `;
+                         })}
+diff --git a/src/size-dropdown-menu/dropdown-menu.ts b/src/size-dropdown-menu/dropdown-menu.ts
+--- a/src/size-dropdown-menu/dropdown-menu.ts
++++ b/src/size-dropdown-menu/dropdown-menu.ts
+@@ -129,7 +129,8 @@
+     this.disposables.addFromEvent(
+       this.menuButton,
+       'toggle',
+-      (e: CustomEvent<boolean>) => {
++      e => {
++        if (!(e instanceof CustomEvent)) return;
+         const opened = e.detail;
+         if (opened) return;
+         this.input.value = '';
+diff --git a/src/toolbar/index.ts b/src/toolbar/index.ts
+--- a/src/toolbar/index.ts
++++ b/src/toolbar/index.ts
+@@ -37,6 +37,15 @@
+   renderToolbarSeparator,
+ } from './utils.js';
+
++export function leafdownLabel<T>(control: EventTarget, key: T) {
++  if (typeof key !== 'string') return key;
++  const detail = { key, label: key };
++  control.dispatchEvent(new CustomEvent('leafdown-label', {
++    bubbles: true, composed: true, detail,
++  }));
++  return detail.label;
++}
++
+ export function effects() {
+   customElements.define('editor-toolbar-separator', EditorToolbarSeparator);
+   customElements.define('editor-toolbar', EditorToolbar);
+diff --git a/src/linked-doc-title/doc-title.ts b/src/linked-doc-title/doc-title.ts
+--- a/src/linked-doc-title/doc-title.ts
++++ b/src/linked-doc-title/doc-title.ts
+@@ -2,6 +2,8 @@
+ import { css, LitElement } from 'lit';
+ import { property } from 'lit/decorators.js';
+ import { html } from 'lit-html';
++
++import { leafdownLabel } from '../toolbar';
+
+ @requiredProperties({
+   title: PropTypes.string,
+@@ -42,7 +44,8 @@
+
+     return html`
+       <editor-icon-button
+-        aria-label="Doc title"
++        data-leafdown-title
++        aria-label=${leafdownLabel(this, 'Doc title')}
+         .hover=${false}
+         .labelHeight="${'20px'}"
+         .tooltip=${title}
+diff --git a/src/view-dropdown-menu/dropdown-menu.ts b/src/view-dropdown-menu/dropdown-menu.ts
+--- a/src/view-dropdown-menu/dropdown-menu.ts
++++ b/src/view-dropdown-menu/dropdown-menu.ts
+@@ -11,7 +11,7 @@
+ import { ifDefined } from 'lit-html/directives/if-defined.js';
+ import { repeat } from 'lit-html/directives/repeat.js';
+
+-import { EditorChevronDown } from '../toolbar';
++import { EditorChevronDown, leafdownLabel } from '../toolbar';
+
+ @requiredProperties({
+   actions: PropTypes.array,
+@@ -46,7 +46,7 @@
+             .labelHeight="${'20px'}"
+             .iconContainerWidth="${'110px'}"
+           >
+-            <span class="label">${viewType}</span>
++            <span class="label">${leafdownLabel(this, viewType)}</span>
+             ${EditorChevronDown}
+           </editor-icon-button>
+         `}
+@@ -61,7 +61,7 @@
+             action => action.id,
+             ({ id, label, disabled, run }) => html`
+               <editor-menu-action
+-                aria-label="${ifDefined(label)}"
++                aria-label="${ifDefined(leafdownLabel(this, label))}"
+                 data-testid="${`link-to-${id}`}"
+                 ?data-selected="${label === viewType}"
+                 ?disabled="${ifDefined(
+@@ -69,7 +69,7 @@
+                 )}"
+                 @click=${() => run?.(context)}
+               >
+-                ${label}
++                ${leafdownLabel(this, label)}
+               </editor-menu-action>
+             `
+           )}

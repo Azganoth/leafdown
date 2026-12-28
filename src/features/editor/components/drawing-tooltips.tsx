@@ -7,7 +7,7 @@ import {
   Tooltip,
   TooltipContent,
 } from "@/components/ui/tooltip";
-import { localizer, useLocalization } from "@/lib/i18n";
+import { localizer } from "@/lib/i18n";
 import { parseKeyboardKeys } from "@/lib/keyboardShortcut";
 
 const MENU_LABELS = {
@@ -32,6 +32,7 @@ const MENU_LABELS = {
   "Bring Forward": "drawing.control.bringForward",
   "Bring to Front": "drawing.control.bringToFront",
   "Bulleted List": "drawing.control.bulletedList",
+  Caption: "drawing.control.addCaption",
   "Card style": "drawing.control.cardStyle",
   "Card view": "drawing.control.cardView",
   Center: "drawing.control.center",
@@ -40,6 +41,7 @@ const MENU_LABELS = {
   "Click to unlock": "drawing.control.clickToUnlock",
   "Code Block": "drawing.control.codeBlock",
   Color: "drawing.control.color",
+  Connector: "drawing.connector",
   "Connector shape": "drawing.control.connectorShape",
   Copy: "drawing.control.copy",
   Corners: "drawing.control.corners",
@@ -63,6 +65,7 @@ const MENU_LABELS = {
   Ellipse: "drawing.ellipse",
   "Embed view": "drawing.control.embedView",
   "End point style": "drawing.control.endPointStyle",
+  Eraser: "drawing.eraser",
   "Fill color": "drawing.control.fillColor",
   "Fill colors": "drawing.control.fillColors",
   "Film shadow": "drawing.control.filmShadow",
@@ -75,13 +78,16 @@ const MENU_LABELS = {
   Frame: "drawing.frame",
   "Frame section": "drawing.control.frameSection",
   General: "drawing.control.general",
+  Hand: "drawing.hand",
   "Heading 1": "drawing.control.heading1",
   "Heading 2": "drawing.control.heading2",
   "Heading 3": "drawing.control.heading3",
   "Heading 4": "drawing.control.heading4",
   "Heading 5": "drawing.control.heading5",
   "Heading 6": "drawing.control.heading6",
+  Highlighter: "drawing.highlighter",
   Huge: "drawing.control.huge",
+  Image: "drawing.image",
   "In Both": "drawing.control.inBoth",
   "In Edgeless Only": "drawing.control.inEdgelessOnly",
   "In Page Only": "drawing.control.inPageOnly",
@@ -90,6 +96,7 @@ const MENU_LABELS = {
   "Large horizontal style": "drawing.control.largeHorizontalStyle",
   "Large vertical style": "drawing.control.largeVerticalStyle",
   Left: "drawing.x",
+  Link: "drawing.card",
   Lock: "drawing.control.lock",
   Medium: "drawing.control.medium",
   Mode: "drawing.control.mode",
@@ -97,14 +104,18 @@ const MENU_LABELS = {
   "No shadow": "drawing.control.noShadow",
   None: "drawing.none",
   Note: "drawing.note",
+  "Note Style": "drawing.control.style",
   "Numbered List": "drawing.control.numberedList",
   Open: "drawing.control.open",
+  "Open doc": "drawing.openCard",
   "Open in center peek": "drawing.control.openInCenterPeek",
   "Open this doc": "drawing.control.openThisDoc",
   Page: "drawing.control.page",
   "Paper shadow": "drawing.control.paperShadow",
+  Pen: "drawing.pen",
   Quote: "drawing.control.quote",
   Rect: "drawing.rectangle",
+  Reload: "drawing.reload",
   Rename: "drawing.control.rename",
   "Reset zoom": "drawing.control.resetZoom",
   "Resize & Align": "drawing.control.resizeAlign",
@@ -113,6 +124,7 @@ const MENU_LABELS = {
   RoundedRect: "drawing.rounded",
   Scale: "drawing.control.scale",
   Scribbled: "drawing.control.scribbled",
+  Select: "drawing.select",
   "Send Backward": "drawing.control.sendBackward",
   "Send to Back": "drawing.control.sendToBack",
   "Shadow style": "drawing.control.shadowStyle",
@@ -130,6 +142,7 @@ const MENU_LABELS = {
   Straight: "drawing.straight",
   "Stroke style": "drawing.control.strokeStyle",
   Style: "drawing.control.style",
+  "Switch shape type": "drawing.control.switchType",
   "Switch type": "drawing.control.switchType",
   "Switch view": "drawing.control.switchView",
   Text: "drawing.control.text",
@@ -138,6 +151,7 @@ const MENU_LABELS = {
   "Toggle Zoom Tool Bar": "drawing.control.toggleZoomToolBar",
   Triangle: "drawing.triangle",
   Unlock: "drawing.control.unlock",
+  Untitled: "drawing.untitled",
   "Zoom in": "drawing.in",
   "Zoom out": "drawing.out",
 } as const;
@@ -152,18 +166,29 @@ const CONTROL_LABELS = {
   color: "drawing.color",
 } as const;
 
-const controlLabel = (anchor: HTMLElement) => {
+const menuLabel = (key: string) =>
+  Object.hasOwn(MENU_LABELS, key)
+    ? localizer.current.t(MENU_LABELS[key as keyof typeof MENU_LABELS])
+    : key;
+
+const readTooltip = (anchor: HTMLElement, tip: HTMLElement) => {
   const key = anchor.dataset.leafdownLabel;
-  return key && Object.hasOwn(CONTROL_LABELS, key)
-    ? CONTROL_LABELS[key as keyof typeof CONTROL_LABELS]
-    : undefined;
+  const content = tip.querySelector<HTMLElement>("affine-tooltip-content-with-shortcut")?.dataset;
+  const nativeLabel = content?.tip ?? tip.textContent.trim();
+  const label =
+    key && Object.hasOwn(CONTROL_LABELS, key)
+      ? localizer.current.t(CONTROL_LABELS[key as keyof typeof CONTROL_LABELS])
+      : anchor.hasAttribute("data-leafdown-title")
+        ? nativeLabel
+        : menuLabel(nativeLabel);
+  return { anchor, label, shortcut: content?.shortcut, postfix: content?.postfix };
 };
 
 const tooltipAnchor = (tip: HTMLElement) => {
   const root = tip.getRootNode();
   return root instanceof ShadowRoot &&
     root.host instanceof HTMLElement &&
-    root.host.hasAttribute("data-leafdown-tool")
+    root.host.matches("[data-leafdown-tool], editor-icon-button")
     ? root.host
     : tip.parentElement;
 };
@@ -174,8 +199,7 @@ interface NativeTip {
 }
 
 export function DrawingTooltips({ host }: { host: HTMLElement | null }) {
-  const { t } = useLocalization();
-  const [active, show] = useState<HTMLElement>();
+  const [active, show] = useState<ReturnType<typeof readTooltip>>();
   useLayoutEffect(() => {
     if (!host) return;
     const controller = new AbortController();
@@ -195,24 +219,37 @@ export function DrawingTooltips({ host }: { host: HTMLElement | null }) {
       }
     };
     const register = (event: Event) => {
-      const { tip, signal } = (event as CustomEvent<NativeTip>).detail;
+      const { tip, signal: nativeSignal } = (event as CustomEvent<NativeTip>).detail;
       const anchor = tooltipAnchor(tip);
       if (!anchor) return;
       event.preventDefault();
-      const id = controlLabel(anchor);
-      if (id) {
-        const update = () => anchor.setAttribute("aria-label", localizer.current.t(id));
-        update();
-        const subscription = localizer.onDidChange(update);
-        signal.addEventListener("abort", () => subscription.dispose(), { once: true });
-      }
+      const signal = AbortSignal.any([controller.signal, nativeSignal]);
+      const update = () => {
+        const content = readTooltip(anchor, tip);
+        if (
+          content.label &&
+          !anchor.hasAttribute("data-leafdown-title") &&
+          anchor.matches("button, [role=button], [data-leafdown-tool], [data-leafdown-label]")
+        )
+          anchor.setAttribute("aria-label", content.label);
+        if (current === tip) show(content);
+      };
+      update();
+      const subscription = localizer.onDidChange(update);
+      const observer = new MutationObserver(update);
+      observer.observe(tip, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributeFilter: ["data-tip", "data-shortcut", "data-postfix"],
+      });
       const stop = () => dismiss(tip);
       const open = () => {
         if (!anchor.isConnected || tip.hidden) return;
         if (current) dismiss(current);
         if (pending) dismiss(pending);
         current = tip;
-        show(tip);
+        update();
       };
       anchor.addEventListener(
         "pointerenter",
@@ -230,15 +267,21 @@ export function DrawingTooltips({ host }: { host: HTMLElement | null }) {
       anchor.addEventListener("focusin", open, { signal });
       for (const type of ["pointerleave", "focusout", "pointerdown", "click"])
         anchor.addEventListener(type, stop, { signal });
-      signal.addEventListener("abort", stop, { once: true });
+      signal.addEventListener(
+        "abort",
+        () => {
+          observer.disconnect();
+          subscription.dispose();
+          stop();
+        },
+        { once: true },
+      );
     };
     host.addEventListener(
       "leafdown-label",
       (event) => {
         const { detail } = event as CustomEvent<{ key: string; label: string }>;
-        if (Object.hasOwn(MENU_LABELS, detail.key)) {
-          detail.label = localizer.current.t(MENU_LABELS[detail.key as keyof typeof MENU_LABELS]);
-        }
+        detail.label = menuLabel(detail.key);
       },
       { signal: controller.signal },
     );
@@ -258,7 +301,7 @@ export function DrawingTooltips({ host }: { host: HTMLElement | null }) {
         ) {
           event.preventDefault();
           event.stopPropagation();
-          if (!event.repeat) target.click();
+          if (!event.repeat && !Reflect.get(target, "disabled")) target.click();
         }
         if (current) dismiss(current);
         if (pending) dismiss(pending);
@@ -270,20 +313,17 @@ export function DrawingTooltips({ host }: { host: HTMLElement | null }) {
       window.clearTimeout(timer);
     };
   }, [host]);
-  const anchor = active && tooltipAnchor(active);
-  if (!active || !anchor?.isConnected) return null;
-  const id = controlLabel(anchor);
-  const label = id
-    ? t(id)
-    : (active.querySelector(".tooltip__label")?.textContent ?? active.textContent?.trim());
-  const shortcut = active.querySelector(".tooltip__shortcut")?.textContent?.trim();
-  const postfix = active.querySelector(".tooltip__postfix")?.textContent;
-  if (!label) return null;
+  if (!active?.anchor.isConnected || !active.label) return null;
+  const { anchor, label, shortcut, postfix } = active;
+  const keys =
+    shortcut &&
+    (parseKeyboardKeys(shortcut) ??
+      shortcut.split(" ").map((key) => (key === "⇧" ? "Shift" : key)));
   return (
     <Tooltip open>
       <TooltipContent side="top" sideOffset={8} anchor={anchor} className="flex items-center gap-2">
         {label}
-        {shortcut && <ShortcutKeys size="sm" keys={parseKeyboardKeys(shortcut) ?? [shortcut]} />}
+        {keys && <ShortcutKeys size="sm" keys={keys} />}
         {postfix}
       </TooltipContent>
     </Tooltip>

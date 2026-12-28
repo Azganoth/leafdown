@@ -1,10 +1,26 @@
 use std::{env, fs, path::PathBuf};
 
+#[cfg(windows)]
+#[path = "src/sha256.rs"]
+mod sha256;
+
 const MARKDOWN_FILE_EXTENSIONS_PATH: &str = "markdown-file-extensions.json";
 const NSIS_MARKDOWN_FILE_EXTENSIONS_PATH: &str = "gen/windows/markdown-file-extensions.nsh";
 const WIX_MARKDOWN_FILE_EXTENSIONS_PATH: &str = "gen/windows/markdown-file-extensions.wxi";
 
 fn main() {
+    // Direct Cargo builds skip Tauri's Vite hooks, but still copy the installer resources.
+    if ["../licenses/npm.txt", "../licenses/cargo.txt"]
+        .iter()
+        .any(|path| !std::path::Path::new(path).is_file())
+    {
+        let status = std::process::Command::new("node")
+            .current_dir("..")
+            .args(["--import", "tsx", "scripts/licenses/generate.ts"])
+            .status()
+            .expect("Install Node and run pnpm install before building Leafdown");
+        assert!(status.success(), "Dependency notice generation failed");
+    }
     let extensions = read_markdown_file_extensions();
 
     generate_markdown_file_extensions(&extensions);
@@ -27,7 +43,7 @@ fn bundle_lancert() {
     const EXE_HASH: &str = "7694da36a11ac3eccc3c20102f8951885ce1c1eff07d44242728a77a1df2b4a7";
     println!("cargo:rustc-env=LANCERT_SHA256={EXE_HASH}");
     println!("cargo:rerun-if-env-changed=LEAFDOWN_LANCERT_ARCHIVE");
-    let hash = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+    let hash = |bytes: &[u8]| sha256::hex(Sha256::digest(bytes));
     let directory = PathBuf::from("windows/lancert");
     let exe = directory.join("lancert.exe");
     let archive = if let Some(path) = env::var_os("LEAFDOWN_LANCERT_ARCHIVE") {

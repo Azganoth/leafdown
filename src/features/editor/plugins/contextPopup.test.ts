@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { CellSelection } from "@milkdown/kit/prose/tables";
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 
 import type { ContextPopupRequest, ContextPopupSource } from "@/features/editor";
 import {
@@ -413,10 +413,11 @@ describe("context popup plugin", () => {
     const mounted = await mountEditor(HELLO_WORLD_TEXT, popupState);
 
     mockCoordinates(mounted);
+    vi.spyOn(mounted.view, "posAtCoords").mockReturnValue({ pos: 7, inside: 0, affinity: 0 });
     setTextSelection(mounted.view, 1, 6);
-    dispatchMouseDown(mounted.view.dom, { button: 0 });
+    dispatchMouseDown(mounted.view.dom, { button: 0, shift: true });
     setTextSelection(mounted.view, 1, 7);
-    dispatchMouseUp(mounted.view.dom, { button: 0 });
+    dispatchMouseUp(mounted.view.dom, { button: 0, shift: true });
     runKeyDownHandlers(mounted.view, "Escape");
     popupState.onContextPopupRequested.mockClear();
 
@@ -651,7 +652,11 @@ describe("context popup plugin", () => {
       mockCoordinates(mounted);
       const { view } = mounted;
       setSelectionInTableCell(mounted, 2, 1);
-      vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: view.state.selection.from, inside: -1 });
+      vi.spyOn(view, "posAtCoords").mockReturnValue({
+        pos: view.state.selection.from,
+        inside: -1,
+        affinity: 0,
+      });
       const cell = view.dom.querySelector("td")!;
       dispatchContextMenu(cell);
       expect(lastRequest().table).toMatchObject({
@@ -669,7 +674,7 @@ describe("context popup plugin", () => {
       const { view } = mounted;
       const cell = view.dom.querySelector("td")!;
       const start = view.posAtDOM(cell, 0) + 1;
-      vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: start, inside: -1 });
+      vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: start, inside: -1, affinity: 0 });
       setTextSelection(view, start, start + 1);
       dispatchContextMenu(cell);
       expect(view.state.selection.to).toBe(start + 1);
@@ -718,9 +723,11 @@ describe("context popup plugin", () => {
       });
 
       lastRequest().table!.selectAxis("row");
-      expect((mounted.view.state.selection as CellSelection).isRowSelection()).toBe(true);
+      assert.instanceOf(mounted.view.state.selection, CellSelection);
+      expect(mounted.view.state.selection.isRowSelection()).toBe(true);
       lastRequest().table!.selectAxis("column");
-      expect((mounted.view.state.selection as CellSelection).isColSelection()).toBe(true);
+      assert.instanceOf(mounted.view.state.selection, CellSelection);
+      expect(mounted.view.state.selection.isColSelection()).toBe(true);
       expect(getSelectedTableRect(mounted.view.state)).toMatchObject({ left: 1, right: 2 });
       expect(lastRequest().table).toMatchObject({
         axis: "column",

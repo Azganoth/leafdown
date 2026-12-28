@@ -1,0 +1,52 @@
+diff --git a/src/edgeless/edgeless-keyboard.ts b/src/edgeless/edgeless-keyboard.ts
+--- a/src/edgeless/edgeless-keyboard.ts
++++ b/src/edgeless/edgeless-keyboard.ts
+@@ -122,10 +122,19 @@
+           });
+         },
+         p: () => {
++          if (Reflect.get(this.std.store, 'leafdownCrops') && !this.gfx.selection.editing) {
++            BrushTool.selectLeafdownPen(this.std, false);
++          }
+           this._setEdgelessTool(BrushTool);
+         },
+         'Shift-p': () => {
+-          this._setEdgelessTool(HighlighterTool);
++          if (Reflect.get(this.std.store, 'leafdownCrops')) {
++            if (this.gfx.selection.editing) return;
++            BrushTool.selectLeafdownPen(this.std, true);
++            this._setEdgelessTool(BrushTool);
++          } else {
++            this._setEdgelessTool(HighlighterTool);
++          }
+         },
+         e: () => {
+           this._setEdgelessTool(EraserTool);
+diff --git a/src/edgeless/clipboard/command.ts b/src/edgeless/clipboard/command.ts
+--- a/src/edgeless/clipboard/command.ts
++++ b/src/edgeless/clipboard/command.ts
+@@ -141,6 +141,10 @@
+         allElements.push(element);
+
+         context.oldToNewIdMap.set(oldId, element.id);
++        const markers = Reflect.get(std.store, 'leafdownMarkers') as
++          | Set<string>
++          | undefined;
++        if (markers?.has(oldId)) markers.add(element.id);
+         context.originalIndexes.set(oldId, element.index);
+       }
+     }
+@@ -209,7 +213,12 @@
+   const idxGenerator = gfx.layer.createIndexGenerator();
+   const sortedElements = elements.sort(compare);
+   sortedElements.forEach(ele => {
+-    const newIndex = idxGenerator();
++    const newIndex =
++      Reflect.get(std.store, 'leafdownCrops') &&
++      'flavour' in ele &&
++      ele.flavour === 'affine:frame'
++        ? gfx.layer.generateIndex(true)
++        : idxGenerator();
+
+     crud.updateElement(ele.id, {
+       index: newIndex,

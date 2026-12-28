@@ -639,7 +639,7 @@ const readImageNodeAttrsFromDom = (element: HTMLElement) => {
     return {
       alt: candidate.alt,
       src: candidate.src,
-      title: candidate.title,
+      title: candidate.title ?? "",
       [AUTHORED_URL_ATTRIBUTE_NAME]: candidate[AUTHORED_URL_ATTRIBUTE_NAME],
       [AUTHORED_TITLE_ATTRIBUTE_NAME]: candidate[AUTHORED_TITLE_ATTRIBUTE_NAME],
       [AUTHORED_DESCRIPTION_ATTRIBUTE_NAME]: candidate[AUTHORED_DESCRIPTION_ATTRIBUTE_NAME],
@@ -700,8 +700,8 @@ export const withAuthoredDestination = (schema: NodeSchema): NodeSchema => {
       runner: (state, node, type) => {
         state.addNode(type, {
           src: node.url,
-          alt: (node as { alt?: unknown }).alt,
-          title: node.title,
+          alt: (node as { alt?: unknown }).alt ?? "",
+          title: node.title ?? "",
           [AUTHORED_URL_ATTRIBUTE_NAME]: readAuthoredUrl(node),
           [AUTHORED_TITLE_ATTRIBUTE_NAME]: readAuthoredTitle(node),
           [AUTHORED_DESCRIPTION_ATTRIBUTE_NAME]: readAuthoredDescription(node),

@@ -5,6 +5,7 @@ import { Key } from "webdriverio";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
+  titledDialog,
   countDocumentTabs,
   ctrlClickElement,
   findDocumentTab,
@@ -121,7 +122,9 @@ describe("desktop wiki links", () => {
     await expect(link("[[missing|Missing]]")).toHaveAttribute("data-wiki-status", "unresolved");
 
     await ctrlClickElement(await link("[[missing|Missing]]").getElement());
-    await expect($("aria/Link target not found.")).toBeDisplayed();
+    await expect(
+      $('//*[@data-slot="toast-title" and normalize-space(.)="Link target not found."]'),
+    ).toBeDisplayed();
 
     await ctrlClickElement(await link("[[#Local heading|Jump local]]").getElement());
     await browser.waitUntil(caretIsInHeading, {
@@ -148,8 +151,8 @@ describe("desktop wiki links", () => {
 
     await (await findTreeItem("index.md")).click();
     await ctrlClickElement(await link("[[../outside.md|Outside]]").getElement());
-    await expect($("aria/Open outside folder?")).toBeDisplayed();
-    await $("aria/Open file").click();
+    await expect(titledDialog("Open outside folder?")).toBeDisplayed();
+    await titledDialog("Open outside folder?").$("button=Open file").click();
     await waitForActiveEditorText("Outside heading");
     await expect(await findTreeItem("index.md")).toBeDisplayed();
 

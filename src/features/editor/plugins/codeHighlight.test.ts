@@ -409,7 +409,7 @@ describe("code highlighting after the document is shown", () => {
     const blocks = findPositions(view.state.doc, (node) => node.type.name === "code_block");
 
     vi.spyOn(view.dom, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -400, 800, 2000));
-    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: blocks[3] + 2, inside: -1 });
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: blocks[3] + 2, inside: -1, affinity: 0 });
     parser.mockClear();
     vi.runAllTimers();
 

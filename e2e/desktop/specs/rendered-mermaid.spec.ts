@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { ARTIFACTS_DIR } from "../support/artifacts.js";
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { findMenuItem, getSaveMenuItem, openMenu, openRecentPath } from "../support/ui.js";
+import { findMenuItem, getSaveMenuItem, openRecentMenu, openRecentPath } from "../support/ui.js";
 
 const diagrams = () => $$("pre[data-mermaid-mode]");
 const benchmarkCase = process.env.LEAFDOWN_MERMAID_BENCHMARK;
@@ -79,8 +79,7 @@ describe("desktop Mermaid diagrams", () => {
   it("renders an inert image in an opaque child, preserves source, and follows the caret", async () => {
     const { mermaid } = await getDesktopE2ERunContext();
     if (benchmarkCase) {
-      await openMenu("File");
-      await (await findMenuItem((text) => text === "Open recent")).click();
+      await openRecentMenu();
       const recentItem = await findMenuItem((text) => text === mermaid.path);
       const started = Date.now();
       await recentItem.click();
@@ -215,7 +214,7 @@ describe("desktop Mermaid diagrams", () => {
     );
     expect(await failed.$("[role='alert']").getComputedRole()).toBe("alert");
 
-    await $("[data-testid=active-document-host] .ProseMirror p").click();
+    await $("[data-testid=active-document-host] .ProseMirror > p:first-of-type").click();
     await browser.execute(() =>
       document.querySelectorAll("pre[data-mermaid-mode]")[2]?.scrollIntoView(),
     );

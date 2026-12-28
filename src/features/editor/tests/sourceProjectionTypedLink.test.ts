@@ -227,7 +227,7 @@ describe("typed link source", () => {
     const { view } = mounted;
 
     setTextSelection(view, 26, 30);
-    view.posAtCoords = () => ({ inside: -1, pos: 7 });
+    view.posAtCoords = () => ({ inside: -1, pos: 7, affinity: 0 });
     view.dragging = { move: moved, slice: view.state.doc.slice(26, 30) };
     dispatchDropEvent(view.dom, moved);
     setSelectionAtDocumentEnd(view);

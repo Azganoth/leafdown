@@ -112,6 +112,33 @@ jobs:
           Start-Sleep -Seconds 1
           [Windows.Forms.SendKeys]::SendWait('{ENTER}')
           Start-Sleep -Seconds 2
-          $settings.FindAll($descendants, $all) | ForEach-Object {
-            Write-Host "After search $($_.Current.ControlType.ProgrammaticName) $($_.Current.Name) $($_.Current.AutomationId)"
+          $entry = $settings.FindAll($descendants, $all) | Where-Object {
+            $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name.StartsWith('.md,')
+          } | Select-Object -First 1
+          if (!$entry) { throw 'The .md default association entry did not appear.' }
+          $entry.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+          Start-Sleep -Seconds 2
+          $controls = foreach ($window in $root.FindAll($children, $all) | Where-Object { ! $_.Current.IsOffscreen }) {
+            $window.FindAll($descendants, $all)
           }
+          $controls | Where-Object {
+            $_.Current.Name -match 'Notepad|Set default|Choose|Select an app|\.md' -or $_.Current.ControlType.ProgrammaticName -in 'ControlType.RadioButton','ControlType.ListItem'
+          } | ForEach-Object {
+            Write-Host "Picker $($_.Current.ControlType.ProgrammaticName) $($_.Current.Name) $($_.Current.AutomationId)"
+          }
+          $notepadItems = @($controls | Where-Object {
+            $_.Current.Name -eq 'Notepad' -and $_.Current.ControlType.ProgrammaticName -in 'ControlType.RadioButton','ControlType.ListItem'
+          })
+          $confirm = $controls | Where-Object {
+            $_.Current.Name -eq 'Set default' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button'
+          } | Select-Object -First 1
+          if ($notepadItems.Count -ne 1 -or !$confirm) { throw 'The default app picker did not expose an unambiguous Notepad choice.' }
+          $pattern = $null
+          if ($notepadItems[0].TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
+            $pattern.Select()
+          } else {
+            $notepadItems[0].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+          }
+          $confirm.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+          Start-Sleep -Seconds 1
+          Show-Associations picked

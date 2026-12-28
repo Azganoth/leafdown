@@ -23,7 +23,8 @@ What should this release deliver?
 - [ ] Required issues and pull requests complete.
 - [ ] Version matches across `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and the WiX block, which carries the same version in its four-part numeric form.
 - [ ] Verification complete.
-- [ ] Reviewed the [distribution requirements](../../CONTRIBUTING.md#distribution-and-corresponding-source), including the rights to distribute existing BlockSuite patch contributions under MPL 2.0 and GPL-3.0-or-later and the terms for bundled code, fonts and grammars.
+- [ ] Compared the release patches with the [confirmed BlockSuite declaration](../../licenses/blocksuite-contributions.md) and verified MPL 2.0 and GPL-3.0-or-later rights for any subsequent contributions.
+- [ ] Reviewed the [distribution requirements](../../CONTRIBUTING.md#distribution-and-corresponding-source) for bundled code, fonts and grammars.
 - [ ] Checked the draft's source archive and checksum against the tagged build. Rebuilt from the download and confirmed it contains the editable sources, notices and build scripts.
 - [ ] Verified both installer payloads, offline license access, and source directions for this version on desktop, in both browser modes and beside the downloads.
 - [ ] NSIS and MSI installers install, upgrade over the previous release, and uninstall, offering Leafdown under Open with for each built-in Markdown extension without changing its default app.

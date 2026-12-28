@@ -128,7 +128,9 @@ To build from the download, compare its SHA-256 with the accompanying checksum, 
 
 The [release workflow](./.github/workflows/release.yml) checks the tag against the application version and verifies the built assets and installer payloads before creating a draft. To repeat the installer check locally on a trusted build, run `pwsh -File scripts/licenses/verify-installers.ps1 -BundleDirectory src-tauri/target/release/bundle` on Windows with PowerShell 7.3 or later and 7-Zip. Use a directory containing only the current build. The check extracts the NSIS installer and creates an MSI administrative image. Exercise installation, upgrade and removal separately.
 
-Keep the matching source archive and checksum freely available alongside each download, including standalone web deployments. Preserve the source directions when editing the release notes. Before publishing, verify the rights to distribute past contributions under the applicable terms and confirm that recipients have the preferred forms for modification and the necessary build instructions. Registry packages can contain generated files. Resolve any missing source or permission with the rights holder or replace the affected component before distribution.
+Keep the matching source archive and checksum freely available alongside each download, including standalone web deployments. Preserve the source directions when editing the release notes. The [BlockSuite declaration](./licenses/blocksuite-contributions.md) records redistribution rights for the 23 reviewed patches. Check subsequent contributions against the [contribution terms](#contribution-terms).
+
+Before publishing, verify redistribution rights for other contributions and confirm that recipients have the preferred forms for modification and the necessary build instructions. Registry packages can contain generated files. Resolve any missing source or permission with the rights holder or replace the affected component before distribution.
 
 ### Verification
 

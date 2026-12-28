@@ -143,6 +143,42 @@ def selected_sources(package, data):
         package["path"] = folder
 
 
+def editable_sources(package, data):
+    excluded = {
+        "fixtures", "__fixtures__", "test", "tests", "__tests__", "test-cases",
+        "playground", "playgrounds", "examples", "example", "website", "bench",
+        "benchmark", "dev-diagrams", "stories", "e2e", "node_modules",
+    }
+    root = "editable/" + package["name"] + "/" + package["version"]
+    versions = set()
+    selected = []
+    with tarfile.open(fileobj=io.BytesIO(data)) as source:
+        for member in source:
+            if not member.isfile():
+                continue
+            path = PurePosixPath(member.name.split("/", 1)[1])
+            if excluded.intersection(path.parts[:-1]) or path.suffix in {
+                ".mp4", ".mov", ".gif", ".zip", ".pdf", ".woff", ".woff2", ".ttf"
+            }:
+                continue
+            body = source.extractfile(member).read()
+            if path.name == "package.json":
+                try:
+                    manifest = json.loads(body)
+                    versions.add(manifest["name"] + "@" + manifest["version"])
+                except (KeyError, TypeError, ValueError):
+                    pass
+            selected.append(path.as_posix())
+            yield root + "/" + path.as_posix(), body
+    for key in package["packages"]:
+        # The 2.2.3 release changed peer metadata. Its published JS matches 2.2.2.
+        expected = "react-style-singleton@2.2.2" if key == "react-style-singleton@2.2.3" else key
+        if expected not in versions:
+            raise ValueError("Editable source version mismatch: " + key)
+    package["path"] = root
+    package["selected"] = selected
+
+
 def build(destination, commit, packages):
     checksums = {}
 
@@ -176,7 +212,10 @@ def build(destination, commit, packages):
             for entry, path in zip(packages, pool.map(download, packages), strict=True):
                 package = entry.copy()
                 data = checked(package, path.read_bytes())
-                if "selected" in package or package["name"] == "tm-grammars":
+                if "packages" in package:
+                    for file, contents in editable_sources(package, data):
+                        add("upstream/" + file, contents)
+                elif "selected" in package or package["name"] == "tm-grammars":
                     for file, contents in selected_sources(package, data):
                         if package["name"] == "@shikijs/langs" and package["version"].startswith("3."):
                             modules[PurePosixPath(file).stem] = contents

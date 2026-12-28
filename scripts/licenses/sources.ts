@@ -50,4 +50,28 @@ const textmate = {
   url: "https://codeload.github.com/shikijs/textmate-grammars-themes/tar.gz/912c7ab42bf4dd4a0f827cf0f3c46e053ba757e9",
   sha256: "f169c29f6f9ce84e91571bb53963eb6649ea0fff80854b0b660b945bff2f6f4e",
 };
-process.stdout.write(JSON.stringify([...npm, ...cargo, theme, textmate]));
+interface Revision {
+  repo: string;
+  commit: string;
+  packages: string[];
+  sha256: string;
+}
+
+const revisions: Revision[] = JSON.parse(
+  readFileSync("scripts/licenses/source-revisions.json", "utf8"),
+);
+const installed = new Set(npm.map((pkg) => pkg.name + "@" + pkg.version));
+const editable = revisions.map(({ repo, commit, packages, sha256 }) => {
+  for (const key of packages) {
+    if (!installed.has(key)) throw new Error("Review changed source revision for " + key);
+  }
+  return {
+    name: repo,
+    version: commit,
+    packages,
+    sha256,
+    path: commit + ".tar.gz",
+    url: "https://codeload.github.com/" + repo + "/tar.gz/" + commit,
+  };
+});
+process.stdout.write(JSON.stringify([...npm, ...cargo, theme, textmate, ...editable]));

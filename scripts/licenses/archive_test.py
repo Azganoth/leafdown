@@ -11,6 +11,21 @@ import archive
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_editable_sources_require_matching_package_and_omit_fixtures(self):
+        tree = io.BytesIO()
+        with tarfile.open(mode="w", fileobj=tree) as source:
+            for name in ("package.json", "fixtures/sample.json"):
+                info = tarfile.TarInfo("root/" + name)
+                body = b'{"name":"example","version":"1"}'
+                info.size = len(body)
+                source.addfile(info, io.BytesIO(body))
+        package = {"name": "example", "version": "rev", "packages": ["example@1"]}
+        self.assertEqual(list(dict(archive.editable_sources(package, tree.getvalue()))),
+                         ["editable/example/rev/package.json"])
+        package["packages"] = ["example@2"]
+        with self.assertRaisesRegex(ValueError, "version mismatch"):
+            list(archive.editable_sources(package, tree.getvalue()))
+
     def test_grammar_pair_must_match_except_for_reviewed_metadata(self):
         def module(data):
             return ("JSON.parse(" + json.dumps(json.dumps(data)) + ")").encode()

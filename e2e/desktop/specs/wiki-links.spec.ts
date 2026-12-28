@@ -5,6 +5,7 @@ import { Key } from "webdriverio";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
+  titledDialog,
   countDocumentTabs,
   ctrlClickElement,
   findDocumentTab,
@@ -150,8 +151,8 @@ describe("desktop wiki links", () => {
 
     await (await findTreeItem("index.md")).click();
     await ctrlClickElement(await link("[[../outside.md|Outside]]").getElement());
-    await expect($("aria/Open outside folder?")).toBeDisplayed();
-    await $("aria/Open file").click();
+    await expect(titledDialog("Open outside folder?")).toBeDisplayed();
+    await titledDialog("Open outside folder?").$("button=Open file").click();
     await waitForActiveEditorText("Outside heading");
     await expect(await findTreeItem("index.md")).toBeDisplayed();
 

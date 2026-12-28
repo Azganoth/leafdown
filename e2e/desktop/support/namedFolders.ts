@@ -3,7 +3,8 @@ import { $, browser, expect } from "@wdio/globals";
 import { dispatchContextMenu, selectFileMenuItem } from "./ui.js";
 
 export const ACTIVE_EDITOR = "[data-testid=active-document-host] .ProseMirror";
-export const NAMED_FOLDERS_DIALOG = '[data-slot="dialog-content"][data-open]';
+export const NAMED_FOLDERS_DIALOG =
+  '[data-slot="dialog-content"][data-open]:has(input[aria-label="Search bookmarks…"])';
 
 export const openNamedFolders = async () => {
   await selectFileMenuItem("Bookmarks");
@@ -28,6 +29,7 @@ export const keepCurrentFolder = async (name: string) => {
   await expect(form).toBeDisplayed();
   await form.$$("input")[0].setValue(name);
   await form.$("button=Save").click();
+  await expect(form).not.toExist();
   await closeNamedFolders();
 };
 

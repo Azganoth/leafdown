@@ -3,18 +3,9 @@ import { readFile } from "node:fs/promises";
 import { Key } from "webdriverio";
 
 import { getDesktopE2ERunContext } from "../support/runContext.js";
-import { findMenuItem, openRecentPath } from "../support/ui.js";
+import { findMenuItem, openRecentPath, replaceEditorText } from "../support/ui.js";
 
 const windows1252 = (text: string) => Buffer.from(text, "latin1");
-
-const replaceDocumentText = async (text: string) => {
-  const editor = $('[data-testid=active-document-host] [contenteditable="true"]');
-
-  await editor.click();
-  await browser.keys([Key.Ctrl, "a"]);
-  await browser.keys(Key.NULL);
-  await browser.keys(text);
-};
 
 const save = () => browser.keys([Key.Ctrl, "s", Key.NULL]);
 
@@ -56,7 +47,7 @@ describe("desktop legacy encoding", () => {
     await expect(editor).toHaveText(expect.stringContaining("Café"));
     await expect($('[data-testid="status-bar-encoding"]')).toHaveText("Windows-1252");
 
-    await replaceDocumentText("Edited Café ü");
+    await replaceEditorText("Edited Café ü");
     await save();
 
     await browser.waitUntil(
@@ -66,7 +57,7 @@ describe("desktop legacy encoding", () => {
     expect((await readFile(legacyEncoding.path)).toString("latin1")).toBe("Edited Café ü\n");
     const editedWindows1252 = await readFile(legacyEncoding.path);
 
-    await replaceDocumentText("Edited Café ü ✓");
+    await replaceEditorText("Edited Café ü ✓");
     await save();
 
     const unrepresentablePrompt = $('[data-slot="dialog-content"][data-open]');

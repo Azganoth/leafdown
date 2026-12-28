@@ -1,4 +1,5 @@
 import { $, $$, browser } from "@wdio/globals";
+import { Key } from "webdriverio";
 
 // The WebDriver pointer raises no contextmenu event for the right button, so the event the
 // right-click would produce is dispatched at the same point.
@@ -90,6 +91,30 @@ export const openSubmenu = async (label: string) => {
   await browser.waitUntil(async () => (await trigger.getAttribute("aria-expanded")) === "true", {
     timeoutMsg: `${label} submenu did not expand.`,
   });
+};
+
+export const replaceEditorText = async (text: string) => {
+  const editor = $("[data-testid=active-document-host] .ProseMirror");
+  await editor.execute((node) => node.focus());
+  await browser.keys([Key.Ctrl, "a", Key.NULL]);
+  await browser.waitUntil(
+    () =>
+      editor.execute((node) => {
+        const selection = window.getSelection();
+        return (
+          !!selection &&
+          !selection.isCollapsed &&
+          node.contains(selection.anchorNode) &&
+          node.contains(selection.focusNode)
+        );
+      }),
+    { timeoutMsg: "Select all did not select the editor contents." },
+  );
+  await browser.keys(Key.Backspace);
+  await browser.waitUntil(async () => !(await editor.getText()).trim(), {
+    timeoutMsg: "Deleting the selection did not clear the editor.",
+  });
+  await browser.keys(text);
 };
 
 export const openRecentMenu = async () => {

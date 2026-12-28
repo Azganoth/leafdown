@@ -16,6 +16,7 @@ import {
   getSaveMenuItem,
   openMenu,
   openRecentPath,
+  replaceEditorText,
   selectFileMenuItem,
 } from "../support/ui.js";
 
@@ -336,10 +337,7 @@ describe("desktop document lifecycle", () => {
     await expect(cleanSaveItem).toHaveAttribute("data-disabled");
     await browser.keys("Escape");
 
-    await editor.click();
-    await browser.keys([Key.Ctrl, "a"]);
-    await browser.keys(Key.NULL);
-    await browser.keys(document.savedMarker);
+    await replaceEditorText(document.savedMarker);
 
     const original = await readFile(document.path, "utf8");
     const copy = path.join(path.dirname(document.path), "snapshot.md");

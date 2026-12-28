@@ -3,7 +3,7 @@ import type { Plugin } from "vite";
 
 import { checkNpm, checkBundledModules } from "./npm.js";
 
-export function licenseAssets(): Plugin {
+export function licenseAssets(replaced: Set<string>): Plugin {
   const files = new Map([
     ["leafdown-license.txt", "LICENSE"],
     ["blocksuite-notices.txt", "public/blocksuite-notices.txt"],
@@ -32,6 +32,7 @@ export function licenseAssets(): Plugin {
         Object.values(bundle).flatMap((file) =>
           file.type === "chunk" ? Object.keys(file.modules) : file.originalFileNames,
         ),
+        replaced,
       );
       for (const [name, path] of files)
         this.emitFile({ type: "asset", fileName: "assets/" + name, source: readFileSync(path) });

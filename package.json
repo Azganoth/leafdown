@@ -30,7 +30,7 @@
     "test:coverage": "vitest run --coverage",
     "check": "pnpm check:frontend && pnpm check:backend",
     "check:frontend": "pnpm check:oxfmt && pnpm check:licenses:npm && pnpm lint:frontend && pnpm build && pnpm test:coverage",
-    "check:licenses:npm": "tsx --test scripts/licenses/blocksuite.test.ts scripts/licenses/npm.test.ts",
+    "check:licenses:npm": "tsx --test scripts/licenses/blocksuite.test.ts scripts/licenses/npm.test.ts scripts/licenses/drawingShiki.test.ts",
     "check:backend": "pnpm check:licenses:cargo && pnpm check:cargo-fmt && pnpm lint:backend && pnpm test:backend",
     "check:licenses:cargo": "tsx --test scripts/licenses/cargo.test.ts",
     "check:oxfmt": "oxfmt --check",

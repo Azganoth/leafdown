@@ -10,6 +10,7 @@ import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 import { licenseAssets } from "./scripts/licenses/assets.js";
+import { drawingShiki } from "./scripts/licenses/drawingShiki.js";
 
 // BlockSuite exports TypeScript with decorated auto-accessors. Lower them before
 // the Vite transform leaves TypeScript-only override modifiers in JavaScript.
@@ -218,6 +219,7 @@ const katexWoff2Fonts = (): Plugin => ({
 });
 
 const pkg: { version: string } = JSON.parse(readFileSync("package.json", "utf8"));
+const replacedGrammars = new Set<string>();
 
 export default defineConfig({
   define: { "import.meta.env.VITE_LEAFDOWN_VERSION": JSON.stringify(pkg.version) },
@@ -225,11 +227,12 @@ export default defineConfig({
     tsconfigPaths: true,
   },
   plugins: [
-    licenseAssets(),
+    licenseAssets(replacedGrammars),
     standaloneBrowser(),
     browserShell(),
     katexWoff2Fonts(),
     bundledMermaidFrame(),
+    drawingShiki(replacedGrammars),
     blockSuiteDecorators(),
     vanillaExtractPlugin(
       process.env.NODE_ENV === "production" ? {} : { unstable_mode: "transform" },
@@ -242,6 +245,7 @@ export default defineConfig({
   optimizeDeps: {
     rolldownOptions: {
       plugins: [
+        drawingShiki(),
         {
           name: "leafdown:blocksuite-style-scopes",
           transform: {

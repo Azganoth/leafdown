@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { parseAllDocuments } from "yaml";
 
+import { highlightingSources } from "./highlightSources.js";
+
 type Dependencies = Record<string, { version: string }>;
 type Lock = {
   importers: Record<
@@ -30,6 +32,10 @@ type NpmPackage = {
 };
 
 const supplemental = new Map([
+  ["@shikijs/themes@3.23.0", "shiki"],
+  ["@shikijs/themes@4.8.2", "shiki"],
+  ["@shikijs/langs@3.23.0", "shiki"],
+  ["@shikijs/langs@4.8.2", "shiki"],
   ["@radix-ui/utils@0.0.8", "ariakit"],
   ["react-dom@19.3.1", "murmurhash"],
   ["katex@0.16.47", "katex"],
@@ -127,17 +133,30 @@ export function npmPackages() {
   return [...packages.keys()].toSorted().map((key) => packages.get(key)!);
 }
 
-export function checkBundledModules(packages: NpmPackage[], ids: string[]) {
+export function checkBundledModules(
+  packages: NpmPackage[],
+  ids: string[],
+  replaced = new Set<string>(),
+) {
   const known = new Set(packages.map((pkg) => pkg.name + "@" + pkg.version));
+  const selected = new Map<string, Set<string>>();
   const seen = new Set<string>();
   for (const id of ids) {
     const path = id.replaceAll("\\", "/").split("?")[0].replace(/^\0/u, "");
     const root = /^(.*\bnode_modules\/(?:@[^/]+\/)?[^/]+)/u.exec(path)?.[1];
-    if (!root || seen.has(root)) continue;
-    seen.add(root);
-    const pkg = manifest(join(root, "package.json"));
-    if (!known.has(pkg.name + "@" + pkg.version))
-      throw new Error("Bundled dependency missing from npm notices: " + id);
+    if (!root) continue;
+    if (!seen.has(root)) {
+      seen.add(root);
+      const pkg = manifest(join(root, "package.json"));
+      if (!known.has(pkg.name + "@" + pkg.version))
+        throw new Error("Bundled dependency missing from npm notices: " + id);
+      const files = highlightingSources({ ...pkg, directory: root });
+      if (files) selected.set(root, new Set(files));
+    }
+    const files = selected.get(root);
+    const file = path.slice(root.length + 1);
+    if (files && !files.has(file) && !replaced.has(path))
+      throw new Error("Unreviewed highlighting module: " + id);
   }
 }
 
@@ -176,7 +195,7 @@ function notices(pkg: NpmPackage) {
   return texts;
 }
 
-const reviewed = "1074066ea8297945b917eb1a06b447f693874e063552e7e6e4ba270c220c3cf6";
+const reviewed = "d7bb5c6262dea150dba3b9059a33ff95af6ec0721b1d6031af15331e0f137691";
 
 export function npmNotices(packages: NpmPackage[]) {
   const texts = new Map<string, string>();

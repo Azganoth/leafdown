@@ -11,6 +11,10 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Read Leafdown and dependency licenses offline and find the source archive for your version from **About** on desktop or **Licenses** in a browser.
 - Jump from a Mermaid error to the affected line and column. Leafdown expands folded code and selects the problem text.
 
+### Changed
+
+- Drawing notes use new syntax highlighting rules for DAX, GLSL and Tcl. Some advanced expressions may appear in plain text. Saved code and language labels stay the same.
+
 ### Fixed
 
 - Pasting Markdown into a paragraph now keeps headings and fenced code in separate blocks. Pasting Markdown or plain text from VS Code into a table also preserves literal pipes in inline code.

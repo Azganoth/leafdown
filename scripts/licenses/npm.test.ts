@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { highlightingSources } from "./highlightSources.js";
 import { checkBundledModules, checkNpm, npmNotices } from "./npm.js";
 
 const packages = checkNpm();
@@ -25,9 +26,21 @@ void test("direct stylesheet imports and the separately bundled Mermaid renderer
     "Jean-loup Gailly",
     "blocksuite-notices.txt",
     "The Tauri Programme",
+    "tm-grammars",
   ]) {
     assert.ok(text.includes(part), part);
   }
+});
+
+void test("only reviewed highlighting modules are distributed with matching source", () => {
+  const langs = packages.find((pkg) => pkg.name === "@shikijs/langs" && pkg.version === "3.23.0")!;
+  const files = highlightingSources(langs)!;
+  assert.ok(files.includes("dist/latex.mjs"));
+  for (const id of ["dax", "glsl", "tcl"]) assert.ok(!files.includes("dist/" + id + ".mjs"));
+  assert.throws(
+    () => checkBundledModules(packages, ["node_modules/@shikijs/themes/dist/aurora-x.mjs"]),
+    /Unreviewed highlighting module/u,
+  );
 });
 
 void test("a dev-only package entering the production output must be reviewed", () => {

@@ -12,6 +12,18 @@ describe("Licenses and source", () => {
     vi.unstubAllEnvs();
   });
 
+  it("does not direct an untagged build to an older release", async () => {
+    vi.stubEnv("VITE_LEAFDOWN_VERSION", "");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("License")),
+    );
+    const { user } = renderWithUser(<LicensesDialog />);
+    await user.click(screen.getByRole("button", { name: "Licenses" }));
+    expect(await screen.findByText(/no release source link/u)).toBeVisible();
+    expect(screen.queryByText(/releases\/tag/u)).toBeNull();
+  });
+
   it("reads the web notices as text, with keyboard navigation and a copyable source release", async () => {
     vi.stubEnv("VITE_LEAFDOWN_VERSION", "1.2.3");
     const fetch = vi.fn<(url: string, options: RequestInit) => Promise<Response>>(

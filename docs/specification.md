@@ -56,7 +56,7 @@ A local desktop folder opens and saves directly, including offline. Opening a fo
 
 ## Licenses and source
 
-Open **Licenses** from **About** on desktop or from the browser header, including before pairing. The dialog reads the bundled Leafdown, npm and BlockSuite notices locally. The desktop dialog also includes Cargo notices. It shows the release page address and source archive name for the running version. The address can be selected even when the clipboard is unavailable. Opening the dialog makes no external request.
+Open **Licenses** from **About** on desktop or from the browser header, including before pairing. The dialog reads the bundled Leafdown, npm and BlockSuite notices locally. The desktop dialog also includes Cargo notices. Tagged release builds show the release page address and matching source archive name. Builds without a configured release link direct users to the supplier of that build. The address can be selected even when the clipboard is unavailable. Opening the dialog makes no external request.
 
 ## Standalone browser preview
 

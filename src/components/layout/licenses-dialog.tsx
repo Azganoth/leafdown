@@ -69,25 +69,29 @@ export function LicensesDialog({ desktop, compact }: LicensesDialogProps) {
             </TabsContent>
           ))}
         </Tabs>
-        <div className="grid gap-1">
-          <DialogDescription>
-            {t("licenses.source", { archive: `Leafdown-${version}-source.tar.gz` })}
-          </DialogDescription>
-          <div className="flex items-center gap-2">
-            <code className="text-xs wrap-anywhere select-all">{release}</code>
-            {typeof navigator.clipboard?.writeText === "function" && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("licenses.copy")}
-                onClick={() => void copyNavigatorText(release, "text")}
-              >
-                <CopyIcon />
-              </Button>
-            )}
+        {version ? (
+          <div className="grid gap-1">
+            <DialogDescription>
+              {t("licenses.source", { archive: `Leafdown-${version}-source.tar.gz` })}
+            </DialogDescription>
+            <div className="flex items-center gap-2">
+              <code className="text-xs wrap-anywhere select-all">{release}</code>
+              {typeof navigator.clipboard?.writeText === "function" && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("licenses.copy")}
+                  onClick={() => void copyNavigatorText(release, "text")}
+                >
+                  <CopyIcon />
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
+        ) : (
+          <DialogDescription>{t("licenses.unreleased")}</DialogDescription>
+        )}
       </DialogContent>
     </Dialog>
   );

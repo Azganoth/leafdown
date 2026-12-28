@@ -11,8 +11,12 @@ const checkOfflineLicenses = async (page: Page) => {
   await trigger.focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Licenses and source" });
-  await dialog.getByText(`https://github.com/Azganoth/leafdown/releases/tag/v${version}`).waitFor();
-  await dialog.getByText(`Leafdown-${version}-source.tar.gz`, { exact: false }).waitFor();
+  if (process.env.GITHUB_REF === "refs/tags/v" + version) {
+    await dialog
+      .getByText(`https://github.com/Azganoth/leafdown/releases/tag/v${version}`)
+      .waitFor();
+    await dialog.getByText(`Leafdown-${version}-source.tar.gz`, { exact: false }).waitFor();
+  } else await dialog.getByText(/no release source link/u).waitFor();
   assert.equal(await dialog.getByRole("tab", { name: "Cargo" }).count(), 0);
   for (const [name, text] of [
     ["Leafdown", "GNU GENERAL PUBLIC LICENSE"],

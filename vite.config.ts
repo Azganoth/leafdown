@@ -222,7 +222,11 @@ const pkg: { version: string } = JSON.parse(readFileSync("package.json", "utf8")
 const replacedGrammars = new Set<string>();
 
 export default defineConfig({
-  define: { "import.meta.env.VITE_LEAFDOWN_VERSION": JSON.stringify(pkg.version) },
+  define: {
+    "import.meta.env.VITE_LEAFDOWN_VERSION": JSON.stringify(
+      process.env.GITHUB_REF === "refs/tags/v" + pkg.version ? pkg.version : "",
+    ),
+  },
   resolve: {
     tsconfigPaths: true,
   },

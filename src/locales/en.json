@@ -875,6 +875,7 @@
   "licenses.notices": "License notices",
   "licenses.loading": "Loading license text…",
   "licenses.unavailable": "Could not load this notice. Reopen the tab to try again.",
+  "licenses.unreleased": "This build has no release source link. Ask whoever supplied it for the matching source and patches.",
   "licenses.source": "For the source code and patches, download {archive} from the release page.",
   "licenses.copy": "Copy release link",
   "about.repository": "Repository",

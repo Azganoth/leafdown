@@ -6,6 +6,22 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+## [0.1.0-alpha.8] - 2026-12-28
+
+### Highlights
+
+#### Act on search results and bookmarks
+
+![](src/features/release-notes/highlights/search-result-menu.svg)
+
+Right-click a folder search result, recent item or bookmark to see its available actions. Middle-click a search result to open the file in a background tab.
+
+#### Jump to a Mermaid error
+
+![](src/features/release-notes/highlights/mermaid-error.svg)
+
+Choose **Go to line** beside a Mermaid error to jump to the affected line and column. Leafdown expands the code block if it’s folded and selects the problem text.
+
 ### Added
 
 - Read Leafdown and dependency licenses offline and find the source archive for your release from **About** on desktop or **Licenses** in a browser.

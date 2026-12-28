@@ -55,8 +55,10 @@ def upload(tag, commit, files):
         notes = (
             "Download the Windows installer (.exe or .msi) below.\n\n"
             f"Download **{files[0].name}** from these assets at no charge for the matching "
-            f"source. Verify it with **{files[1].name}**. See leafdown/CONTRIBUTING.md for "
-            "build instructions and upstream/sources.json for dependency checksums.\n\n" + marker
+            f"source. Verify it with **{files[1].name}**. Extract it with Python 3.12 or newer "
+            f"using `python -m tarfile --filter data -e {files[0].name}`. See "
+            "leafdown/CONTRIBUTING.md for build instructions and upstream/sources.json for "
+            "dependency checksums.\n\n" + marker
         )
         gh("release", "create", tag, "--draft", "--verify-tag", "--target", commit,
            "--title", "Leafdown " + tag, "--notes", notes,

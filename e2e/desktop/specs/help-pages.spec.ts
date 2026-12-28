@@ -61,7 +61,7 @@ describe("desktop Help pages", () => {
     expect(layout.dialogBottom).toBeLessThanOrEqual(layout.windowHeight);
     expect(layout.viewportHeight).toBeGreaterThan(0);
     expect(layout.contentHeight).toBeGreaterThan(layout.viewportHeight);
-    const paragraph = $("[role='dialog'] article p");
+    const paragraph = $("[role='dialog'] article > p:first-of-type");
     const selected = await paragraph.execute((element) => {
       const selection = document.getSelection();
       selection?.selectAllChildren(element);

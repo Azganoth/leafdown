@@ -95,6 +95,27 @@ def drawing_sources(package, data, patches):
         return files
 
 
+GRAMMARS = ("ada", "bird2", "gnuplot", "hcl", "nginx", "racket", "terraform")
+
+
+def verify_grammars(modules, sources):
+    additions = {
+        "bird2": {"aliases": ["bird"]},
+        "nginx": {"embeddedLangs": ["lua"]},
+        "terraform": {"aliases": ["tf", "tfvars"]},
+    }
+    for language in GRAMMARS:
+        if language not in modules or language not in sources:
+            raise ValueError("Missing grammar pair for " + language)
+        encoded = modules[language].decode().partition("JSON.parse(")[2]
+        payload, _ = json.JSONDecoder().raw_decode(encoded)
+        expected = json.loads(sources[language])
+        for key, value in additions.get(language, {}).items():
+            expected.setdefault(key, value)
+        if json.loads(payload) != expected:
+            raise ValueError("Shiki grammar differs from TextMate source: " + language)
+
+
 def selected_sources(package, data):
     with tarfile.open(fileobj=io.BytesIO(data)) as source:
         folder = package["path"].removesuffix(".tgz")
@@ -103,7 +124,7 @@ def selected_sources(package, data):
             required = {
                 f"packages/tm-grammars/{kind}/{language}.json"
                 for kind in ("grammars", "raw")
-                for language in ("ada", "bird2", "gnuplot", "hcl", "nginx", "racket", "terraform")
+                for language in GRAMMARS
             }
             files = {member.name.split("/", 1)[1] for member in source if member.isfile()}
             selected = required | {
@@ -150,12 +171,17 @@ def build(destination, commit, packages):
                 add("leafdown/" + item.name, repository.extractfile(item).read(),
                     0o755 if item.mode & 0o111 else 0o644)
         inventory = []
+        modules, sources = {}, {}
         with ThreadPoolExecutor(max_workers=6) as pool:
             for entry, path in zip(packages, pool.map(download, packages), strict=True):
                 package = entry.copy()
                 data = checked(package, path.read_bytes())
                 if "selected" in package or package["name"] == "tm-grammars":
                     for file, contents in selected_sources(package, data):
+                        if package["name"] == "@shikijs/langs" and package["version"].startswith("3."):
+                            modules[PurePosixPath(file).stem] = contents
+                        if file.startswith("textmate/packages/tm-grammars/grammars/"):
+                            sources[PurePosixPath(file).stem] = contents
                         add("upstream/" + file, contents)
                 else:
                     add("upstream/" + package["path"], data)
@@ -166,6 +192,8 @@ def build(destination, commit, packages):
                     add("upstream/" + file, contents)
         if patches:
             raise ValueError("Unapplied BlockSuite patches: " + str(patches))
+        if modules or sources or any(p["name"] == "@shikijs/langs" for p in packages):
+            verify_grammars(modules, sources)
         manifest = {"commit": commit, "dependencies": inventory}
         add("upstream/sources.json", (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode())
 

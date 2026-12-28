@@ -11,6 +11,22 @@ import archive
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_grammar_pair_must_match_except_for_reviewed_metadata(self):
+        def module(data):
+            return ("JSON.parse(" + json.dumps(json.dumps(data)) + ")").encode()
+
+        sources = dict.fromkeys(archive.GRAMMARS, b"{}")
+        modules = dict.fromkeys(archive.GRAMMARS, module({}))
+        modules["bird2"] = module({"aliases": ["bird"]})
+        modules["nginx"] = module({"embeddedLangs": ["lua"]})
+        modules["terraform"] = module({"aliases": ["tf", "tfvars"]})
+        archive.verify_grammars(modules, sources)
+        for changed in ({"aliases": ["other"]}, {"patterns": []}):
+            with self.assertRaisesRegex(ValueError, "bird2"):
+                archive.verify_grammars({**modules, "bird2": module(changed)}, sources)
+        with self.assertRaisesRegex(ValueError, "Missing grammar pair"):
+            archive.verify_grammars({}, sources)
+
     def test_checks_before_packaging(self):
         for key in ("sha256", "sha512"):
             package = {"path": "upstream", key: hashlib.new(key, b"verified").hexdigest()}

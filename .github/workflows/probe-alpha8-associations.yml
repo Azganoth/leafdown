@@ -81,57 +81,19 @@ jobs:
           $children = [System.Windows.Automation.TreeScope]::Children
           $descendants = [System.Windows.Automation.TreeScope]::Descendants
           $all = [System.Windows.Automation.Condition]::TrueCondition
-          $picker = Start-Job -ArgumentList $fixture -ScriptBlock {
-            param($path)
-            Add-Type -TypeDefinition @'
-          using System;
-          using System.Runtime.InteropServices;
-          public static class AssociationPicker
-          {
-              [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-              private struct OpenAsInfo { public string File, Class; public uint Flags; }
-              [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-              private static extern int SHOpenWithDialog(IntPtr window, ref OpenAsInfo info);
-              public static int Show(string file)
-              {
-                  var info = new OpenAsInfo { File = file, Flags = 4 };
-                  return SHOpenWithDialog(IntPtr.Zero, ref info);
-              }
-          }
-          '@
-            'Picker return code: 0x{0:X8}' -f [AssociationPicker]::Show($path)
-          }
-          $dialog = $null
-          for ($i = 0; $i -lt 30 -and !$dialog; $i++) {
-            $dialog = $root.FindAll($children, $all) | Where-Object {
-              $_.Current.Name -match 'Select an app|How do you want to open|Open with|Choose an app|Open file' -and ! $_.Current.IsOffscreen
+          Start-Process 'ms-settings:defaultapps'
+          $settings = $null
+          for ($i = 0; $i -lt 25 -and !$settings; $i++) {
+            $settings = $root.FindAll($children, $all) | Where-Object {
+              $_.Current.Name -match '^Settings$|Default apps' -and ! $_.Current.IsOffscreen
             } | Select-Object -First 1
-            if (!$dialog) { Start-Sleep -Milliseconds 500 }
+            if (!$settings) { Start-Sleep -Milliseconds 500 }
           }
-          if (!$dialog) {
+          if (!$settings) {
             $root.FindAll($children, $all) | ForEach-Object { Write-Host "Window $($_.Current.Name) $($_.Current.ClassName)" }
-            Receive-Job -Job $picker
-            Stop-Job -Job $picker
-            throw 'The Windows Open with dialog did not appear.'
+            Get-Process -Name SystemSettings,ApplicationFrameHost -ErrorAction SilentlyContinue | Format-List ProcessName,Id,MainWindowTitle
+            throw 'Default apps settings did not open on the runner desktop.'
           }
-          $controls = $dialog.FindAll($descendants, $all)
-          $controls | ForEach-Object { Write-Host "Control $($_.Current.ControlType.ProgrammaticName) $($_.Current.Name) $($_.Current.AutomationId)" }
-          $notepadChoice = $controls | Where-Object {
-            $_.Current.Name -eq 'Notepad' -and $_.Current.ControlType.ProgrammaticName -match 'ListItem|RadioButton|Button'
-          } | Select-Object -First 1
-          if (!$notepadChoice) { throw 'The picker did not offer Notepad.' }
-          $pattern = $null
-          if ($notepadChoice.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
-            $pattern.Select()
-          } else {
-            $notepadChoice.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+          $settings.FindAll($descendants, $all) | ForEach-Object {
+            Write-Host "Control $($_.Current.ControlType.ProgrammaticName) $($_.Current.Name) $($_.Current.AutomationId)"
           }
-          $always = $dialog.FindAll($descendants, $all) | Where-Object {
-            $_.Current.Name -eq 'Always' -and $_.Current.IsEnabled
-          } | Select-Object -First 1
-          if (!$always) { throw 'The picker did not offer an enabled Always button.' }
-          $always.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-          Start-Sleep -Seconds 2
-          Receive-Job -Job $picker
-          Stop-Job -Job $picker
-          Show-Associations picked

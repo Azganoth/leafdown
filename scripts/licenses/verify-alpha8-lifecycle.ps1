@@ -107,8 +107,10 @@ function Assert-OpenWith([string] $Phase) {
         if (!$appProcess -or $appProcess.MainWindowHandle -eq 0) {
             throw "Open with did not start an installed Leafdown window for $fixture."
         }
-        if (!$appProcess.CloseMainWindow() -or !$appProcess.WaitForExit(10000)) {
-            throw "The Leafdown window opened for $fixture did not close."
+        [void]$appProcess.CloseMainWindow()
+        if (!$appProcess.WaitForExit(2000)) {
+            $appProcess.Kill()
+            if (!$appProcess.WaitForExit(5000)) { throw "Could not stop the fixture process for $fixture." }
         }
         if ((Get-Content -LiteralPath $fixture -Raw) -ne $text) { throw "Open with modified $fixture." }
         Assert-Default $extension

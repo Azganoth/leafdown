@@ -122,7 +122,15 @@ window.addEventListener("message", async (event: MessageEvent<MermaidFrameReques
 
   try {
     configure(theme);
-    const { svg } = await mermaid.render(`leafdown-mermaid-${id}`, source);
+    const { svg, warnings } = await mermaid.render(`leafdown-mermaid-${id}`, source);
+    // Mermaid 13 reports removed images and inert links with the same warning code.
+    const blockedImage = warnings.find(
+      ({ code, message }) => code === "URL_REFUSED" && message.startsWith("The image "),
+    );
+    if (blockedImage) {
+      send({ type: "leafdown-mermaid-result", id, error: blockedImage.message });
+      return;
+    }
     send({ type: "leafdown-mermaid-result", id, svg: prepareImage(svg) });
   } catch (error) {
     const result = { type: "leafdown-mermaid-result", id } as const;

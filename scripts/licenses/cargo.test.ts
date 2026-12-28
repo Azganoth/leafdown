@@ -116,9 +116,9 @@ void test("the Windows inventory covers native code, inherited terms and attribu
   const altered = packages.map((pkg) =>
     pkg.name === "tauri" ? { ...pkg, authors: ["Changed attribution"] } : pkg,
   );
-  assert.throws(() => cargoInventory(altered), /Review the changed Cargo licenses/u);
+  assert.throws(() => cargoInventory(altered), /Review Cargo licenses/u);
   const changedSource = packages.map((pkg) =>
     pkg.name === "option-ext" ? { ...pkg, checksum } : pkg,
   );
-  assert.throws(() => cargoInventory(changedSource), /Review the changed Cargo licenses/u);
+  assert.throws(() => cargoInventory(changedSource), /Review Cargo licenses/u);
 });

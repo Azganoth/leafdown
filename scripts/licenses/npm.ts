@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { parseAllDocuments } from "yaml";
 
 import { highlightingSources } from "./highlightSources.js";
+import { fingerprint, verifyReview } from "./review.js";
 
 type Dependencies = Record<string, { version: string }>;
 type Lock = {
@@ -200,14 +201,15 @@ function notices(pkg: NpmPackage) {
   return texts;
 }
 
-const reviewed = "d7bb5c6262dea150dba3b9059a33ff95af6ec0721b1d6031af15331e0f137691";
-
-export function npmNotices(packages: NpmPackage[]) {
+export function npmNotices(packages: NpmPackage[], review = verifyReview) {
   const texts = new Map<string, string>();
   const terms = new Set<string>();
   const rows = packages.map((pkg) => {
-    const refs = notices(pkg).map((text) => {
+    const documents = notices(pkg);
+    const refs = documents.map((text) => {
       const id = createHash("sha256").update(text).digest("hex").slice(0, 16);
+      if (texts.has(id) && texts.get(id) !== text)
+        throw new Error("Conflicting notice identifiers for " + pkg.name);
       texts.set(id, text);
       return id;
     });
@@ -215,17 +217,10 @@ export function npmNotices(packages: NpmPackage[]) {
       pkg.name.startsWith("@blocksuite/") ||
       pkg.name === "@toeverything/theme" ||
       supplemental.has(pkg.name + "@" + pkg.version);
-    terms.add(JSON.stringify([pkg.name, pkg.license, refs, reviewSource ? pkg.integrity : null]));
+    terms.add(fingerprint(pkg.name, pkg.license, [documents, reviewSource ? pkg.integrity : null]));
     return pkg.name + "@" + pkg.version + "  " + pkg.license + "  " + refs.join(", ");
   });
-  const digest = createHash("sha256")
-    .update([...terms].toSorted().join("\n"))
-    .digest("hex");
-  if (digest !== reviewed)
-    throw new Error(
-      "Review npm licenses and attributions before updating the reviewed digest in npm.ts: " +
-        digest,
-    );
+  review("npm", [...terms].toSorted().join("\n") + "\n");
   const sections = [...texts.keys()].toSorted().map((id) => "[" + id + "]\n" + texts.get(id));
   return (
     [

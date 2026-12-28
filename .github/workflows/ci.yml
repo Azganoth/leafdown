@@ -100,11 +100,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: ./.github/actions/setup
         with:
           rust-workspace: "./src-tauri -> target"
           save-rust-cache: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Report dependency license changes
+        env:
+          LICENSE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: pnpm licenses:report
 
       - name: Run backend checks
         run: pnpm check:backend

@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
+import { fingerprint, verifyReview } from "./review.js";
+
 const root = resolve(import.meta.dirname, "../..");
 const target = "x86_64-pc-windows-msvc";
 const registry = "registry+https://github.com/rust-lang/crates.io-index";
@@ -252,10 +254,7 @@ export function crateNotices(crate: Crate) {
   return sources;
 }
 
-// Independent of the generated file, so --write cannot silently approve new terms.
-const reviewed = "61d7f3e8a04111e8bbd904b4081e24d27b0ee5e8c058c9e2ef200eb6bc71d886";
-
-export function cargoInventory(crates: Crate[]) {
+export function cargoInventory(crates: Crate[], review = verifyReview) {
   const entries: string[] = [];
   const documents = new Map<string, string[]>();
   const terms = new Set<string>();
@@ -272,20 +271,22 @@ export function cargoInventory(crates: Crate[]) {
     }
     // An MPL secondary-license restriction can appear in a source header alone.
     const sourceReview = selected === "MPL-2.0" ? crate.checksum : null;
-    terms.add(JSON.stringify([name, license, selected, authors, fingerprints, sourceReview]));
+    terms.add(
+      fingerprint(name, license === selected ? license : license + " => " + selected, [
+        license,
+        selected,
+        authors,
+        fingerprints,
+        sourceReview,
+      ]),
+    );
     entries.push(label + "  " + selected);
     if (authors.length) entries.push("  Authors: " + authors.join(", "));
     entries.push(
       "  https://static.crates.io/crates/" + name + "/" + name + "-" + version + ".crate",
     );
   }
-  const digest = sha256([...terms].toSorted().join("\n"));
-  if (digest !== reviewed) {
-    throw new Error(
-      "Review the changed Cargo licenses and attributions before updating the reviewed digest in cargo.ts: " +
-        digest,
-    );
-  }
+  review("Cargo", [...terms].toSorted().join("\n") + "\n");
   const sections = [
     "Leafdown Rust dependencies for Windows x64 (MSVC)",
     "This inventory includes build tools and may include crates absent from the final executable.\n" +

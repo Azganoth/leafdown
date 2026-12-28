@@ -62,10 +62,11 @@ function Assert-Installed([string] $Version) {
 function Get-AssociationDefault([string] $Extension) {
     $class = Get-Item -LiteralPath "Registry::HKEY_CLASSES_ROOT\.$Extension" -ErrorAction SilentlyContinue
     $choice = Get-Item -LiteralPath "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.$Extension\UserChoice" -ErrorAction SilentlyContinue
+    $chosenProgram = ${choice}?.GetValue('ProgId')
     [ordered]@{
-        Executable = [LeafdownInstallerShell]::DefaultExecutable(".$Extension")
         ClassDefault = ${class}?.GetValue('')
-        UserChoice = ${choice}?.GetValue('ProgId')
+        UserChoice = $chosenProgram
+        ChosenExecutable = if ($chosenProgram) { [LeafdownInstallerShell]::DefaultExecutable(".$Extension") }
     } | ConvertTo-Json -Compress
 }
 
@@ -149,7 +150,8 @@ if (@(Get-LeafdownRegistration).Count -or (Test-Path -LiteralPath "Registry::HKE
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 foreach ($extension in $extensions) {
     $defaults[$extension] = Get-AssociationDefault $extension
-    Write-Host "Initial association for .$extension is $($defaults[$extension])."
+    $inferred = [LeafdownInstallerShell]::DefaultExecutable(".$extension")
+    Write-Host "Initial association for .$extension is $($defaults[$extension]); Shell resolves to $inferred."
 }
 
 $suffix = if ($Format -eq 'msi') { '_x64_en-US.msi' } else { '_x64-setup.exe' }

@@ -32,8 +32,14 @@ jobs:
           if ($LASTEXITCODE) { throw 'Candidate build inputs differ from the release PR.' }
 
       - uses: ./.github/actions/setup
+
+      - name: Set up Rust
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
         with:
-          rust-workspace: "./src-tauri -> target"
+          workspaces: "./src-tauri -> target"
+          cache-on-failure: "true"
 
       - name: Build release candidate
         env:

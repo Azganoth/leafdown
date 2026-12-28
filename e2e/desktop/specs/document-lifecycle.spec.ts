@@ -397,22 +397,19 @@ describe("desktop document lifecycle", () => {
     await expect(titledDialog("Unsaved changes")).toBeDisplayed();
     await expect($("aria/Keep editing")).toBeDisplayed();
     await expect($("aria/Discard changes")).toBeDisplayed();
-    await $("#leafdown-titlebar [data-tauri-drag-region]").click();
-    await expect(prompt).toBeDisplayed();
-    expect(
-      await browser.execute(() =>
-        Boolean(globalThis.document.activeElement?.closest('[role="dialog"]')),
-      ),
-    ).toBe(true);
-    await $("aria/Maximize window").click();
-    await expect(prompt).toBeDisplayed();
-    await browser.waitUntil(
-      () =>
-        browser.execute(() =>
-          Boolean(globalThis.document.activeElement?.closest('[role="dialog"]')),
-        ),
-      { timeoutMsg: "Focus did not return to the dialog after using a window control." },
-    );
+    for (const selector of [
+      "#leafdown-titlebar [data-tauri-drag-region]",
+      "aria/Maximize window",
+    ]) {
+      await $(selector).click();
+      await expect(prompt).toBeDisplayed();
+      await browser.waitUntil(
+        () => prompt.execute((node) => node.contains(globalThis.document.activeElement)),
+        {
+          timeoutMsg: `Focus did not return to the unsaved changes dialog after clicking ${selector}.`,
+        },
+      );
+    }
 
     await browser.keys(Key.Tab);
     expect(

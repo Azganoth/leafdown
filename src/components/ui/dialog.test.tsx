@@ -40,8 +40,11 @@ describe("Dialog", () => {
     ).toBeNull();
   });
 
-  it("keeps dialogs open when dragging starts from the titlebar drag region", async () => {
+  it("keeps dialogs open and restores focus after clicking the titlebar drag region", async () => {
     const { onOpenChange, user } = renderOpenDialog();
+    const dialog = screen.getByRole("dialog", { name: "Preferences" });
+    dialog.focus();
+    expect(dialog).toHaveFocus();
 
     await user.pointer([
       { keys: "[MouseLeft>]", target: screen.getByText("Titlebar") },
@@ -49,6 +52,7 @@ describe("Dialog", () => {
     ]);
 
     expect(onOpenChange).not.toHaveBeenCalled();
+    await waitFor(() => expect(dialog).toHaveFocus());
   });
 
   it("dismisses dialogs from normal outside pointer interactions", async () => {

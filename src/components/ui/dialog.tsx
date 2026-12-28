@@ -6,10 +6,6 @@ import { Button } from "@/components/ui/button";
 import { useLocalization } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-const isWindowControlTarget = (target: EventTarget | null) =>
-  target instanceof Element &&
-  Boolean(target.closest("#frame-tb-minimize,#frame-tb-maximize,#frame-tb-close"));
-
 const isWindowDragOrControlTarget = (target: EventTarget | null) =>
   target instanceof Element &&
   Boolean(
@@ -25,7 +21,7 @@ function Dialog({ onOpenChange, ...props }: DialogPrimitive.Root.Props) {
     }
 
     const restoreFocusAfterWindowControl = (event: MouseEvent) => {
-      if (!isWindowControlTarget(event.target)) {
+      if (!isWindowDragOrControlTarget(event.target)) {
         return;
       }
 

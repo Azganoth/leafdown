@@ -133,6 +133,8 @@ Keep the matching source archive and checksum freely available alongside each do
 
 Before publishing, verify redistribution rights for other contributions and confirm that recipients have the preferred forms for modification and the necessary build instructions. Registry packages can contain generated files. Resolve any missing source or permission with the rights holder or replace the affected component before distribution.
 
+If a release upload stops, rerun the same tagged workflow. It resumes only its own draft for that commit, skips matching assets and replaces incomplete or changed build outputs. Keep the hidden commit marker and source directions when editing the notes. A published release, a different commit, an unrelated draft or unexpected assets require manual review. See the [historical distribution audit](./licenses/release-audit.md) before revisiting older releases.
+
 ### Verification
 
 Verify a fresh development environment with:

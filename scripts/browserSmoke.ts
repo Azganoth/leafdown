@@ -192,6 +192,77 @@ const exercise = async (page: Page, url: string) => {
   await page.keyboard.press("Enter");
   assert.ok(await editor.evaluate((element) => document.activeElement === element));
   assert.equal(await page.evaluate(() => window.getSelection()?.toString()), "[");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+  const source = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join("\n");
+  await editor.evaluate((element, code) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData(
+      "text/plain",
+      "\n\nTrail `#28b687`\n\n```css title=example\n" + code + "\n```\n\nEnd",
+    );
+    element.dispatchEvent(
+      new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+    );
+  }, source);
+  const block = editor.locator('pre[data-language="css"]');
+  await block.getByRole("button", { name: "Collapse block", exact: true }).click();
+  const expand = block.getByRole("button", { name: "Show 4 more lines" });
+  await expand.hover();
+  assert.equal(
+    await expand.evaluate((el) => getComputedStyle(el).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+  );
+  await block.getByRole("button", { name: "Copy code", exact: true }).click();
+  await block.getByRole("button", { name: "Copied", exact: true }).waitFor();
+  assert.equal(copies.at(-1), source);
+  await block.getByRole("button", { name: "Code block options" }).click();
+  await block.getByRole("button", { name: "Copy with Markdown fences" }).click();
+  assert.equal(copies.at(-1)?.trimEnd(), "```css title=example\n" + source + "\n```");
+  const hex = editor.locator('[data-hex="#28b687"]');
+  await hex.scrollIntoViewIfNeeded();
+  const box = await hex.boundingBox();
+  assert.ok(box);
+  const colorPreview = page.getByRole("dialog", { name: "Color preview" });
+  await page.mouse.click(box.x + 12, box.y + box.height - 1);
+  await colorPreview.waitFor();
+  const colorButtons = colorPreview.getByRole("button");
+  assert.deepEqual(await colorButtons.allTextContents(), ["HEX", "RGB", "HSL"]);
+  const widths = await colorButtons.evaluateAll((buttons) =>
+    buttons.map((button) => button.clientWidth),
+  );
+  assert.ok(Math.max(...widths) - Math.min(...widths) <= 1);
+  for (const [format, value] of [
+    ["HEX", "#28b687"],
+    ["RGB", "rgb(40 182 135)"],
+    ["HSL", "hsl(160.14 63.96% 43.53%)"],
+  ]) {
+    await colorPreview.getByRole("button", { name: "Copy " + format }).click();
+    assert.equal(copies.at(-1), value);
+  }
+  await page.keyboard.press("Escape");
+  await colorPreview.waitFor({ state: "hidden" });
+  assert.ok(
+    await editor.evaluate(
+      (element) => document.activeElement === element && window.getSelection()?.isCollapsed,
+    ),
+  );
+  await hex.click();
+  assert.equal(await colorPreview.count(), 0);
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+Alt+p" : "Control+Alt+p");
+  await colorPreview.waitFor();
+  await page.keyboard.press("Escape");
+  await colorPreview.waitFor({ state: "hidden" });
+  assert.ok(await editor.evaluate((element) => document.activeElement === element));
+  const projected = await hex.boundingBox();
+  assert.ok(projected);
+  await page.mouse.move(projected.x + 1, projected.y + projected.height);
+  await page.mouse.down();
+  await page.mouse.move(projected.x + projected.width - 1, projected.y + projected.height / 2, {
+    steps: 6,
+  });
+  await page.mouse.up();
+  assert.equal(await colorPreview.count(), 0);
+  assert.equal(await page.evaluate(() => window.getSelection()?.toString()), "#28b687");
   assert.deepEqual(errors, []);
 };
 

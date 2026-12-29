@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import { handleUnexpectedError } from "@/lib/errors";
 import { useLocalization } from "@/lib/i18n";
 
+import { expandAllCodeBlocks } from "../plugins/codeBlockCollapse";
 import { SOURCE_PROJECTION_ENTRY_SUPPRESSION_META } from "../plugins/sourceProjection";
 import { createMilkdownEditor, type MilkdownEditorInstance } from "../utils/createMilkdownEditor";
 
@@ -44,6 +45,7 @@ export function MarkdownExamplePreview({ source }: { source: string }) {
       );
       transaction.setSelection(TextSelection.atEnd(transaction.doc));
       view.dispatch(transaction.setMeta(SOURCE_PROJECTION_ENTRY_SUPPRESSION_META, true));
+      expandAllCodeBlocks(view);
       view.setProps({
         dispatchTransaction: (next) => {
           if (!next.docChanged && !next.selectionSet) {

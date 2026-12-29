@@ -6,6 +6,12 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added
+
+- Copy an entire code block or include its Markdown fences. Short snippets share a row with their controls, and long blocks can be collapsed individually.
+- Preview hex colors in code and copy their hex, RGB or HSL values. Editor preferences offer underlines or a mix of inline swatches and code block underlines.
+- CSS syntax highlighting in fenced code blocks.
+
 ### Fixed
 
 - Callouts stay visible when the browser editor hides the file sidebar on narrow screens.

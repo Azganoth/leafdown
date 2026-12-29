@@ -144,6 +144,7 @@ const LINK_COMMANDS = [
 ] satisfies readonly ContextButtonCommand[];
 
 const CODE_BLOCK_COMMANDS = [
+  { commandId: "edit.copyCode", icon: ClipboardCopyIcon },
   { commandId: "format.codeBlockLanguage", icon: FileCodeIcon },
 ] satisfies readonly ContextButtonCommand[];
 

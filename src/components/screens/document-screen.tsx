@@ -61,6 +61,7 @@ export function DocumentScreen({
   const displayCodeBlockLineNumbers = useSettingsStore(
     (state) => state.displayCodeBlockLineNumbers,
   );
+  const hexColorPreview = useSettingsStore((state) => state.hexColorPreview);
   const softWrapCodeBlocks = useSettingsStore((state) => state.softWrapCodeBlocks);
   const documentFont = useSettingsStore((state) => state.documentFont);
   const textSize = useSettingsStore((state) => state.textSize);
@@ -134,6 +135,7 @@ export function DocumentScreen({
               wikiCompletionPaths={wikiCompletionPaths}
               autoPairBracketsAndQuotes={autoPairBracketsAndQuotes}
               displayCodeBlockLineNumbers={displayCodeBlockLineNumbers}
+              hexColorPreview={hexColorPreview}
               softWrapCodeBlocks={softWrapCodeBlocks}
               onCodeBlockSettingChange={updateSetting}
               documentFont={documentFont}

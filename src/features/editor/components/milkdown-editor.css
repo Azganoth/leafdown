@@ -8,6 +8,31 @@
   initial-value: 0px;
 }
 
+.leafdown-hex-sample,
+.leafdown-editor[data-hex-preview="mixed"] .leafdown-hex:not(pre *)::after {
+  background: conic-gradient(#ddd 25%, white 0 50%, #ddd 0 75%, white 0) 0 0 / 8px 8px;
+}
+
+.leafdown-editor .leafdown-hex {
+  @apply relative;
+  &::after {
+    @apply absolute inset-x-0 -bottom-[5px] h-2 cursor-pointer rounded-sm;
+    content: "";
+    background: linear-gradient(var(--leafdown-hex) 0 0) center 3px / 100% 3px no-repeat;
+  }
+}
+
+.leafdown-editor[data-hex-preview="mixed"] .ProseMirror .leafdown-hex:not(pre *) {
+  --hex-swatch-width: 19px;
+  padding-inline-start: var(--hex-swatch-width);
+  &::after {
+    @apply top-1/2 right-auto bottom-auto left-0 size-[19px] -translate-y-1/2 rounded-[6px] border-[3px] border-transparent bg-clip-padding;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--foreground) 20%, transparent),
+      inset 0 0 0 10px var(--leafdown-hex);
+  }
+}
+
 /* Keep editor presentation unlayered so it can override imported ProseMirror defaults. */
 .leafdown-editor {
   @apply min-h-full w-full px-6 py-(--leafdown-page-padding) text-foreground;
@@ -695,90 +720,141 @@
       @apply rounded-sm border border-border/50 bg-muted/50 px-1 py-0.5 font-mono text-sm text-muted-foreground;
     }
 
-    /* Every block reserves a header row, so the controls it shows only while being worked in
-       never cover its code. */
-    pre {
-      @apply relative my-5 max-w-full overflow-x-auto rounded-md border border-border/50 bg-muted/50 p-4 pt-9 font-mono text-sm leading-(--leafdown-code-line-height) whitespace-pre text-foreground;
+    pre.leafdown-code-sample,
+    pre:has(> .leafdown-code-header) {
+      @apply relative my-5 max-w-full rounded-lg border border-border/50 px-4 pt-2 pb-3 font-mono text-sm leading-(--leafdown-code-line-height) whitespace-pre text-foreground;
+      --code-background: color-mix(in srgb, var(--muted) 55%, var(--background));
+      background: var(--code-background);
+      container-type: inline-size;
 
-      /* The header floats rather than anchoring to the block, because an absolute child of a
-         horizontally scrolling box travels with the content it is meant to label. Its pieces share
-         one float: a float pulled up by more than its own height takes no room, so separate floats
-         would overlap. */
       .leafdown-code-header {
-        @apply float-right -mt-7 -mr-1 flex items-center;
+        @apply -mx-1.5 mb-2 flex items-center gap-1 font-sans text-xs whitespace-nowrap text-muted-foreground select-none;
       }
 
       .leafdown-code-language {
-        @apply ml-1.5 cursor-pointer rounded-sm border border-border/60 bg-card/70 px-1.5 py-0.5 font-mono text-xs text-muted-foreground select-none hover:border-border hover:text-foreground;
-      }
-
-      &:not([data-language]) .leafdown-code-language,
-      .leafdown-code-controls {
-        @apply pointer-events-none opacity-0 transition-opacity motion-reduce:transition-none;
-      }
-
-      &:is(:hover, .leafdown-code-block--active) {
-        &:not([data-language]) .leafdown-code-language,
-        .leafdown-code-controls {
-          @apply pointer-events-auto opacity-100;
+        @apply flex min-w-0 cursor-pointer items-center gap-[5px] rounded-sm px-1.5 py-1 font-mono hover:bg-foreground/5 hover:text-foreground;
+        span {
+          @apply truncate;
+        }
+        &:not(:disabled)::after {
+          @apply -mt-0.5 size-1.5 shrink-0 rotate-45 border-r-[1.5px] border-b-[1.5px] border-current;
+          content: "";
         }
       }
 
-      .leafdown-code-controls {
-        @apply mr-1 flex items-center gap-0.5 select-none;
+      .leafdown-code-count {
+        @apply shrink-0 px-1.5 text-[11px] leading-tight;
       }
-
+      .leafdown-code-language:not([hidden]) + .leafdown-code-count {
+        @apply border-l pl-2;
+      }
       .leafdown-code-control {
-        @apply flex size-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-foreground/8 hover:text-foreground;
-
-        &[aria-pressed="true"] {
-          @apply bg-foreground/8 text-foreground hover:bg-foreground/12;
-        }
-
+        @apply flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-foreground/8 hover:text-foreground;
         svg {
-          @apply size-3.5 fill-none stroke-current stroke-2;
+          @apply size-4 shrink-0 fill-none stroke-current stroke-2;
           stroke-linecap: round;
           stroke-linejoin: round;
         }
       }
-
-      .leafdown-code-chevron {
-        @apply inline-block size-1.5 rotate-45 border-r-[1.5px] border-b-[1.5px] border-current;
+      .leafdown-code-copy {
+        @apply ml-auto text-foreground;
       }
-
-      /* Collapsed lines stay in the document and its text, hidden only from view. */
-      .leafdown-code-collapsed-lines {
+      .leafdown-code-more svg {
+        @apply stroke-[4px];
+      }
+      .leafdown-code-edit {
         @apply hidden;
       }
+      .leafdown-code-controls {
+        @apply fixed inset-auto m-0 w-max max-w-[calc(100vw-1rem)] overflow-auto rounded-lg border bg-popover p-1 font-sans text-xs whitespace-normal text-popover-foreground shadow-md;
+        position-area: bottom span-left;
+        position-try-fallbacks:
+          flip-block,
+          flip-inline,
+          flip-block flip-inline;
+        justify-self: end;
 
-      &[data-leafdown-code-collapse="collapsed"] > code {
-        mask-image: linear-gradient(
-          to bottom,
-          #000 calc(100% - 2 * var(--leafdown-code-line-height)),
-          transparent
-        );
-      }
-
-      /* Sticky so the bar spans the visible block while long lines scroll beneath it. */
-      .leafdown-code-expand {
-        @apply sticky left-0 mt-1 -mb-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-sm py-1 font-sans text-xs text-muted-foreground select-none hover:bg-foreground/5 hover:text-foreground;
-
-        .leafdown-code-chevron {
-          @apply -mt-1;
+        > span {
+          @apply mt-1 block border-t px-2 pt-2 pb-1 text-[11px] font-medium text-muted-foreground;
+        }
+        > button {
+          @apply h-auto min-h-8 w-full justify-start gap-2 px-2 py-1 text-left;
+          &::after {
+            content: attr(aria-label);
+          }
+          &[aria-pressed="true"] {
+            @apply bg-accent text-accent-foreground;
+          }
+          &[aria-pressed="true"]::before {
+            @apply order-last ml-auto pl-2;
+            content: "✓" / "";
+          }
         }
       }
 
-      /* Rendered math and diagrams show no code to collapse. */
-      &:is(
-          [data-math-code-rendered="true"]:not(.leafdown-code-block--active),
-          [data-mermaid-mode="diagram"]
-        )
-        :is(.leafdown-code-expand, .leafdown-code-controls) {
-        @apply hidden;
+      > code {
+        @apply block min-w-0 overflow-x-auto bg-transparent p-0 font-mono text-sm leading-(--leafdown-code-line-height);
       }
 
-      code {
-        @apply block min-w-max bg-transparent p-0 font-mono text-sm leading-(--leafdown-code-line-height);
+      &:has(> [data-single-line]):not([data-math-code-rendered], [data-mermaid-mode]) {
+        @apply flex flex-wrap-reverse items-center gap-x-3 py-2;
+        .leafdown-code-header {
+          @apply order-last mb-0 ml-auto max-w-full;
+          @container (width < 19rem) {
+            @apply mb-1 w-full;
+          }
+        }
+        > code {
+          @apply max-w-full flex-auto;
+        }
+      }
+
+      .leafdown-code-chevron {
+        @apply -mt-1 inline-block size-1.5 rotate-45 border-r-[1.5px] border-b-[1.5px] border-current;
+      }
+      .leafdown-code-collapsed-lines {
+        @apply hidden;
+      }
+      .leafdown-code-expand {
+        @apply relative isolate mx-auto mt-1 -mb-2 flex min-h-8 cursor-pointer items-center justify-center gap-2 bg-transparent px-2 font-sans text-xs text-muted-foreground select-none hover:text-foreground;
+        &[aria-expanded="true"] .leafdown-code-chevron {
+          @apply mt-1 rotate-225;
+        }
+      }
+
+      &[data-leafdown-code-collapse="collapsed"]:not(.leafdown-code-block--active) {
+        > code {
+          mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), #0006);
+        }
+        .leafdown-code-expand {
+          @apply -mt-3;
+          &::before {
+            @apply pointer-events-none absolute top-1/2 left-1/2 -z-10 h-[75px] -translate-1/2;
+            content: "";
+            width: min(350px, 85cqw);
+            background: radial-gradient(
+              ellipse closest-side,
+              color-mix(in srgb, var(--code-background) 36%, transparent) 20%,
+              transparent 100%
+            );
+            clip-path: inset(0 0 calc(50% - 19px) 0);
+          }
+        }
+      }
+
+      &:is(
+        [data-math-code-rendered="true"]:not(.leafdown-code-block--active),
+        [data-mermaid-mode="diagram"]
+      ) {
+        :is(.leafdown-code-expand, .leafdown-code-more, .leafdown-code-count) {
+          @apply hidden;
+        }
+        .leafdown-code-edit {
+          @apply ml-auto flex;
+        }
+        .leafdown-code-edit:not([hidden]) + .leafdown-code-copy {
+          @apply ml-0;
+        }
       }
 
       &[data-math-code-rendered="true"]:not(.leafdown-code-block--active) > code {
@@ -845,17 +921,12 @@
         @apply mt-1 cursor-pointer rounded-sm text-foreground underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring;
       }
 
-      /* Numbering moves the scroll from the block to its code, so the gutter, positioned against
-         the block, holds its place while long lines scroll beside it. Each number leaves flow at
-         the top of the line it opens, so a wrapped continuation carries none. The empty
-         alternative text keeps the numbers out of what assistive technology reads. */
+      /* Numbers stay anchored to the block while the code scrolls horizontally. */
       &.leafdown-code-block--numbered {
         @apply relative overflow-x-visible;
         --leafdown-code-line-number-width: calc(var(--leafdown-code-line-number-digits) * 1ch);
-        padding-inline-start: calc(2rem + var(--leafdown-code-line-number-width));
-
-        code {
-          @apply min-w-0 overflow-x-auto;
+        > code {
+          margin-inline-start: calc(1rem + var(--leafdown-code-line-number-width));
         }
 
         code::before,
@@ -1533,6 +1604,13 @@
     }
 
     .leafdown-source-projection__content--inline-code {
+      &:has(+ .leafdown-source-projection__content--inline-code) {
+        @apply rounded-r-none border-r-0 pr-0;
+      }
+      & + .leafdown-source-projection__content--inline-code {
+        @apply rounded-l-none border-l-0;
+        padding-inline-start: var(--hex-swatch-width, 0px);
+      }
       @apply rounded-sm border border-border/50 bg-muted/50 px-1 py-0.5 font-mono text-sm text-muted-foreground;
     }
 
@@ -1557,7 +1635,7 @@
   &[data-code-block-soft-wrap="true"] {
     .ProseMirror {
       pre {
-        @apply overflow-x-hidden wrap-anywhere whitespace-pre-wrap;
+        @apply wrap-anywhere whitespace-pre-wrap;
 
         code {
           @apply min-w-0 whitespace-pre-wrap;

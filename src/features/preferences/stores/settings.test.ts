@@ -41,6 +41,7 @@ describe("settings store", () => {
       whenDroppingMarkdownFile: "insertLink",
       autoPairBracketsAndQuotes: false,
       displayCodeBlockLineNumbers: true,
+      hexColorPreview: "mixed",
       softWrapCodeBlocks: true,
     });
 
@@ -71,6 +72,7 @@ describe("settings store", () => {
       whenDroppingMarkdownFile: "open",
       autoPairBracketsAndQuotes: true,
       displayCodeBlockLineNumbers: false,
+      hexColorPreview: "underline",
       softWrapCodeBlocks: false,
       version: SETTINGS_VERSION,
     });
@@ -102,6 +104,7 @@ describe("settings store", () => {
     settings.updateSetting("whenDroppingMarkdownFile", "insertLink");
     settings.updateSetting("autoPairBracketsAndQuotes", false);
     settings.updateSetting("displayCodeBlockLineNumbers", true);
+    settings.updateSetting("hexColorPreview", "mixed");
     settings.updateSetting("softWrapCodeBlocks", true);
 
     expect(useSettingsStore.getState()).toMatchObject({
@@ -128,6 +131,7 @@ describe("settings store", () => {
       whenDroppingMarkdownFile: "insertLink",
       autoPairBracketsAndQuotes: false,
       displayCodeBlockLineNumbers: true,
+      hexColorPreview: "mixed",
       softWrapCodeBlocks: true,
     });
   });
@@ -168,6 +172,7 @@ describe("settings store", () => {
         whenDroppingMarkdownFile: "insertLink",
         autoPairBracketsAndQuotes: false,
         displayCodeBlockLineNumbers: true,
+        hexColorPreview: "mixed",
         softWrapCodeBlocks: true,
         version: SETTINGS_VERSION,
       };
@@ -187,6 +192,7 @@ describe("settings store", () => {
         documentFont: "Georgia",
         textSize: 17,
         lineSpacing: 2,
+        hexColorPreview: "invalid",
         sidebarVisible: "yes",
         showAllFiles: "no",
         restoreSession: "off",

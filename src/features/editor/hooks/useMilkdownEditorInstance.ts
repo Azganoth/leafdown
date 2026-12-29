@@ -63,6 +63,7 @@ import { setCodeLineNumbersEnabled } from "../plugins/codeLineNumbers";
 import { isContextPopupAdjustment, type ContextPopupRequest } from "../plugins/contextPopup";
 import type { ControlTooltipRequest } from "../plugins/controlTooltip";
 import type { FootnotePreviewRequest } from "../plugins/footnotePreview";
+import type { HexPreviewRequest } from "../plugins/hexColorPreview";
 import type { LinkPreviewRequest } from "../plugins/linkPreview";
 import {
   CLOSED_EDITOR_SEARCH_STATE,
@@ -169,6 +170,7 @@ interface UseMilkdownEditorInstanceOptions extends Partial<MarkdownReferenceCont
   readOnly?: boolean;
   initialMarkdown: string;
   initialViewState?: EditorViewState | null;
+  localCodeSettings?: boolean;
   onCodeBlockSettingChange?: (setting: CodeBlockSetting, enabled: boolean) => void;
   onCommandStateChanged?: () => void;
   onContentChanged?: () => void;
@@ -191,6 +193,7 @@ export const useMilkdownEditorInstance = ({
   readOnly = false,
   initialMarkdown,
   initialViewState = null,
+  localCodeSettings,
   onCodeBlockSettingChange,
   onCommandStateChanged,
   onContentChanged,
@@ -218,6 +221,7 @@ export const useMilkdownEditorInstance = ({
   const blockInsertionRequestRef = useRef<BlockInsertionRequest | null>(null);
   const [footnotePreviewRequest, setFootnotePreviewRequest] =
     useState<FootnotePreviewRequest | null>(null);
+  const [hexPreview, setHexPreview] = useState<HexPreviewRequest | null>(null);
   const [linkPreviewRequest, setLinkPreviewRequest] = useState<LinkPreviewRequest | null>(null);
   const [controlTooltipRequest, setControlTooltipRequest] = useState<ControlTooltipRequest | null>(
     null,
@@ -241,6 +245,7 @@ export const useMilkdownEditorInstance = ({
     folderContextPath,
     initialMarkdown,
     initialViewState,
+    localCodeSettings,
     onCodeBlockSettingChange,
     onCommandStateChanged,
     onContentChanged,
@@ -266,6 +271,7 @@ export const useMilkdownEditorInstance = ({
       folderContextPath,
       initialMarkdown,
       initialViewState,
+      localCodeSettings,
       onCodeBlockSettingChange,
       onCommandStateChanged,
       onContentChanged,
@@ -281,6 +287,7 @@ export const useMilkdownEditorInstance = ({
     displayCodeBlockLineNumbers,
     initialMarkdown,
     initialViewState,
+    localCodeSettings,
     documentPath,
     folderContextPath,
     onCodeBlockSettingChange,
@@ -703,6 +710,8 @@ export const useMilkdownEditorInstance = ({
           onClose: closeFootnotePreview,
           onRequest: requestFootnotePreview,
         },
+        onHexPreview: setHexPreview,
+        localCodeSettings: () => liveOptionsRef.current.localCodeSettings ?? false,
         linkPreview: {
           onClose: closeLinkPreview,
           onRequest: requestLinkPreview,
@@ -920,6 +929,8 @@ export const useMilkdownEditorInstance = ({
     executeBlockInsertion,
     focusEditor,
     footnotePreviewRequest,
+    hexPreview,
+    setHexPreview,
     linkPreviewRequest,
     controlTooltipRequest,
     readBlockInsertionCalloutTypes,

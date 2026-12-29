@@ -65,7 +65,9 @@ Global settings persist across application launches unless specified otherwise.
   - A soft-wrapped line keeps one number, on its first row. The gutter stays in place while long lines scroll horizontally.
   - The numbers are presentation only. They cannot be selected, and they are left out of copied text, saved Markdown, word and character counts, and what assistive technology reads. Changing the setting updates open documents without modifying them.
 - **Soft wrap for code blocks:** On or Off. Default: Off.
-- Both code block settings can also be toggled from the controls on any code block, which change the setting itself. [Blocks](./specification.md#blocks) describes the controls.
+- Both settings can also be toggled from the code block options menu. [Blocks](./specification.md#blocks) describes the controls.
+
+- **Hex color previews** defaults to Underline. Mixed uses swatches in inline code and underlines in code blocks.
 
 ### Appearance
 
@@ -161,7 +163,7 @@ Shortcuts use `Mod` as the primary platform modifier (`Ctrl` on Windows/Linux, `
 - **Replace image...**: Picks a local image file and points the standalone image in context at it.
 - **Move block up** (`Alt+Up`): Moves a selected sibling range within its parent.
 - **Move block down** (`Alt+Down`): Moves a selected sibling range within its parent.
-- **Preview footnote or linked document** (`Mod+Alt+P` in the focused editor): Previews the footnote definition or the linked Markdown document the caret is reading, without moving focus. See [Links](./specification.md#links).
+- **Preview color, footnote or linked document** (`Mod+Alt+P` in the focused editor): Opens a color preview with copy actions at a hex color in code. A footnote or linked document preview keeps focus in the editor. See [Links](./specification.md#links).
 - **Insert block at current boundary** (`Mod+Alt+I` in the focused editor): Opens the gutter's insertion menu after the current eligible block. It holds the context popup's Insert groups, with the blocks the parent does not accept disabled; between list items, it offers a sibling list item alone.
 - **Line ending**
   - **Windows line ending (CRLF)**
@@ -353,7 +355,7 @@ An object's actions follow the clipboard actions, each shown only while it is av
 - **Footnote:** Rename footnote, Jump to footnote definition.
 - **Image:** Replace image...
 - **Link:** Copy destination, Remove link, Choose file... In a table, they share one row of icon buttons.
-- **Fenced code block:** Code block language...
+- **Code block** offers Copy code. Fenced blocks also offer Code block language...
 - **Callout:** Callout opens expanded, which shows as pressed while the admonition is written `???+`.
 
 A callout in context also adds a `Callout type` submenu before Block type. It lists the types `Format > Callout` lists, each with its icon, and marks the callout's type.
@@ -467,6 +469,7 @@ A submenu trigger carries the same state as the commands behind it: it is disabl
 - `Delete sentence` requires a text caret or selection within one run of text, which a textblock edge, hard break, inline object, or active source projection's edge ends, and that run must hold text. `Select sentence` also requires that the selection does not already cover whole sentences. Both are unavailable in code blocks, frontmatter, footnote definition labels, reference definition fields, and structural block, node, or table cell selections, and have no default shortcut.
 - `Increase list indent` and `Decrease list indent` require a list item and a valid indentation change.
 - `Toggle task checked` requires a task list item.
+- `Copy code` in the context popup or command palette copies the body of the single code block containing the caret or selection, or the entire selected code block without its fences.
 - `Code block language...` requires the caret or selection within one fenced code block, or a structural block selection of exactly one; indented code does not offer it.
 - `Callout type...`, and the submenus that change a callout's type, require the caret or selection within one callout, or a structural block selection of exactly one; they act on the innermost callout holding the selection. `Callout opens expanded` also requires that callout to be an MkDocs admonition written with `???` or `???+`.
 - `Clear inline formatting` requires supported inline formatting in the selection or an active marked inline element.

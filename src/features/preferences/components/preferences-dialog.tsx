@@ -574,6 +574,7 @@ function EditorPreferences() {
   const displayCodeBlockLineNumbers = useSettingsStore(
     (state) => state.displayCodeBlockLineNumbers,
   );
+  const hexColorPreview = useSettingsStore((state) => state.hexColorPreview);
   const softWrapCodeBlocks = useSettingsStore((state) => state.softWrapCodeBlocks);
   const updateSetting = useSettingsStore((state) => state.updateSetting);
 
@@ -596,6 +597,18 @@ function EditorPreferences() {
         description={t("preferences.softWrapCodeBlocks.description")}
         checked={softWrapCodeBlocks}
         onCheckedChange={(checked) => updateSetting("softWrapCodeBlocks", checked)}
+      />
+      <PreferenceChoice
+        label={t("preferences.hexColorPreview.label")}
+        description={t("preferences.hexColorPreview.description")}
+        value={hexColorPreview}
+        options={[
+          { label: t("preferences.hexColorPreview.underline"), value: "underline" },
+          { label: t("preferences.hexColorPreview.mixed"), value: "mixed" },
+        ]}
+        onValueChange={(value) => {
+          if (value === "mixed" || value === "underline") updateSetting("hexColorPreview", value);
+        }}
       />
     </>
   );

@@ -39,6 +39,7 @@ import { EditorCodeBlockLanguagePicker } from "./editor-code-block-language-pick
 import { EditorContextPopup } from "./editor-context-popup";
 import { EditorControlTooltip } from "./editor-control-tooltip";
 import { EditorFootnotePreview } from "./editor-footnote-preview";
+import { EditorHexPreview } from "./editor-hex-preview";
 import { EditorLinkPreview } from "./editor-link-preview";
 import { EditorSearchPanel } from "./editor-search-panel";
 
@@ -66,6 +67,7 @@ export interface MilkdownEditorProps extends Partial<MarkdownReferenceContext> {
   onCodeBlockSettingChange?: (setting: CodeBlockSetting, enabled: boolean) => void;
   autoPairBracketsAndQuotes?: boolean;
   displayCodeBlockLineNumbers?: boolean;
+  hexColorPreview?: "underline" | "mixed";
   softWrapCodeBlocks?: boolean;
   documentFont?: DocumentFont;
   textSize?: DocumentTextSize;
@@ -95,13 +97,23 @@ export function MilkdownEditor({
   onHeadingOutlineChanged,
   onCodeBlockSettingChange,
   autoPairBracketsAndQuotes = true,
-  displayCodeBlockLineNumbers = false,
-  softWrapCodeBlocks = false,
+  hexColorPreview = "underline",
+  displayCodeBlockLineNumbers: numbered = false,
+  softWrapCodeBlocks: wrapped = false,
   documentFont = "inter",
   textSize = 16,
   lineSpacing = "default",
 }: MilkdownEditorProps) {
+  const [local, setLocal] = useState<Partial<Record<CodeBlockSetting, boolean>>>({});
+  const displayCodeBlockLineNumbers = onCodeBlockSettingChange
+    ? numbered
+    : (local.displayCodeBlockLineNumbers ?? numbered);
+  const softWrapCodeBlocks = onCodeBlockSettingChange
+    ? wrapped
+    : (local.softWrapCodeBlocks ?? wrapped);
   const {
+    hexPreview,
+    setHexPreview,
     applyCalloutType,
     applyCodeBlockLanguage,
     blockInsertionRequest,
@@ -133,7 +145,10 @@ export function MilkdownEditor({
     readOnly,
     initialMarkdown,
     initialViewState,
-    onCodeBlockSettingChange,
+    localCodeSettings: !onCodeBlockSettingChange,
+    onCodeBlockSettingChange:
+      onCodeBlockSettingChange ??
+      ((key, value) => setLocal((current) => ({ ...current, [key]: value }))),
     onContentChanged,
     onCommandStateChanged,
     onDocumentStatusChanged,
@@ -197,6 +212,7 @@ export function MilkdownEditor({
     <div
       className={cn("leafdown-editor", className)}
       data-read-only={readOnly || undefined}
+      data-hex-preview={hexColorPreview}
       data-code-block-soft-wrap={softWrapCodeBlocks}
       data-document-font={documentFont}
       data-text-size={textSize}
@@ -295,6 +311,7 @@ export function MilkdownEditor({
         onReturnFocus={focusEditor}
       />
       <EditorFootnotePreview request={footnotePreviewRequest} />
+      {hexPreview && <EditorHexPreview request={hexPreview} onClose={() => setHexPreview(null)} />}
       <EditorLinkPreview request={linkPreviewRequest} />
       <EditorControlTooltip request={controlTooltipRequest} />
     </div>

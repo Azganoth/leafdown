@@ -115,7 +115,9 @@ After a restart, choose your copy on the connection screen and enter its passphr
 
 **Display line numbers for code blocks** numbers lines beside code. Numbers never become saved or copied text. A wrapped line still has only one number.
 
-**Soft wrap for code blocks** wraps long lines visually instead of requiring horizontal scrolling. It does not insert newlines into your code. Both settings are off by default and can also be changed with the controls on a code block.
+**Soft wrap for code blocks** wraps long lines visually instead of requiring horizontal scrolling. It does not insert newlines into your code. Both settings are off by default. You can also change them in a code block’s options menu.
+
+**Hex color previews** defaults to **Underline**. Choose **Mixed** for swatches in inline code and underlines in code blocks.
 
 ## Appearance
 

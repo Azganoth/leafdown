@@ -32,7 +32,7 @@ const expandButtonOf = (mounted: MountedMilkdownEditor) =>
   preOf(mounted).querySelector<HTMLButtonElement>(".leafdown-code-expand")!;
 
 const expandAllButtonOf = (mounted: MountedMilkdownEditor) =>
-  preOf(mounted).querySelector<HTMLButtonElement>('[aria-label="Expand all code blocks"]')!;
+  preOf(mounted).querySelector<HTMLButtonElement>('[aria-label$="all code blocks"]')!;
 
 const hiddenText = (mounted: MountedMilkdownEditor) =>
   [...preOf(mounted).querySelectorAll(".leafdown-code-collapsed-lines")]
@@ -90,7 +90,8 @@ describe("code block collapse", () => {
 
     expect(collapseOf(mounted)).toBe("expanded");
     expect(hiddenText(mounted)).toBe("");
-    expect(expandButtonOf(mounted).hidden).toBe(true);
+    expect(expandButtonOf(mounted)).toHaveTextContent("Collapse block");
+    expect(expandButtonOf(mounted)).toHaveAttribute("aria-expanded", "true");
     expect(preOf(mounted).querySelector(".leafdown-code-collapse")).toBeNull();
 
     expect(press(expandAllButtonOf(mounted)).defaultPrevented).toBe(true);

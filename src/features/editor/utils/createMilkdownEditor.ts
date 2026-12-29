@@ -167,6 +167,7 @@ import { createLeafdownHardBreakFormPlugin } from "../plugins/hardBreakForm";
 import { createLeafdownHeadingFoldPlugin } from "../plugins/headingFold";
 import { createLeafdownHeadingFormPlugin } from "../plugins/headingForm";
 import { createLeafdownHeadingOutlinePlugin } from "../plugins/headingOutline";
+import { createHexColorPreviewPlugin, type HexPreviewRequest } from "../plugins/hexColorPreview";
 import { createLeafdownHtmlViewPlugin } from "../plugins/htmlView";
 import { createLeafdownImageViewPlugin } from "../plugins/imageView";
 import { createLeafdownLinkActivationPlugin } from "../plugins/linkActivation";
@@ -317,6 +318,8 @@ export interface CreateMilkdownEditorOptions {
   contextPopup?: LeafdownContextPopupPluginOptions;
   blockInsertion?: BlockInsertionOptions;
   footnotePreview?: LeafdownFootnotePreviewPluginOptions;
+  onHexPreview?: (request: HexPreviewRequest | null) => void;
+  localCodeSettings?: () => boolean;
   linkPreview?: LeafdownLinkPreviewPluginOptions;
   controlTooltip?: LeafdownControlTooltipPluginOptions;
   codeBlockLanguage?: LeafdownCodeBlockLanguagePluginOptions;
@@ -385,6 +388,8 @@ export const createMilkdownEditor = async ({
   contextPopup,
   blockInsertion,
   footnotePreview,
+  onHexPreview,
+  localCodeSettings,
   linkPreview,
   controlTooltip,
   codeBlockLanguage,
@@ -481,6 +486,7 @@ export const createMilkdownEditor = async ({
     .use(createLeafdownFootnoteDefinitionLabelPlugin())
     .use(createLeafdownFootnoteNavigationPlugin())
     .use(createLeafdownFootnotePreviewPlugin(footnotePreview))
+    .use(createHexColorPreviewPlugin(onHexPreview))
     .use(createLeafdownLinkPreviewPlugin(getLinkContext, linkPreview))
     .use(createLeafdownControlTooltipPlugin(controlTooltip))
     .use(createLeafdownStrikethroughInputRule())
@@ -517,7 +523,12 @@ export const createMilkdownEditor = async ({
     .use(createLeafdownCodeBlockLanguagePlugin(codeBlockLanguage))
     .use(createLeafdownCalloutTypePlugin(calloutType))
     .use(createLeafdownMermaidModePlugin())
-    .use(createLeafdownCodeBlockViewPlugin({ onSettingChange: onCodeBlockSettingChange }))
+    .use(
+      createLeafdownCodeBlockViewPlugin({
+        localSettings: localCodeSettings,
+        onSettingChange: onCodeBlockSettingChange,
+      }),
+    )
     .use(createLeafdownCalloutViewPlugin())
     .use(createLeafdownCalloutInputPlugin())
     .use(createLeafdownSearchPlugin(search))

@@ -1,4 +1,4 @@
-import { ExternalLinkIcon } from "lucide-react";
+import { CopyIcon, CheckIcon, ExternalLinkIcon } from "lucide-react";
 import {
   createContext,
   lazy,
@@ -10,8 +10,10 @@ import {
 } from "react";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 
+import { Button } from "@/components/ui/button";
 import { ShortcutKeys } from "@/components/ui/shortcut-keys";
 import { filePlatform } from "@/features/storage";
+import { useCopyText } from "@/lib/copyText";
 import { notifyOperationFailure } from "@/lib/errors";
 import { useLocalization } from "@/lib/i18n";
 import { parseKeyboardKeys } from "@/lib/keyboardShortcut";
@@ -120,6 +122,7 @@ function HelpImage({ src, alt }: MarkdownProps<"img">) {
 
 function HelpPre({ node, children, ...props }: MarkdownProps<"pre">) {
   const { t } = useLocalization();
+  const { copied, copy } = useCopyText();
   const code = node?.children[0];
   const kind = code?.type === "element" ? code.properties["data-example"] : undefined;
   const source = nodeText(node).replace(/\n$/u, "");
@@ -131,7 +134,30 @@ function HelpPre({ node, children, ...props }: MarkdownProps<"pre">) {
       <CodeBlockContext.Provider value={true}>{children}</CodeBlockContext.Provider>
     </pre>
   );
-  if (!kind) return sample;
+  const label =
+    copied === source
+      ? t("editor.copied")
+      : kind
+        ? t("editor.copyMarkdown")
+        : t("command.edit.copyCode");
+  const action = (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      aria-label={label}
+      title={label}
+      onClick={() => void copy(source)}
+    >
+      {copied === source ? <CheckIcon /> : <CopyIcon />}
+    </Button>
+  );
+  if (!kind)
+    return (
+      <div className="relative [&>pre]:pt-9">
+        <div className="absolute top-1 right-2">{action}</div>
+        {sample}
+      </div>
+    );
   return (
     <figure className="my-5 overflow-hidden rounded-xl border" data-help-example={kind}>
       <figcaption className="border-b bg-muted/40 px-4 py-2 text-xs font-medium">
@@ -143,7 +169,10 @@ function HelpPre({ node, children, ...props }: MarkdownProps<"pre">) {
       </figcaption>
       <div className="grid @xl/help-article:grid-cols-2">
         <div className="min-w-0 p-4 [&>pre]:mb-0 [&>pre]:border-0 [&>pre]:p-0">
-          <p className="text-xs font-medium text-muted-foreground">{t("help.example.source")}</p>
+          <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+            {t("help.example.source")}
+            {action}
+          </div>
           {sample}
         </div>
         <div className="min-w-0 overflow-x-auto border-t p-4 @xl/help-article:border-t-0 @xl/help-article:border-l">

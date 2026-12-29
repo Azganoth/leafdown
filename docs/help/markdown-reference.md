@@ -161,7 +161,9 @@ const pots = 3;
 
 **Try it:** **Insert > Code block** or **Format > Code block** (`Mod+Alt+C`). Click a fenced block's language badge or use **Format > Code block language...** to change its language. Line numbers and soft wrap change presentation, never the saved code.
 
-For a collapsed code block, choose **Show more lines** below the preview. Use **Expand all code blocks** in a code block's toolbar to expand or collapse long blocks throughout the document, or press `Mod+.` with the caret in a long block to toggle that block.
+The copy icon copies the whole code block, including hidden lines. Open **Code block options** to copy with Markdown fences or expand and collapse all long blocks in this document. Choose **Show more lines** or **Collapse block** to change one block, or press `Mod+.` inside it.
+
+Click the underline or swatch on a color such as `#28b687`, or press `Mod+Alt+P` with the caret in the value. The preview lets you copy the original hex value or its CSS RGB or HSL equivalent. Click the characters to edit them.
 
 ## Footnotes and definitions
 

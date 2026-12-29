@@ -86,6 +86,7 @@ export const COMMAND_DEFINITIONS: Record<AppCommandId, CommandDefinition> = {
   "edit.jumpToLineEnd": commandDef({ key: "End" }),
   "edit.jumpToFootnoteDefinition": commandDef(),
   "edit.renameFootnote": commandDef(),
+  "edit.copyCode": commandDef(),
   "edit.copyLinkDestination": commandDef(),
   "edit.removeLink": commandDef(),
   "edit.chooseLinkFile": commandDef(),

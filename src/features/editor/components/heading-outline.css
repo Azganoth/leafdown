@@ -1,6 +1,6 @@
 @reference "../../../app.css";
 
-/* A zero-width column on the document surface's right edge. Its size container lets the rail's
+/* The floating outline is a zero-width column on the document surface's right edge. Its size container lets the rail's
    row pitch and the panel's height follow the surface's height. */
 .leafdown-outline {
   @apply pointer-events-none absolute inset-y-0 right-3 z-20 w-0;
@@ -11,6 +11,24 @@
   --outline-row-gap: 2px;
   --outline-header: 34px;
   --outline-title: min(15rem, calc(100vw - 7.5rem));
+}
+
+.leafdown-outline[data-pinned] {
+  @apply relative inset-auto w-72 shrink-0 self-stretch;
+  --outline-title: auto;
+
+  .leafdown-outline-title {
+    @apply flex-1;
+  }
+
+  .leafdown-outline-panel {
+    @apply inset-0 rounded-none border-0 border-l border-border bg-card shadow-none transition-none;
+  }
+
+  .leafdown-outline-list {
+    @apply flex-1;
+    scrollbar-width: thin;
+  }
 }
 
 .leafdown-outline-panel {
@@ -24,7 +42,7 @@
     @apply bg-muted/75;
   }
 
-  .leafdown-outline[data-open] & {
+  .leafdown-outline[data-open]:not([data-pinned]) & {
     @apply border-border bg-popover text-popover-foreground shadow-md;
   }
 }
@@ -119,6 +137,10 @@
     @apply overflow-y-auto;
     gap: var(--outline-row-gap);
     max-height: calc(100cqh - 2 * var(--outline-edge) - 18px - var(--outline-header));
+  }
+
+  .leafdown-outline[data-pinned] & {
+    @apply max-h-none;
   }
 }
 

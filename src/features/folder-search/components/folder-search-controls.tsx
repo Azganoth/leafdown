@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 interface FolderSearchFieldProps {
   label?: string;
   actions?: ReactNode;
+  scopeMenu?: ReactNode;
   ariaLabel?: string;
   clearLabel: string;
   placeholder: string;
@@ -25,6 +26,7 @@ interface FolderSearchFieldProps {
 export function FolderSearchField({
   label,
   actions,
+  scopeMenu,
   ariaLabel,
   clearLabel,
   placeholder,
@@ -48,6 +50,7 @@ export function FolderSearchField({
         </div>
       )}
       <InputGroup className="h-8">
+        {scopeMenu && <InputGroupAddon align="inline-start">{scopeMenu}</InputGroupAddon>}
         <InputGroupInput
           aria-label={ariaLabel}
           autoComplete="off"

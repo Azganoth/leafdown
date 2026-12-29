@@ -47,6 +47,21 @@ const folder = {
 };
 
 describe("named folder controls", () => {
+  it("shows resumable tabs only on parked folders on Welcome", () => {
+    useNamedFoldersStore.setState({
+      folders: [
+        { ...folder, tabCount: 2 },
+        { ...folder, id: "single", name: "Single", tabCount: 1 },
+        { ...folder, id: "empty", name: "Empty", tabCount: 0 },
+        { ...folder, id: "open", name: "Open", windowLabel: "other", tabCount: 3 },
+        { ...folder, id: "file", name: "Note", isFile: true, contextId: null },
+      ],
+    });
+    renderWithUser(<NamedFoldersList />);
+    expect(screen.getAllByText(/^Resume /u)).toHaveLength(2);
+    expect(screen.getByText("Resume 1 tab")).toBeVisible();
+    expect(screen.getByText("Resume 2 tabs")).toBeVisible();
+  });
   it("defaults a pasted file path to its filename and accepts a custom name", async () => {
     useNamedFoldersStore.setState({ dialogOpen: true });
     const { user } = renderWithUser(<NamedFoldersDialog />);

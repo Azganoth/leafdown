@@ -291,18 +291,24 @@ function FolderPicker({ onSelected }: FolderPickerProps) {
 }
 
 interface FolderRowProps {
+  showResume?: boolean;
   onRemoved: () => void;
   choice: FolderChoice;
   onSelected?: () => void;
   onEdit: (element: HTMLElement | null) => void;
 }
 function FolderRow({
+  showResume,
   choice: { name, path, folder, current },
   onSelected,
   onEdit,
   onRemoved,
 }: FolderRowProps) {
   const { t } = useLocalization();
+  const resume =
+    showResume && folder && !folder.isFile && !folder.windowLabel && folder.tabCount
+      ? t("session.bookmarks.resume", { count: folder.tabCount })
+      : null;
   const rowButton = useRef<HTMLButtonElement>(null);
   const editing = useRef(false);
   const menuFocus = useRef<HTMLElement | null>(null);
@@ -355,7 +361,7 @@ function FolderRow({
             size="default"
             aria-current={current ? "true" : undefined}
             aria-label={name}
-            aria-description={path}
+            aria-description={resume ? [path, resume].join("\n") : path}
             className="h-auto min-w-0 flex-1 justify-start py-2 font-normal hover:bg-transparent dark:hover:bg-transparent"
             onClick={() =>
               void runNamedFolderAction(async () => {
@@ -363,7 +369,7 @@ function FolderRow({
               })
             }
           >
-            <BookmarkLabel name={name} path={path} isFile={folder?.isFile} />
+            <BookmarkLabel name={name} path={path} isFile={folder?.isFile} resume={resume} />
           </Button>
         </FolderTooltip>
         <FolderTooltip content={bookmarkLabel}>
@@ -406,17 +412,21 @@ function FolderRow({
 }
 
 interface BookmarkLabelProps {
+  resume: string | null;
   name: string;
   path: string;
   isFile?: boolean;
 }
-function BookmarkLabel({ name, path, isFile }: BookmarkLabelProps) {
+function BookmarkLabel({ name, path, isFile, resume }: BookmarkLabelProps) {
   return (
     <>
       {isFile ? <FileTextIcon /> : <FolderIcon />}
-      <span className="flex min-w-0 flex-col text-left">
+      <span className="flex min-w-0 flex-1 flex-col text-left">
         <span className="truncate">{name}</span>
-        <span className="truncate text-xs text-muted-foreground">{path}</span>
+        <span className="flex items-center gap-3 text-xs text-muted-foreground">
+          <span className="truncate">{path}</span>
+          {resume && <span className="ml-auto shrink-0">{resume}</span>}
+        </span>
       </span>
     </>
   );
@@ -442,6 +452,7 @@ export function NamedFoldersList() {
       </Button>
       {folders.map((folder) => (
         <FolderRow
+          showResume
           key={folder.id}
           choice={{ name: folder.name, path: folder.path, folder, current: false }}
           onEdit={(element) => {

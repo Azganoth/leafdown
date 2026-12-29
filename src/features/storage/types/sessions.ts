@@ -93,6 +93,7 @@ interface BookmarkFields {
 
 export interface NamedFolder extends BookmarkFields {
   isFile?: false;
+  tabCount?: number;
   contextId: string;
 }
 

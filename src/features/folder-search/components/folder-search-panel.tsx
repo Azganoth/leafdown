@@ -76,6 +76,7 @@ const SKIPPED_FILES_SHOWN = 100;
 
 export interface FolderSearchPanelProps {
   folderSelector?: ReactNode;
+  scopeMenu?: ReactNode;
   folderName: string;
   folderPath: string;
   actions: FolderSearchActions;
@@ -90,6 +91,7 @@ const isComposing = (event: KeyboardEvent) => event.nativeEvent.isComposing;
 
 export function FolderSearchPanel({
   folderSelector,
+  scopeMenu,
   folderName,
   folderPath,
   actions,
@@ -307,6 +309,7 @@ export function FolderSearchPanel({
             ariaLabel={t("folderSearch.query")}
             clearLabel={t("folderSearch.clearQuery")}
             inputRef={queryRef}
+            scopeMenu={scopeMenu}
             label={t("folderSearch.findLabel")}
             onKeyDown={handleQueryKeyDown}
             onValueChange={setQuery}

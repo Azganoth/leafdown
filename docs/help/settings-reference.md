@@ -18,6 +18,8 @@ Choose **General**, **Files**, **Editor**, or **Appearance**. In a small window 
 
 Two related settings live in the workspace itself: **View > Always on top** keeps Leafdown windows above other windows, and the outline's **H1 to H6** control chooses the deepest heading level listed (H1–H3 by default). Both choices are remembered.
 
+To keep headings visible while you write, open the outline on the right and choose **Pin outline**. The pin stays across tabs in this window. If the editor is too narrow, the outline floats until you make room again.
+
 ### Choose language and recent history
 
 **Language** uses the operating system language or a shipped language. English is currently available.

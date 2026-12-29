@@ -59,6 +59,9 @@ fn switching_and_restart_share_one_state_and_restore_tab_order_and_drafts() {
     let restarted = KeptSession::default();
     restarted.load(directory.path.clone());
     assert!(restarted.take("main", || "unexpected".into()).0.is_none());
+    let snapshot = serde_json::to_value(restarted.inner().named_snapshot()).unwrap();
+    assert_eq!(snapshot["folders"][0]["tabCount"], 2);
+    assert_eq!(snapshot["sessions"][0]["tabCount"], 2);
     let (restored, focused) = restarted
         .select_named("main", Some("personal"), &documents, false)
         .unwrap();

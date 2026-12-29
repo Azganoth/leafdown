@@ -27,11 +27,14 @@ function OutlineHarness({
   onNavigate?: (position: number) => void;
   outline?: HeadingOutlineState;
 }) {
+  const [pinned, setPinned] = useState(false);
   const [depth, setDepth] = useState<OutlineDepth>(3);
   return (
     <>
       <button type="button">Editor</button>
       <HeadingOutline
+        pinned={pinned}
+        onPinnedChange={setPinned}
         depth={depth}
         onDepthChange={setDepth}
         onNavigate={onNavigate}
@@ -80,6 +83,23 @@ describe("HeadingOutline", () => {
     await user.hover(nested);
 
     expect(await hoverTooltip(user, water)).toHaveTextContent(/^Water$/u);
+  });
+
+  it("keeps the pinned outline available through navigation and depth changes until unpinned", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+    const onNavigate = vi.fn();
+    const { user } = renderWithUser(<OutlineHarness onNavigate={onNavigate} />);
+    await user.hover(getRow("Heading 2: Gear"));
+    await waitFor(() => expect(isOpen()).toBe(true));
+    await user.click(screen.getByRole("button", { name: "Pin outline" }));
+    await user.click(getRow("Heading 3: Water"));
+    expect(onNavigate).toHaveBeenCalledWith(20);
+    await user.click(screen.getByRole("button", { name: "Show headings down to level 4" }));
+    expect(getRow("Heading 4: Filtering")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Editor" }));
+    expect(isOpen()).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Unpin outline" }));
+    expect(isOpen()).toBe(false);
   });
 
   it("opens on hover at the pointed heading and closes after the pointer leaves", async () => {

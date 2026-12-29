@@ -36,6 +36,7 @@ import {
   type SyntheticEvent,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 
@@ -212,6 +213,8 @@ interface ArticleNavigatorProps {
   fileBookmarkItem?: (path: string) => ReactNode;
   folderShortcutItems?: (path: string) => ReactNode;
   folderSelector?: ReactNode;
+  scopeMenu?: ReactNode;
+  filterInputRef?: RefObject<HTMLInputElement | null>;
   viewMenu?: ReactNode;
   onOpenBackgroundArticle?: (path: string) => void;
   actions?: ArticleNavigatorEntryActions | NavigatorCopyActions;
@@ -242,6 +245,8 @@ export function ArticleNavigator({
   fileBookmarkItem,
   folderShortcutItems,
   folderSelector,
+  scopeMenu,
+  filterInputRef,
   viewMenu,
   onOpenBackgroundArticle,
   actions: offeredActions,
@@ -272,9 +277,13 @@ export function ArticleNavigator({
   const toggleDirectory = useArticleNavigatorStore((state) => state.toggleDirectory);
   const filterQuery = useArticleNavigatorStore((state) => state.filterQuery);
   const setFilterQuery = useArticleNavigatorStore((state) => state.setFilterQuery);
-  const filterRef = useRef<HTMLInputElement>(null);
+  const ownFilterRef = useRef<HTMLInputElement>(null);
+  const filterRef = filterInputRef ?? ownFilterRef;
   const collapsedMatches = useArticleNavigatorStore((state) => state.collapsedMatches);
-  useEffect(() => () => setFilterQuery(""), [setFilterQuery]);
+  const sharedFilter = Boolean(scopeMenu);
+  useEffect(() => {
+    if (!sharedFilter) return () => setFilterQuery("");
+  }, [sharedFilter, setFilterQuery]);
   const [menuTarget, setMenuTarget] = useState<ArticleNavigatorMenuTarget>({
     kind: "root",
     path: folderContext.path,
@@ -1006,7 +1015,7 @@ export function ArticleNavigator({
               value={filterQuery}
             />
             <InputGroupAddon align="inline-start">
-              <SearchIcon className="size-4" />
+              {scopeMenu ?? <SearchIcon className="size-4" />}
             </InputGroupAddon>
             {filterQuery && (
               <InputGroupAddon align="inline-end">

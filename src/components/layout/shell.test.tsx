@@ -911,6 +911,31 @@ describe("Shell", () => {
     );
     expect(screen.getByTestId("article-navigator-host")).toBeInTheDocument();
   });
+  it("switches from a name filter to text search and back without losing the filtered tree", async () => {
+    setDefaultSession({ folderContext: nestedFolderContext });
+    const { user } = renderWithUser(<Shell />);
+    const filter = () => screen.getByRole("textbox", { name: "Filter articles" });
+    await user.type(filter(), "spec");
+    await user.click(screen.getByRole("button", { name: "Search by Name" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "File name" }));
+    expect(filter()).toHaveValue("spec");
+    await user.click(screen.getByRole("button", { name: "Search by Name" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Document text" }));
+    const query = screen.getByRole("textbox", { name: "Search in folder" });
+    expect(query).toHaveValue("spec");
+    await waitFor(() => expect(query).toHaveFocus());
+    await user.clear(query);
+    await user.type(query, "draft");
+    await user.click(screen.getByRole("button", { name: "Search by Text" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "File name" }));
+    await waitFor(() => expect(filter()).toHaveFocus());
+    expect(filter()).toHaveValue("spec");
+    expect(screen.getByRole("treeitem", { name: "spec.md" })).toBeVisible();
+    await user.clear(filter());
+    await user.click(screen.getByRole("button", { name: "Search by Name" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Document text" }));
+    expect(screen.getByRole("textbox", { name: "Search in folder" })).toHaveValue("draft");
+  });
   it("searches the folder in the sidebar and returns to the navigator on Escape", async () => {
     setDefaultSettings({ sidebarVisible: false });
     setDefaultSession({ folderContext: nestedFolderContext });

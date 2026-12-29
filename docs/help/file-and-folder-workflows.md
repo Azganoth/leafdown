@@ -164,7 +164,7 @@ Choose **Copy as > Wiki link** for compatible Markdown files when the active doc
 
 ## Search the folder
 
-1. Choose **Edit > Find and replace > Find in folder...** (`Mod+Shift+F`).
+1. Choose **Edit > Find and replace > Find in folder...** (`Mod+Shift+F`). You can also choose **Name > Document text** in the sidebar to search for the text in your name filter. An empty filter brings back your last search.
 2. Type your query. **Match case** and **Whole word** narrow matches. Search covers the folder's Markdown articles and includes open documents' unsaved edits.
 3. Choose a result to open its file and highlight the match. The arrow keys move between result rows; `Enter` opens a match.
 4. Press `Escape` to return to the navigator and document, with the match selected.

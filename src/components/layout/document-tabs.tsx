@@ -107,6 +107,7 @@ export function DocumentTabs({
   const menuTriggerRef = useRef<TabMenuTrigger | null>(null);
   const menuFocusRef = useRef<HTMLElement | null>(null);
   const newDocumentOnClose = useRef(false);
+  const [outlinePinned, setOutlinePinned] = useState(false);
   const [menuTabId, setMenuTabId] = useState<string | null>();
   const menuTab = tabs.find((tab) => tab.id === menuTabId);
   const labels = getTabLabels(tabs, t);
@@ -330,6 +331,8 @@ export function DocumentTabs({
           value={tab.id}
         >
           <DocumentScreen
+            outlinePinned={outlinePinned}
+            onOutlinePinnedChange={setOutlinePinned}
             active={tab.id === activeTabId}
             tab={tab}
             drawingPaths={drawingPaths}

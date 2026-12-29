@@ -1,4 +1,5 @@
 import type {
+  HeadingTarget,
   CalloutTypeChoice,
   CalloutTypeChoices,
   DocumentReplacementPlan,
@@ -34,7 +35,7 @@ class DocumentEditorBridgeStore {
   private readonly bridges = new PathMap<MilkdownEditorBridge>();
   private shownDocumentKey: string | null = null;
   private pendingFocus: string | null = null;
-  private pendingHeading: { documentKey: string; heading: string } | null = null;
+  private pendingHeading: { documentKey: string; heading: HeadingTarget } | null = null;
   private pendingSearchMatch: PendingSearchMatch | null = null;
   private readonly commandStateChanged = new SignalSource();
   private readonly documentStatusChanged = new SignalSource();
@@ -121,7 +122,7 @@ class DocumentEditorBridgeStore {
   insertLink = (documentKey: string, label: string, target: string) =>
     this.bridges.get(documentKey)?.insertLink?.(label, target) ?? false;
 
-  requestHeading = (documentKey: string, heading: string) => {
+  requestHeading = (documentKey: string, heading: HeadingTarget) => {
     this.pendingHeading = { documentKey, heading };
     this.settlePendingRequests();
   };

@@ -208,6 +208,8 @@ Links from either source use a relative path when the saved document and target 
 
 Relative paths begin at the saved document's location. For example, `notes/today.md` can link to a sibling with `[Tomorrow](tomorrow.md)` and to an image one folder up with `![Seedling](../images/seedling.png)`. Save an untitled note before expecting relative paths to resolve.
 
+Place the caret in a link and press `F12`, or hold `Mod` and click it. For example, `[Install](#installation)` jumps to **Installation** here and `[Install](guide.md#installation)` goes there in `guide.md`. For a second heading with the same name, use `#installation-1`.
+
 Local Markdown links open in Leafdown and keep the navigator's folder pinned. Hover a link, or press `Mod+Alt+P` with the caret in it, to preview its target or named heading. Non-Markdown local links ask before opening with the system default app. Web links open in your browser.
 
 Local images render when available. Remote HTTPS images remain placeholders until **Load image** is chosen; opening a document does not request them. Images outside the folder may need approval. See [Markdown reference](markdown-reference.md) for syntax.

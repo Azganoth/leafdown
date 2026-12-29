@@ -97,7 +97,7 @@ import type {
   SearchMatchTarget,
   TextSearchQuery,
 } from "../utils/textSearch";
-import { jumpToWikiHeading } from "../utils/wikiHeadings";
+import { jumpToHeading, type HeadingTarget } from "../utils/wikiHeadings";
 
 /** Carries the caret and focus across a remount that replaces the document text. */
 export interface EditorViewState {
@@ -132,7 +132,7 @@ export interface MilkdownEditorBridge {
   focus?: () => void;
   prepareLinkDrop?: (left: number, top: number) => ReturnType<typeof prepareLinkDrop>;
   insertLink?: (label: string, target: string) => boolean;
-  navigateToHeading?: (heading: string) => void;
+  navigateToHeading?: (heading: HeadingTarget) => void;
   navigateToOutlineHeading?: (position: number) => boolean;
   runCommand?: (commandId: EditorCommandId) => boolean | Promise<boolean>;
   readCalloutTypes?: (choice: CalloutTypeChoice) => CalloutTypeChoices | null;
@@ -210,7 +210,7 @@ export const useMilkdownEditorInstance = ({
   const rootRef = useRef<HTMLDivElement>(null);
   const [toolsEditor, setToolsEditor] = useState<MilkdownEditorInstance | null>(null);
   const editorRef = useRef<MilkdownEditorInstance | null>(null);
-  const pendingHeadingRef = useRef<string | null>(null);
+  const pendingHeadingRef = useRef<HeadingTarget | null>(null);
   const pendingSearchMatchRef = useRef<PendingSearchMatch | null>(null);
   const [commandState, setCommandState] = useState<EditorCommandState>(
     INACTIVE_EDITOR_COMMAND_STATE,
@@ -344,8 +344,11 @@ export const useMilkdownEditorInstance = ({
           pendingHeadingRef.current = heading;
           return;
         }
-        if (!jumpToWikiHeading(editorRef.current.ctx.get(editorViewCtx), heading)) {
-          notifyWarning(translationRef.current("editor.link.missing"), heading);
+        if (!jumpToHeading(editorRef.current.ctx.get(editorViewCtx), heading)) {
+          notifyWarning(
+            translationRef.current("editor.link.missingHeading"),
+            typeof heading === "string" ? heading : heading.fragment,
+          );
         }
       },
       navigateToOutlineHeading: (position) => {
@@ -783,8 +786,8 @@ export const useMilkdownEditorInstance = ({
             ? liveOptionsRef.current.onOpenMarkdownPath(path, heading)
             : liveOptionsRef.current.onOpenMarkdownPath(path);
         },
-        onReadMarkdownPath: (path) =>
-          liveOptionsRef.current.onReadMarkdownPath?.(path) ??
+        onReadMarkdownPath: (path, live) =>
+          liveOptionsRef.current.onReadMarkdownPath?.(path, live) ??
           Promise.reject(new Error("Markdown reader is unavailable.")),
         getWikiCompletionPaths: () => liveOptionsRef.current.wikiCompletionPaths,
       });
@@ -825,8 +828,11 @@ export const useMilkdownEditorInstance = ({
       if (pendingHeadingRef.current) {
         const heading = pendingHeadingRef.current;
         pendingHeadingRef.current = null;
-        if (!jumpToWikiHeading(editor.ctx.get(editorViewCtx), heading)) {
-          notifyWarning(translationRef.current("editor.link.missing"), heading);
+        if (!jumpToHeading(editor.ctx.get(editorViewCtx), heading)) {
+          notifyWarning(
+            translationRef.current("editor.link.missingHeading"),
+            typeof heading === "string" ? heading : heading.fragment,
+          );
         }
       }
       if (pendingSearchMatchRef.current) {

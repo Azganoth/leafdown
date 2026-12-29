@@ -4,9 +4,9 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 
 import { getSourceProjectionCanonicalState } from "../plugins/sourceProjection";
 import { FOOTNOTE_DEFINITION_NODE_NAME } from "./footnoteDefinitionLabel";
-import { decodeFragment, slugifyHeading } from "./headingAnchors";
+import { decodeFragment } from "./headingAnchors";
 import { getRenderedLinkAtTarget } from "./renderedLinks";
-import { getWikiHeadings, plainHeadingText, type WikiHeading } from "./wikiHeadings";
+import { plainHeadingText, type WikiHeading } from "./wikiHeadings";
 import { parseWikiLink, WIKI_LINK_NODE_NAME, type WikiLink } from "./wikiLinkMarkdown";
 
 export const LINK_PREVIEW_CHARACTER_LIMIT = 280;
@@ -114,34 +114,6 @@ export const getLinkPreviewTargetAtElement = (
   return rendered
     ? { element: rendered.element, target: { kind: "markdown", target: rendered.target } }
     : null;
-};
-
-/**
- * The heading a Markdown `#fragment` reaches, by the anchors exported HTML gives headings and then
- * by their text, so a preview reaches the heading the exported page would.
- */
-export const findFragmentPreviewHeading = (
-  doc: ProseMirrorNode,
-  fragment: string,
-): WikiHeading | null => {
-  const usedIds = new Set<string>();
-  const headings = getWikiHeadings(doc).map((heading) => {
-    const base = slugifyHeading(heading.text) || "section";
-    let id = base;
-
-    for (let suffix = 1; usedIds.has(id); suffix += 1) id = `${base}-${suffix}`;
-    usedIds.add(id);
-
-    return { heading, id };
-  });
-  const slug = slugifyHeading(fragment);
-
-  return (
-    headings.find(({ id }) => id === fragment)?.heading ??
-    headings.find(({ heading }) => slug !== "" && slugifyHeading(heading.text) === slug)?.heading ??
-    headings.find(({ heading }) => heading.text === fragment)?.heading ??
-    null
-  );
 };
 
 /** Where the text after a heading found by `getWikiHeadings` starts. */

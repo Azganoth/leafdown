@@ -413,10 +413,11 @@ describe("CommandMenubar", () => {
     await user.hover(menuItem("Link"));
     await user.keyboard("{ArrowRight}");
 
+    expect(menuItem("Go to link")).not.toHaveAttribute("data-disabled");
     expect(menuItem("Copy destination")).not.toHaveAttribute("data-disabled");
     expect(menuItem("Choose file...")).toHaveAttribute("data-disabled");
 
-    await user.keyboard("{ArrowDown}{Enter}");
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
 
     expect(onExecute).toHaveBeenCalledWith("edit.removeLink");
   });

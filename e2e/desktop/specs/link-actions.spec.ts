@@ -106,7 +106,7 @@ describe("desktop link actions", () => {
       timeoutMsg: "The keyboard-opened popup did not take focus.",
     });
 
-    for (const label of ["Copy destination", "Remove link", "Choose file..."]) {
+    for (const label of ["Go to link", "Copy destination", "Remove link", "Choose file..."]) {
       await pressKey("ArrowDown");
       expect(await focusedLabel()).toBe(label);
     }

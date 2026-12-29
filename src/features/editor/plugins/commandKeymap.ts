@@ -7,6 +7,7 @@ type RunLeafdownCommand = (commandId: EditorCommandId) => boolean;
 const LEAFDOWN_COMMAND_PRIORITY = 100;
 
 const LEAFDOWN_KEYBOARD_COMMANDS = {
+  F12: "edit.goToLink",
   End: "edit.jumpToLineEnd",
   Home: "edit.jumpToLineStart",
   "Mod-y": "edit.redo",

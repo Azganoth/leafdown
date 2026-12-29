@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useBrowserLayout } from "@/features/browser";
-import { MilkdownEditor } from "@/features/editor";
+import { type HeadingTarget, MilkdownEditor } from "@/features/editor";
 import { ArticleNavigator, type NavigatorCopyActions } from "@/features/folder-context";
 import type { DesktopConnection, ScanMarkdownFolderResult } from "@/features/storage";
 import { requestConfirmation } from "@/lib/confirmation";
@@ -95,7 +95,7 @@ export function ConnectedEditor({
   const current = active?.base;
   const canSave = active?.dirty && !changed && !busy && (online || !!connection.cache.copy);
   const layout = useBrowserLayout(!!current, !!desktop);
-  const open = async (path: string, heading?: string) => {
+  const open = async (path: string, heading?: HeadingTarget) => {
     const opened = await session.run(() => session.open(path, heading));
     if (layout.browsing && (opened || session.active?.base.path === path)) layout.edit();
     return opened;

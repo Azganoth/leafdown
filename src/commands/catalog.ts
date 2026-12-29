@@ -22,7 +22,12 @@ export const getCommandMenuPathIds = (commandId: AppCommandId): MessageId[] => {
   } else if (commandId.startsWith("edit.jump")) {
     path.push("menu.edit.jump");
   } else if (
-    ["edit.copyLinkDestination", "edit.removeLink", "edit.chooseLinkFile"].includes(commandId)
+    [
+      "edit.goToLink",
+      "edit.copyLinkDestination",
+      "edit.removeLink",
+      "edit.chooseLinkFile",
+    ].includes(commandId)
   ) {
     path.push("menu.edit.link");
   } else if (commandId.startsWith("edit.lineEnding") || commandId === "edit.insertFinalNewline") {

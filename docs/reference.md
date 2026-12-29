@@ -156,6 +156,7 @@ Shortcuts use `Mod` as the primary platform modifier (`Ctrl` on Windows/Linux, `
   - **Jump to line end** (`End`)
   - **Jump to footnote definition**
 - **Link**
+  - **Go to link** (`F12`) opens the link or jumps to its heading.
   - **Copy destination**: Copies the destination of the link in context.
   - **Remove link**: Leaves the link in context as its label's text.
   - **Choose file...**: Picks a local file and points the inline link in context at it.
@@ -354,7 +355,7 @@ An object's actions follow the clipboard actions, each shown only while it is av
 
 - **Footnote:** Rename footnote, Jump to footnote definition.
 - **Image:** Replace image...
-- **Link:** Copy destination, Remove link, Choose file... In a table, they share one row of icon buttons.
+- **Link:** Go to link, Copy destination, Remove link, Choose file... In a table, they share one row of icon buttons.
 - **Code block** offers Copy code. Fenced blocks also offer Code block language...
 - **Callout:** Callout opens expanded, which shows as pressed while the admonition is written `???+`.
 
@@ -462,7 +463,7 @@ A submenu trigger carries the same state as the commands behind it: it is disabl
 - `Insert > Frontmatter` is available only when an active document has no frontmatter block. It has no default shortcut.
 - `Rename footnote` requires the caret or selection within a footnote definition label, or a footnote reference at the caret whose label exactly one definition in the document answers to.
 - `Replace image...` requires a standalone inline image whose source is projected, a selection of exactly that image, or a structural block selection of one paragraph holding only that image. An image inside a link label and a reference image do not offer it.
-- `Copy destination`, `Remove link`, and `Choose file...` require one link holding the caret or the whole selection, including a link whose projected source still spells one complete link. `Copy destination` requires a destination, `Remove link` is not offered for an autolink, and `Choose file...` requires an inline Markdown link rather than a reference link, autolink, or wiki link.
+- `Go to link`, `Copy destination`, `Remove link`, and `Choose file...` require one link holding the caret or the whole selection, including a link whose projected source still spells one complete link. `Go to link` and `Copy destination` require a destination, `Remove link` is not offered for an autolink, and `Choose file...` requires an inline Markdown link rather than a reference link, autolink, or wiki link.
 - `Delete block` requires an active block.
 - `Move block up` and `Move block down` require a structural block selection with an adjacent valid sibling in that direction.
 - `Delete word backward`, `Delete word forward`, and `Select word` require a word at or adjacent to the caret.

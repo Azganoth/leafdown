@@ -8,6 +8,7 @@ import {
   getSaveMarkdownFileErrorMessage,
 } from "@/features/document";
 import {
+  type HeadingTarget,
   EMPTY_HEADING_OUTLINE,
   HeadingOutline,
   MilkdownEditor,
@@ -41,7 +42,7 @@ interface DocumentScreenProps {
   drawingPaths?: string[];
 }
 
-const handleOpenMarkdownPath = async (path: string, heading?: string) => {
+const handleOpenMarkdownPath = async (path: string, heading?: HeadingTarget) => {
   try {
     const opened = await openMarkdownFileAtPath(path, { preview: true });
     if (opened && heading) documentEditorBridge.requestHeading(path, heading);
@@ -134,7 +135,10 @@ export function DocumentScreen({
               documentPath={document.status === "saved" ? document.path : null}
               folderContextPath={folderContextPath}
               onOpenMarkdownPath={handleOpenMarkdownPath}
-              onReadMarkdownPath={async (path) => (await openMarkdownDocument(path)).content}
+              onReadMarkdownPath={async (path, live) =>
+                (live ? documentEditorBridge.getMarkdown(path) : null) ??
+                (await openMarkdownDocument(path)).content
+              }
               drawingPaths={drawingPaths}
               wikiCompletionPaths={wikiCompletionPaths}
               autoPairBracketsAndQuotes={autoPairBracketsAndQuotes}

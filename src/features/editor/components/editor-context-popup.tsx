@@ -16,6 +16,7 @@ import {
   Code2Icon,
   CopyIcon,
   CornerDownRightIcon,
+  ExternalLinkIcon,
   FileCodeIcon,
   FolderOpenIcon,
   Columns3Icon,
@@ -139,6 +140,7 @@ const IMAGE_COMMANDS = [
 ] satisfies readonly ContextButtonCommand[];
 
 const LINK_COMMANDS = [
+  { commandId: "edit.goToLink", icon: ExternalLinkIcon },
   { commandId: "edit.copyLinkDestination", icon: ClipboardCopyIcon },
   { commandId: "edit.removeLink", icon: UnlinkIcon },
   { commandId: "edit.chooseLinkFile", icon: FolderOpenIcon },

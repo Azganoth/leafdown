@@ -2,6 +2,7 @@ import "@milkdown/kit/prose/tables/style/tables.css";
 import "@milkdown/kit/prose/view/style/prosemirror.css";
 import "katex/dist/katex.min.css";
 import "./milkdown-editor.css";
+import { editorViewCtx } from "@milkdown/kit/core";
 import { ExternalLinkIcon, LinkIcon, UnlinkIcon, TypeIcon } from "lucide-react";
 import { useLayoutEffect, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
@@ -23,6 +24,7 @@ import "./drawing.css";
 
 import type { CodeBlockSetting } from "../plugins/codeBlockControls";
 import type { DrawingRequest, DrawingRoot, FrameActions } from "../plugins/drawing";
+import { openMarkdownLink } from "../plugins/linkActivation";
 import type {
   DocumentFont,
   DocumentLineSpacing,
@@ -318,14 +320,7 @@ export function MilkdownEditor({
         <EditorBlockTools
           editor={toolsEditor}
           hidden={!!contextPopupRequest}
-          openLink={(target) =>
-            void activateMarkdownLink({
-              target,
-              documentPath,
-              folderContextPath,
-              onOpenMarkdownPath: onOpenMarkdownPath ?? (() => false),
-            })
-          }
+          openLink={(target) => void openMarkdownLink(toolsEditor.ctx.get(editorViewCtx), target)}
         />
       )}
       <EditorLinkPreview request={linkPreviewRequest} />

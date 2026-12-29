@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-import type { MilkdownEditorBridge } from "@/features/editor";
+import type { HeadingTarget, MilkdownEditorBridge } from "@/features/editor";
 import type { OpenMarkdownFileResult } from "@/features/storage";
 import { isSamePath, PathMap } from "@/lib/path";
 
 export const useBrowserDocuments = (documents: OpenMarkdownFileResult[]) => {
   const editor = useRef<MilkdownEditorBridge>(null);
   const [drafts] = useState(() => new PathMap<string>());
-  const [active, setActive] = useState<{ path: string; content: string; heading?: string }>(
+  const [active, setActive] = useState<{ path: string; content: string; heading?: HeadingTarget }>(
     documents[0],
   );
   useLayoutEffect(() => {
@@ -16,7 +16,7 @@ export const useBrowserDocuments = (documents: OpenMarkdownFileResult[]) => {
 
   const read = (path: string) =>
     drafts.get(path) ?? documents.find((article) => isSamePath(path, article.path))?.content;
-  const open = (path: string, heading?: string) => {
+  const open = (path: string, heading?: HeadingTarget) => {
     if (isSamePath(active.path, path)) {
       if (heading) editor.current?.navigateToHeading?.(heading);
       return true;

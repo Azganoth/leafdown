@@ -126,7 +126,7 @@ const withEnabledCommands = (...commandIds: EditorCommandId[]) => ({
 
 const QUICK_ACTION_LABELS = ["Cut", "Copy", "Paste", "Delete"];
 const INLINE_ACTION_LABELS = ["Strong", "Emphasis", "Inline code", "Link"];
-const LINK_ACTION_LABELS = ["Copy destination", "Remove link", "Choose file..."];
+const LINK_ACTION_LABELS = ["Go to link", "Copy destination", "Remove link", "Choose file..."];
 const TABLE_ROW_LABELS = [
   "Add row above",
   "Add row below",
@@ -1129,6 +1129,7 @@ describe("editor-context-popup", () => {
       <EditorContextPopup
         request={{ ...POINTER_REQUEST, selectionKind: "caret" }}
         commandState={withEnabledCommands(
+          "edit.goToLink",
           "edit.copyLinkDestination",
           "edit.removeLink",
           "edit.chooseLinkFile",
@@ -1139,7 +1140,7 @@ describe("editor-context-popup", () => {
       />,
     );
 
-    expect(controlLabels().slice(0, 5)).toEqual(["Paste", ...LINK_ACTION_LABELS, "Block type"]);
+    expect(controlLabels().slice(0, 6)).toEqual(["Paste", ...LINK_ACTION_LABELS, "Block type"]);
 
     const rows = LINK_ACTION_LABELS.map((name) => {
       const button = screen.getByRole("button", { name });
@@ -1175,6 +1176,7 @@ describe("editor-context-popup", () => {
       <EditorContextPopup
         request={{ ...POINTER_REQUEST, container: "table", selectionKind: "caret" }}
         commandState={withEnabledCommands(
+          "edit.goToLink",
           "edit.copyLinkDestination",
           "edit.removeLink",
           "edit.chooseLinkFile",
@@ -1187,7 +1189,7 @@ describe("editor-context-popup", () => {
 
     const buttons = LINK_ACTION_LABELS.map((name) => screen.getByRole("button", { name }));
 
-    expect(buttons.map((button) => button.textContent)).toEqual(["", "", ""]);
+    expect(buttons.map((button) => button.textContent)).toEqual(LINK_ACTION_LABELS.map(() => ""));
     expect(new Set(buttons.map((button) => button.parentElement)).size).toBe(1);
   });
 
@@ -1605,6 +1607,7 @@ describe("editor-context-popup", () => {
         { ...KEYBOARD_REQUEST, selectionKind: "caret" },
         {
           commandState: withEnabledCommands(
+            "edit.goToLink",
             "edit.copyLinkDestination",
             "edit.removeLink",
             "edit.chooseLinkFile",

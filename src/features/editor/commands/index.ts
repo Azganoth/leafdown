@@ -131,6 +131,7 @@ export const EDITOR_COMMANDS = {
   ),
   "edit.renameFootnote": viewCommand(selection.renameFootnote, selection.canRenameFootnote),
   "edit.copyCode": viewCommand(copySelectedCode, canCopyCode),
+  "edit.goToLink": viewCommand(link.goToLink, link.canCopyLinkDestination),
   "edit.copyLinkDestination": viewCommand(link.copyLinkDestination, link.canCopyLinkDestination),
   "edit.removeLink": viewCommand(link.removeLink, link.canRemoveLink),
   "edit.chooseLinkFile": nativeFileCommand(

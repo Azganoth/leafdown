@@ -8,6 +8,7 @@ import { useLocalization } from "@/lib/i18n";
 
 import type { HexPreviewRequest } from "../plugins/hexColorPreview";
 import { describeHexColor } from "../utils/hexColor";
+import { bindOverlayScroll } from "../utils/scrollingAncestor";
 
 interface EditorHexPreviewProps {
   request: HexPreviewRequest;
@@ -42,6 +43,7 @@ export function EditorHexPreview({ request, onClose }: EditorHexPreviewProps) {
         aria-label={t("editor.hex.preview")}
         data-leafdown-editor-overlay=""
         anchor={anchor}
+        ref={(popup) => (popup ? bindOverlayScroll(popup, anchor) : undefined)}
         side="top"
         initialFocus={keyboard}
         finalFocus={false}

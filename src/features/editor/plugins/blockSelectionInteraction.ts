@@ -14,7 +14,7 @@ import {
   markEditorOverlay,
 } from "../utils/editorSurface";
 import { getRenderedLinkAtTarget } from "../utils/renderedLinks";
-import { findScrollingAncestor } from "../utils/scrollingAncestor";
+import { bindOverlayScroll, findScrollingAncestor } from "../utils/scrollingAncestor";
 import { BlockMarquee, type BlockMarqueeClick, type MeasuredBlock } from "./blockMarquee";
 import { getBlockMarqueePreview, leafdownBlockSelectionPluginKey } from "./blockMarqueeState";
 import {
@@ -164,6 +164,7 @@ class BlockSelectionView {
   private readonly insertionIndicator: HTMLDivElement;
   private readonly status: HTMLDivElement;
   private readonly marquee: BlockMarquee;
+  private readonly unbindScroll: () => void;
   private readonly localizationChange: Disposable;
   // Gutters, targets, and blocks cover only the blocks in view.
   private gutters = new Map<number, HTMLDivElement>();
@@ -199,6 +200,7 @@ class BlockSelectionView {
     this.overlay = doc.createElement("div");
     this.overlay.className = "leafdown-block-gutter-layer";
     markEditorOverlay(view, this.overlay);
+    this.unbindScroll = bindOverlayScroll(this.overlay, view.dom);
 
     this.insertionIndicator = doc.createElement("div");
     this.insertionIndicator.className = "leafdown-block-insertion-indicator";
@@ -284,6 +286,7 @@ class BlockSelectionView {
 
   destroy() {
     this.marquee.destroy();
+    this.unbindScroll();
     this.localizationChange.dispose();
     this.overlay.removeEventListener("mousedown", this.handleMouseDown);
     this.overlay.removeEventListener("mouseup", this.handleMouseUp);

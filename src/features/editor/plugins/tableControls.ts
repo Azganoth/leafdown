@@ -18,7 +18,7 @@ import {
   isEditorSurfaceElement,
   markEditorOverlay,
 } from "../utils/editorSurface";
-import { findScrollingAncestor } from "../utils/scrollingAncestor";
+import { bindOverlayScroll, findScrollingAncestor } from "../utils/scrollingAncestor";
 import {
   getSelectedTableAxis,
   setTableAxisSelection,
@@ -177,6 +177,7 @@ class TableControlsView {
   private readonly rowInsert: HTMLButtonElement;
   private readonly columnInsert: HTMLButtonElement;
   private readonly indicator: HTMLDivElement;
+  private readonly unbindScroll: () => void;
   private readonly localizationChange: Disposable;
   private hovered: HoveredCell | null = null;
   private insertion: Insertion | null = null;
@@ -192,6 +193,7 @@ class TableControlsView {
     this.layer = doc.createElement("div");
     this.layer.className = "leafdown-table-controls-layer";
     markEditorOverlay(view, this.layer);
+    this.unbindScroll = bindOverlayScroll(this.layer, view.dom);
 
     this.indicator = doc.createElement("div");
     this.indicator.className = "leafdown-table-indicator";
@@ -248,6 +250,7 @@ class TableControlsView {
 
   destroy() {
     const doc = this.view.dom.ownerDocument;
+    this.unbindScroll();
     this.localizationChange.dispose();
     doc.removeEventListener("mousemove", this.handlePointerMove);
     doc.removeEventListener("mouseup", this.handleDocumentMouseUp);

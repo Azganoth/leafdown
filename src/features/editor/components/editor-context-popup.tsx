@@ -86,6 +86,7 @@ import {
   type ContextPopupTable,
 } from "../plugins/contextPopup";
 import { isDismissedFromOutside } from "../utils/popoverDismissal";
+import { bindOverlayScroll } from "../utils/scrollingAncestor";
 import type { TableAxis } from "../utils/tables";
 import { CalloutTypeIcon } from "./callout-type-icon";
 import { EditorInsertMenuItems, INSERT_MENU_COMMAND_IDS } from "./editor-insert-menu";
@@ -501,6 +502,7 @@ export function EditorContextPopup({
     }),
     [request],
   );
+
   const canExecute = (commandId: EditorCommandId) => isCommandEnabled(commandId, commandState);
   const isChecked = (commandId: EditorCommandId) =>
     request?.inlineFormatting?.[commandId] ?? commandState.checkedCommands[commandId];
@@ -699,7 +701,15 @@ export function EditorContextPopup({
           hasHeldFocusRef.current = true;
         }}
         onKeyDownCapture={handleKeyDown}
-        ref={contentRef}
+        ref={(popup) => {
+          contentRef.current = popup;
+          if (!popup) return;
+          const unbindScroll = bindOverlayScroll(popup, request.anchor.contextElement);
+          return () => {
+            contentRef.current = null;
+            unbindScroll();
+          };
+        }}
         render={<Toolbar />}
         role="toolbar"
         side="bottom"

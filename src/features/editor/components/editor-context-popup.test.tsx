@@ -155,6 +155,36 @@ const controlLabels = () =>
     .map((control) => control.getAttribute("aria-label") ?? control.textContent);
 
 describe("editor-context-popup", () => {
+  it("scrolls the editor through the toolbar unless the toolbar itself overflows", async () => {
+    const { container: pane } = render(<textarea aria-label="Document" />);
+    pane.style.overflowY = "auto";
+    const editor = screen.getByRole("textbox");
+    vi.spyOn(pane, "clientHeight", "get").mockReturnValue(300);
+    vi.spyOn(pane, "scrollHeight", "get").mockReturnValue(900);
+    renderWithUser(
+      <EditorContextPopup
+        request={{ ...POINTER_REQUEST, anchor: { ...ANCHOR, contextElement: editor } }}
+        commandState={enabledPopupCommandState}
+        onClose={noop}
+        onExecute={noop}
+        onReturnFocus={noop}
+      />,
+    );
+    const popup = await screen.findByTestId("editor-context-popup");
+    const control = screen.getByRole("button", { name: "Copy" });
+    const wheel = () =>
+      control.dispatchEvent(
+        new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 50 }),
+      );
+    expect(wheel()).toBe(false);
+    expect(pane.scrollTop).toBe(50);
+    popup.style.overflowY = "auto";
+    vi.spyOn(popup, "clientHeight", "get").mockReturnValue(100);
+    vi.spyOn(popup, "scrollHeight", "get").mockReturnValue(200);
+    expect(wheel()).toBe(true);
+    expect(pane.scrollTop).toBe(50);
+  });
+
   it("opens a submenu on hover while keeping focus in the editor", async () => {
     const { user } = renderWithUser(
       <>

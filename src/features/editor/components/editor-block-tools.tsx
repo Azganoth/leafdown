@@ -20,7 +20,7 @@ import {
   getRenderedLinkTextRange,
   type RenderedLink,
 } from "../utils/renderedLinks";
-import { findScrollingAncestor } from "../utils/scrollingAncestor";
+import { bindOverlayScroll, findScrollingAncestor } from "../utils/scrollingAncestor";
 import { isStandaloneImage } from "../utils/sourceProjectionImageSyntax";
 import { getSelectedTableRect, getTablePosition } from "../utils/tables";
 import { EditorFullscreen, type FullscreenRequest } from "./editor-fullscreen";
@@ -59,6 +59,7 @@ function FloatingBar({
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const bar = ref.current!;
+    const unbindScroll = bindOverlayScroll(bar, element);
     const pane = findScrollingAncestor(element.closest(".ProseMirror") ?? element);
     const place = () => {
       const box = element.getBoundingClientRect();
@@ -87,6 +88,7 @@ function FloatingBar({
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
     return () => {
+      unbindScroll();
       observer.disconnect();
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);

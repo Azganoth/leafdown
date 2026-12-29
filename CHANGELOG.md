@@ -24,6 +24,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Fixed
 
+- Keep scrolling the document when the pointer is over table insertion handles, block controls or floating editor tools.
 - Callouts stay visible when the browser editor hides the file sidebar on narrow screens.
 
 ## [0.1.0-alpha.8] - 2026-12-28

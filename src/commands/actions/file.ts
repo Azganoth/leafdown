@@ -36,7 +36,7 @@ export const openNamedFolders = () => {
 };
 import { notifyOperationFailure } from "@/lib/errors";
 import { t } from "@/lib/i18n";
-import { notifyError, notifySuccess, notifyPersistentWarning } from "@/lib/toast";
+import { notifyError, notifyExport } from "@/lib/toast";
 
 import {
   getActiveArticleAncestorPaths,
@@ -153,8 +153,16 @@ export const exportDocumentAsHtml = async () => {
       return;
     }
 
+    const reveal = {
+      label: t("commands.file.showExport"),
+      run: () => void openFileLocation(outcome.path),
+    };
     if (outcome.warnings.length === 0) {
-      notifySuccess(t("commands.file.exported"), outcome.path);
+      notifyExport(
+        "success",
+        { title: t("commands.file.exported"), description: outcome.path },
+        reveal,
+      );
       return;
     }
 
@@ -163,16 +171,23 @@ export const exportDocumentAsHtml = async () => {
       .map(describeHtmlExportWarning);
     const unlisted = outcome.warnings.length - listed.length;
 
-    notifyPersistentWarning({
-      title: t("commands.file.exportedWithWarnings", { count: outcome.warnings.length }),
-      description: [
-        ...listed,
-        ...(unlisted > 0 ? [t("commands.file.exportWarning.more", { count: unlisted })] : []),
-      ].join(" "),
-    });
+    notifyExport(
+      "warning",
+      {
+        title: t("commands.file.exportedWithWarnings", { count: outcome.warnings.length }),
+        description: [
+          ...listed,
+          ...(unlisted > 0 ? [t("commands.file.exportWarning.more", { count: unlisted })] : []),
+        ].join(" "),
+      },
+      reveal,
+    );
   } catch (error) {
     if (isWriteHtmlExportError(error)) {
-      notifyError(getWriteHtmlExportErrorMessage(error));
+      notifyExport("error", getWriteHtmlExportErrorMessage(error), {
+        label: t("commands.file.retryExport"),
+        run: () => void exportDocumentAsHtml(),
+      });
       return;
     }
 

@@ -564,3 +564,20 @@ describe("document tab context menus", () => {
     expect(drawing).toHaveBeenCalledOnce();
   });
 });
+
+it("opens recovery for an inactive tab without switching documents", async () => {
+  setDefaultSession({
+    documents: [
+      createSavedDocument({ path: "C:/notes/lost.md", externalChange: { kind: "missing" } }),
+      createUntitledDocument(),
+    ],
+    activeIndex: 1,
+  });
+  const { user } = renderTabs();
+  const active = useSessionStore.getState().activeTabId;
+  await user.click(screen.getByRole("button", { name: "lost.md — File no longer found" }));
+  expect(await screen.findByText("Save as…")).toBeVisible();
+  expect(useSessionStore.getState().activeTabId).toBe(active);
+  await user.click(screen.getByRole("button", { name: "Show lost.md" }));
+  expect(useSessionStore.getState().activeTabId).not.toBe(active);
+});

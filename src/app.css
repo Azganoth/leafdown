@@ -390,3 +390,7 @@
 @utility command-menu-surface {
   @apply rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 motion-safe:data-open:animate-in motion-safe:data-open:duration-100 motion-safe:data-open:fade-in-0;
 }
+
+body:has([data-file-panel][data-open]) [data-slot="toast-viewport"]:has([data-export]:first-child) {
+  visibility: hidden;
+}

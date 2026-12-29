@@ -92,3 +92,5 @@ export {
 } from "./stores/session";
 export { getDocumentName } from "./utils/documentNames";
 export { useDocumentNotices } from "./hooks/useDocumentNotices";
+
+export { getDocumentNotice } from "./services/documentNotices";

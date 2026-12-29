@@ -41,6 +41,8 @@ import { useSettingsStore } from "@/features/preferences";
 import { documentEditorBridge } from "@/features/session";
 import { useLocalization, type Translate } from "@/lib/i18n";
 
+import { FileReview, CopyStatus } from "./file-review";
+
 const WORDS_PER_MINUTE = 200;
 const BLOCK_PATH_SEPARATOR = " › ";
 const LINE_ENDING_COMMAND_IDS = [
@@ -149,7 +151,9 @@ export function StatusBar({
       data-testid="status-bar"
       className="flex h-(--status-bar-height) min-w-0 shrink-0 items-center gap-1 px-3 text-xs text-muted-foreground sm:gap-4 sm:px-4 sm:text-[0.8125rem]/5"
     >
-      <div className="flex min-w-0 flex-1 items-center">
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+        <FileReview />
+        <CopyStatus />
         {status?.blockPath && status.blockPath.length > 0 && (
           <BlockPath blockPath={status.blockPath} />
         )}
@@ -193,7 +197,7 @@ function BlockPath({ blockPath }: BlockPathProps) {
           // visible; the isolated inner run keeps the path itself reading left to right.
           <span
             data-testid="status-bar-block-path"
-            className="min-w-0 truncate text-left [direction:rtl]"
+            className="min-w-0 truncate text-left [direction:rtl] peer-[:not(:empty)]:hidden"
           />
         }
       >

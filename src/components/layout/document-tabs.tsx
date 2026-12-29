@@ -27,6 +27,7 @@ import { getPathIdentityKey, getPathParts } from "@/lib/path";
 import { cn } from "@/lib/utils";
 
 import { closeTab, closeTabs, DocumentTabMenu, TabMenuShortcut } from "./document-tab-menu";
+import { FileReview } from "./file-review";
 
 interface DocumentTabsProps {
   children?: ReactNode;
@@ -351,82 +352,86 @@ function DocumentTabItem({ label, onClose, tab }: DocumentTabItemProps) {
   const { document } = tab;
 
   return (
-    <Tooltip>
-      <TooltipTrigger
-        disabled={document.status !== "saved"}
-        render={
-          <Tabs.Tab
-            aria-label={t("shell.documentTabs.tab", {
-              name: label.name,
-              folder: label.folder ?? "none",
-              unsaved: document.isDirty ? "true" : "false",
-              preview: tab.preview ? "true" : "false",
-            })}
-            className={cn(
-              "group/tab active-item-marker flex max-w-64 min-w-28 shrink surface-enter items-center gap-1.5 rounded-md py-0 pr-1 pl-3 text-[0.8125rem]/5 text-muted-foreground outline-none select-none",
-              "transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset motion-reduce:transition-none",
-              tab.preview && "italic",
-            )}
-            data-preview={tab.preview || undefined}
-            data-document-tab-id={tab.id}
-            data-testid="document-tab"
-            onAuxClick={(event) => {
-              if (event.button === MIDDLE_MOUSE_BUTTON) {
-                event.preventDefault();
-                onClose();
-              }
-            }}
-            onDoubleClick={() => keepDocumentTab(tab.id)}
-            onMouseDown={(event) => {
-              // A middle press would otherwise start the webview's autoscroll.
-              if (event.button === MIDDLE_MOUSE_BUTTON) {
-                event.preventDefault();
-              }
-            }}
-            value={tab.id}
-          />
-        }
-      >
-        {/* Only the hidden medium-weight copy sizes the tab, so activating it moves no tab.
+    <>
+      {" "}
+      <Tooltip>
+        <TooltipTrigger
+          disabled={document.status !== "saved"}
+          render={
+            <Tabs.Tab
+              aria-label={t("shell.documentTabs.tab", {
+                name: label.name,
+                folder: label.folder ?? "none",
+                unsaved: document.isDirty ? "true" : "false",
+                preview: tab.preview ? "true" : "false",
+              })}
+              className={cn(
+                "group/tab active-item-marker flex max-w-64 min-w-28 shrink surface-enter items-center gap-1.5 rounded-md py-0 pr-1 pl-3 text-[0.8125rem]/5 text-muted-foreground outline-none select-none",
+                "transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset motion-reduce:transition-none",
+                tab.preview && "italic",
+              )}
+              data-preview={tab.preview || undefined}
+              data-document-tab-id={tab.id}
+              data-testid="document-tab"
+              onAuxClick={(event) => {
+                if (event.button === MIDDLE_MOUSE_BUTTON) {
+                  event.preventDefault();
+                  onClose();
+                }
+              }}
+              onDoubleClick={() => keepDocumentTab(tab.id)}
+              onMouseDown={(event) => {
+                // A middle press would otherwise start the webview's autoscroll.
+                if (event.button === MIDDLE_MOUSE_BUTTON) {
+                  event.preventDefault();
+                }
+              }}
+              value={tab.id}
+            />
+          }
+        >
+          {/* Only the hidden medium-weight copy sizes the tab, so activating it moves no tab.
             The padding, cancelled by negative margins, lets a slanted preview name's
             letters overhang their advance width without being clipped or resizing the tab. */}
-        <span
-          className="relative -mx-[0.2em] min-w-0 flex-1 overflow-hidden px-[0.2em] whitespace-nowrap after:invisible after:font-medium after:content-[attr(data-label)]"
-          data-label={label.folder ? `${label.name} ${label.folder}` : label.name}
-        >
-          <span className="absolute inset-0 truncate px-[0.2em]">
-            {label.name}
-            {label.folder && <span className="text-muted-foreground"> {label.folder}</span>}
+          <span
+            className="relative -mx-[0.2em] min-w-0 flex-1 overflow-hidden px-[0.2em] whitespace-nowrap after:invisible after:font-medium after:content-[attr(data-label)]"
+            data-label={label.folder ? `${label.name} ${label.folder}` : label.name}
+          >
+            <span className="absolute inset-0 truncate px-[0.2em]">
+              {label.name}
+              {label.folder && <span className="text-muted-foreground"> {label.folder}</span>}
+            </span>
           </span>
-        </span>
-        <span
-          aria-hidden
-          className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground motion-reduce:transition-none"
-          data-testid="document-tab-close"
-          data-unsaved={document.isDirty || undefined}
-          onClick={(event) => {
-            handleClosePress(event);
-            onClose();
-          }}
-          onMouseDown={handleClosePress}
-          onPointerDown={(event) => event.stopPropagation()}
-        >
-          {document.isDirty && (
-            <span className="size-2 rounded-full bg-current group-hover/tab:hidden" />
-          )}
-          <XIcon
-            className={cn(
-              "size-4",
-              document.isDirty
-                ? "hidden group-hover/tab:block"
-                : "invisible group-hover/tab:visible group-data-active/tab:visible",
+          <span
+            aria-hidden
+            className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground motion-reduce:transition-none"
+            data-testid="document-tab-close"
+            data-unsaved={document.isDirty || undefined}
+            onClick={(event) => {
+              handleClosePress(event);
+              onClose();
+            }}
+            onMouseDown={handleClosePress}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            {document.isDirty && (
+              <span className="size-2 rounded-full bg-current group-hover/tab:hidden" />
             )}
-          />
-        </span>
-      </TooltipTrigger>
-      {document.status === "saved" && (
-        <TooltipContent side="bottom">{document.path}</TooltipContent>
-      )}
-    </Tooltip>
+            <XIcon
+              className={cn(
+                "size-4",
+                document.isDirty
+                  ? "hidden group-hover/tab:block"
+                  : "invisible group-hover/tab:visible group-data-active/tab:visible",
+              )}
+            />
+          </span>
+        </TooltipTrigger>
+        {document.status === "saved" && (
+          <TooltipContent side="bottom">{document.path}</TooltipContent>
+        )}
+      </Tooltip>
+      {document.status === "saved" && document.externalChange && <FileReview tab={tab} />}
+    </>
   );
 }

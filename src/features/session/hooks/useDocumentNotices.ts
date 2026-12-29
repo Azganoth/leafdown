@@ -4,13 +4,11 @@ import { sessionPlatform } from "@/features/storage";
 import { handleUnexpectedError } from "@/lib/errors";
 import { DisposableStore } from "@/lib/lifecycle";
 
-import { followDocumentNotices } from "../services/documentNotices";
 import { ExternalChangeDialogs } from "../services/externalChangeDialogs";
 
 export const useDocumentNotices = () => {
   useEffect(() => {
     const disposables = new DisposableStore();
-    disposables.add(followDocumentNotices());
     const dialogs = disposables.add(new ExternalChangeDialogs());
     let focusChanged = false;
     void sessionPlatform

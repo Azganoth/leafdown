@@ -237,7 +237,7 @@ Leafdown watches every open file, including those outside the pinned folder:
 
 **Keep editing** and Escape leave your text and the file untouched. The same disk version does not ask again, but another external change does. Saving over an external change still asks first, and saving a missing file offers Save as. A changed background tab waits until you select it; a change to the document you are already editing opens the dialog immediately while Leafdown is focused.
 
-Changed and missing files also share a notification in the regular notification stack, with no timeout. **Actions** offers **Show**, **Save as…**, and, for a changed file, **Reload from disk…**. Reloading from this menu asks before discarding unsaved edits. Each action names its document and still applies to that document after you switch tabs. Dismissing the notification leaves the file's status, dialog decision, and save protections in place.
+Select a warning beside a tab to review that file, or the warning in the status bar to review all affected files. Choose **Show**, **Save as…**, or, for changed files, **Reload from disk…**. Leafdown asks before discarding unsaved edits. Closing the panel keeps the warnings and save protections in place.
 
 Saving retains the file's trailing blank lines, though they are not displayed as empty document lines. Selecting everything and replacing or deleting it removes those lines too.
 

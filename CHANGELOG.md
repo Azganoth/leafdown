@@ -40,6 +40,8 @@ Choose **Go to line** beside a Mermaid error to jump to the affected line and co
 
 ### Changed
 
+- Review changed and missing files from their tabs or the status bar. Navigator copies confirm in the status bar, and HTML exports offer Show in folder.
+
 - Drawing notes use new syntax highlighting rules for DAX, GLSL and Tcl. Some advanced expressions may appear in plain text. Saved code and language labels stay the same.
 - Desktop controls and empty areas no longer show the browser menu. Text fields and selectable information keep their native editing and copying options.
 

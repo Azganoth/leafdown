@@ -148,10 +148,17 @@ describe("file actions", () => {
       await exportDocumentAsHtml();
 
       expect(toastManager.add).toHaveBeenCalledWith({
+        data: { exportResult: true },
+        onClose: expect.any(Function),
+        actionProps: expect.objectContaining({ onClick: expect.any(Function) }),
         description: EXPORT_PATH,
         title: "Document exported as HTML.",
         type: "success",
       });
+      const toast = vi.mocked(toastManager.add).mock.lastCall![0];
+      toast.actionProps?.onClick?.({} as never);
+      expect(revealItemInDir).toHaveBeenCalledWith(EXPORT_PATH);
+      toast.onClose?.();
     });
 
     it("lists what the export left out", async () => {
@@ -169,6 +176,9 @@ describe("file actions", () => {
       await exportDocumentAsHtml();
 
       expect(toastManager.add).toHaveBeenCalledWith({
+        data: { exportResult: true },
+        onClose: expect.any(Function),
+        actionProps: expect.objectContaining({ onClick: expect.any(Function) }),
         description:
           "Image not found: a.png. Remote image was not loaded: https://x.example/b.png. A diagram that could not be rendered is shown as source. 1 more.",
         title: "Document exported as HTML with 4 items left out.",
@@ -194,7 +204,11 @@ describe("file actions", () => {
       await exportDocumentAsHtml();
 
       expect(toastManager.add).toHaveBeenCalledWith({
+        data: { exportResult: true },
+        onClose: expect.any(Function),
+        actionProps: expect.objectContaining({ onClick: expect.any(Function) }),
         description: EXPORT_PATH,
+        timeout: 0,
         title: "Export cannot replace the document being exported.",
         type: "error",
       });

@@ -162,11 +162,20 @@ const exercise = async (page: Page, url: string) => {
   await page.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
   await editor.evaluate((element) => {
     const clipboardData = new DataTransfer();
-    clipboardData.setData("text/plain", "```mermaid\ngraph LR\nA-->B\n```\n\nEnd");
+    clipboardData.setData(
+      "text/plain",
+      "> [!NOTE]\n> Check the trail map.\n\n```mermaid\ngraph LR\nA-->B\n```\n\nEnd",
+    );
     element.dispatchEvent(
       new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
     );
   });
+  const callout = editor.locator("[data-leafdown-callout]").getByText("Check the trail map.");
+  for (const width of [768, 767, 360, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.locator(".web-panes > aside").waitFor({ state: width < 768 ? "hidden" : "visible" });
+    await callout.waitFor({ state: "visible" });
+  }
   const diagram = editor.getByRole("img", { name: "Mermaid diagram" });
   await diagram.waitFor();
   await diagram.evaluate((image: HTMLImageElement) => image.decode());

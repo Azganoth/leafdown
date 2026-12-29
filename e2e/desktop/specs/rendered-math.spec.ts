@@ -298,9 +298,25 @@ describe("desktop rendered math", () => {
     await pressMath(display);
     await waitForProjection("$$\n  a\n    b\n$$");
     await expect(preview()).toHaveAttribute("class", /\bleafdown-math-preview--block\b/u);
-    expect((await readPreviewRect()).top).toBeGreaterThanOrEqual(
-      (await readProjection()).bottom - 1,
-    );
+    const blockSource = await readProjection();
+    const blockPreview = await readPreviewRect();
+    const wide = await browser.execute(() => {
+      const page = document.querySelector<HTMLElement>(".leafdown-editor")!;
+      const style = getComputedStyle(page);
+      return (
+        page.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) >=
+        44 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+      );
+    });
+    if (wide) {
+      expect(blockPreview.left).toBeGreaterThanOrEqual(blockSource.right - 1);
+      expect(blockPreview.top).toBeLessThan(blockSource.bottom);
+    } else expect(blockPreview.top).toBeGreaterThanOrEqual(blockSource.bottom - 1);
+    await preview().moveTo();
+    await $('[data-block-tools="math"] button').click();
+    await expect($('[role="dialog"] .katex')).toBeDisplayed();
+    await browser.keys(Key.Escape);
+    await expect($('[role="dialog"]')).not.toExist();
 
     await pressMath(math("$50\\%$"));
     await waitForProjection("$50\\%$");

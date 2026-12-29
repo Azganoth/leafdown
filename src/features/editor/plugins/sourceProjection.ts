@@ -1496,6 +1496,12 @@ const getKeyboardEntryDirection = (key: string): SourceProjectionEntryContext["d
   return key === "ArrowRight" || key === "ArrowDown" ? "forward" : null;
 };
 
+export const replaceProjectedMath = (view: EditorView, source: string) => {
+  const { session } = getSourceProjectionState(view.state);
+  if (view.editable && session?.adapter.id === "math")
+    dispatchProjectionEdit(view, session.from, session.to, source);
+};
+
 const dispatchProjectionEdit = (view: EditorView, from: number, to: number, text: string) => {
   const session = getSourceProjectionState(view.state).session;
 

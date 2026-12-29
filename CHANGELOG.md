@@ -8,6 +8,9 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Open tables, images, code, Mermaid diagrams and display math in a full-screen dialog. Edit tables and code in place, or zoom and pan a preview.
+- Use floating controls for links, images and tables. Callouts lead with their custom title or type, and wide pages show Mermaid and math previews beside the source.
+
 - Copy an entire code block or include its Markdown fences. Short snippets share a row with their controls, and long blocks can be collapsed individually.
 - Preview hex colors in code and copy their hex, RGB or HSL values. Editor preferences offer underlines or a mix of inline swatches and code block underlines.
 - CSS syntax highlighting in fenced code blocks.

@@ -34,6 +34,7 @@ import { activateMarkdownLink, type MarkdownLinkContext } from "../utils/linkAct
 import type { MarkdownReferenceContext } from "../utils/markdownReferences";
 import { DrawingDialog, type DrawingDialogProps } from "./drawing-dialog";
 import { EditorBlockInsertionMenu } from "./editor-block-insertion-menu";
+import { EditorBlockTools } from "./editor-block-tools";
 import { EditorCalloutTypePicker } from "./editor-callout-type-picker";
 import { EditorCodeBlockLanguagePicker } from "./editor-code-block-language-picker";
 import { EditorContextPopup } from "./editor-context-popup";
@@ -112,6 +113,7 @@ export function MilkdownEditor({
     ? wrapped
     : (local.softWrapCodeBlocks ?? wrapped);
   const {
+    toolsEditor,
     hexPreview,
     setHexPreview,
     applyCalloutType,
@@ -312,6 +314,20 @@ export function MilkdownEditor({
       />
       <EditorFootnotePreview request={footnotePreviewRequest} />
       {hexPreview && <EditorHexPreview request={hexPreview} onClose={() => setHexPreview(null)} />}
+      {toolsEditor?.ctx && (
+        <EditorBlockTools
+          editor={toolsEditor}
+          hidden={!!contextPopupRequest}
+          openLink={(target) =>
+            void activateMarkdownLink({
+              target,
+              documentPath,
+              folderContextPath,
+              onOpenMarkdownPath: onOpenMarkdownPath ?? (() => false),
+            })
+          }
+        />
+      )}
       <EditorLinkPreview request={linkPreviewRequest} />
       <EditorControlTooltip request={controlTooltipRequest} />
     </div>

@@ -37,6 +37,8 @@
 .leafdown-editor {
   @apply min-h-full w-full px-6 py-(--leafdown-page-padding) text-foreground;
   --leafdown-page-padding: --spacing(8);
+  container-name: leafdown-page;
+  container-type: inline-size;
 
   &[data-read-only] {
     @apply select-text;
@@ -162,9 +164,15 @@
     margin: 0;
   }
 
-  /* A display block's preview is the block after the paragraph holding its source, where editing
-     the source does not lay the preview out again. It takes over the gap the paragraph leaves
-     below itself, so it still reads as part of the source. */
+  @container leafdown-page (width >= 44rem) {
+    .ProseMirror > p:has(+ .leafdown-math-preview--block) {
+      @apply inline-block w-[48%] align-top;
+      + .leafdown-math-preview--block {
+        @apply mt-4 inline-block w-[52%] border-l pl-4 align-top;
+      }
+    }
+  }
+
   & .ProseMirror p:has(+ .leafdown-math-preview--block) {
     @apply mb-0;
   }
@@ -181,8 +189,6 @@
     @apply mb-0;
   }
 
-  /* The preview of projected math follows its source: beside inline source, below a display
-     block's. */
   & .leafdown-math-preview {
     @apply ms-2 select-none;
 
@@ -657,20 +663,31 @@
       }
 
       .leafdown-callout-header {
-        @apply flex items-start gap-3 font-sans text-sm leading-6 font-semibold;
+        @apply flex items-start gap-2 font-sans text-sm leading-6 font-semibold;
+        &[data-custom-title] .leafdown-callout-type {
+          @apply text-xs font-medium;
+        }
+        &:has(.leafdown-callout-toggle:not([hidden])) + .leafdown-callout-body {
+          @apply ml-6;
+        }
       }
 
       .leafdown-callout-type {
-        @apply flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-(--leafdown-callout-tone) outline-hidden select-none hover:bg-(--leafdown-callout-tone)/15;
+        @apply -mx-1 flex min-h-6 max-w-[50%] cursor-pointer items-center justify-center gap-1.5 rounded-sm px-1 text-(--leafdown-callout-tone) outline-hidden select-none hover:bg-(--leafdown-callout-tone)/15;
 
         &::before {
-          @apply size-4.5 bg-current;
+          @apply size-4 shrink-0 bg-current;
           content: "";
           mask-image: var(--leafdown-callout-icon);
           mask-position: center;
           mask-repeat: no-repeat;
           mask-size: contain;
         }
+      }
+
+      .leafdown-callout-type:not(:disabled)::after {
+        @apply -mt-0.5 size-1.5 shrink-0 rotate-45 border-r-[1.5px] border-b-[1.5px] border-current;
+        content: "";
       }
 
       .leafdown-callout-label {
@@ -682,7 +699,7 @@
       }
 
       .leafdown-callout-toggle {
-        @apply -mr-1.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-hidden hover:bg-foreground/8 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50;
+        @apply -ml-1.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-hidden hover:bg-foreground/8 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50;
 
         &[aria-expanded="false"] .leafdown-callout-chevron {
           @apply mt-0 -ml-0.5 -rotate-45;
@@ -694,7 +711,7 @@
       }
 
       .leafdown-callout-body {
-        @apply mt-0.5 ml-9 leading-(--leafdown-line-spacing);
+        @apply mt-0.5 leading-(--leafdown-line-spacing);
 
         & > :first-child {
           @apply mt-0;
@@ -875,8 +892,28 @@
         }
       }
 
-      &.leafdown-code-block--active .leafdown-code-math-preview {
-        @apply mt-3;
+      &:is([data-mermaid-mode="source"], [data-math-code-rendered].leafdown-code-block--active) {
+        @apply flex flex-wrap items-start gap-x-4;
+        .leafdown-code-header {
+          @apply basis-full;
+        }
+        > code,
+        .leafdown-code-math-preview,
+        .leafdown-code-mermaid-panel {
+          @apply min-w-0 flex-[1_1_17rem];
+        }
+        :is(.leafdown-code-math-preview, .leafdown-code-mermaid-panel):not([hidden]) {
+          @apply self-stretch border-l pl-4;
+          @container (width < 38rem) {
+            @apply mt-3 basis-full border-t border-l-0 pt-3 pl-0;
+          }
+        }
+        .leafdown-code-expand {
+          @apply order-last basis-full;
+        }
+        .leafdown-code-mermaid-image:not([hidden]) {
+          @apply max-w-full;
+        }
       }
 
       &[data-math-code-rendered="false"]:not(.leafdown-code-block--active)
@@ -896,17 +933,8 @@
         @apply block min-w-0 overflow-x-auto font-sans text-sm leading-normal whitespace-normal;
       }
 
-      &[data-mermaid-mode="source"]
-        :is(
-          .leafdown-code-mermaid-image,
-          .leafdown-code-mermaid-status,
-          .leafdown-code-mermaid-error
-        ):not([hidden]) {
-        @apply mt-3;
-      }
-
       .leafdown-code-mermaid-image:not([hidden]) {
-        @apply my-0 block max-w-none rounded-none bg-transparent;
+        @apply mx-auto my-0 block max-w-none rounded-none bg-transparent;
       }
 
       .leafdown-code-mermaid-status:not([hidden]) {
@@ -1848,4 +1876,24 @@
   [data-slot="popover-positioner"][data-leafdown-context-popup-repositioning] {
     @apply transition-transform duration-100 ease-out;
   }
+}
+
+.leafdown-editor.leafdown-fullscreen-editor {
+  @apply min-h-full p-0;
+  .ProseMirror {
+    @apply min-h-full max-w-none px-6 py-2;
+    pre.leafdown-code-sample {
+      @apply m-0 min-h-[60vh] rounded-none border-0 bg-transparent px-0 py-4;
+      &.leafdown-code-block--numbered code::before,
+      &.leafdown-code-block--numbered .leafdown-code-line-break::after {
+        left: 0;
+      }
+    }
+  }
+}
+
+.leafdown-fullscreen[data-slot="dialog-content"] {
+  @apply gap-0 p-0;
+  top: calc(var(--visible-top, 2rem) + 1rem);
+  height: calc(var(--visible-height, 100dvh - 2rem) - 2rem);
 }

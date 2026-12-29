@@ -110,6 +110,7 @@ class LeafdownCodeBlockNodeView implements NodeView {
   private readonly expandLabel = document.createElement("span");
   private readonly header = document.createElement("span");
   private readonly count = document.createElement("span");
+  private readonly fullscreen = document.createElement("button");
   private readonly copy = document.createElement("button");
   private readonly more = document.createElement("button");
   private readonly editSource = document.createElement("button");
@@ -182,6 +183,7 @@ class LeafdownCodeBlockNodeView implements NodeView {
     this.controls.addEventListener("click", this.closeMenu);
     this.controls.addEventListener("toggle", this.trackMenu);
     for (const [button, icon, handleClick] of [
+      [this.fullscreen, ["M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"], this.handleFullscreen],
       [this.copy, COPY_ICON, this.handleCopy],
       [this.more, MORE_ICON, null],
       [this.editSource, SOURCE_ICON, this.handleEditSource],
@@ -244,6 +246,7 @@ class LeafdownCodeBlockNodeView implements NodeView {
       this.count,
       this.editSource,
       this.copy,
+      this.fullscreen,
       this.more,
       this.controls,
     );
@@ -321,6 +324,7 @@ class LeafdownCodeBlockNodeView implements NodeView {
     this.controls.removeEventListener("toggle", this.trackMenu);
     this.view.dom.removeEventListener("keydown", this.dismissMenu, true);
     for (const [button, handleClick] of [
+      [this.fullscreen, this.handleFullscreen],
       [this.copy, this.handleCopy],
       [this.more, null],
       [this.editSource, this.handleEditSource],
@@ -392,6 +396,7 @@ class LeafdownCodeBlockNodeView implements NodeView {
       ? t("editor.codeBlock.local")
       : t("editor.codeBlock.global");
     for (const [button, label] of [
+      [this.fullscreen, t("command.view.fullscreen")],
       [this.copy, this.copiedTimer === undefined ? t("command.edit.copyCode") : t("editor.copied")],
       [this.more, t("editor.codeBlock.more")],
       [this.editSource, t("editor.codeBlock.edit")],
@@ -634,6 +639,10 @@ ${source}`;
       this.renderControls();
     }, COPY_CONFIRMATION_MS);
     this.renderControls();
+  };
+
+  private readonly handleFullscreen = () => {
+    this.view.dom.dispatchEvent(new CustomEvent("leafdown-fullscreen", { detail: this.getPos() }));
   };
 
   private readonly handleCopy = async () => {

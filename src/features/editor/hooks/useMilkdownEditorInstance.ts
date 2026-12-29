@@ -208,6 +208,7 @@ export const useMilkdownEditorInstance = ({
   const { t } = useLocalization();
   const translationRef = useRef(t);
   const rootRef = useRef<HTMLDivElement>(null);
+  const [toolsEditor, setToolsEditor] = useState<MilkdownEditorInstance | null>(null);
   const editorRef = useRef<MilkdownEditorInstance | null>(null);
   const pendingHeadingRef = useRef<string | null>(null);
   const pendingSearchMatchRef = useRef<PendingSearchMatch | null>(null);
@@ -803,6 +804,7 @@ export const useMilkdownEditorInstance = ({
       }
 
       editorRef.current = editor;
+      setToolsEditor(editor);
       syncCodeBlockSettings(
         editor,
         liveOptionsRef.current.displayCodeBlockLineNumbers,
@@ -849,6 +851,7 @@ export const useMilkdownEditorInstance = ({
       if (editorRef.current) {
         void editorRef.current.destroy();
         editorRef.current = null;
+        setToolsEditor(null);
       }
 
       closeContextPopup();
@@ -912,6 +915,7 @@ export const useMilkdownEditorInstance = ({
   };
 
   return {
+    toolsEditor,
     applyCalloutType,
     applyCodeBlockLanguage,
     blockInsertionRequest,

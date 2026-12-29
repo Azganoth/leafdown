@@ -141,7 +141,8 @@ const createControl = (doc: Document, className: string, axis: TableAxis) => {
 };
 
 const getOverlayOwner = (view: EditorView) =>
-  view.root.nodeType === Node.DOCUMENT_NODE ? (view.root as Document).body : view.root;
+  view.dom.closest('[data-slot="dialog-content"]') ??
+  (view.root.nodeType === Node.DOCUMENT_NODE ? (view.root as Document).body : view.root);
 
 const getTablePos = (view: EditorView, table: HTMLTableElement) => {
   const cell = table.querySelector("th, td");

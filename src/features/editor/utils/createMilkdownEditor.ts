@@ -503,6 +503,23 @@ export const createMilkdownEditor = async ({
     .use(markdownReferenceContextCtx)
     .use(createLeafdownImageViewPlugin(getMarkdownReferenceContext))
     .use(createLeafdownTableViewPlugin())
+    .use(
+      $prose(
+        () =>
+          new Plugin({
+            view: () => ({
+              update(view, previous) {
+                if (
+                  previous.doc !== view.state.doc ||
+                  !previous.selection.eq(view.state.selection)
+                ) {
+                  view.dom.dispatchEvent(new Event("leafdown-selection-change"));
+                }
+              },
+            }),
+          }),
+      ),
+    )
     .use(createLeafdownTableColumnsPlugin())
     .use(createLeafdownLinkActivationPlugin(getLinkContext))
     .use(createLeafdownWikiLinkNavigationPlugin(getLinkContext))

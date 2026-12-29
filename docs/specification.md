@@ -441,6 +441,7 @@ Include selection and hand navigation, custom and 1:1, 4:3, 16:9 and 2:1 frames,
 - While no part of the selection is visible the popup is hidden rather than closed, and it returns when the selection scrolls back into view.
 - A popup opened from the keyboard, or holding focus for any other reason, stays visible and holds its position through scrolling. Moving the selection with a popup command pins it at the new location.
 - Structural editing and native text gestures retain their normal editor behavior. Leafdown commands provide the same semantic operations across menus, keyboard shortcuts, and the context popup.
+- In the desktop document workspace, `Go back` (`Alt+Left`) and `Go forward` (`Alt+Right`) retrace successful local Markdown and wiki link jumps. Restore the selection and scroll position in the open tab or reopen a replaced preview. A new jump clears forward history. Keep up to 100 locations in memory per workspace. Ordinary tab changes, failed jumps and external links leave history alone.
 - The app intercepts and disables default webview reload and navigation shortcuts, including `Mod+R` and `Mod+Shift+R`, to prevent accidental state resets.
 
 For editor input and clipboard ownership, see [Architecture](./architecture.md#editor-architecture).

@@ -334,6 +334,7 @@ export interface CreateMilkdownEditorOptions {
   onContentChanged?: () => void;
   onDocumentStatusChanged?: (status: EditorDocumentStatus) => void;
   onHeadingOutlineChanged?: (outline: HeadingOutlineState) => void;
+  onBeforeHeadingJump?: () => void;
   onOpenMarkdownPath?: MarkdownLinkContext["onOpenMarkdownPath"];
   onReadMarkdownPath?: MarkdownLinkContext["onReadMarkdownPath"];
   getWikiCompletionPaths?: () => string[];
@@ -404,6 +405,7 @@ export const createMilkdownEditor = async ({
   onContentChanged,
   onDocumentStatusChanged,
   onHeadingOutlineChanged,
+  onBeforeHeadingJump,
   onOpenMarkdownPath = DEFAULT_OPEN_MARKDOWN_PATH,
   onReadMarkdownPath,
   getWikiCompletionPaths = () => [],
@@ -411,6 +413,7 @@ export const createMilkdownEditor = async ({
   const parser = await createLeafdownHighlightParser();
   const getLinkContext = (): MarkdownLinkContext => ({
     ...getMarkdownReferenceContext(),
+    onBeforeHeadingJump,
     onOpenMarkdownPath,
     onReadMarkdownPath,
   });

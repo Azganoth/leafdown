@@ -66,7 +66,7 @@ export const createLeafdownWikiLinkNavigationPlugin = (getContext: () => Markdow
       try {
         const result = await resolve(view, link);
         if (result.kind === "sameDocument") {
-          jumpToHeading(view, link.heading ?? "");
+          jumpToHeading(view, link.heading ?? "", getContext().onBeforeHeadingJump);
         } else if (result.kind === "localMarkdown" && !supportsNativeFiles()) {
           await getContext().onOpenMarkdownPath(result.path, link.heading ?? undefined);
         } else if (result.kind === "localMarkdown") {

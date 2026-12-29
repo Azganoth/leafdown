@@ -48,6 +48,15 @@ const openContextPopupFromKeyboard = async () => {
   await expect($(POPUP)).toBeDisplayed();
 };
 
+const atDetails = () =>
+  browser.execute(
+    () =>
+      window
+        .getSelection()
+        ?.anchorNode?.parentElement?.closest("h2")
+        ?.textContent?.includes("Details") ?? false,
+  );
+
 const focusedLabel = () =>
   browser.execute(() => document.activeElement?.getAttribute("aria-label") ?? null);
 
@@ -81,6 +90,15 @@ describe("desktop link actions", () => {
 
     await openRecentPath(linkActions.path);
     await expect($(EDITOR)).toHaveText(expect.stringContaining("the old plan"));
+
+    await placeCaretIn("the details");
+    await browser.waitUntil(async () => (await editorText()).includes("](#details)"));
+    await pressKey("F12");
+    await browser.waitUntil(atDetails);
+    await pressKey("ArrowLeft", { altKey: true });
+    await browser.waitUntil(async () => (await editorText()).includes("](#details)"));
+    await pressKey("ArrowRight", { altKey: true });
+    await browser.waitUntil(atDetails);
 
     // The host clipboard is shared by every window on the machine, so the copy is read where the
     // page hands it over.
@@ -172,9 +190,13 @@ describe("desktop link actions", () => {
     const expected = [
       "# Link actions",
       "",
+      "Jump to [the details](#details).",
+      "",
       'Read [the old plan](code-collapse.md "Plan") before starting.',
       "",
       "See the shared notes and the target too.",
+      "",
+      "## Details",
       "",
       "[notes]: https://example.com/notes",
       "",

@@ -210,6 +210,8 @@ Relative paths begin at the saved document's location. For example, `notes/today
 
 Place the caret in a link and press `F12`, or hold `Mod` and click it. For example, `[Install](#installation)` jumps to **Installation** here and `[Install](guide.md#installation)` goes there in `guide.md`. For a second heading with the same name, use `#installation-1`.
 
+In the desktop workspace, press `Alt+Left` to return to where you followed a link and `Alt+Right` to go forward again. Both commands are under **Edit > Jump**. The shortcuts work even when the linked file replaced a preview tab.
+
 Local Markdown links open in Leafdown and keep the navigator's folder pinned. Hover a link, or press `Mod+Alt+P` with the caret in it, to preview its target or named heading. Non-Markdown local links ask before opening with the system default app. Web links open in your browser.
 
 Local images render when available. Remote HTTPS images remain placeholders until **Load image** is chosen; opening a document does not request them. Images outside the folder may need approval. See [Markdown reference](markdown-reference.md) for syntax.

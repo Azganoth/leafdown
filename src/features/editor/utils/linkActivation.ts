@@ -55,6 +55,7 @@ export const touchLinkHandlers = <T>(
 };
 
 export interface MarkdownLinkContext extends MarkdownReferenceContext {
+  onBeforeHeadingJump?: () => void;
   onOpenMarkdownPath: (path: string, heading?: HeadingTarget) => boolean | Promise<boolean>;
   onReadMarkdownPath?: (path: string, live?: boolean) => Promise<string>;
 }

@@ -216,6 +216,8 @@ export function CommandMenubar({
             />
             <CommandSubmenu
               commandIds={[
+                "edit.jumpBack",
+                "edit.jumpForward",
                 "edit.jumpToTop",
                 "edit.jumpToBottom",
                 "edit.jumpToSelection",

@@ -57,6 +57,7 @@ export interface MilkdownEditorProps extends Partial<MarkdownReferenceContext> {
   readOnly?: boolean;
   initialMarkdown: string;
   initialViewState?: EditorViewState | null;
+  onBeforeHeadingJump?: () => void;
   onOpenMarkdownPath?: MarkdownLinkContext["onOpenMarkdownPath"];
   onReadMarkdownPath?: MarkdownLinkContext["onReadMarkdownPath"];
   wikiCompletionPaths?: string[];
@@ -88,6 +89,7 @@ export function MilkdownEditor({
   initialViewState = null,
   documentPath = null,
   folderContextPath = null,
+  onBeforeHeadingJump,
   onOpenMarkdownPath,
   onReadMarkdownPath,
   wikiCompletionPaths = [],
@@ -157,6 +159,7 @@ export function MilkdownEditor({
     onCommandStateChanged,
     onDocumentStatusChanged,
     onHeadingOutlineChanged,
+    onBeforeHeadingJump,
     onOpenMarkdownPath,
     onReadMarkdownPath,
     softWrapCodeBlocks,
@@ -270,6 +273,7 @@ export function MilkdownEditor({
               void activateMarkdownLink({
                 documentPath,
                 folderContextPath,
+                onBeforeHeadingJump,
                 onOpenMarkdownPath,
                 target,
               });

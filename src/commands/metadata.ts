@@ -79,6 +79,8 @@ export const COMMAND_DEFINITIONS: Record<AppCommandId, CommandDefinition> = {
   "edit.selectAll": commandDef({ key: "a", mod: true }),
   "edit.selectSentence": commandDef(),
   "edit.selectWord": commandDef(),
+  "edit.jumpBack": commandDef({ key: "ArrowLeft", alt: true }),
+  "edit.jumpForward": commandDef({ key: "ArrowRight", alt: true }),
   "edit.jumpToTop": commandDef({ key: "Home", mod: true }),
   "edit.jumpToBottom": commandDef({ key: "End", mod: true }),
   "edit.jumpToSelection": commandDef(),

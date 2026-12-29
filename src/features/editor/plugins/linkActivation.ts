@@ -73,7 +73,8 @@ export const createLeafdownLinkActivationPlugin = (
         notifyWarning(t("editor.link.missingHeading"), fragment);
         return false;
       };
-      const jump = () => jumpToHeading(view, { fragment }) || missing();
+      const jump = () =>
+        jumpToHeading(view, { fragment }, context.onBeforeHeadingJump) || missing();
       if (!path) return jump();
 
       return activateMarkdownLink({

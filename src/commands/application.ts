@@ -49,6 +49,8 @@ export const APPLICATION_COMMANDS = {
     edit.getUtf8WithBomEncodingState,
   ),
   "edit.encoding.file": appCommand(edit.setFileEncoding, edit.getFileEncodingState),
+  "edit.jumpBack": appCommand(edit.goBack, edit.getGoBackState),
+  "edit.jumpForward": appCommand(edit.goForward, edit.getGoForwardState),
   "edit.findInFolder": appCommand(edit.findInFolder, edit.getFindInFolderState),
   "edit.replaceInFolder": appCommand(edit.replaceInFolder, edit.getFindInFolderState),
 

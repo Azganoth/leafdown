@@ -461,6 +461,8 @@
   "command.edit.selectAll": "Select all",
   "command.edit.selectSentence": "Select sentence",
   "command.edit.selectWord": "Select word",
+  "command.edit.jumpBack": "Go back",
+  "command.edit.jumpForward": "Go forward",
   "command.edit.jumpToTop": "Jump to top",
   "command.edit.jumpToBottom": "Jump to bottom",
   "command.edit.jumpToSelection": "Jump to selection",

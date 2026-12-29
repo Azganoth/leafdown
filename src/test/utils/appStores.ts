@@ -91,6 +91,7 @@ export const setDefaultSession = (session: Partial<TestSessionState> = {}) => {
     folderContext: null,
     folderContextLoad: null,
     closedTabs: [],
+    navigation: { back: [], forward: [] },
     tabs,
     activeTabId: activeTab?.id ?? null,
     activeDocument: activeTab?.document ?? null,

@@ -63,6 +63,8 @@ export const useAppCommands = () => {
 
   const activeDocument = useSessionStore((state) => state.activeDocument);
   const tabCount = useSessionStore((state) => state.tabs.length);
+  const canGoBack = useSessionStore((state) => state.navigation.back.length > 0);
+  const canGoForward = useSessionStore((state) => state.navigation.forward.length > 0);
   const hasClosedTabs = useSessionStore((state) => state.closedTabs.length > 0);
   const activeTabIndex = useSessionStore((state) =>
     state.tabs.findIndex((tab) => tab.id === state.activeTabId),
@@ -93,6 +95,8 @@ export const useAppCommands = () => {
     activeDocument,
     tabs: { count: tabCount, activeIndex: activeTabIndex, activePreview },
     hasClosedTabs,
+    canGoBack,
+    canGoForward,
     editor,
     folderContext,
     folderContextLoading,
@@ -156,10 +160,7 @@ export const useAppCommands = () => {
         return;
       }
 
-      if (isSuppressedWebviewShortcut(event)) {
-        event.preventDefault();
-        return;
-      }
+      if (isSuppressedWebviewShortcut(event)) event.preventDefault();
 
       const shortcutCommandId = WINDOW_SHORTCUT_COMMAND_IDS.find((commandId) =>
         COMMAND_DEFINITIONS[commandId].shortcuts?.some((shortcut) =>

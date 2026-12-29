@@ -8,7 +8,6 @@ import {
   getSaveMarkdownFileErrorMessage,
 } from "@/features/document";
 import {
-  type HeadingTarget,
   EMPTY_HEADING_OUTLINE,
   HeadingOutline,
   MilkdownEditor,
@@ -19,8 +18,8 @@ import { useSettingsStore } from "@/features/preferences";
 import {
   documentEditorBridge,
   getSessionFolderPath,
-  notifyOpenMarkdownFileError,
-  openMarkdownFileAtPath,
+  followDocumentLink,
+  rememberHeadingJump,
   retryDocumentDrawing,
   saveDocumentTab,
   saveDocumentTabAs,
@@ -41,17 +40,6 @@ interface DocumentScreenProps {
   wikiCompletionPaths: string[];
   drawingPaths?: string[];
 }
-
-const handleOpenMarkdownPath = async (path: string, heading?: HeadingTarget) => {
-  try {
-    const opened = await openMarkdownFileAtPath(path, { preview: true });
-    if (opened && heading) documentEditorBridge.requestHeading(path, heading);
-    return opened;
-  } catch (error) {
-    notifyOpenMarkdownFileError(error);
-    return false;
-  }
-};
 
 export function DocumentScreen({
   outlinePinned,
@@ -134,9 +122,10 @@ export function DocumentScreen({
               initialViewState={viewState}
               documentPath={document.status === "saved" ? document.path : null}
               folderContextPath={folderContextPath}
-              onOpenMarkdownPath={handleOpenMarkdownPath}
+              onBeforeHeadingJump={rememberHeadingJump}
+              onOpenMarkdownPath={followDocumentLink}
               onReadMarkdownPath={async (path, live) =>
-                (live ? documentEditorBridge.getMarkdown(path) : null) ??
+                (live ? documentEditorBridge.getSettledMarkdown(path) : null) ??
                 (await openMarkdownDocument(path)).content
               }
               drawingPaths={drawingPaths}

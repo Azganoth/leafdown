@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Go back and forward through desktop link jumps with `Alt+Left` and `Alt+Right`, including jumps between preview tabs.
 - Follow a link with `F12` or **Go to link**. Markdown links can jump to a heading in this document or another file.
 - Search file names and document text together by default. Choose **Name** or **Text** to narrow the search. Clear the field to return to the file tree.
 - Pin the outline beside the editor and see how many tabs a bookmarked folder will reopen on Welcome.

@@ -76,13 +76,14 @@ export const findFragmentHeading = (doc: ProseMirrorNode, fragment: string): Wik
 
 export type HeadingTarget = string | { fragment: string };
 
-export const jumpToHeading = (view: EditorView, target: HeadingTarget) => {
+export const jumpToHeading = (view: EditorView, target: HeadingTarget, beforeJump?: () => void) => {
   const doc = getSourceProjectionCanonicalState(view.state)?.doc ?? view.state.doc;
   const heading =
     typeof target === "string"
       ? findWikiHeading(doc, target)
       : findFragmentHeading(doc, target.fragment);
   if (!heading) return false;
+  beforeJump?.();
   finalizeSourceProjection(view);
   const selection = TextSelection.near(view.state.doc.resolve(heading.position), 1);
   view.focus();

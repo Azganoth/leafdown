@@ -149,6 +149,8 @@ Shortcuts use `Mod` as the primary platform modifier (`Ctrl` on Windows/Linux, `
   - **Select sentence**
   - **Select word**
 - **Jump**
+  - **Go back** (`Alt+Left`) returns to the previous link location.
+  - **Go forward** (`Alt+Right`) retraces a jump after going back.
   - **Jump to top** (`Mod+Home`)
   - **Jump to bottom** (`Mod+End`)
   - **Jump to selection**

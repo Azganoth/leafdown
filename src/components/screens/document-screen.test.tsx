@@ -2,16 +2,23 @@
 
 import { describe, expect, it } from "vitest";
 
+import { useAppCommands } from "@/commands/hooks/useAppCommands";
 import { getActiveDocumentKey } from "@/features/document";
 import { useSettingsStore } from "@/features/preferences";
 import { documentEditorBridge, getActiveTab, useSessionStore } from "@/features/session";
-import { createSavedDocument, createUntitledDocument } from "@/test/factories/document";
+import {
+  createOpenedMarkdownDocument,
+  createSavedDocument,
+  createUntitledDocument,
+} from "@/test/factories/document";
 import {
   replaceActiveDocument,
   setDefaultSession,
   setDefaultSettings,
 } from "@/test/utils/appStores";
+import { dispatchClick, dispatchKeyDown } from "@/test/utils/events";
 import { act, render, renderWithUser, screen, waitFor, within } from "@/test/utils/react";
+import { mockTauriApi } from "@/test/utils/tauriApi";
 
 import { DocumentScreen } from "./document-screen";
 
@@ -23,7 +30,80 @@ function ActiveDocumentScreen() {
   return tab ? <DocumentScreen active tab={tab} wikiCompletionPaths={[]} /> : null;
 }
 
+function NavigationHarness() {
+  useAppCommands();
+  return <ActiveDocumentScreen />;
+}
+
+const pressHistory = async (key: "ArrowLeft" | "ArrowRight") => {
+  await act(async () => {
+    expect(dispatchKeyDown(window, key, { alt: true }).defaultPrevented).toBe(true);
+  });
+};
+
 describe("DocumentScreen", () => {
+  it("restores the caret and viewport through heading jumps and branches", async () => {
+    const doc = createUntitledDocument({
+      content: "Start [Jump](#notes) or [Other](#more)\n\n# Notes\n\n# More\n",
+    });
+    setDefaultSession({ activeDocument: doc });
+    render(<NavigationHarness />);
+    const link = await screen.findByText("Jump");
+    const viewport = screen
+      .getByTestId("document-surface-scroll-area")
+      .querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+    viewport.style.overflowY = "auto";
+    viewport.scrollTop = 111;
+    const read = () => documentEditorBridge.getViewState(doc.id);
+    const start = read()!.head;
+    act(() => {
+      dispatchClick(link, { ctrl: true });
+    });
+    const end = read()!.head;
+    expect(end).toBeGreaterThan(start);
+    viewport.scrollTop = 444;
+    await pressHistory("ArrowLeft");
+    expect(read()).toMatchObject({ anchor: start, head: start, focused: true });
+    expect(viewport.scrollTop).toBe(111);
+    await pressHistory("ArrowRight");
+    expect(read()?.head).toBe(end);
+    expect(viewport.scrollTop).toBe(444);
+    await pressHistory("ArrowLeft");
+    act(() => {
+      dispatchClick(screen.getByText("Other"), { ctrl: true });
+    });
+    expect(read()!.head).toBeGreaterThan(end);
+    expect(useSessionStore.getState().navigation.forward).toHaveLength(0);
+    expect(useSessionStore.getState().activeDocument?.isDirty).toBe(false);
+  });
+
+  it("reopens replaced previews and restores both ends of a heading link", async () => {
+    const first = createSavedDocument({ content: "Start [Jump](other.md#notes-1)\n" });
+    const other = "C:/Notes/other.md";
+    setDefaultSession({ activeDocument: first, previewIndex: 0 });
+    mockTauriApi({
+      resolveMarkdownLinkTarget: () => ({ kind: "localMarkdown", path: other }),
+      openMarkdownFile: ({ path }) =>
+        createOpenedMarkdownDocument({
+          path,
+          content: path === first.path ? first.content : "# Notes\n\n# Notes\n",
+        }),
+    });
+    render(<NavigationHarness />);
+    const link = await screen.findByText("Jump");
+    act(() => {
+      dispatchClick(link, { ctrl: true });
+    });
+    await waitFor(() => expect(documentEditorBridge.getViewState(other)?.head).toBe(8));
+    expect(useSessionStore.getState().tabs).toHaveLength(1);
+    await pressHistory("ArrowLeft");
+    await waitFor(() => expect(documentEditorBridge.getViewState(first.path)?.head).toBe(1));
+    await pressHistory("ArrowRight");
+    await waitFor(() => expect(documentEditorBridge.getViewState(other)?.head).toBe(8));
+    expect(useSessionStore.getState().tabs).toHaveLength(1);
+    expect(useSessionStore.getState().activeDocument?.isDirty).toBe(false);
+  });
+
   it("resets the viewport when another document replaces the active document", async () => {
     const activeDocument = createSavedDocument({ content: MARKDOWN });
     setDefaultSession({ activeDocument });

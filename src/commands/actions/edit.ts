@@ -10,6 +10,7 @@ import {
 } from "@/features/document";
 import { useSettingsStore } from "@/features/preferences";
 import {
+  navigateHistory,
   openFolderSearch,
   reopenMarkdownFileWithChosenEncoding,
   useSessionStore,
@@ -135,6 +136,13 @@ export const getLfLineEndingState = (context: AppCommandContext) =>
 
 export const getFinalNewlineState = (context: AppCommandContext) =>
   checked(context.settings.insertFinalNewline);
+
+export const goBack = () => navigateHistory("back");
+export const goForward = () => navigateHistory("forward");
+export const getGoBackState = ({ activeDocument, canGoBack }: AppCommandContext) =>
+  activeDocument && canGoBack ? enabled() : disabled("No previous location.");
+export const getGoForwardState = ({ activeDocument, canGoForward }: AppCommandContext) =>
+  activeDocument && canGoForward ? enabled() : disabled("No next location.");
 
 export const findInFolder = () => {
   openFolderSearch();

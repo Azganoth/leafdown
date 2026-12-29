@@ -27,7 +27,7 @@ export const keepCurrentFolder = async (name: string) => {
   await menu.$('[role="menuitem"]=Edit').click();
   const form = $('[data-slot="dialog-content"][data-open] form');
   await expect(form).toBeDisplayed();
-  await form.$$("input")[0].setValue(name);
+  await form.$("aria/Name").setValue(name);
   await form.$("button=Save").click();
   await expect(form).not.toExist();
   await closeNamedFolders();

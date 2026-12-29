@@ -44,7 +44,7 @@ describe("desktop named folder switching", () => {
     const current = picker.$('button[aria-current="true"]');
     const row = current.$("..");
     await row.moveTo();
-    await expect(row.$('button[aria-label="Remove bookmark"]')).toBeEnabled();
+    await expect(row.$('button[aria-label="Actions for Personal notes"]')).toBeEnabled();
     await browser.keys("ArrowDown");
     await expect(current).toBeFocused();
     await current.click();
@@ -59,7 +59,11 @@ describe("desktop named folder switching", () => {
     await expect(addForm.$('[role="alert"]')).toBeDisplayed();
     expect(await countDocumentTabs()).toBe(2);
     await addForm.$("button=Cancel").click();
-    await $(NAMED_FOLDERS_DIALOG).$('button[aria-label="Remove bookmark"]').click();
+    await $(NAMED_FOLDERS_DIALOG).$('button[aria-current="true"]').moveTo();
+    await $(NAMED_FOLDERS_DIALOG).$("aria/Actions for Personal notes").click();
+    await $('[data-slot="context-menu-content"][data-open]')
+      .$('[role="menuitem"]=Remove bookmark')
+      .click();
     await expect($(NAMED_FOLDERS_DIALOG).$('button[aria-current="true"]')).toBeDisplayed();
     await expect($(NAMED_FOLDERS_DIALOG).$('button[aria-label="Bookmark folder"]')).toBeEnabled();
     expect(await countDocumentTabs()).toBe(2);
@@ -94,7 +98,10 @@ describe("desktop named folder switching", () => {
     const fileShortcut = $(NAMED_FOLDERS_DIALOG).$(
       `[data-folder-choice][aria-label="${path.basename(callouts.path)}"]`,
     );
-    await expect(fileShortcut).toHaveText(expect.stringContaining(callouts.path));
+    await expect(fileShortcut).toHaveAttribute("aria-description", callouts.path);
+    await expect(fileShortcut).toHaveText(
+      expect.stringContaining(path.basename(path.dirname(callouts.path))),
+    );
     await dispatchContextMenu(await fileShortcut.getElement());
     const menu = $('[data-slot="context-menu-content"][data-open]');
     await expect(menu).toBeDisplayed();

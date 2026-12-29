@@ -20,10 +20,12 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Changed
 
+- Find the current folder first in Bookmarks, distinguish similar destinations by their paths and see how many tabs will reopen. Welcome previews five bookmarks. Hover or focus a shortcut to reach its actions.
 - Give tabs more room and align menu labels, search results, editor tools and keyboard focus across the workspace.
 
 ### Fixed
 
+- Protect bookmarks from conflicting edits in another window and reveal the saved shortcut even when a search would hide it.
 - Keep scrolling the document when the pointer is over table insertion handles, block controls or floating editor tools.
 - Callouts stay visible when the browser editor hides the file sidebar on narrow screens.
 

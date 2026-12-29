@@ -57,7 +57,7 @@ A retained folder session parks its tabs and drafts when you leave it or close i
 
 **File > Quit** (`Mod+Q`) keeps your windows, tabs, and unsaved edits for the next launch when **Preferences > Files > Restore session** is on, as it is by default. Turn it off to have quitting ask about unsaved changes instead.
 
-On Welcome, **Resume 3 tabs** beside a bookmarked folder means opening it will restore three tabs.
+Welcome shows up to five bookmarks. Choose **View all bookmarks** to see more. **Resume 3 tabs** beside a bookmarked folder means opening it will restore three tabs.
 
 To keep distinct sets of tabs and drafts, use **File > Bookmarks…**. File and folder bookmarks remain available with restoration off. Closing a bookmarked folder parks its session. See [File and folder workflows](file-and-folder-workflows.md).
 

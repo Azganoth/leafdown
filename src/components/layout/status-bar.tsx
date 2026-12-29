@@ -149,7 +149,7 @@ export function StatusBar({
       aria-label={t("statusBar.label")}
       data-status-bar
       data-testid="status-bar"
-      className="flex h-(--status-bar-height) min-w-0 shrink-0 items-center gap-1 px-3 text-xs text-muted-foreground sm:gap-4 sm:px-4 sm:text-[0.8125rem]/5"
+      className="flex h-(--status-bar-height) min-w-0 shrink-0 items-center gap-1 px-3 text-xs text-muted-foreground sm:gap-4 sm:px-4"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
         <FileReview />

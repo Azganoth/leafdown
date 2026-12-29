@@ -99,7 +99,7 @@ function FloatingBar({
       onMouseEnter={enter}
       onMouseLeave={leave}
       onMouseDown={(event) => event.preventDefault()}
-      className="fixed z-40 flex items-center overflow-x-auto rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-md"
+      className="fixed z-40 flex items-center gap-0.5 overflow-x-auto rounded-lg border bg-popover p-1 text-[0.8125rem]/5 text-popover-foreground shadow-md"
     >
       {children}
     </div>,
@@ -145,6 +145,7 @@ function ImageTools({
       <Button
         variant="ghost"
         size="sm"
+        className="h-7"
         title={t("editor.block.scale")}
         onClick={() => {
           const next =
@@ -293,7 +294,10 @@ export function EditorBlockTools({
         )}
         {hover.kind === "link" && (
           <>
-            <span className="max-w-60 truncate px-2 text-xs" title={hover.link.target}>
+            <span
+              className="mr-1 max-w-60 truncate border-r px-2 text-xs text-muted-foreground"
+              title={hover.link.target}
+            >
               {hover.link.target}
             </span>
             <BlockTool

@@ -12,10 +12,12 @@ export interface FolderSearchMatchKey {
   ordinal: number;
 }
 
+export type SearchScope = "both" | "name" | "text";
 export type FolderSearchField = "query" | "replacement";
 
 export interface FolderSearchState {
   open: boolean;
+  scope: SearchScope;
   /** Increases each time a field should take focus. */
   focusRequestId: number;
   focusTarget: FolderSearchField;
@@ -36,6 +38,7 @@ export interface FolderSearchState {
 
 export interface FolderSearchStore extends FolderSearchState {
   openFolderSearch: (mode?: "find" | "replace", include?: string) => void;
+  selectSearchScope: (scope: SearchScope, query: string) => void;
   closeFolderSearch: () => void;
   setQuery: (query: string) => void;
   setGlob: (field: keyof FolderSearchGlobs, value: string) => void;
@@ -60,6 +63,7 @@ const IDLE_APPLY: FolderReplaceApplyState = { status: "idle" };
 
 const INITIAL_FOLDER_SEARCH_STATE: FolderSearchState = {
   open: false,
+  scope: "both",
   focusRequestId: 0,
   focusTarget: "query",
   query: "",
@@ -135,13 +139,31 @@ export const useFolderSearchStore = create<FolderSearchStore>()((set) => ({
           globs: { ...state.globs, include },
         }),
         open: true,
+        scope: "text",
         replaceOpen,
         focusRequestId: state.focusRequestId + 1,
         focusTarget: mode === "replace" && state.query !== "" ? "replacement" : "query",
       };
     }),
+  selectSearchScope: (scope, query) =>
+    set((state) => {
+      const open = scope !== "name" && query !== "";
+      return {
+        scope,
+        open,
+        query,
+        ...(!open && CLOSED_RESULTS),
+        ...((!open || !state.open) && { replaceOpen: false }),
+        ...((!open || query !== state.query) && changedPlan(state)),
+      };
+    }),
   closeFolderSearch: () =>
-    set((state) => ({ open: false, ...CLOSED_RESULTS, ...changedPlan(state) })),
+    set((state) => ({
+      open: false,
+      scope: "both",
+      ...CLOSED_RESULTS,
+      ...changedPlan(state),
+    })),
   setQuery: (query) => set((state) => ({ query, ...changedPlan(state) })),
   setGlob: (field, value) =>
     set((state) =>

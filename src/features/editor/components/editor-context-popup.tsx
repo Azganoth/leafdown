@@ -809,7 +809,7 @@ function ContextCommandRow({
               aria-pressed={checked}
               data-popup-move={isContextPopupMove(commandId) ? "" : undefined}
               className={cn(
-                "h-auto min-h-8 gap-1.5 rounded-sm px-1.5 py-1 whitespace-normal aria-pressed:bg-primary/10 aria-pressed:text-primary",
+                "h-auto min-h-8 gap-2 rounded-sm px-2 py-1 whitespace-normal aria-pressed:bg-primary/10 aria-pressed:text-selected-foreground",
                 inTable ? "min-w-0 flex-1" : "w-full",
                 inTable && !showLabels && "px-0",
                 destructive && showLabels && "text-destructive hover:text-destructive",
@@ -838,7 +838,7 @@ function ContextCommandRow({
                 )}
               />
               {showLabels && (
-                <span className="min-w-0 text-sm wrap-anywhere">
+                <span className="min-w-0 text-[0.8125rem]/5 wrap-anywhere">
                   {shortLabelId ? t(shortLabelId) : label}
                 </span>
               )}
@@ -914,7 +914,7 @@ function ContextTableScope({ axis, table, onSelectAxis, row }: ContextTableScope
             <Button
               aria-pressed={axis === choice}
               onMouseDown={(event) => event.preventDefault()}
-              className="h-auto min-h-8 min-w-0 flex-auto rounded-sm whitespace-normal aria-pressed:bg-muted aria-pressed:font-semibold aria-pressed:inset-ring aria-pressed:inset-ring-border"
+              className="h-auto min-h-8 min-w-0 flex-auto rounded-sm whitespace-normal aria-pressed:bg-primary/10 aria-pressed:font-medium aria-pressed:text-selected-foreground"
               onClick={() => onSelectAxis(choice)}
               size="sm"
               type="button"
@@ -967,7 +967,7 @@ function ContextSubmenu({ children, icon: Icon, label, row }: ContextSubmenuProp
         {...toolbarPosition(row, 0)}
       >
         <Icon data-icon="inline-start" />
-        <span className="min-w-0 flex-1 text-left text-sm wrap-anywhere">{label}</span>
+        <span className="min-w-0 flex-1 text-left text-[0.8125rem]/5 wrap-anywhere">{label}</span>
         <ChevronRightIcon className="text-muted-foreground" />
       </ToolbarButton>
       <DropdownMenuContent

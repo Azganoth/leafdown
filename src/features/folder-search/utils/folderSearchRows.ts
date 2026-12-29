@@ -1,7 +1,13 @@
 import type { SearchMatchContext } from "@/features/editor";
-import { getPathIdentityKey, getRelativePath, type PathSet } from "@/lib/path";
+import {
+  getPathIdentityKey,
+  getRelativePath,
+  getPathParts,
+  PathMap,
+  type PathSet,
+} from "@/lib/path";
 
-import type { FolderSearchMatch, FolderSearchResults } from "../services/folderSearchEngine";
+import type { FolderSearchMatch, FolderSearchFileResult } from "../services/folderSearchEngine";
 import { getMatchIdentity, type FolderSearchMatchKey } from "../stores/folderSearch";
 
 interface FolderSearchRowBase {
@@ -18,6 +24,7 @@ export interface FolderSearchFileRow extends FolderSearchRowBase {
   directory: string;
   relativePath: string;
   matchCount: number;
+  nameMatch?: RegExp;
   clipped: boolean;
   expanded: boolean;
   /** Whether the planned replacement writes the file as a save writes it. */
@@ -34,10 +41,44 @@ export interface FolderSearchMatchRow extends FolderSearchRowBase {
 
 export type FolderSearchRow = FolderSearchFileRow | FolderSearchMatchRow;
 
+export type SearchFile = Pick<
+  FolderSearchFileResult,
+  "path" | "matches" | "clipped" | "replacement"
+>;
+
+export const mergeSearchFiles = (
+  paths: readonly string[],
+  files: SearchFile[],
+  pattern: RegExp,
+): SearchFile[] => {
+  const byPath = new PathMap<SearchFile>();
+  for (const file of files) byPath.set(file.path, file);
+  const merged: SearchFile[] = [];
+  for (const path of paths) {
+    const file = byPath.get(path);
+    if (file) {
+      merged.push(file);
+      byPath.delete(path);
+    } else if (pattern.test(getPathParts(path).name)) {
+      merged.push({ path, matches: [], clipped: false, replacement: null });
+    }
+  }
+  // Dirty editors can outlive their entry in the scanned tree.
+  for (const file of files) if (byPath.get(file.path)) merged.push(file);
+  return merged;
+};
+
+export interface SearchFileList {
+  folderPath: string;
+  files: SearchFile[];
+  namePattern?: RegExp;
+  replacement: string | null;
+}
+
 interface GetFolderSearchRowsOptions {
   chosenMatch: FolderSearchMatchKey | null;
   collapsedPaths: PathSet;
-  results: FolderSearchResults;
+  results: SearchFileList;
   unavailableMatches: ReadonlySet<string>;
 }
 
@@ -69,7 +110,7 @@ export const getFolderSearchRows = ({
   results.files.forEach((file, fileIndex) => {
     const pathKey = getPathIdentityKey(file.path);
     const relativePath = getDisplayPath(results.folderPath, file.path);
-    const expanded = !collapsedPaths.has(file.path);
+    const expanded = file.matches.length > 0 && !collapsedPaths.has(file.path);
     const parentIndex = rows.length;
 
     rows.push({
@@ -79,6 +120,7 @@ export const getFolderSearchRows = ({
       ...splitDisplayPath(relativePath),
       relativePath,
       matchCount: file.matches.length,
+      nameMatch: results.namePattern,
       clipped: file.clipped,
       expanded,
       rewritesOtherText: file.replacement?.source === "disk" && file.replacement.rewritesOtherText,
@@ -142,7 +184,7 @@ export const getMatchSnippet = ({
 export type FolderSearchTraversalAction =
   | { type: "activateMatch"; index: number }
   | { type: "focusRow"; index: number }
-  | { type: "toggleFile"; path: string };
+  | { type: "openFile" | "toggleFile"; path: string };
 
 const TRAVERSAL_KEYS = new Set([
   " ",
@@ -175,7 +217,7 @@ export const getFolderSearchTraversalAction = (
     case " ":
     case "Enter":
       return row.kind === "file"
-        ? { type: "toggleFile", path: row.path }
+        ? { type: row.matchCount ? "toggleFile" : "openFile", path: row.path }
         : { type: "activateMatch", index: focusedIndex };
     case "ArrowDown":
       return focusRowAt(focusedIndex + 1, rows);
@@ -186,7 +228,7 @@ export const getFolderSearchTraversalAction = (
     case "End":
       return focusRowAt(rows.length - 1, rows);
     case "ArrowRight":
-      if (row.kind !== "file") {
+      if (row.kind !== "file" || !row.matchCount) {
         return null;
       }
 
@@ -195,7 +237,9 @@ export const getFolderSearchTraversalAction = (
         : { type: "toggleFile", path: row.path };
     case "ArrowLeft":
       if (row.kind === "file") {
-        return row.expanded ? { type: "toggleFile", path: row.path } : null;
+        return row.expanded
+          ? { type: row.matchCount ? "toggleFile" : "openFile", path: row.path }
+          : null;
       }
 
       return { type: "focusRow", index: row.parentIndex };

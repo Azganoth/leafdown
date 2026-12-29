@@ -91,7 +91,7 @@ function CollapsibleGroup({ group }: { group: ReleaseChangeGroup }) {
           aria-controls={bodyId}
           className={cn(
             GROUP_HEADING_CLASS,
-            "rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+            "rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
           )}
           onClick={() => setOpen(!open)}
         >

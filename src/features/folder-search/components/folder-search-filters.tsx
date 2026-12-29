@@ -10,10 +10,17 @@ interface FolderSearchFiltersProps {
   id: string;
   inputRef: RefObject<HTMLInputElement | null>;
   open: boolean;
+  showDivider: boolean;
   onClose: () => void;
 }
 
-export function FolderSearchFilters({ id, inputRef, open, onClose }: FolderSearchFiltersProps) {
+export function FolderSearchFilters({
+  id,
+  inputRef,
+  open,
+  showDivider,
+  onClose,
+}: FolderSearchFiltersProps) {
   const { t } = useLocalization();
   const include = useFolderSearchStore((state) => state.globs.include);
   const exclude = useFolderSearchStore((state) => state.globs.exclude);
@@ -32,7 +39,7 @@ export function FolderSearchFilters({ id, inputRef, open, onClose }: FolderSearc
 
   return (
     <div className="min-w-0" data-testid="folder-search-filters" onKeyDown={handleKeyDown}>
-      <Separator aria-hidden="true" className="mt-2" />
+      {showDivider && <Separator aria-hidden="true" className="mt-2" />}
       <FolderSearchDisclosure id={id} open={open}>
         <FolderSearchField
           clearLabel={t("folderSearch.filters.clearInclude")}

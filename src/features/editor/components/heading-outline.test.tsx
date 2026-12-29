@@ -196,11 +196,11 @@ describe("HeadingOutline", () => {
     const levels = within(getOutline()).getByRole("group", { name: "Heading levels" });
 
     // Water, the third row, opens level with its rail position at 325px.
-    expect(getOutline()).toHaveStyle({ top: "208px" });
+    expect(getOutline()).toHaveStyle({ top: "200px" });
     await user.click(within(levels).getByRole("button", { name: "Show headings down to level 1" }));
-    expect(getOutline()).toHaveStyle({ top: "208px" });
+    expect(getOutline()).toHaveStyle({ top: "200px" });
     await user.click(within(levels).getByRole("button", { name: "Show headings down to level 3" }));
-    expect(getOutline()).toHaveStyle({ top: "208px" });
+    expect(getOutline()).toHaveStyle({ top: "200px" });
 
     await user.unhover(getOutline());
     await waitFor(() => expect(isOpen()).toBe(false));

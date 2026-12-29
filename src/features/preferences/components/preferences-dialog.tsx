@@ -215,7 +215,7 @@ export function PreferencesDialog({
             className={cn(
               "shrink-0 justify-start",
               compact
-                ? "w-full overflow-x-auto border-b p-2 group-data-horizontal/tabs:h-auto"
+                ? "w-full overflow-x-auto border-b p-2"
                 : "w-44 overflow-y-auto border-r px-3 py-4 group-data-vertical/tabs:h-full",
             )}
             variant="line"
@@ -225,7 +225,7 @@ export function PreferencesDialog({
               <TabsTrigger
                 key={value}
                 value={value}
-                className="h-auto flex-none gap-2 py-2 group-data-horizontal/tabs:flex-auto group-data-vertical/tabs:whitespace-normal max-[24rem]:text-xs"
+                className="flex-none gap-2 py-1.5 group-data-horizontal/tabs:flex-auto group-data-vertical/tabs:whitespace-normal max-[24rem]:text-[0.8125rem]/5"
               >
                 <Icon className="max-[32rem]:hidden" data-icon="inline-start" />
                 {t(labelId)}

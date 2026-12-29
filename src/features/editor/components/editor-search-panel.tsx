@@ -170,7 +170,7 @@ function SearchPanel({ search }: EditorSearchPanelProps) {
           ref={panelRef}
           role="search"
         >
-          <div className="flex h-7 items-center">
+          <div className="flex h-8 items-center">
             <SearchButton
               aria-controls={replacementId}
               aria-expanded={replacing}
@@ -183,12 +183,12 @@ function SearchPanel({ search }: EditorSearchPanelProps) {
             </SearchButton>
           </div>
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex min-w-0 items-center gap-x-0.5 gap-y-1 @max-sm:flex-wrap">
-              <InputGroup className="h-7 min-w-0 flex-1 @max-sm:flex-none">
+            <div className="flex min-w-0 items-center gap-1 @max-[22rem]:flex-wrap">
+              <InputGroup className="h-8 min-w-0 flex-1 @max-[22rem]:flex-none">
                 <InputGroupInput
                   aria-label={t("editor.search.query")}
                   autoComplete="off"
-                  className="h-7 min-w-0 text-sm"
+                  className="h-8 min-w-0 text-[0.8125rem]/5"
                   onChange={(event) => search.changeQuery({ query: event.target.value })}
                   onKeyDown={handleQueryKeyDown}
                   placeholder={t("editor.search.query")}
@@ -220,7 +220,7 @@ function SearchPanel({ search }: EditorSearchPanelProps) {
               >
                 <WholeWordIcon />
               </SearchToggle>
-              <div className="ml-auto flex gap-0.5">
+              <div className="ml-auto flex gap-1">
                 <SearchButton
                   disabled={!hasMatches}
                   label={t("editor.search.previous")}
@@ -256,12 +256,12 @@ function SearchPanel({ search }: EditorSearchPanelProps) {
               aria-hidden={!replacing || undefined}
             >
               <div className="min-h-0 overflow-clip [overflow-clip-margin:4px]">
-                <div className="flex min-w-0 items-center gap-0.5 pt-1">
-                  <InputGroup className="h-7 min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-1 pt-1">
+                  <InputGroup className="h-8 min-w-0 flex-1">
                     <InputGroupInput
                       aria-label={t("editor.search.replacement")}
                       autoComplete="off"
-                      className="h-7 min-w-0 text-sm"
+                      className="h-8 min-w-0 text-[0.8125rem]/5"
                       onChange={(event) => search.changeReplacement(event.target.value)}
                       onKeyDown={handleReplacementKeyDown}
                       placeholder={t("editor.search.replacement")}
@@ -311,7 +311,7 @@ function SearchButton({ children, label, tooltip = true, ...props }: SearchButto
   const button = (
     <Button
       aria-label={label}
-      className="size-6 aria-disabled:opacity-50"
+      className="aria-disabled:opacity-50"
       focusableWhenDisabled
       size="icon-sm"
       type="button"
@@ -342,7 +342,7 @@ function SearchToggle({
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Toggle aria-label={label} className="size-6 min-w-6 px-0" size="sm" {...props} />}
+        render={<Toggle aria-label={label} className="size-7 px-0" size="sm" {...props} />}
       >
         {children}
       </TooltipTrigger>

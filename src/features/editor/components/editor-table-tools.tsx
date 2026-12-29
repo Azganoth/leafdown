@@ -40,7 +40,7 @@ export function BlockTool({ label, icon: Icon, pressed, run }: ToolProps) {
       aria-pressed={pressed}
       size="icon-sm"
       variant="ghost"
-      className="shrink-0 aria-pressed:bg-accent"
+      className="shrink-0 aria-pressed:bg-primary/10 aria-pressed:text-selected-foreground"
       onClick={run}
     >
       <Icon />
@@ -79,7 +79,11 @@ function TableMenu({
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" size="sm" className="gap-1 px-1 text-xs sm:px-2 sm:text-sm" />
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1 px-1 text-xs sm:px-2 sm:text-[0.8125rem]/5"
+          />
         }
       >
         {label}

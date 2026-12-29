@@ -208,10 +208,10 @@ describe("article navigator rows", () => {
     it("counts, lists, and filters only articles", () => {
       expect(getArticleFileCount(mixedTree)).toBe(1);
       expect(getArticlePaths(mixedTree)).toEqual(["C:/Notes/guide.md"]);
-      expect(filterArticleTreeByArticleName(mixedTree, "guide").children).toEqual([
+      expect(filterArticleTreeByArticleName(mixedTree, /guide/iu).children).toEqual([
         { kind: "file", name: "guide.md", path: "C:/Notes/guide.md" },
       ]);
-      expect(filterArticleTreeByArticleName(mixedTree, "cover").children).toEqual([]);
+      expect(filterArticleTreeByArticleName(mixedTree, /cover/iu).children).toEqual([]);
     });
 
     it("collects every shown entry path in tree order", () => {

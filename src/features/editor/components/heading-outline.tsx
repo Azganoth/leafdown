@@ -32,6 +32,8 @@ import {
 import {
   getAnchoredOutlinePanelLayout,
   getOutlinePanelLayout,
+  OUTLINE_HEADER_HEIGHT,
+  OUTLINE_ROW_HEIGHT,
   type OutlinePanelLayout,
 } from "../utils/outlinePanelLayout";
 
@@ -344,7 +346,13 @@ export function HeadingOutline({
       onPointerMove={handlePointerMove}
       onPointerOut={handlePointerOut}
       onPointerOver={handlePointerOver}
-      style={{ "--outline-count": visible.length } as CSSProperties}
+      style={
+        {
+          "--outline-count": visible.length,
+          "--outline-row": OUTLINE_ROW_HEIGHT + "px",
+          "--outline-header": OUTLINE_HEADER_HEIGHT + "px",
+        } as CSSProperties
+      }
     >
       <nav
         aria-label={t("headingOutline.title")}

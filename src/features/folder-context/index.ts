@@ -1,5 +1,7 @@
 export {
   ArticleNavigator,
+  ArticleName,
+  type NavigatorSearchContent,
   type ArticleNavigatorEntryActionResult,
   type ArticleNavigatorEntryActions,
   type ArticleNavigatorEntryKind,

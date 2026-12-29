@@ -164,10 +164,12 @@ Choose **Copy as > Wiki link** for compatible Markdown files when the active doc
 
 ## Search the folder
 
-1. Choose **Edit > Find and replace > Find in folder...** (`Mod+Shift+F`). You can also choose **Name > Document text** in the sidebar to search for the text in your name filter. An empty filter brings back your last search.
+1. Type in the sidebar to search **Both** file names and text. Open the search icon to limit results to **Name** or **Text**. **Edit > Find and replace > Find in folder...** (`Mod+Shift+F`) opens **Text** with your last search.
 2. Type your query. **Match case** and **Whole word** narrow matches. Search covers the folder's Markdown articles and includes open documents' unsaved edits.
 3. Choose a result to open its file and highlight the match. The arrow keys move between result rows; `Enter` opens a match.
 4. Press `Escape` to return to the navigator and document, with the match selected.
+
+In **Both**, each matching file appears once. Choose a file that matches by name alone to open it.
 
 Right-click a file heading to open it in a regular tab, reveal it in the sidebar or open its location. Middle-click a heading or match to open the file in the background while you keep browsing results.
 
@@ -175,13 +177,13 @@ Right-click a match and choose **Open match in new tab** to keep the highlighted
 
 Files too large to search or not valid UTF-8 or UTF-16 are skipped and listed. To search only the active note, use **Edit > Find and replace > Find...** (`Mod+F`).
 
-Toggle **File filters** in the Find controls to narrow the Markdown files searched. For example, enter `guides/**/*.md` in **Include** and `**/archive/**` in **Exclude**. Paths are relative to the open folder. Choose **File filters** again or press `Escape` from a filter field to collapse the section. Active filters still apply when collapsed. Right-click a folder in the navigator and choose **Find in this folder...** or **Replace in this folder...** to fill **Include** for that folder and its subfolders.
+Choose **Search options > File filters** below the search field to narrow the Markdown files searched. For example, enter `guides/**/*.md` in **Include** and `**/archive/**` in **Exclude**. Paths are relative to the open folder. Choose **File filters** again or press `Escape` from a filter field to collapse the section. Active filters still apply when collapsed. Right-click a folder in the navigator and choose **Find in this folder...** or **Replace in this folder...** to fill **Include** for that folder and its subfolders.
 
 ## Replace across the folder
 
-1. Choose **Edit > Find and replace > Replace in folder...** (`Mod+Shift+H`), or toggle **Replace** in the Find controls.
+1. Choose **Edit > Find and replace > Replace in folder...** (`Mod+Shift+H`), or choose **Search options > Replace** below the search field.
 2. Enter the search text and **Replace with** text. The preview strikes out each match and shows its replacement beside it.
-3. Review the complete preview. Use **File filters** to narrow which files will be replaced. Editing a field updates the preview before any file is written.
+3. Review the complete preview. Even in **Both**, replacement changes only document text. File names stay the same. Use **File filters** to narrow which files will be replaced. Editing a field updates the preview before any file is written.
 4. Choose the **Replace all** icon beside the replacement field once the preview is complete. If a previewed open document has unsaved edits, save or discard them when asked. The preview refreshes before writing.
 
 Leafdown writes files in turn and reports results. A file changed since the preview, one that cannot be written, or one edited in another window is skipped and listed; other files can still be replaced. Normally only lines with replacements change. A warning-marked file is written as Save would write it and can also change formatting elsewhere, such as table padding.

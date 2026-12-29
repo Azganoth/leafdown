@@ -8,7 +8,8 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
-- Switch between file names and document text in the sidebar, pin the outline beside the editor and see how many tabs a bookmarked folder will reopen on Welcome.
+- Search file names and document text together by default. Choose **Name** or **Text** to narrow the search. Clear the field to return to the file tree.
+- Pin the outline beside the editor and see how many tabs a bookmarked folder will reopen on Welcome.
 
 - Open tables, images, code, Mermaid diagrams and display math in a full-screen dialog. Edit tables and code in place, or zoom and pan a preview.
 - Use floating controls for links, images and tables. Callouts lead with their custom title or type, and wide pages show Mermaid and math previews beside the source.
@@ -16,6 +17,10 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Copy an entire code block or include its Markdown fences. Short snippets share a row with their controls, and long blocks can be collapsed individually.
 - Preview hex colors in code and copy their hex, RGB or HSL values. Editor preferences offer underlines or a mix of inline swatches and code block underlines.
 - CSS syntax highlighting in fenced code blocks.
+
+### Changed
+
+- Give tabs more room and align menu labels, search results, editor tools and keyboard focus across the workspace.
 
 ### Fixed
 

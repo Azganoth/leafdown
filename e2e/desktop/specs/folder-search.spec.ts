@@ -22,7 +22,7 @@ const queryField = () =>
   $('[data-testid="folder-search-panel"] input[aria-label="Search in folder"]');
 const replacementField = () =>
   $('[data-testid="folder-search-panel"] input[aria-label="Replace with"]');
-const status = () => $('[data-testid="folder-search-status"]');
+const status = () => $('[data-testid="folder-search-status"]').getProperty("textContent");
 const replaceReport = () => $('[data-testid="folder-replace-report"]');
 const fileRows = () => $$('[data-testid="folder-search-file"]');
 const documentState = () => $('[data-testid="status-bar-document-state"]');
@@ -120,9 +120,16 @@ const expectRowsInPlace = async (screenshot: string) => {
   }
 };
 
+const toggleSearchOption = async (label: string, checked: boolean) => {
+  await panel().$('button[aria-label^="Search options"]').click();
+  const item = await $("aria/" + label);
+  await expect(item).toHaveAttribute("aria-checked", String(checked));
+  await item.click();
+};
+
 const searchFor = async (query: string, outcome: string) => {
   await queryField().setValue(query);
-  await browser.waitUntil(async () => (await status().getText()) === outcome, {
+  await browser.waitUntil(async () => (await status()) === outcome, {
     timeoutMsg: `The folder search did not settle on "${outcome}".`,
   });
 };
@@ -135,7 +142,17 @@ describe("desktop folder search", () => {
     await expect($('[role="tree"]')).toBeDisplayed();
     await dismissToasts();
 
+    await expect($('input[aria-label="Search file names and text"]')).toBeDisplayed();
+    await expect($('[aria-label="Find options"]')).not.toExist();
+    await $('[aria-label="Search by Both"]').click();
+    await $("aria/Name").click();
     await $('input[aria-label="Filter articles"]').setValue("alpha");
+    const nameBounds = await browser.execute(() => {
+      const rect = document
+        .querySelector('input[aria-label="Filter articles"]')!
+        .getBoundingClientRect();
+      return { x: rect.x, y: rect.y };
+    });
     await pressKey("ArrowDown");
     await expect(await findTreeItem("alpha.md")).toBeFocused();
     expect(await findInFolder()).toBe(true);
@@ -144,8 +161,16 @@ describe("desktop folder search", () => {
       timeoutMsg: "The query field did not take focus.",
     });
 
+    const textBounds = await browser.execute(() => {
+      const rect = document
+        .querySelector('input[aria-label="Search in folder"]')!
+        .getBoundingClientRect();
+      return { x: rect.x, y: rect.y };
+    });
+    expect(textBounds).toEqual(nameBounds);
     expect(await dispatchContextMenu(await queryField().getElement())).toBe(false);
     await searchFor("lantern", "4 results in 2 files");
+    await expect(panel().$('[role="status"] [aria-hidden="true"]')).toHaveText("4 results");
     await expect($("aria/1 file skipped")).toBeDisplayed();
 
     const labels: (string | null)[] = [];
@@ -264,7 +289,7 @@ describe("desktop folder search", () => {
     await findInFolder();
     await expect(panel()).toBeDisplayed();
     await expect(queryField()).toHaveValue("lantern");
-    await browser.waitUntil(async () => (await status().getText()) === unsavedOutcome, {
+    await browser.waitUntil(async () => (await status()) === unsavedOutcome, {
       timeoutMsg: "The folder search did not count the unsaved document's text.",
     });
 
@@ -283,7 +308,7 @@ describe("desktop folder search", () => {
       "aria-label",
       `${farName}, unsaved`,
     );
-    expect(await status().getText()).toBe(unsavedOutcome);
+    expect(await status()).toBe(unsavedOutcome);
     expect(await readFile(folderSearch.farPath, "utf8")).toBe(farMarkdown);
 
     await (await findDocumentTab(farName)).click();
@@ -295,7 +320,7 @@ describe("desktop folder search", () => {
     });
 
     // The discarded document is read from its file again, which adds back the match the edit took.
-    await browser.waitUntil(async () => (await status().getText()) === "4 results in 2 files", {
+    await browser.waitUntil(async () => (await status()) === "4 results in 2 files", {
       timeoutMsg: "The folder search did not read the discarded document from its file again.",
     });
     await expectRowsInPlace("folder-search-rows-after-switch.png");
@@ -364,41 +389,33 @@ describe("desktop folder search", () => {
     });
 
     await replacementField().setValue("lamp");
-    await browser.waitUntil(
-      async () => (await status().getText()) === "4 replacements in 2 files",
-      { timeoutMsg: "The replacement was not planned." },
-    );
+    await browser.waitUntil(async () => (await status()) === "4 replacements in 2 files", {
+      timeoutMsg: "The replacement was not planned.",
+    });
     expect(await $$('[data-testid="folder-search-panel"] del')[0].getText()).toBe("lantern");
     expect(await $$('[data-testid="folder-search-panel"] ins')[0].getText()).toBe("lamp");
     expect(await readFile(folderSearch.nearPath, "utf8")).toBe(nearMarkdown);
     expect(await readFile(folderSearch.farPath, "utf8")).toBe(farMarkdown);
 
-    const replaceToggle = panel().$('button[aria-label="Replace"]');
-    await expect(replaceToggle).toHaveAttribute("aria-pressed", "true");
-    await replaceToggle.click();
-    await browser.waitUntil(() => isFocused('button[aria-label="Replace"]'), {
-      timeoutMsg: "The inline replace trigger did not regain focus.",
+    await toggleSearchOption("Replace", true);
+    await browser.waitUntil(() => isFocused('button[aria-label="Search options"]'), {
+      timeoutMsg: "The search options button did not regain focus.",
     });
-    await expect(replaceToggle).toHaveAttribute("aria-pressed", "false");
-    await replaceToggle.click();
+    await toggleSearchOption("Replace", false);
     await browser.waitUntil(() => isFocused('input[aria-label="Replace with"]'), {
-      timeoutMsg: "The inline replace trigger did not focus the replacement field.",
+      timeoutMsg: "Choosing Replace did not focus the replacement field.",
     });
     await expect(replacementField()).toHaveValue("lamp");
-    await browser.waitUntil(
-      async () => (await status().getText()) === "4 replacements in 2 files",
-      {
-        timeoutMsg: "The replacement did not replan after reopening.",
-      },
-    );
+    await browser.waitUntil(async () => (await status()) === "4 replacements in 2 files", {
+      timeoutMsg: "The replacement did not replan after reopening.",
+    });
 
     const originalWindowSize = await browser.getWindowSize();
 
     try {
       await browser.setWindowSize(640, 720);
-      const filtersToggle = panel().$("aria/File filters");
-      await filtersToggle.click();
-      await expect(filtersToggle).toHaveAttribute("aria-pressed", "true");
+      await toggleSearchOption("File filters", false);
+      await browser.waitUntil(() => isFocused('input[placeholder="docs/**/*.md"]'));
       const layout = await browser.execute(async () => {
         const searchPanel = document.querySelector('[data-testid="folder-search-panel"]');
         const action = searchPanel?.querySelector('[data-testid="folder-replace-all"]');
@@ -413,7 +430,7 @@ describe("desktop folder search", () => {
           !searchPanel ||
           !action ||
           groups?.length !== 4 ||
-          toggles?.length !== 4 ||
+          toggles?.length !== 3 ||
           dividers?.length !== 2 ||
           !searchStatus
         ) {
@@ -447,6 +464,8 @@ describe("desktop folder search", () => {
               (rect) => Math.abs(findRect.right - rect.right) < 1,
             ),
           fieldsStacked:
+            findRect.bottom <= toolbarTop &&
+            toggles[0].getBoundingClientRect().bottom <= replaceRect.top &&
             findRect.bottom + 6 <= replaceRect.top &&
             replaceRect.bottom + 6 <= includeRect.top &&
             includeRect.bottom + 6 <= excludeRect.top,
@@ -474,7 +493,7 @@ describe("desktop folder search", () => {
         filtersSeparated: true,
         togglesTogether: true,
       });
-      await filtersToggle.click();
+      await toggleSearchOption("File filters", true);
       await expect(
         panel().$('[data-testid="folder-search-filters"] > [data-slot="separator"]'),
       ).toBeDisplayed();
@@ -505,7 +524,7 @@ describe("desktop folder search", () => {
     expect(
       await $('[data-testid=active-document-host] [contenteditable="true"]').getText(),
     ).toContain("The lamp hangs by the door.");
-    await browser.waitUntil(async () => (await status().getText()) === "Nothing to replace", {
+    await browser.waitUntil(async () => (await status()) === "Nothing to replace", {
       timeoutMsg: "The folder was not planned again after the replacement.",
     });
 
@@ -544,7 +563,7 @@ describe("desktop folder search", () => {
     await searchFor("the", "3 results in 1 file");
 
     const filters = panel().$('[data-testid="folder-search-filters"]');
-    await panel().$("aria/File filters, 1 active").click();
+    await toggleSearchOption("File filters, 1 active", false);
     const include = filters.$('input[placeholder="docs/**/*.md"]');
     const exclude = filters.$('input[placeholder="**/archive/**"]');
     await expect(include).toHaveValue("notes/**");
@@ -573,11 +592,12 @@ describe("desktop folder search", () => {
     expect(fieldsFit).toBe(true);
 
     await exclude.setValue("**/beta.md");
-    await browser.waitUntil(async () => (await status().getText()) === "No results", {
+    await browser.waitUntil(async () => (await status()) === "No results", {
       timeoutMsg: "The Exclude glob did not remove the scoped file.",
     });
     await pressKey("Escape");
-    await expect(panel().$("aria/File filters, 2 active")).toHaveAttribute("aria-pressed", "false");
+    await expect(panel().$("aria/Search options, 2 active filters")).toBeFocused();
+    await expect(include).not.toBeDisplayed();
     await expect(panel()).toBeDisplayed();
   });
 });

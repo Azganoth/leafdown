@@ -164,7 +164,7 @@ interface SequencedOutcome {
   sequence: number;
 }
 
-const isSameQuery = (left: TextSearchQuery, right: TextSearchQuery) =>
+export const isSameQuery = (left: TextSearchQuery, right: TextSearchQuery) =>
   left.text === right.text &&
   left.caseSensitive === right.caseSensitive &&
   left.wholeWord === right.wholeWord;

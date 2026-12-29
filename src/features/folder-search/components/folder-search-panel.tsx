@@ -2,9 +2,8 @@ import type { BaseUIEvent } from "@base-ui/react/types";
 import {
   CaseSensitiveIcon,
   ChevronRightIcon,
-  ListFilterIcon,
+  SlidersHorizontalIcon,
   ReplaceAllIcon,
-  ReplaceIcon,
   TriangleAlertIcon,
   WholeWordIcon,
   XIcon,
@@ -25,9 +24,14 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuCheckboxItem,
+} from "@/components/ui/dropdown-menu";
 import { Toggle } from "@/components/ui/toggle";
 import {
   createTooltipHandle,
@@ -44,21 +48,31 @@ import {
   type VirtualItem,
   type VirtualListHandle,
 } from "@/components/ui/virtual-list";
+import {
+  ArticleName,
+  getArticlePaths,
+  type ArticleTree,
+  type NavigatorSearchContent,
+} from "@/features/folder-context";
 import { handleRowContextMenuKey } from "@/lib/contextMenu";
 import { useLocalization, type Localization } from "@/lib/i18n";
 import { isPrimaryModifierEvent } from "@/lib/input";
 import { getRelativePath } from "@/lib/path";
+import { createNamePattern } from "@/lib/searchPattern";
 import { cn } from "@/lib/utils";
 
-import { useFolderSearchDisclosure } from "../hooks/useFolderSearchDisclosure";
 import type { FolderReplaceApplyState, FolderReplaceReport } from "../services/folderReplaceReport";
 import {
   hasCompleteReplacementPlan,
+  isSameQuery,
   type FolderSearchResults,
 } from "../services/folderSearchEngine";
 import { useFolderSearchStore } from "../stores/folderSearch";
+import { filterFolderSearchPaths } from "../utils/folderSearchGlobs";
 import {
   getFolderSearchRows,
+  mergeSearchFiles,
+  type SearchFileList,
   getFolderSearchTraversalAction,
   getMatchSnippet,
   isFolderSearchTraversalKey,
@@ -69,14 +83,15 @@ import { NoResultsArt } from "./folder-search-art";
 import { FolderSearchDisclosure, FolderSearchField } from "./folder-search-controls";
 import { FolderSearchFilters } from "./folder-search-filters";
 import { FolderSearchMenu, type FolderSearchActions } from "./folder-search-menu";
+import { SearchScopeSelect } from "./search-scope-select";
 
 const MIDDLE_MOUSE_BUTTON = 1;
-const ROW_HEIGHT = 28;
+const ROW_HEIGHT = 32;
 const SKIPPED_FILES_SHOWN = 100;
 
 export interface FolderSearchPanelProps {
-  folderSelector?: ReactNode;
-  scopeMenu?: ReactNode;
+  navigator: NavigatorSearchContent;
+  tree: ArticleTree;
   folderName: string;
   folderPath: string;
   actions: FolderSearchActions;
@@ -90,8 +105,8 @@ export interface FolderSearchPanelProps {
 const isComposing = (event: KeyboardEvent) => event.nativeEvent.isComposing;
 
 export function FolderSearchPanel({
-  folderSelector,
-  scopeMenu,
+  navigator,
+  tree,
   folderName,
   folderPath,
   actions,
@@ -106,13 +121,24 @@ export function FolderSearchPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
   const resultRowsRef = useRef<FolderSearchResultRowsHandle>(null);
+  const open = useFolderSearchStore((state) => state.open);
+  const scope = useFolderSearchStore((state) => state.scope);
   const query = useFolderSearchStore((state) => state.query);
+  const includeNames = scope === "both";
+  const value = open ? query : navigator.query;
+  const selectScope = useFolderSearchStore((state) => state.selectSearchScope);
   const caseSensitive = useFolderSearchStore((state) => state.caseSensitive);
   const wholeWord = useFolderSearchStore((state) => state.wholeWord);
   const globs = useFolderSearchStore((state) => state.globs);
-  const results = useFolderSearchStore((state) => state.results);
+  const published = useFolderSearchStore((state) => state.results);
+  const results =
+    includeNames &&
+    published &&
+    !isSameQuery(published.query, { text: query, caseSensitive, wholeWord })
+      ? null
+      : published;
   const focusRequestId = useFolderSearchStore((state) => state.focusRequestId);
-  const replaceOpen = useFolderSearchStore((state) => state.replaceOpen);
+  const replaceOpen = useFolderSearchStore((state) => state.open && state.replaceOpen);
   const replacement = useFolderSearchStore((state) => state.replacement);
   const apply = useFolderSearchStore((state) => state.apply);
   const setQuery = useFolderSearchStore((state) => state.setQuery);
@@ -121,20 +147,44 @@ export function FolderSearchPanel({
   const setReplaceOpen = useFolderSearchStore((state) => state.setReplaceOpen);
   const setReplacement = useFolderSearchStore((state) => state.setReplacement);
   const setApplyState = useFolderSearchStore((state) => state.setApplyState);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersShown, setFiltersOpen] = useState(false);
+  const filtersOpen = open && filtersShown;
+  const active = !!value || replaceOpen || filtersOpen;
+  const namePattern =
+    open && includeNames
+      ? (createNamePattern(query, caseSensitive, wholeWord) ?? undefined)
+      : undefined;
+  const candidates = namePattern
+    ? filterFolderSearchPaths(folderPath, getArticlePaths(tree), globs)
+    : null;
+  const files = results?.files ?? [];
+  const list: SearchFileList = {
+    folderPath,
+    namePattern,
+    replacement: results?.replacement ?? null,
+    files: namePattern && candidates ? mergeSearchFiles(candidates, files, namePattern) : files,
+  };
+  const showCount =
+    (results?.status === "completed" || (includeNames && !results)) &&
+    list.files.length > 0 &&
+    !replaceOpen &&
+    apply.status !== "applying";
+  const count = includeNames ? list.files.length : (results?.matchCount ?? 0);
+  let summary: string | null = null;
+  if (!open && active) {
+    summary = t("folderSearch.files", { count: navigator.count });
+  } else if (showCount) {
+    summary = includeNames
+      ? t("folderSearch.files", { count })
+      : results && describeResults(localization, results).text;
+  }
   const replaceDisclosureId = useId();
   const applyHintId = useId();
   const filtersDisclosureId = useId();
-  const {
-    inputRef: replacementRef,
-    triggerRef: replaceToggleRef,
-    setExpanded: toggleReplace,
-  } = useFolderSearchDisclosure(replaceOpen, setReplaceOpen);
-  const {
-    inputRef: includeRef,
-    triggerRef: filtersToggleRef,
-    setExpanded: toggleFilters,
-  } = useFolderSearchDisclosure(filtersOpen, setFiltersOpen);
+  const replacementRef = useRef<HTMLInputElement>(null);
+  const includeRef = useRef<HTMLInputElement>(null);
+  const optionsRef = useRef<HTMLButtonElement>(null);
+  const focusAfterMenu = useRef<"replace" | "filters" | null>(null);
   const filterCount = Number(globs.include.trim() !== "") + Number(globs.exclude.trim() !== "");
   const canApply =
     replaceOpen &&
@@ -146,7 +196,7 @@ export function FolderSearchPanel({
   const title = t("folderSearch.title", { folder: folderName || folderPath });
 
   useEffect(() => {
-    if (focusRequestId === 0) {
+    if (focusRequestId === 0 || !useFolderSearchStore.getState().open) {
       return undefined;
     }
 
@@ -175,13 +225,26 @@ export function FolderSearchPanel({
 
   const handlePanelKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (
+      open &&
       event.key === "Escape" &&
       !isComposing(event) &&
       !event.defaultPrevented &&
       event.currentTarget.contains(event.target as Node)
     ) {
       event.preventDefault();
+      setFiltersOpen(false);
       onClose();
+    }
+  };
+
+  const changeQuery = (next: string) => {
+    if (scope === "name") {
+      navigator.onChange(next);
+    } else if (!next || !open) {
+      if (!next) setFiltersOpen(false);
+      selectScope(scope, next);
+    } else {
+      setQuery(next);
     }
   };
 
@@ -193,7 +256,7 @@ export function FolderSearchPanel({
     if (event.key === "Enter") {
       event.preventDefault();
       onSubmit();
-    } else if (event.key === "ArrowDown" && results && results.files.length > 0) {
+    } else if (event.key === "ArrowDown" && list.files.length > 0) {
       event.preventDefault();
       resultRowsRef.current?.focusFirstRow();
     }
@@ -216,10 +279,10 @@ export function FolderSearchPanel({
   };
 
   return (
-    <Card
-      aria-label={title}
-      className="min-h-0 min-w-0 flex-1 gap-3 max-[34rem]:gap-1 max-[34rem]:py-1"
-      data-testid="folder-search-panel"
+    <div
+      aria-label={open ? title : undefined}
+      className="-mx-1 flex min-h-0 min-w-0 flex-1 flex-col gap-2 px-1"
+      data-testid={open ? "folder-search-panel" : undefined}
       onKeyDown={handlePanelKeyDown}
       onKeyDownCapture={(event) => {
         // A truncated result's tooltip would otherwise consume Escape before the panel sees it.
@@ -228,172 +291,253 @@ export function FolderSearchPanel({
         }
       }}
       ref={panelRef}
-      role="search"
-      size="sm"
+      role={open ? "search" : undefined}
     >
-      <CardHeader className="shrink-0 px-3">
-        <CardTitle className="flex min-w-0 items-center gap-2">
-          {folderSelector ?? (
-            <Tooltip>
-              <TooltipTrigger render={<span className="min-w-0 flex-1 truncate" />}>
-                {title}
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{folderPath}</TooltipContent>
-            </Tooltip>
+      <div className="@container/search-field flex min-w-0 shrink-0 flex-col gap-1">
+        <FolderSearchField
+          ariaLabel={t(
+            scope === "name"
+              ? "articleNavigator.filter.label"
+              : includeNames
+                ? "folderSearch.both"
+                : "folderSearch.query",
           )}
-          <PanelButton
-            className="size-7"
-            label={t("folderSearch.close")}
-            onClick={onClose}
-            tooltip={false}
-          >
-            <XIcon />
-          </PanelButton>
-        </CardTitle>
-      </CardHeader>
-
-      <CardContent className="min-h-0 flex-1 gap-3 overflow-y-auto px-3 pt-1">
-        <div className="flex min-w-0 shrink-0 flex-col">
-          <FolderSearchField
-            actions={
-              <div
-                aria-label={t("folderSearch.options")}
-                className="ms-auto flex items-center gap-1 @min-[12rem]/search-field:gap-1.5"
-                role="group"
-              >
-                <PanelToggle
-                  label={t("folderSearch.matchCase")}
-                  onPressedChange={setCaseSensitive}
-                  pressed={caseSensitive}
-                >
-                  <CaseSensitiveIcon />
-                </PanelToggle>
-                <PanelToggle
-                  label={t("folderSearch.wholeWord")}
-                  onPressedChange={setWholeWord}
-                  pressed={wholeWord}
-                >
-                  <WholeWordIcon />
-                </PanelToggle>
-                <PanelToggle
-                  aria-controls={replaceDisclosureId}
-                  aria-expanded={replaceOpen}
-                  label={t("folderSearch.replaceLabel")}
-                  onPressedChange={toggleReplace}
-                  pressed={replaceOpen}
-                  ref={replaceToggleRef}
-                >
-                  <ReplaceIcon />
-                </PanelToggle>
-                <PanelToggle
-                  aria-controls={filtersDisclosureId}
-                  aria-expanded={filtersOpen}
-                  label={t("folderSearch.filters.trigger", { count: filterCount })}
-                  onPressedChange={toggleFilters}
-                  pressed={filtersOpen}
-                  ref={filtersToggleRef}
-                >
-                  <ListFilterIcon />
-                  {filterCount > 0 && (
-                    <Badge
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -end-1 -top-1 h-3 min-w-3 px-0 text-[0.5625rem]"
-                      variant="secondary"
-                    >
-                      {filterCount}
-                    </Badge>
-                  )}
-                </PanelToggle>
-              </div>
-            }
-            ariaLabel={t("folderSearch.query")}
-            clearLabel={t("folderSearch.clearQuery")}
-            inputRef={queryRef}
-            scopeMenu={scopeMenu}
-            label={t("folderSearch.findLabel")}
-            onKeyDown={handleQueryKeyDown}
-            onValueChange={setQuery}
-            placeholder={t("folderSearch.placeholder")}
-            value={query}
-          />
-          <FolderSearchDisclosure id={replaceDisclosureId} open={replaceOpen}>
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5">
-              <FolderSearchField
-                ariaLabel={t("folderSearch.replacement")}
-                clearLabel={t("folderSearch.clearReplacement")}
-                inputRef={replacementRef}
-                onKeyDown={handleReplacementKeyDown}
-                onValueChange={setReplacement}
-                placeholder={t("folderSearch.replacementPlaceholder")}
-                value={replacement}
-              />
-              <PanelButton
-                aria-describedby={replaceOpen ? applyHintId : undefined}
-                className="size-8 aria-disabled:opacity-50"
-                data-testid="folder-replace-all"
-                disabled={!canApply}
-                focusableWhenDisabled
-                label={t("folderSearch.replaceAll")}
-                onClick={onApply}
-                variant="outline"
-              >
-                <ReplaceAllIcon />
-              </PanelButton>
-            </div>
-            {replaceOpen && (
-              <p className="text-xs text-muted-foreground" id={applyHintId}>
-                {t(replacement === "" ? "folderSearch.removeHint" : "folderSearch.applyHint")}
-              </p>
-            )}
-          </FolderSearchDisclosure>
-          <FolderSearchFilters
-            id={filtersDisclosureId}
-            inputRef={includeRef}
-            onClose={() => toggleFilters(false)}
-            open={filtersOpen}
-          />
-        </div>
-
-        <FolderSearchStatus
-          apply={apply}
-          localization={localization}
-          onCancel={onCancel}
-          onSearchFurther={onSearchFurther}
-          query={query}
-          replaceOpen={replaceOpen}
-          results={results}
+          clearLabel={t(
+            scope === "name" ? "articleNavigator.filter.clear" : "folderSearch.clearQuery",
+          )}
+          inputRef={queryRef}
+          scopeMenu={
+            <SearchScopeSelect
+              scope={scope}
+              inputRef={queryRef}
+              onChange={(next) => {
+                if (next === "name") {
+                  setFiltersOpen(false);
+                  navigator.onChange(value);
+                } else if (navigator.query) {
+                  navigator.onChange("");
+                }
+                selectScope(next, value);
+              }}
+            />
+          }
+          onKeyDown={open && active ? handleQueryKeyDown : navigator.onKeyDown}
+          onValueChange={changeQuery}
+          placeholder={t("folderSearch.placeholder")}
+          value={value}
         />
-
-        {apply.status === "done" && (
-          <FolderReplaceReportView
-            folderPath={folderPath}
-            onDismiss={() => {
-              queryRef.current?.focus();
-              setApplyState({ status: "idle" });
-            }}
-            report={apply.report}
-          />
+        {active && (
+          <div className="flex min-w-0 items-center gap-1">
+            {summary && (
+              <Tooltip>
+                <TooltipTrigger
+                  whenCutShort
+                  render={
+                    <p
+                      className="min-w-0 truncate ps-1 text-xs text-muted-foreground tabular-nums"
+                      role="status"
+                      aria-live="polite"
+                    />
+                  }
+                >
+                  {open ? (
+                    <>
+                      <span data-testid="folder-search-status" className="sr-only">
+                        {summary}
+                      </span>
+                      <span aria-hidden="true" className="@max-[12rem]/search-field:hidden">
+                        {includeNames ? summary : t("editor.search.results", { count })}
+                      </span>
+                      <span aria-hidden="true" className="@min-[12rem]/search-field:hidden">
+                        {localization.formatNumber(count)}
+                      </span>
+                    </>
+                  ) : (
+                    summary
+                  )}
+                </TooltipTrigger>
+                <TooltipContent>{summary}</TooltipContent>
+              </Tooltip>
+            )}
+            <div
+              aria-label={t("folderSearch.options")}
+              className="ms-auto flex shrink-0 items-center gap-1 @max-[12rem]/search-field:gap-0"
+              role="group"
+            >
+              {open && (
+                <DropdownMenu
+                  onOpenChange={(show) => {
+                    if (show) focusAfterMenu.current = null;
+                  }}
+                >
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        ref={optionsRef}
+                        aria-label={t("folderSearch.more", { count: filterCount })}
+                        className={cn(
+                          "relative size-7 @max-[12rem]/search-field:size-6",
+                          (replaceOpen || filtersOpen) && "bg-primary/10 text-selected-foreground",
+                        )}
+                      />
+                    }
+                  >
+                    <SlidersHorizontalIcon />
+                    {filterCount > 0 && (
+                      <Badge
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -end-1 -top-1 h-3 min-w-3 px-0 text-[0.5625rem]"
+                        variant="secondary"
+                      >
+                        {filterCount}
+                      </Badge>
+                    )}
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    finalFocus={() => {
+                      if (focusAfterMenu.current === "replace") return replacementRef.current;
+                      if (focusAfterMenu.current === "filters") return includeRef.current;
+                      return true;
+                    }}
+                  >
+                    <DropdownMenuCheckboxItem
+                      checked={replaceOpen}
+                      closeOnClick
+                      aria-controls={replaceDisclosureId}
+                      onCheckedChange={(show) => {
+                        focusAfterMenu.current = show ? "replace" : null;
+                        setReplaceOpen(show);
+                      }}
+                    >
+                      {t("folderSearch.replaceLabel")}
+                    </DropdownMenuCheckboxItem>
+                    <DropdownMenuCheckboxItem
+                      checked={filtersOpen}
+                      closeOnClick
+                      aria-controls={filtersDisclosureId}
+                      onCheckedChange={(show) => {
+                        focusAfterMenu.current = show ? "filters" : null;
+                        setFiltersOpen(show);
+                      }}
+                    >
+                      {t("folderSearch.filters.trigger", { count: filterCount })}
+                    </DropdownMenuCheckboxItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              <PanelToggle
+                label={t("folderSearch.matchCase")}
+                onPressedChange={setCaseSensitive}
+                pressed={caseSensitive}
+              >
+                <CaseSensitiveIcon />
+              </PanelToggle>
+              <PanelToggle
+                label={t("folderSearch.wholeWord")}
+                onPressedChange={setWholeWord}
+                pressed={wholeWord}
+              >
+                <WholeWordIcon />
+              </PanelToggle>
+            </div>
+          </div>
         )}
+      </div>
+      {!open || !active ? (
+        navigator.rows
+      ) : (
+        <>
+          <div className="-mt-2 flex min-w-0 shrink-0 flex-col">
+            <FolderSearchDisclosure id={replaceDisclosureId} open={replaceOpen}>
+              <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5">
+                <FolderSearchField
+                  ariaLabel={t("folderSearch.replacement")}
+                  clearLabel={t("folderSearch.clearReplacement")}
+                  inputRef={replacementRef}
+                  onKeyDown={handleReplacementKeyDown}
+                  onValueChange={setReplacement}
+                  placeholder={t("folderSearch.replacementPlaceholder")}
+                  value={replacement}
+                />
+                <PanelButton
+                  aria-describedby={replaceOpen ? applyHintId : undefined}
+                  className="size-8 aria-disabled:opacity-50"
+                  data-testid="folder-replace-all"
+                  disabled={!canApply}
+                  focusableWhenDisabled
+                  label={t("folderSearch.replaceAll")}
+                  onClick={onApply}
+                  variant="outline"
+                >
+                  <ReplaceAllIcon />
+                </PanelButton>
+              </div>
+              {replaceOpen && (
+                <p className="text-xs text-muted-foreground" id={applyHintId}>
+                  {t(replacement === "" ? "folderSearch.removeHint" : "folderSearch.applyHint")}
+                  {includeNames && " " + t("folderSearch.textOnly")}
+                </p>
+              )}
+            </FolderSearchDisclosure>
+            <FolderSearchFilters
+              id={filtersDisclosureId}
+              showDivider={filtersOpen || replaceOpen}
+              inputRef={includeRef}
+              onClose={() => {
+                setFiltersOpen(false);
+                optionsRef.current?.focus();
+              }}
+              open={filtersOpen}
+            />
+          </div>
 
-        {results && results.skipped.length > 0 && (
-          <SkippedFiles folderPath={folderPath} results={results} />
-        )}
+          {!showCount && (
+            <FolderSearchStatus
+              hasNames={includeNames && list.files.length > 0}
+              apply={apply}
+              localization={localization}
+              onCancel={onCancel}
+              onSearchFurther={onSearchFurther}
+              query={query}
+              results={results}
+            />
+          )}
 
-        {results && results.files.length > 0 && (
-          <FolderSearchResultRows actions={actions} ref={resultRowsRef} results={results} />
-        )}
-      </CardContent>
-    </Card>
+          {apply.status === "done" && (
+            <FolderReplaceReportView
+              folderPath={folderPath}
+              onDismiss={() => {
+                queryRef.current?.focus();
+                setApplyState({ status: "idle" });
+              }}
+              report={apply.report}
+            />
+          )}
+
+          {results && results.skipped.length > 0 && (
+            <SkippedFiles folderPath={folderPath} results={results} />
+          )}
+
+          {list.files.length > 0 && (
+            <FolderSearchResultRows actions={actions} ref={resultRowsRef} results={list} />
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
 interface FolderSearchStatusProps {
+  hasNames: boolean;
   apply: FolderReplaceApplyState;
   localization: Localization;
   onCancel: () => void;
   onSearchFurther: () => void;
   query: string;
-  replaceOpen: boolean;
   results: FolderSearchResults | null;
 }
 
@@ -447,19 +591,19 @@ const describeResults = ({ formatNumber, t }: Localization, results: FolderSearc
 };
 
 function FolderSearchStatus({
+  hasNames,
   apply,
   localization,
   onCancel,
   onSearchFurther,
   query,
-  replaceOpen,
   results,
 }: FolderSearchStatusProps) {
   const { formatNumber, t } = localization;
 
   if (apply.status === "applying") {
     return (
-      <div className="shrink-0 px-1 text-[0.8125rem]/5 text-muted-foreground">
+      <div className="shrink-0 px-1 text-xs text-muted-foreground">
         <p data-testid="folder-search-status">
           {t("folderSearch.applying", {
             phase: apply.phase,
@@ -474,16 +618,10 @@ function FolderSearchStatus({
     );
   }
 
-  if (query === "" || !results) {
-    return replaceOpen ? null : (
-      <p className="shrink-0 px-1 text-[0.8125rem]/5 text-muted-foreground">
-        {t("folderSearch.hint")}
-      </p>
-    );
-  }
+  if (query === "" || !results) return null;
 
   const { announcement, detail, text } = describeResults(localization, results);
-  const noResults = results.status === "completed" && results.matchCount === 0;
+  const noResults = !hasNames && results.status === "completed" && results.matchCount === 0;
 
   // The live region stays the same element when no results are found, so the outcome is announced.
   return (
@@ -491,7 +629,7 @@ function FolderSearchStatus({
       className={
         noResults
           ? "sidebar-empty-state"
-          : "flex shrink-0 items-start gap-2 px-1 text-[0.8125rem]/5 text-muted-foreground"
+          : "flex shrink-0 items-start gap-2 px-1 text-xs text-muted-foreground"
       }
     >
       {noResults && <NoResultsArt />}
@@ -651,7 +789,7 @@ function SkippedFiles({
   const hiddenCount = results.skipped.length - shown.length;
 
   return (
-    <Collapsible className="shrink-0 px-1 text-[0.8125rem]/5 text-muted-foreground">
+    <Collapsible className="shrink-0 px-1 text-xs text-muted-foreground">
       <CollapsibleTrigger className="group flex items-center gap-1 rounded-sm hover:text-foreground">
         <ChevronRightIcon className="size-3.5 transition-transform group-data-panel-open:rotate-90" />
         {t("folderSearch.skipped", { count: results.skipped.length })}
@@ -681,7 +819,7 @@ interface FolderSearchResultRowsHandle {
 interface FolderSearchResultRowsProps {
   actions: FolderSearchActions;
   ref?: Ref<FolderSearchResultRowsHandle>;
-  results: FolderSearchResults;
+  results: SearchFileList;
 }
 
 function FolderSearchResultRows({ actions, ref, results }: FolderSearchResultRowsProps) {
@@ -783,6 +921,9 @@ function FolderSearchResultRows({ actions, ref, results }: FolderSearchResultRow
       case "focusRow":
         focusRow(action.index);
         break;
+      case "openFile":
+        actions.openFile(action.path);
+        break;
       case "toggleFile":
         toggleFileCollapsed(action.path);
         break;
@@ -832,7 +973,8 @@ function FolderSearchResultRows({ actions, ref, results }: FolderSearchResultRow
                   focusRow(index);
 
                   if (row.kind === "file") {
-                    toggleFileCollapsed(row.path);
+                    if (row.matchCount) toggleFileCollapsed(row.path);
+                    else actions.openFile(row.path);
                   } else {
                     activateRow(index);
                   }
@@ -938,24 +1080,29 @@ function FolderSearchTreeItem({
           aria-disabled={row.kind === "match" && row.unavailable ? true : undefined}
           aria-label={
             isFile
-              ? t(
-                  replacement === null ? "folderSearch.fileLabel" : "folderSearch.replaceFileLabel",
-                  {
-                    count: row.matchCount,
-                    path: row.relativePath,
-                  },
-                )
+              ? !row.matchCount
+                ? row.relativePath
+                : t(
+                    replacement === null
+                      ? "folderSearch.fileLabel"
+                      : "folderSearch.replaceFileLabel",
+                    {
+                      count: row.matchCount,
+                      path: row.relativePath,
+                    },
+                  )
               : matchLabel
           }
-          aria-expanded={isFile ? row.expanded : undefined}
+          aria-expanded={isFile && row.matchCount ? row.expanded : undefined}
           aria-level={isFile ? 1 : 2}
           aria-posinset={row.posInSet}
           aria-selected={row.kind === "match" && row.chosen}
+          aria-current={row.kind === "match" && row.chosen ? "location" : undefined}
           aria-setsize={row.setSize}
           className={cn(
             buttonVariants({ variant: "ghost" }),
-            "h-7 w-full justify-start gap-1 rounded-md pr-2 text-[0.8125rem]/5 font-normal hover:bg-muted/70 aria-expanded:bg-transparent aria-expanded:text-inherit dark:aria-expanded:bg-transparent",
-            "aria-selected:bg-accent/80 aria-selected:text-foreground aria-selected:hover:bg-accent",
+            "active-item-marker h-8 w-full justify-start gap-1 rounded-md pr-2 text-[0.8125rem]/5 font-normal hover:bg-muted/70 aria-expanded:bg-transparent aria-expanded:text-inherit dark:aria-expanded:bg-transparent",
+            isFile && "font-medium",
             "aria-disabled:text-muted-foreground aria-disabled:line-through aria-disabled:opacity-70",
           )}
           data-testid={isFile ? "folder-search-file" : "folder-search-match"}
@@ -973,7 +1120,7 @@ function FolderSearchTreeItem({
           onFocus={onFocus}
           ref={registerElement}
           role="treeitem"
-          style={{ paddingLeft: isFile ? "6px" : "30px" }}
+          style={{ paddingLeft: isFile ? "8px" : "32px" }}
           tabIndex={isTabStop ? 0 : -1}
           virtualRow={virtualRow}
         />
@@ -997,21 +1144,29 @@ function FileRowContent({
 }) {
   return (
     <>
-      <ChevronRightIcon
-        className={cn(
-          "size-3.5 shrink-0 text-muted-foreground transition-transform",
-          row.expanded && "rotate-90",
-        )}
-      />
-      <span className="min-w-0 truncate font-medium">{row.name}</span>
+      {row.matchCount > 0 ? (
+        <ChevronRightIcon
+          className={cn(
+            "size-3.5 shrink-0 text-muted-foreground transition-transform",
+            row.expanded && "rotate-90",
+          )}
+        />
+      ) : (
+        <span className="size-3.5 shrink-0" />
+      )}
+      <span className="min-w-0 truncate font-medium">
+        <ArticleName name={row.name} pattern={row.nameMatch} />
+      </span>
       {row.directory && (
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{row.directory}</span>
       )}
       {row.rewritesOtherText && <RewritesOtherTextMarker />}
-      <Badge className="ml-auto shrink-0 tabular-nums" variant="secondary">
-        {formatCount(row.matchCount)}
-        {row.clipped && "+"}
-      </Badge>
+      {row.matchCount > 0 && (
+        <Badge className="ml-auto shrink-0 tabular-nums" variant="secondary">
+          {formatCount(row.matchCount)}
+          {row.clipped && "+"}
+        </Badge>
+      )}
     </>
   );
 }
@@ -1104,14 +1259,7 @@ interface PanelButtonProps
 
 function PanelButton({ children, label, tooltip = true, ...props }: PanelButtonProps) {
   const button = (
-    <Button
-      aria-label={label}
-      className="size-6"
-      size="icon-sm"
-      type="button"
-      variant="ghost"
-      {...props}
-    >
+    <Button aria-label={label} size="icon-xs" type="button" variant="ghost" {...props}>
       {children}
     </Button>
   );
@@ -1139,7 +1287,7 @@ function PanelToggle({
         render={
           <Toggle
             aria-label={label}
-            className="relative size-6.5 min-w-6.5 px-0 @min-[12rem]/search-field:size-7 @min-[12rem]/search-field:min-w-7"
+            className="relative size-7 px-0 @max-[12rem]/search-field:size-6 @max-[12rem]/search-field:min-w-6"
             size="sm"
             {...props}
           />

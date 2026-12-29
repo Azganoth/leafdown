@@ -113,7 +113,7 @@ describe("CommandMenubar", () => {
   it.each([
     ["Windows", withWindowsUserAgent, "Ctrl+Shift+N", ["Ctrl", "Shift", "N"]],
     ["macOS", withMacUserAgent, "Shift+Command+N", ["⇧", "⌘", "N"]],
-  ] as const)("shows compact platform keycaps on %s", async (_, platform, name, labels) => {
+  ] as const)("shows compact platform shortcuts on %s", async (_, platform, name, labels) => {
     await platform(async () => {
       const { user } = renderCommandMenuBar();
       await user.click(screen.getByRole("menuitem", { name: "File" }));

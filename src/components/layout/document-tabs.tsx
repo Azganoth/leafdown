@@ -170,7 +170,7 @@ export function DocumentTabs({
         }}
       >
         <ContextMenuTrigger
-          className="flex h-9 shrink-0 items-center gap-1.5 pb-1"
+          className="flex h-10 shrink-0 items-center gap-1 pb-1"
           data-external-drop-tabs=""
           onContextMenu={(event) => {
             if (!prepareMenu(event.target)) {
@@ -198,7 +198,7 @@ export function DocumentTabs({
           {tabs.length > 0 && (
             <Tabs.List
               aria-label={t("shell.documentTabs")}
-              className="flex h-full min-w-0 [scrollbar-width:none] items-stretch gap-1.5 overflow-x-auto"
+              className="flex h-full min-w-0 [scrollbar-width:none] items-stretch gap-1 overflow-x-auto"
               data-testid="document-tab-list"
               onWheel={(event) => {
                 if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
@@ -230,7 +230,7 @@ export function DocumentTabs({
           </Button>
           <div
             aria-label={t("shell.documentTabs.strip")}
-            className="h-full min-w-4 flex-1 rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="h-full min-w-4 flex-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
             data-testid="document-tab-strip-space"
             ref={stripSpaceRef}
             role="group"
@@ -369,8 +369,8 @@ function DocumentTabItem({ label, onClose, tab }: DocumentTabItemProps) {
                 preview: tab.preview ? "true" : "false",
               })}
               className={cn(
-                "group/tab active-item-marker flex max-w-64 min-w-28 shrink surface-enter items-center gap-1.5 rounded-md py-0 pr-1 pl-3 text-[0.8125rem]/5 text-muted-foreground outline-none select-none",
-                "transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset motion-reduce:transition-none",
+                "group/tab active-item-marker flex max-w-64 min-w-28 shrink surface-enter items-center gap-2 rounded-md py-0 pr-1.5 pl-3 text-sm text-muted-foreground outline-none select-none",
+                "transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
                 tab.preview && "italic",
               )}
               data-preview={tab.preview || undefined}

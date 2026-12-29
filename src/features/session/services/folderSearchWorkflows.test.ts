@@ -186,6 +186,28 @@ describe("folder search workflows", () => {
     });
   });
 
+  it("delays content reads until typing pauses and cancels them when clearing or filtering names", async () => {
+    const { selectSearchScope } = useFolderSearchStore.getState();
+    selectSearchScope("both", "l");
+    expect(countTauriApiCalls("readFolderSearchFiles")).toBe(0);
+    selectSearchScope("name", "l");
+    expect(useFolderSearchStore.getState().open).toBe(false);
+    selectSearchScope("both", "leaf");
+    await vi.waitFor(() =>
+      expect(summarize()).toEqual([
+        [ALPHA, 1],
+        [BETA, 2],
+      ]),
+    );
+    selectSearchScope("both", "");
+    expect(useFolderSearchStore.getState()).toMatchObject({
+      open: false,
+      results: null,
+      query: "",
+      scope: "both",
+    });
+  });
+
   it("opens in the sidebar and searches the folder's articles once the query settles", async () => {
     await search("leaf");
 

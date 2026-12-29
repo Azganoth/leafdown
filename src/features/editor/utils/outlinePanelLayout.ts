@@ -1,7 +1,6 @@
 // These match the `--outline-*` lengths and the panel's padding in `heading-outline.css`.
-const ROW_HEIGHT = 28;
-const ROW_GAP = 2;
-const HEADER_HEIGHT = 34;
+export const OUTLINE_ROW_HEIGHT = 32;
+export const OUTLINE_HEADER_HEIGHT = 36;
 const PANEL_INSET = 9;
 const EDGE_MARGIN = 12;
 
@@ -13,12 +12,11 @@ export interface OutlinePanelLayout {
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
 const measure = (index: number, count: number, height: number) => {
-  const contentHeight =
-    2 * PANEL_INSET + HEADER_HEIGHT + count * ROW_HEIGHT + Math.max(0, count - 1) * ROW_GAP;
+  const contentHeight = 2 * PANEL_INSET + OUTLINE_HEADER_HEIGHT + count * OUTLINE_ROW_HEIGHT;
   return {
     contentHeight,
     panelHeight: Math.min(contentHeight, height - 2 * EDGE_MARGIN),
-    rowCenter: PANEL_INSET + HEADER_HEIGHT + index * (ROW_HEIGHT + ROW_GAP) + ROW_HEIGHT / 2,
+    rowCenter: PANEL_INSET + OUTLINE_HEADER_HEIGHT + (index + 0.5) * OUTLINE_ROW_HEIGHT,
   };
 };
 

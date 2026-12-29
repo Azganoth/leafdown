@@ -375,6 +375,12 @@ describe("desktop heading outline", () => {
     await browser.waitUntil(isOutlineOpen, { timeoutMsg: "The outline did not open for pinning." });
     await $(`${OUTLINE} [aria-label="Pin outline"]`).click();
     await expect($(OUTLINE)).toHaveAttribute("data-pinned", "true");
+    await browser.waitUntil(async () => (await rows[0].getSize("height")) === 32, {
+      timeoutMsg: "The pinned outline did not expand to full row height.",
+    });
+    expect(await $('[data-testid="document-tab"][aria-selected="true"]').getSize("height")).toBe(
+      36,
+    );
     await leaveOutline();
     await chooseRow(await rows[0].getAttribute("data-outline-position"), "Same");
     const fitsBesideEditor = await browser.execute((selector) => {

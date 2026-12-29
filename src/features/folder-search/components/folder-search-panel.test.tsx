@@ -70,16 +70,38 @@ const renderPanel = (results: FolderSearchResults | null = createResults()) => {
     onSubmit: vi.fn(),
   };
 
-  useFolderSearchStore.setState({ open: true, query: results?.query.text ?? "", results });
+  useFolderSearchStore.setState({
+    open: true,
+    scope: "text",
+    query: results?.query.text ?? "",
+    results,
+  });
 
   const rendered = renderWithUser(
-    <FolderSearchPanel folderName="Notes" folderPath={FOLDER} {...handlers} />,
+    <FolderSearchPanel
+      navigator={{ query: "", onChange: vi.fn(), onKeyDown: vi.fn(), count: 0, rows: null }}
+      tree={{
+        name: "Notes",
+        path: FOLDER,
+        children: ["guide.md", "leaf.md", "leaflet.md"].map((name) => ({
+          kind: "file",
+          name,
+          path: FOLDER + "\\" + name,
+        })),
+      }}
+      folderName="Notes"
+      folderPath={FOLDER}
+      {...handlers}
+    />,
   );
 
   return { ...rendered, ...handlers, onActivateMatch: handlers.actions.openMatch };
 };
 
 const getQuery = () => screen.getByRole("textbox", { name: "Search in folder" });
+const getOptions = () => screen.getByRole("button", { name: /^Search options/u });
+const option = (name: string, checked: boolean) =>
+  screen.findByRole("menuitemcheckbox", { name, checked });
 const getRows = () =>
   within(screen.getByRole("tree", { name: "Search results" })).getAllByRole("treeitem");
 
@@ -210,17 +232,16 @@ describe("folder search panel", () => {
 
   it("expands file filters inline and restores focus without clearing the scope", async () => {
     const { onClose, user } = renderPanel();
-    const options = within(screen.getByRole("group", { name: "Find options" }));
-    const trigger = options.getByRole("button", { name: "File filters", pressed: false });
+    const trigger = getOptions();
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("textbox", { name: "Include" })).not.toBeInTheDocument();
-
+    expect(screen.queryByRole("textbox", { name: "Include" })).toBeNull();
     await user.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await user.click(await option("File filters", false));
     const include = screen.getByRole("textbox", { name: "Include" });
     const exclude = screen.getByRole("textbox", { name: "Exclude" });
-    expect(include).toHaveFocus();
-    expect(options.getByRole("button", { name: "File filters", pressed: true })).toBe(trigger);
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(include).toHaveFocus());
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
 
     await user.type(include, "docs/**");
     await user.type(exclude, "**/archive/**");
@@ -231,14 +252,11 @@ describe("folder search panel", () => {
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("textbox", { name: "Include" })).not.toBeInTheDocument();
-    const activeTrigger = options.getByRole("button", {
-      name: "File filters, 2 active",
-      pressed: false,
-    });
-    expect(activeTrigger).toHaveFocus();
+    expect(trigger).toHaveAccessibleName("Search options, 2 active filters");
+    expect(trigger).toHaveFocus();
     expect(onClose).not.toHaveBeenCalled();
-
     await user.keyboard("{Enter}");
+    await user.click(await option("File filters, 2 active", false));
     expect(include).toHaveValue("docs/**");
     expect(exclude).toHaveValue("**/archive/**");
     await user.click(screen.getByRole("button", { name: "Clear Exclude filter" }));
@@ -246,21 +264,16 @@ describe("folder search panel", () => {
     expect(exclude).toHaveValue("");
     expect(include).toHaveValue("docs/**");
 
-    const filters = options.getByRole("button", { name: "File filters, 1 active", pressed: true });
-    await user.click(filters);
-    expect(filters).toHaveFocus();
-    expect(filters).toHaveAttribute("aria-pressed", "false");
+    await user.click(trigger);
+    await user.click(await option("File filters, 1 active", true));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole("textbox", { name: "Include" })).toBeNull();
   });
 
   it("is named by its folder and focuses the query when asked", async () => {
-    const { user } = renderPanel(null);
+    renderPanel(null);
 
     expect(screen.getByRole("search", { name: "Search in Notes" })).toBeInTheDocument();
-    expect(await hoverTooltip(user, screen.getByText("Search in Notes"))).toHaveTextContent(FOLDER);
-    expect(
-      await hoverAndQueryTooltip(user, screen.getByRole("button", { name: "Close search" })),
-    ).toBeNull();
-
     act(() => useFolderSearchStore.getState().openFolderSearch());
 
     await waitFor(() => expect(getQuery()).toHaveFocus());
@@ -302,6 +315,48 @@ describe("folder search panel", () => {
     await user.hover(rows[3]);
 
     expect(await hoverTooltip(user, rows[0])).toHaveTextContent("docs\\notes.md");
+  });
+
+  it("merges names with content in tree order, opening name-only hits from the keyboard and pointer", async () => {
+    const results = createResults();
+    results.files[1].path = FOLDER + "\\leaf.md";
+    const { user, actions } = renderPanel(results);
+    await user.click(screen.getByRole("combobox", { name: "Search by Text" }));
+    await user.click(await screen.findByRole("option", { name: "Both" }));
+    const rows = getRows();
+    expect(screen.getByTestId("folder-search-status")).toHaveTextContent("3 files");
+    expect(rows[0]).toHaveAccessibleName("leaf.md, 1 result");
+    expect(rows[0].querySelector("mark")).toHaveTextContent("leaf");
+    expect(rows[2]).toHaveAccessibleName("leaflet.md");
+    expect(rows[2]).not.toHaveAttribute("aria-expanded");
+    expect(rows[3]).toHaveAccessibleName("docs\\notes.md, 2 results");
+    await user.click(rows[2]);
+    expect(actions.openFile).toHaveBeenCalledWith(FOLDER + "\\leaflet.md");
+    await user.keyboard("{ArrowRight}{Enter}");
+    expect(actions.openFile).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole("button", { name: "Whole word" }));
+    expect(screen.queryByRole("treeitem", { name: "leaflet.md" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Match case" }));
+    act(() => useFolderSearchStore.getState().setQuery("Leaf"));
+    expect(screen.queryByRole("tree")).toBeNull();
+    expect(screen.queryByText("One leaf here.")).toBeNull();
+  });
+
+  it("keeps filename hits visible without content matches and applies both path filters", async () => {
+    const { user } = renderPanel(createResults({ files: [], matchCount: 0 }));
+    await user.click(screen.getByRole("combobox", { name: "Search by Text" }));
+    await user.click(await screen.findByRole("option", { name: "Both" }));
+    expect(screen.queryByText("No results")).toBeNull();
+    expect(getRows()).toHaveLength(2);
+    await user.click(getOptions());
+    await user.click(await option("File filters", false));
+    await user.type(screen.getByRole("textbox", { name: "Include" }), "leaf*");
+    await user.type(screen.getByRole("textbox", { name: "Exclude" }), "leaflet*");
+    expect(getRows()).toHaveLength(1);
+    expect(getRows()[0]).toHaveAccessibleName("leaf.md");
+    await user.clear(screen.getByRole("textbox", { name: "Include" }));
+    await user.type(screen.getByRole("textbox", { name: "Include" }), "guide*");
+    expect(screen.queryByRole("tree")).toBeNull();
   });
 
   it("steps through the results from the keyboard and activates a match", async () => {
@@ -508,35 +563,29 @@ const renderReplacePanel = (results: FolderSearchResults | null = createPlan()) 
 const getReplacement = () => screen.getByRole("textbox", { name: "Replace with" });
 
 describe("folder search panel, replacing", () => {
-  it("hands focus from the inline trigger to the replace field and back", async () => {
-    const { user } = renderPanel(null);
-    const options = within(screen.getByRole("group", { name: "Find options" }));
-    const toggle = options.getByRole("button", { name: "Replace", pressed: false });
-
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("textbox", { name: "Replace with" })).not.toBeInTheDocument();
-
-    await user.click(toggle);
-    expect(getReplacement()).toHaveFocus();
-    expect(options.getByRole("button", { name: "Replace", pressed: true })).toBe(toggle);
+  it("hands focus from the options menu to the replace field and back", async () => {
+    const { user } = renderPanel();
+    const trigger = getOptions();
+    expect(screen.queryByRole("textbox", { name: "Replace with" })).toBeNull();
+    await user.click(trigger);
+    await user.click(await option("Replace", false));
+    await waitFor(() => expect(getReplacement()).toHaveFocus());
     await user.type(getReplacement(), "tree");
-
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(useFolderSearchStore.getState()).toMatchObject({
       replaceOpen: true,
       replacement: "tree",
     });
     expect(screen.getByText(/Replace all saves each file/u)).toBeInTheDocument();
-
-    await user.click(toggle);
-    expect(toggle).toHaveFocus();
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByRole("textbox", { name: "Replace with" })).not.toBeInTheDocument();
-
+    await user.click(trigger);
+    await user.click(await option("Replace", true));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole("textbox", { name: "Replace with" })).toBeNull();
     await user.keyboard("{Enter}");
+    const replace = await option("Replace", false);
+    await waitFor(() => expect(replace).toHaveFocus());
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(getReplacement()).toHaveFocus());
     expect(getReplacement()).toHaveValue("tree");
-    expect(getReplacement()).toHaveFocus();
   });
 
   it("focuses the replacement when opened to replace a query it already holds", async () => {
@@ -575,6 +624,26 @@ describe("folder search panel, replacing", () => {
     expect(screen.getByTestId("folder-search-status")).toHaveTextContent(
       "3 replacements in 2 files",
     );
+  });
+
+  it("keeps filename hits out of the replacement count and plan", async () => {
+    const plan = createPlan();
+    const { user } = renderReplacePanel(plan);
+    await user.click(screen.getByRole("combobox", { name: "Search by Text" }));
+    await user.click(await screen.findByRole("option", { name: "Both" }));
+    expect(screen.getByRole("treeitem", { name: "leaf.md" })).toBeVisible();
+    expect(screen.getByTestId("folder-search-status")).toHaveTextContent(
+      "3 replacements in 2 files",
+    );
+    expect(screen.getByText(/Only document text will change/u)).toBeVisible();
+    expect(useFolderSearchStore.getState().results?.files).toHaveLength(2);
+    act(() => useFolderSearchStore.getState().setResults(createPlan({ files: [], matchCount: 0 })));
+    expect(screen.getByTestId("folder-search-status")).toHaveTextContent("Nothing to replace");
+    expect(screen.getByRole("button", { name: "Replace all" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(getRows()).toHaveLength(2);
   });
 
   it("offers Replace all once the plan is complete, from the button or the keyboard", async () => {
@@ -655,10 +724,9 @@ describe("folder search panel, replacing", () => {
     await user.click(screen.getByRole("button", { name: "Clear find text" }));
     expect(getQuery()).toHaveValue("");
     expect(getQuery()).toHaveFocus();
-    expect(screen.getByRole("button", { name: "Replace all" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(screen.queryByRole("button", { name: "Replace all" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Find options" })).toBeNull();
+    expect(useFolderSearchStore.getState().results).toBeNull();
   });
 
   it("reports what an Apply wrote and why it left files alone, until dismissed", async () => {

@@ -362,7 +362,7 @@ function FolderRow({
             aria-current={current ? "true" : undefined}
             aria-label={name}
             aria-description={resume ? [path, resume].join("\n") : path}
-            className="h-auto min-w-0 flex-1 justify-start py-2 font-normal hover:bg-transparent dark:hover:bg-transparent"
+            className="h-auto min-w-0 flex-1 justify-start py-2 text-[0.8125rem]/5 font-normal hover:bg-transparent dark:hover:bg-transparent"
             onClick={() =>
               void runNamedFolderAction(async () => {
                 if (!folder || (await openBookmark(folder))) onSelected?.();
@@ -373,7 +373,12 @@ function FolderRow({
           </Button>
         </FolderTooltip>
         <FolderTooltip content={bookmarkLabel}>
-          <Button variant="ghost" size="icon" aria-label={bookmarkLabel} onClick={toggleBookmark}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={bookmarkLabel}
+            onClick={toggleBookmark}
+          >
             <BookmarkIcon className={folder ? "fill-current" : undefined} />
           </Button>
         </FolderTooltip>
@@ -442,7 +447,7 @@ export function NamedFoldersList() {
     <section aria-label={t("session.bookmarks.title")} className="flex min-w-0 flex-col">
       <Button
         variant="ghost"
-        className="h-10 justify-start gap-3 px-3 hover:bg-foreground/5"
+        className="h-8 justify-start gap-2 px-3 text-[0.8125rem]/5 hover:bg-foreground/5"
         ref={bookmarksButton}
         onClick={showNamedFolders}
       >

@@ -7,4 +7,4 @@ export const CURRENT_VERSION = (
 ).version;
 
 export const CURRENT_RELEASE_HIGHLIGHT =
-  "Right-click a folder search result, recent item or bookmark to see its available actions.";
+  "Press F12 to follow a Markdown link straight to a heading in this file or another one.";

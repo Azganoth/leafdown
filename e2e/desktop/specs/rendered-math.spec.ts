@@ -47,10 +47,10 @@ const waitForProjection = (text: string) =>
 
 const readPreviewRect = () =>
   browser.execute(() => {
-    const { bottom, left, top } = document
+    const { bottom, left, right, top } = document
       .querySelector(".leafdown-math-preview")!
       .getBoundingClientRect();
-    return { bottom, left, top };
+    return { bottom, left, right, top };
   });
 
 const pressMath = (element: ReturnType<typeof math>) =>
@@ -312,7 +312,15 @@ describe("desktop rendered math", () => {
       expect(blockPreview.left).toBeGreaterThanOrEqual(blockSource.right - 1);
       expect(blockPreview.top).toBeLessThan(blockSource.bottom);
     } else expect(blockPreview.top).toBeGreaterThanOrEqual(blockSource.bottom - 1);
-    await preview().moveTo();
+    await browser
+      .action("pointer")
+      .move({
+        duration: 0,
+        origin: "viewport",
+        x: Math.round((blockPreview.left + blockPreview.right) / 2),
+        y: Math.round((blockPreview.top + blockPreview.bottom) / 2),
+      })
+      .perform();
     await $('[data-block-tools="math"] button').click();
     await expect($('[role="dialog"] .katex')).toBeDisplayed();
     await browser.keys(Key.Escape);

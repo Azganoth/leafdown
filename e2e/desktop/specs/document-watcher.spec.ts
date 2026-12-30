@@ -144,7 +144,7 @@ describe("desktop active document watcher", () => {
     await expect(documentState()).toHaveText("Unsaved, changed on disk");
     await waitForEditorText("Unsaved local edit.");
     await review().click();
-    await $("[data-file-panel] button*=Reload ").click();
+    await $("[data-file-panel]").$("button*=Reload").click();
     const reloadPrompt = $('[data-slot="dialog-content"][data-open]');
     await expect(reloadPrompt).toBeDisplayed();
     await reloadPrompt.$("button=Keep editing").click();

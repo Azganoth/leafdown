@@ -106,9 +106,11 @@ const value = 1;
 
   it("fits the writing area to the document viewport and keeps space for gutter controls", () => {
     const editorCss = readFileSync(editorCssPath, "utf8");
-    const page = editorCss.match(/\.ProseMirror\s*\{(?<body>[^}]*)/u)?.groups?.body;
+    const page = editorCss.match(/^  \.ProseMirror\s*\{(?<body>[^}]*)/mu)?.groups?.body;
 
     expect(editorCss).toContain("py-(--leafdown-page-padding)");
+    expect(page).toContain("max-width: calc(var(--leafdown-measure) + 2 * var(--leafdown-gutter))");
+    expect(editorCss).toMatch(/&\[data-full-width\] \.ProseMirror\s*\{\s*@apply max-w-none;/u);
     expect(page).toContain("min-height: calc(100cqh - 2 * var(--leafdown-page-padding))");
     expect(page).toContain("padding-inline-start: var(--leafdown-gutter)");
     expect(page).toMatch(/padding-inline-end: clamp\([^;]+var\(--leafdown-gutter\)\)/u);

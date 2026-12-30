@@ -252,7 +252,7 @@ describe("DocumentScreen", () => {
     expect(screen.queryByRole("navigation", { name: "Document outline" })).not.toBeInTheDocument();
   });
 
-  it("previews document typography without modifying the document", async () => {
+  it("updates document width and typography without modifying the document", async () => {
     setDefaultSettings();
     const activeDocument = createUntitledDocument({ content: MARKDOWN });
     const documentKey = getActiveDocumentKey(activeDocument);
@@ -267,12 +267,14 @@ describe("DocumentScreen", () => {
     const editorRoot = host.querySelector(".ProseMirror");
     expect(host).toHaveAttribute("data-document-font", "inter");
     expect(host).toHaveAttribute("data-text-size", "16");
+    expect(host).not.toHaveAttribute("data-full-width");
     expect(host).toHaveAttribute("data-line-spacing", "default");
 
     act(() => {
       const { updateSetting } = useSettingsStore.getState();
       updateSetting("documentFont", "system");
       updateSetting("textSize", 20);
+      updateSetting("fullWidth", true);
       updateSetting("lineSpacing", "relaxed");
     });
 
@@ -280,6 +282,7 @@ describe("DocumentScreen", () => {
     expect(host.querySelector(".ProseMirror")).toBe(editorRoot);
     expect(host).toHaveAttribute("data-document-font", "system");
     expect(host).toHaveAttribute("data-text-size", "20");
+    expect(host).toHaveAttribute("data-full-width", "true");
     expect(host).toHaveAttribute("data-line-spacing", "relaxed");
     expect(documentEditorBridge.getMarkdown(documentKey)).toBe(MARKDOWN);
     expect(documentEditorBridge.getCommandState(documentKey).enabledCommands["edit.undo"]).toBe(

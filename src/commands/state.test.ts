@@ -115,6 +115,7 @@ describe("command state", () => {
     const context = createAppCommandContext({
       activeDocument: createSavedDocument(),
       settings: {
+        fullWidth: true,
         alwaysOnTop: true,
         articleSortOrder: "type",
         insertFinalNewline: false,
@@ -155,6 +156,10 @@ describe("command state", () => {
       getCommandState("view.toggleStatusBar", { ...context, activeDocument: null }),
     ).toMatchObject({
       checked: false,
+      enabled: true,
+    });
+    expect(getCommandState("view.fullWidth", context)).toMatchObject({
+      checked: true,
       enabled: true,
     });
     expect(getCommandState("view.alwaysOnTop", context)).toMatchObject({

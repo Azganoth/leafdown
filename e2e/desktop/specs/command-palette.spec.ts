@@ -42,6 +42,28 @@ const waitForEditorFocus = (afterCommand: string) =>
   );
 
 describe("desktop command palette", () => {
+  it("expands the writing column from View and restores it from the palette", async () => {
+    const { search } = await getDesktopE2ERunContext();
+    await openRecentPath(search.path);
+    const editor = $("[data-testid=active-document-host] .ProseMirror");
+    await expect(editor).toBeDisplayed();
+    const original = await browser.getWindowSize();
+    try {
+      await browser.setWindowSize(1440, 800);
+      const centered = await editor.getSize("width");
+      await openMenu("View");
+      await (await findMenuItem((text) => text === "Full width")).click();
+      await browser.waitUntil(async () => (await editor.getSize("width")) > centered);
+      await pressKey("p", { ctrlKey: true, shiftKey: true });
+      await expect(query()).toBeFocused();
+      await query().setValue("Full width");
+      await pressKey("Enter");
+      await browser.waitUntil(async () => (await editor.getSize("width")) === centered);
+    } finally {
+      await browser.setWindowSize(original.width, original.height);
+    }
+  });
+
   it("preserves editor state, exposes unavailable commands, and transfers focus to a chosen dialog", async () => {
     const { search } = await getDesktopE2ERunContext();
     await openRecentPath(search.path);

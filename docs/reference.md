@@ -277,6 +277,7 @@ Separators distinguish text and metadata; Link, Image, and Footnote; lists and c
 - **Zoom in** (`Mod+=`)
 - **Zoom out** (`Mod+-`)
 - **Reset zoom** (`Mod+0`)
+- **Full width** (checked when all documents use the available editor width)
 - **Always on top**
 - **Full screen** (`F11`)
 - **Fold or unfold section** (`Mod+.`)

@@ -6,6 +6,10 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added
+
+- Choose **View > Full width** to use the available editor space in every document.
+
 ### Changed
 
 - Clear the navigator selection by clicking empty list space, and open an article in a separate window from its context menu.

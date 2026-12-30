@@ -75,6 +75,7 @@ export interface MilkdownEditorProps extends Partial<MarkdownReferenceContext> {
   softWrapCodeBlocks?: boolean;
   documentFont?: DocumentFont;
   textSize?: DocumentTextSize;
+  fullWidth?: boolean;
   lineSpacing?: DocumentLineSpacing;
 }
 
@@ -107,6 +108,7 @@ export function MilkdownEditor({
   softWrapCodeBlocks: wrapped = false,
   documentFont = "inter",
   textSize = 16,
+  fullWidth,
   lineSpacing = "default",
 }: MilkdownEditorProps) {
   const [local, setLocal] = useState<Partial<Record<CodeBlockSetting, boolean>>>({});
@@ -223,6 +225,7 @@ export function MilkdownEditor({
       data-code-block-soft-wrap={softWrapCodeBlocks}
       data-document-font={documentFont}
       data-text-size={textSize}
+      data-full-width={fullWidth || undefined}
       data-line-spacing={lineSpacing}
       data-search-open={search.state.open || undefined}
       data-testid="milkdown-editor-host"

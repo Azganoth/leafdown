@@ -136,6 +136,8 @@ After a restart, choose your copy on the connection screen and enter its passphr
 3. Choose **Line spacing**: Compact, Default, or Relaxed. It changes paragraphs, lists, and quotes; headings and code keep their own line height.
 4. Read the sample beneath those controls to compare your choices before returning to the document.
 
+Choose **View > Full width** to give text, tables, code and images more room. Leafdown remembers this choice for all documents. Turn it off to restore the centered column.
+
 These choices affect document typography, not the interface font or saved Markdown. To enlarge the whole interface instead, use **View > Zoom in** (`Mod+=`), **Zoom out** (`Mod+-`), or **Reset zoom** (`Mod+0`).
 
 Continue with [Getting started](getting-started.md) or [File and folder workflows](file-and-folder-workflows.md). The [repository Reference](https://github.com/Azganoth/leafdown/blob/main/docs/reference.md) contains the complete settings and command inventory.

@@ -13,6 +13,7 @@ type AppCommandContextFactoryOptions = Partial<
 
 const createAppCommandSettingsContext = () => {
   const {
+    fullWidth,
     alwaysOnTop,
     articleSortOrder,
     insertFinalNewline,
@@ -23,6 +24,7 @@ const createAppCommandSettingsContext = () => {
   } = useSettingsStore.getState();
 
   return {
+    fullWidth,
     alwaysOnTop,
     articleSortOrder,
     insertFinalNewline,

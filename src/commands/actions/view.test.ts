@@ -33,12 +33,21 @@ import {
   toggleShowAllFiles,
   toggleFullscreen,
   toggleSidebar,
+  toggleFullWidth,
   toggleStatusBar,
   zoomIn,
   zoomOut,
 } from "./view";
 
 describe("view actions", () => {
+  it("toggles full width without an active document", () => {
+    setDefaultSettings();
+    toggleFullWidth();
+    expect(useSettingsStore.getState().fullWidth).toBe(true);
+    toggleFullWidth();
+    expect(useSettingsStore.getState().fullWidth).toBe(false);
+  });
+
   it("toggles the sidebar visibility", () => {
     setDefaultSettings({ sidebarVisible: true });
     toggleSidebar();

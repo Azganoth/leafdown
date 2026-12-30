@@ -567,6 +567,7 @@
   "command.view.zoomIn": "Zoom in",
   "command.view.zoomOut": "Zoom out",
   "command.view.resetZoom": "Reset zoom",
+  "command.view.fullWidth": "Full width",
   "command.view.alwaysOnTop": "Always on top",
   "command.view.fullscreen": "Full screen",
   "command.view.appearance.system": "System",

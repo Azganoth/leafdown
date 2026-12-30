@@ -91,6 +91,7 @@ export interface SettingsState {
   updateLinksOnMove: "ask" | "always" | "never";
   statusBarVisible: boolean;
   outlineDepth: OutlineDepth;
+  fullWidth: boolean;
   alwaysOnTop: boolean;
   articleSortOrder: ArticleSortOrder;
   defaultNewDocumentExtension: NewDocumentExtension;
@@ -130,6 +131,7 @@ export const createDefaultSettingsState = (): SettingsState => ({
   updateLinksOnMove: "ask",
   statusBarVisible: true,
   outlineDepth: 3,
+  fullWidth: false,
   alwaysOnTop: false,
   articleSortOrder: "name",
   defaultNewDocumentExtension: ".md",
@@ -162,6 +164,7 @@ const SETTINGS_CONTRACT = definePersistedState({
   updateLinksOnMove: oneOf(["ask", "always", "never"] as const),
   statusBarVisible: booleanValue,
   outlineDepth: oneOf(OUTLINE_DEPTHS),
+  fullWidth: booleanValue,
   alwaysOnTop: booleanValue,
   articleSortOrder: oneOf(ARTICLE_SORT_ORDERS),
   defaultNewDocumentExtension: oneOf(NEW_DOCUMENT_EXTENSIONS),

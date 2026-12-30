@@ -400,6 +400,8 @@ describe("desktop block selection", () => {
     ]) {
       const link = $(`[data-testid=active-document-host] .ProseMirror a[href="${href}"]`);
       await link.scrollIntoView();
+      await link.moveTo();
+      await link.waitForClickable();
       await ctrlClickAt(await getHandlePoint(link));
       if (label === "External guide") {
         await waitForDiagnosticRecord(
@@ -464,7 +466,9 @@ describe("desktop block selection", () => {
     const handle = $(`[data-leafdown-block-handle][data-leafdown-block-pos="${geometry.pos}"]`);
     await handle.scrollIntoView();
     await dispatchHandleGesture(handle);
-    await expect($('[role="status"]')).toHaveText("Definition list selected");
+    await expect($('.leafdown-block-selection-status[role="status"]')).toHaveText(
+      "Definition list selected",
+    );
     await browser.keys(Key.Escape);
   });
 
@@ -971,7 +975,9 @@ describe("desktop block selection", () => {
     expect(
       await browser.execute(() => document.activeElement?.classList.contains("ProseMirror")),
     ).toBe(true);
-    await expect($("[role='status']")).toHaveText("List item selected");
+    await expect($(".leafdown-block-selection-status[role='status']")).toHaveText(
+      "List item selected",
+    );
 
     const second = $(await getHandleSelectorForText("Nested second"));
     await dispatchHandleGesture(second, true);
@@ -979,7 +985,9 @@ describe("desktop block selection", () => {
     await browser.waitUntil(
       async () => (await $$(".leafdown-selected-block").getElements()).length === 2,
     );
-    await expect($("[role='status']")).toHaveText("2 blocks selected");
+    await expect($(".leafdown-block-selection-status[role='status']")).toHaveText(
+      "2 blocks selected",
+    );
 
     const rootHandle = $(await getHandleSelectorForText("Root paragraph with projected source."));
     await dispatchHandleGesture(rootHandle);
@@ -1022,11 +1030,17 @@ describe("desktop block selection", () => {
       await browser.execute(() => document.activeElement?.classList.contains("ProseMirror")),
     ).toBe(true);
     expect(await dispatchEditorKey("a", { ctrlKey: true })).toBe(true);
-    await expect($("[role='status']")).toHaveText("2 blocks selected");
+    await expect($(".leafdown-block-selection-status[role='status']")).toHaveText(
+      "2 blocks selected",
+    );
     expect(await dispatchEditorKey("ArrowUp")).toBe(true);
-    await expect($("[role='status']")).toHaveText("List item selected");
+    await expect($(".leafdown-block-selection-status[role='status']")).toHaveText(
+      "List item selected",
+    );
     expect(await dispatchEditorKey("ArrowDown", { shiftKey: true })).toBe(true);
-    await expect($("[role='status']")).toHaveText("2 blocks selected");
+    await expect($(".leafdown-block-selection-status[role='status']")).toHaveText(
+      "2 blocks selected",
+    );
     expect(await dispatchEditorKey("Enter")).toBe(true);
     await expect($$(".leafdown-selected-block")).toBeElementsArrayOfSize(0);
 
@@ -1034,7 +1048,9 @@ describe("desktop block selection", () => {
     await dispatchEditorKey("a", { ctrlKey: true });
     await dispatchEditorKey("a", { ctrlKey: true });
     await dispatchEditorKey("a", { ctrlKey: true });
-    await expect($("[role='status']")).toHaveText("Document selected");
+    await expect($(".leafdown-block-selection-status[role='status']")).toHaveText(
+      "Document selected",
+    );
 
     await mkdir(ARTIFACTS_DIR, { recursive: true });
     await browser.saveScreenshot(path.join(ARTIFACTS_DIR, "block-selection.png"));
@@ -1113,7 +1129,9 @@ describe("desktop block selection", () => {
     const secondNested = $(await getHandleSelectorForText("Nested second"));
     await dispatchHandleGesture(firstNested);
     await dispatchHandleGesture(secondNested, true);
-    await expect($("[role='status']")).toHaveText("2 blocks selected");
+    await expect($(".leafdown-block-selection-status[role='status']")).toHaveText(
+      "2 blocks selected",
+    );
     const cutPayload = await cutSelectedBlocks();
     expect(cutPayload.text).toContain("Nested first");
     expect(cutPayload.text).toContain("Nested second");
@@ -1187,7 +1205,9 @@ describe("desktop block selection", () => {
     const crossParentEnd = $(await getHandleSelectorForText("Plus item starts another list"));
     await dispatchHandleGesture(crossParentStart);
     await dispatchHandleGesture(crossParentEnd, true);
-    await expect($("[role='status']")).toHaveText("2 blocks selected");
+    await expect($(".leafdown-block-selection-status[role='status']")).toHaveText(
+      "2 blocks selected",
+    );
     const crossParentPayload = await cutSelectedBlocks();
     expect(crossParentPayload.text).toContain("Second hyphen item");
     expect(crossParentPayload.text).toContain("Plus item starts another list");

@@ -170,7 +170,9 @@ describe("desktop folder search", () => {
     expect(textBounds).toEqual(nameBounds);
     expect(await dispatchContextMenu(await queryField().getElement())).toBe(false);
     await searchFor("lantern", "4 results in 2 files");
-    await expect(panel().$('[role="status"] [aria-hidden="true"]')).toHaveText("4 results");
+    await expect(
+      panel().$('[data-testid="folder-search-status"] + [aria-hidden="true"]'),
+    ).toHaveText("4 results");
     await expect($("aria/1 file skipped")).toBeDisplayed();
 
     const labels: (string | null)[] = [];

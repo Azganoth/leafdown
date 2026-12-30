@@ -211,6 +211,10 @@ describe("desktop document tabs", () => {
     expect(above).toBeGreaterThan(0);
     expect(Math.abs(above - beside)).toBeLessThanOrEqual(1);
     const tabGeometry = await getTabGeometry();
+    for (const [index, tab] of tabGeometry.slice(1).entries()) {
+      const previous = tabGeometry[index];
+      expect(Math.abs(tab.x - previous.x - previous.width - above)).toBeLessThanOrEqual(1);
+    }
     const filenameGeometry = await getFilenameGeometry(await findTreeItem(separatorName));
     await appendToActiveEditor("Separator tab edit");
     await expect(await findTreeItem(separatorName)).toHaveAttribute(

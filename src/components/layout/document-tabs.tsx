@@ -177,7 +177,7 @@ export function DocumentTabs({
         }}
       >
         <ContextMenuTrigger
-          className="flex h-11 shrink-0 items-center gap-1 pb-2"
+          className="flex h-11 shrink-0 items-center gap-2 pb-2"
           data-external-drop-tabs=""
           onContextMenu={(event) => {
             if (!prepareMenu(event.target)) {
@@ -205,7 +205,7 @@ export function DocumentTabs({
           {tabs.length > 0 && (
             <Tabs.List
               aria-label={t("shell.documentTabs")}
-              className="flex h-full min-w-0 [scrollbar-width:none] items-stretch gap-1 overflow-x-auto"
+              className="flex h-full min-w-0 [scrollbar-width:none] items-stretch gap-2 overflow-x-auto"
               data-testid="document-tab-list"
               onWheel={(event) => {
                 if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {

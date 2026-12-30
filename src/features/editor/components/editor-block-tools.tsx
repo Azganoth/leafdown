@@ -71,9 +71,23 @@ function FloatingBar({
       const right = Math.min(bounds?.right ?? innerWidth, innerWidth) - 4;
       bar.style.maxWidth = Math.max(0, right - left) + "px";
       const inset = kind === "image" && box.height > 80;
-      const x = kind === "link" ? box.left : box.right - bar.offsetWidth - (inset ? 8 : 0);
+      const beside =
+        kind === "link" &&
+        element.parentElement?.textContent === element.textContent &&
+        box.right + 6 + bar.offsetWidth <= right;
+      const x = beside
+        ? box.right + 6
+        : kind === "link"
+          ? box.left
+          : box.right - bar.offsetWidth - (inset ? 8 : 0);
       const above = box.top - bar.offsetHeight - (kind === "table" ? 18 : 6);
-      const y = inset ? box.top + 8 : above < top && kind !== "table" ? box.bottom + 6 : above;
+      const y = beside
+        ? box.top + (box.height - bar.offsetHeight) / 2
+        : inset
+          ? box.top + 8
+          : above < top && kind !== "table"
+            ? box.bottom + 6
+            : above;
       bar.style.left = Math.max(left, Math.min(right - bar.offsetWidth, x)) + "px";
       bar.style.top = Math.max(top, Math.min(bottom - bar.offsetHeight, y)) + "px";
       bar.style.visibility =

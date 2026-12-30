@@ -111,7 +111,7 @@ const visit = async (current: Host, changed?: Host) => {
       await page.getByRole("treeitem", { name, exact: true }).waitFor();
       assert.equal(writes.length, 1);
       await button("New document").tap();
-      const dialog = page.getByRole("dialog");
+      const dialog = page.locator('[role="dialog"]:not([data-slot="toast"])');
       await dialog.getByLabel("Relative path").fill("Recovered-" + name);
       await dialog.getByRole("button", { name: "New document" }).tap();
       await editor.tap();

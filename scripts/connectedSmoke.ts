@@ -171,7 +171,7 @@ try {
   await editor.getByText(/Keep draft/u).waitFor();
   await button("Save as new file").and(page.locator(":enabled")).waitFor();
   await page.keyboard.press("Control+Shift+s");
-  const dialog = page.getByRole("dialog");
+  const dialog = page.locator('[role="dialog"]:not([data-slot="toast"])');
   assert.equal(writes.length, 2);
   await dialog.getByLabel("Relative path").fill("Draft.md");
   await dialog.getByRole("button", { name: "Save as new file" }).click();

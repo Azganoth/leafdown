@@ -149,7 +149,7 @@ Click the slim grip on the left edge to select a row, including the header. The 
 
 Click in a cell to show the floating toolbar above the table. Use **Row** or **Column** to insert, move or delete, or choose an alignment. Click an active alignment again to clear it. You can copy the table as Markdown or keep editing in **Full screen**.
 
-Point between rows or columns to see a line and a `+` button. Move along the line and click `+` to insert there. Use the top left corner to insert before the first column. The handle farther to the left selects the whole table, and its `+` inserts a block above or below it.
+To add a row, point just left of the table where the row should go. To add a column, point just above the table at a column edge. A line shows where the new row or column will appear. Click `+` to insert it. The handle farther to the left selects the whole table, and its `+` inserts a block above or below it.
 
 ## Code blocks
 

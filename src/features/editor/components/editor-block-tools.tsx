@@ -80,7 +80,7 @@ function FloatingBar({
         : kind === "link"
           ? box.left
           : box.right - bar.offsetWidth - (inset ? 8 : 0);
-      const above = box.top - bar.offsetHeight - (kind === "table" ? 18 : 6);
+      const above = box.top - bar.offsetHeight - (kind === "table" ? 26 : 6);
       const y = beside
         ? box.top + (box.height - bar.offsetHeight) / 2
         : inset

@@ -32,6 +32,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useBrowserLayout } from "@/features/browser";
 import { type HeadingTarget, MilkdownEditor } from "@/features/editor";
 import { ArticleNavigator, type NavigatorCopyActions } from "@/features/folder-context";
@@ -294,20 +295,27 @@ export function ConnectedEditor({
           <div className="web-drafts flex items-center gap-2 overflow-auto px-2 text-sm">
             <span>{t(snapshot.pendingCount ? "connected.localDrafts" : "connected.drafts")}</span>
             {Array.from(drafts.keys(), (path) => (
-              <Button
-                key={path}
-                size="sm"
-                variant={drafts.get(path)?.changed ? "outline" : "secondary"}
-                disabled={busy}
-                onClick={() => void open(path)}
-              >
-                <span className="web-draft-path" title={relative(path)}>
-                  {relative(path)}
-                </span>
-                {drafts.get(path)?.changed && (
-                  <span className="shrink-0 text-destructive">{t("connected.conflicted")}</span>
-                )}
-              </Button>
+              <Tooltip key={path}>
+                <TooltipTrigger
+                  whenCutShort
+                  render={
+                    <Button
+                      size="sm"
+                      variant={drafts.get(path)?.changed ? "outline" : "secondary"}
+                      disabled={busy}
+                      onClick={() => void open(path)}
+                    >
+                      <span className="web-draft-path">{relative(path)}</span>
+                      {drafts.get(path)?.changed && (
+                        <span className="shrink-0 text-destructive">
+                          {t("connected.conflicted")}
+                        </span>
+                      )}
+                    </Button>
+                  }
+                />
+                <TooltipContent>{relative(path)}</TooltipContent>
+              </Tooltip>
             ))}
           </div>
         )}

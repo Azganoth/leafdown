@@ -1,13 +1,7 @@
 import {
   ArrowDownIcon,
-  ArrowDownFromLineIcon,
   ArrowDownToLineIcon,
-  ArrowLeftIcon,
-  ArrowLeftFromLineIcon,
-  ArrowRightIcon,
-  ArrowRightFromLineIcon,
   ArrowUpIcon,
-  ArrowUpFromLineIcon,
   BoldIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -91,6 +85,7 @@ import { bindOverlayScroll } from "../utils/scrollingAncestor";
 import type { TableAxis } from "../utils/tables";
 import { CalloutTypeIcon } from "./callout-type-icon";
 import { EditorInsertMenuItems, INSERT_MENU_COMMAND_IDS } from "./editor-insert-menu";
+import { ROW_ACTIONS, COLUMN_ACTIONS, DELETE_COLUMN_ACTION } from "./tableActions";
 
 interface ContextButtonCommand {
   commandId: EditorCommandId;
@@ -155,19 +150,8 @@ const CALLOUT_COMMANDS = [
   { commandId: "format.calloutExpanded", icon: UnfoldVerticalIcon },
 ] satisfies readonly ContextButtonCommand[];
 
-const TABLE_ROW_COMMANDS = [
-  { commandId: "format.table.addRowAbove", icon: ArrowUpFromLineIcon },
-  { commandId: "format.table.addRowBelow", icon: ArrowDownFromLineIcon },
-  { commandId: "format.table.moveRowUp", icon: ArrowUpIcon },
-  { commandId: "format.table.moveRowDown", icon: ArrowDownIcon },
-  { commandId: "format.table.deleteRow", icon: Trash2Icon, destructive: true, dividerBefore: true },
-] satisfies readonly ContextButtonCommand[];
-
 const TABLE_COLUMN_COMMANDS = [
-  { commandId: "format.table.addColumnBefore", icon: ArrowLeftFromLineIcon },
-  { commandId: "format.table.addColumnAfter", icon: ArrowRightFromLineIcon },
-  { commandId: "format.table.moveColumnLeft", icon: ArrowLeftIcon },
-  { commandId: "format.table.moveColumnRight", icon: ArrowRightIcon },
+  ...COLUMN_ACTIONS,
   {
     commandId: "format.table.columnAlignment.left",
     dividerBefore: true,
@@ -187,12 +171,7 @@ const TABLE_COLUMN_COMMANDS = [
     labelId: "editor.contextPopup.table.alignRight",
     uncheckCommandId: "format.table.columnAlignment.default",
   },
-  {
-    commandId: "format.table.deleteColumn",
-    icon: Trash2Icon,
-    destructive: true,
-    dividerBefore: true,
-  },
+  DELETE_COLUMN_ACTION,
 ] satisfies readonly ContextButtonCommand[];
 
 const getTableDeleteLabel = (
@@ -284,7 +263,7 @@ const getContextRows = (
   const deleteLabel = getTableDeleteLabel(table, tableAxis);
   if (inTable) {
     const actions: readonly ContextButtonCommand[] =
-      tableAxis === "row" ? TABLE_ROW_COMMANDS : TABLE_COLUMN_COMMANDS;
+      tableAxis === "row" ? ROW_ACTIONS : TABLE_COLUMN_COMMANDS;
     rows.push(
       { id: "tableScope", kind: "tableScope" },
       {

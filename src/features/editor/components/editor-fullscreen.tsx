@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLocalization } from "@/lib/i18n";
 
 import { isCodeBlockSoftWrapEnabled } from "../plugins/codeBlockControls";
@@ -175,15 +176,21 @@ function Preview({
       </div>
       <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center rounded-lg border bg-popover p-1 shadow-sm">
         <BlockTool label={t("command.view.zoomOut")} icon={MinusIcon} run={() => adjust(0.8)} />
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-15 tabular-nums"
-          title={t("editor.block.actual")}
-          onClick={() => reset(1)}
-        >
-          {Math.round(scale * 100)}%
-        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-15 tabular-nums"
+                onClick={() => reset(1)}
+              >
+                {Math.round(scale * 100)}%
+              </Button>
+            }
+          />
+          <TooltipContent>{t("editor.block.actual")}</TooltipContent>
+        </Tooltip>
         <BlockTool label={t("command.view.zoomIn")} icon={PlusIcon} run={() => adjust(1.25)} />
         <span className="mx-1 h-4 border-l" />
         <Button size="sm" variant="ghost" onClick={() => reset(null)}>

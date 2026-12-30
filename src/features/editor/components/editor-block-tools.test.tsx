@@ -7,6 +7,7 @@ import { setupMilkdownEditorMount } from "@/test/utils/milkdown";
 import { setTextSelection, getEditorTextPosition } from "@/test/utils/prosemirror";
 import { act, renderWithUser, screen, within, waitFor } from "@/test/utils/react";
 import { countTauriApiCalls, mockTauriApiCommand } from "@/test/utils/tauriApi";
+import { hoverTooltip } from "@/test/utils/tooltip";
 
 import { getActiveSourceProjectionAdapterId } from "../plugins/sourceProjection";
 import { mountFullscreenEditor } from "../utils/fullscreenEditor";
@@ -59,7 +60,10 @@ describe("rich block tools", () => {
   it("opens and edits a rendered destination through the existing link actions", async () => {
     const { view, user, openLink } = await start("[Example](notes.md)");
     await user.hover(view.dom.querySelector("a")!);
-    await user.click(button("Open link"));
+    const open = button("Open link");
+    expect(open).not.toHaveAttribute("title");
+    expect(await hoverTooltip(user, open)).toHaveTextContent("Open link");
+    await user.click(open);
     expect(openLink).toHaveBeenCalledWith("notes.md");
     await user.click(button("Edit link"));
     expect(view.dom).toHaveTextContent("[Example](notes.md)");
@@ -80,7 +84,14 @@ describe("rich block tools", () => {
     await user.click(dialog.getByRole("button", { name: "Align center" }));
     expect(mounted.getMarkdown()).toMatch(/:-+:/u);
     await user.click(dialog.getByRole("button", { name: "Row" }));
-    await user.click(await screen.findByText("Add row below"));
+    const add = await screen.findByRole("menuitem", { name: "Add row below" });
+    expect(add.querySelector("svg")).not.toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Delete row" })).toHaveAttribute(
+      "data-variant",
+      "destructive",
+    );
+    expect(screen.getByRole("separator")).toBeVisible();
+    await user.click(add);
     expect(view.dom.querySelectorAll("tr")).toHaveLength(4);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

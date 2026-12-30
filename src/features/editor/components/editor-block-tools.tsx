@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { supportsNativeFiles } from "@/features/storage";
 import { useLocalization } from "@/lib/i18n";
 
@@ -144,20 +145,32 @@ function ImageTools({
       <span className="px-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
         {image.naturalWidth} × {image.naturalHeight}
       </span>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7"
-        title={t("editor.block.scale")}
-        onClick={() => {
-          const next =
-            width === "50%" ? "75%" : width === "75%" ? "100%" : width === "100%" ? "" : "50%";
-          image.style.setProperty("width", next);
-          setWidth(next);
-        }}
-      >
-        {width || t("editor.block.fit")}
-      </Button>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7"
+              onClick={() => {
+                const next =
+                  width === "50%"
+                    ? "75%"
+                    : width === "75%"
+                      ? "100%"
+                      : width === "100%"
+                        ? ""
+                        : "50%";
+                image.style.setProperty("width", next);
+                setWidth(next);
+              }}
+            >
+              {width || t("editor.block.fit")}
+            </Button>
+          }
+        />
+        <TooltipContent>{t("editor.block.scale")}</TooltipContent>
+      </Tooltip>
       {view.editable && isStandaloneImage(node) && (
         <BlockTool icon={PencilIcon} label={t("editor.block.alt")} run={() => select(false)} />
       )}
@@ -296,12 +309,17 @@ export function EditorBlockTools({
         )}
         {hover.kind === "link" && (
           <>
-            <span
-              className="mr-1 max-w-60 truncate border-r px-2 text-xs text-muted-foreground"
-              title={hover.link.target}
-            >
-              {hover.link.target}
-            </span>
+            <Tooltip>
+              <TooltipTrigger
+                whenCutShort
+                render={
+                  <span className="mr-1 max-w-60 truncate border-r px-2 text-xs text-muted-foreground">
+                    {hover.link.target}
+                  </span>
+                }
+              />
+              <TooltipContent>{hover.link.target}</TooltipContent>
+            </Tooltip>
             <BlockTool
               label={t("editor.block.open")}
               icon={ExternalLinkIcon}

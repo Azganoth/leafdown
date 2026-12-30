@@ -12,6 +12,7 @@ import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown"
 
 import { Button } from "@/components/ui/button";
 import { ShortcutKeys } from "@/components/ui/shortcut-keys";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { filePlatform } from "@/features/storage";
 import { useCopyText } from "@/lib/copyText";
 import { notifyOperationFailure } from "@/lib/errors";
@@ -141,15 +142,21 @@ function HelpPre({ node, children, ...props }: MarkdownProps<"pre">) {
         ? t("editor.copyMarkdown")
         : t("command.edit.copyCode");
   const action = (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      aria-label={label}
-      title={label}
-      onClick={() => void copy(source)}
-    >
-      {copied === source ? <CheckIcon /> : <CopyIcon />}
-    </Button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={label}
+            onClick={() => void copy(source)}
+          >
+            {copied === source ? <CheckIcon /> : <CopyIcon />}
+          </Button>
+        }
+      />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
   if (!kind)
     return (

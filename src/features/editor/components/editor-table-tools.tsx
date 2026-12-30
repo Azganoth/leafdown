@@ -2,29 +2,39 @@ import { serializerCtx, type Editor } from "@milkdown/kit/core";
 import type { EditorState } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import {
-  AlignCenterIcon,
-  AlignLeftIcon,
-  AlignRightIcon,
+  TextAlignCenterIcon,
+  TextAlignStartIcon,
+  TextAlignEndIcon,
   CheckIcon,
   ChevronDownIcon,
   CopyIcon,
   MaximizeIcon,
   type LucideIcon,
 } from "lucide-react";
+import { Fragment } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCopyText } from "@/lib/copyText";
 import { useLocalization } from "@/lib/i18n";
 
 import * as table from "../commands/formatting/tables";
+import { getEditorCommandLabelId } from "../commands/metadata";
 import { finalizeSourceProjection } from "../plugins/sourceProjection";
 import { getSelectedTableRect } from "../utils/tables";
+import {
+  ROW_ACTIONS,
+  COLUMN_ACTIONS,
+  DELETE_COLUMN_ACTION,
+  type TableAction,
+} from "./tableActions";
 
 interface ToolProps {
   label: string;
@@ -34,17 +44,23 @@ interface ToolProps {
 }
 export function BlockTool({ label, icon: Icon, pressed, run }: ToolProps) {
   return (
-    <Button
-      title={label}
-      aria-label={label}
-      aria-pressed={pressed}
-      size="icon-sm"
-      variant="ghost"
-      className="shrink-0 aria-pressed:bg-primary/10 aria-pressed:text-selected-foreground"
-      onClick={run}
-    >
-      <Icon />
-    </Button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label={label}
+            aria-pressed={pressed}
+            size="icon-sm"
+            variant="ghost"
+            className="shrink-0 aria-pressed:bg-primary/10 aria-pressed:text-selected-foreground"
+            onClick={run}
+          >
+            <Icon />
+          </Button>
+        }
+      />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -65,16 +81,22 @@ export function FullscreenTool({ open }: { open: () => void }) {
   return <BlockTool label={t("command.view.fullscreen")} icon={MaximizeIcon} run={open} />;
 }
 
-type Entry = [string, (view: EditorView) => boolean, boolean?];
+const COLUMN_MENU_ACTIONS = [...COLUMN_ACTIONS, DELETE_COLUMN_ACTION];
+
 function TableMenu({
   label,
   entries,
   view,
+  state,
+  canDelete,
 }: {
   label: string;
-  entries: Entry[];
+  entries: readonly TableAction[];
   view: EditorView;
+  state: EditorState;
+  canDelete: boolean;
 }) {
+  const { t } = useLocalization();
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
@@ -90,17 +112,21 @@ function TableMenu({
         <ChevronDownIcon className="size-3" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" finalFocus={false}>
-        {entries.map(([name, command, enabled = true]) => (
-          <DropdownMenuItem
-            key={name}
-            disabled={!enabled}
-            onClick={() => {
-              command(view);
-              view.focus();
-            }}
-          >
-            {name}
-          </DropdownMenuItem>
+        {entries.map(({ commandId, icon: Icon, run, enabled, destructive, dividerBefore }) => (
+          <Fragment key={commandId}>
+            {dividerBefore && <DropdownMenuSeparator />}
+            <DropdownMenuItem
+              disabled={enabled?.(state) === false || (destructive && !canDelete)}
+              variant={destructive ? "destructive" : "default"}
+              onClick={() => {
+                run(view);
+                view.focus();
+              }}
+            >
+              <Icon />
+              {t(getEditorCommandLabelId(commandId))}
+            </DropdownMenuItem>
+          </Fragment>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -123,11 +149,12 @@ export function EditorTableTools({
   if (!rect) return null;
   const alignment = table.getTableColumnAlignment(state);
   const alignments = [
-    ["left", AlignLeftIcon, t("editor.contextPopup.table.alignLeft")],
-    ["center", AlignCenterIcon, t("editor.contextPopup.table.alignCenter")],
-    ["right", AlignRightIcon, t("editor.contextPopup.table.alignRight")],
+    ["left", TextAlignStartIcon, t("editor.contextPopup.table.alignLeft")],
+    ["center", TextAlignCenterIcon, t("editor.contextPopup.table.alignCenter")],
+    ["right", TextAlignEndIcon, t("editor.contextPopup.table.alignRight")],
   ] as const;
-  const CurrentAlignment = alignments.find(([side]) => side === alignment)?.[1] ?? AlignLeftIcon;
+  const CurrentAlignment =
+    alignments.find(([side]) => side === alignment)?.[1] ?? TextAlignStartIcon;
   const align = (side: table.TableColumnAlignment) => {
     table.setTableColumnAlignment(view, alignment === side ? null : side);
     view.focus();
@@ -139,50 +166,17 @@ export function EditorTableTools({
           <TableMenu
             view={view}
             label={t("editor.block.row")}
-            entries={[
-              [
-                t("command.format.table.addRowAbove"),
-                table.addRowAbove,
-                table.canAddRowAbove(state),
-              ],
-              [t("command.format.table.addRowBelow"), table.addRowBelow],
-              [t("command.format.table.moveRowUp"), table.moveRowUp, table.canMoveRows(state, -1)],
-              [
-                t("command.format.table.moveRowDown"),
-                table.moveRowDown,
-                table.canMoveRows(state, 1),
-              ],
-              [
-                t("command.format.table.deleteRow"),
-                table.deleteRows,
-                table.canDeleteRows(state) && rect.map.height - (rect.bottom - rect.top) > 1,
-              ],
-            ]}
+            entries={ROW_ACTIONS}
+            state={state}
+            canDelete={rect.map.height - (rect.bottom - rect.top) > 1}
           />
           <TableMenu
             view={view}
             label={t("editor.block.column")}
-            entries={[
-              [t("command.format.table.addColumnBefore"), table.addColumnBefore],
-              [t("command.format.table.addColumnAfter"), table.addColumnAfter],
-              [
-                t("command.format.table.moveColumnLeft"),
-                table.moveColumnLeft,
-                table.canMoveColumns(state, -1),
-              ],
-              [
-                t("command.format.table.moveColumnRight"),
-                table.moveColumnRight,
-                table.canMoveColumns(state, 1),
-              ],
-              [
-                t("command.format.table.deleteColumn"),
-                table.deleteColumns,
-                rect.right - rect.left < rect.map.width,
-              ],
-            ]}
+            entries={COLUMN_MENU_ACTIONS}
+            state={state}
+            canDelete={rect.right - rect.left < rect.map.width}
           />
-
           <span className="mx-1 hidden h-4 border-l sm:block" />
           <div className="hidden sm:flex">
             {alignments.map(([side, icon, label]) => (

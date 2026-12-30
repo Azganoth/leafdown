@@ -913,6 +913,7 @@ For local-path resolution and asset-protocol handling, see [Architecture](./arch
 ### Full-Screen Blocks
 
 - Full screen opens an editor dialog for a table, code block, loaded image, Mermaid diagram or display equation. Close, Escape and backdrop dismissal return to the document. Changes go to the original block as they are made. Read-only documents stay read-only.
+- The dialog stays within the visible window. Code has a maximum reading width, and short code blocks and tables open at their content height with a minimum editing area. Longer content scrolls, and the dialog can be resized vertically using its lower-right corner.
 - Tables retain cell editing and structural tools. Code supports local wrap and line number switches. Images, diagrams and math support pan, zoom, actual size and fit. Mermaid and display math start with the preview and offer a Source toggle for editing beside the preview.
 
 ## Saving, Limits, And Errors

@@ -45,6 +45,29 @@ const getTrailingImageLayout = (element: ReturnType<typeof $>) =>
   }) as Promise<{ insideGap: number; marginBottom: string }>;
 
 describe("desktop rendered images", () => {
+  it("fits viewBox-only SVGs in the full-screen preview", async () => {
+    const { images } = await getDesktopE2ERunContext();
+    await openRecentPath(images.path);
+
+    const dialog = $('[data-slot="dialog-content"]');
+    for (const alt of ["Visible SVG", "Linked SVG"]) {
+      const image = $(`.leafdown-markdown-image[alt="${alt}"]`);
+      await expect(image).toBeDisplayed();
+      await image.moveTo();
+      await $('[data-block-tools="image"] button[aria-label="Full screen"]').click();
+
+      const preview = dialog.$(`img[alt="${alt}"]`);
+      await expect(preview).toBeDisplayed();
+      const box = await getBox(preview);
+      expect(box.width).toBeGreaterThan(0);
+      expect(box.height).toBeGreaterThan(0);
+      expect(box.width).toBeCloseTo(box.height);
+
+      await dialog.$('[data-slot="dialog-close"]').click();
+      await expect(dialog).not.toBeDisplayed();
+    }
+  });
+
   it("keeps decoded SVGs visible and tiny images on an editor surface", async () => {
     const { images } = await getDesktopE2ERunContext();
 

@@ -169,7 +169,7 @@ The copy icon copies the whole code block, including hidden lines. Open **Code b
 
 Click the underline or swatch on a color such as `#28b687`, or press `Mod+Alt+P` with the caret in the value. The preview lets you copy the original hex value or its CSS RGB or HSL equivalent. Click the characters to edit them.
 
-Use the expand icon to edit a code block in **Full screen**. Line numbers and wrapping there apply only to that view. Press `Escape`, click outside or use the close button to return to the document. Edits carry over immediately.
+Use the expand icon to edit a code block in **Full screen**. Short blocks open in a compact dialog, and longer blocks scroll. Drag the lower-right corner to adjust the height. Line numbers and wrapping there apply only to that view. Press `Escape`, click outside or use the close button to return to the document. Edits carry over immediately.
 
 ## Footnotes and definitions
 

@@ -14,6 +14,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 - Clear the navigator selection by clicking empty list space, and open an article in a separate window from its context menu.
 - Use the app’s radio controls when choosing a move or copy destination.
+- Open expanded blocks in a vertically resizable dialog, with a readable maximum width for code.
 
 ### Fixed
 
@@ -22,6 +23,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - Give inactive document tabs a visible background, keep titles steady when switching tabs, and match the spacing around the document card.
 - Bring headings to the top of the document pane when jumping from the outline or a link, including headings near the end of a file.
 - Keep sidebar file rows in place when switching to a document outside the open folder. The notice appears at the bottom of the sidebar.
+- Show SVGs with only a viewBox in the expanded image preview.
 
 ## [0.1.0-alpha.9] - 2026-12-30
 

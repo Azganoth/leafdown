@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLocalization } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 import { isCodeBlockSoftWrapEnabled } from "../plugins/codeBlockControls";
 import { mermaidSourceError } from "../plugins/codeBlockView";
@@ -166,7 +167,16 @@ function Preview({
           }}
         >
           {request.kind === "image" ? (
-            <img className="max-w-none" src={request.image.src} alt={request.image.alt} />
+            <img
+              className="max-w-none"
+              src={request.image.src}
+              alt={request.image.alt}
+              width={request.image.naturalWidth || undefined}
+              onLoad={({ currentTarget }) => {
+                // A viewBox-only SVG can have a natural size and still collapse in a max-content box.
+                currentTarget.width = currentTarget.naturalWidth;
+              }}
+            />
           ) : request.kind === "block" && isMermaidCodeBlock(request.node) ? (
             <Diagram source={source} />
           ) : (
@@ -224,7 +234,12 @@ export function EditorFullscreen({
           isMermaidCodeBlock(request.node) ||
           request.node.attrs.language === "math"
         }
-        className="leafdown-fullscreen left-4 flex max-h-none w-[calc(100%-2rem)] max-w-none translate-none flex-col gap-0 overflow-hidden border bg-background p-0 sm:max-w-none"
+        className="leafdown-fullscreen flex flex-col overflow-hidden border bg-background"
+        style={
+          request.kind === "image"
+            ? { width: `clamp(22rem, calc(${request.image.naturalWidth}px + 3rem), 52rem)` }
+            : undefined
+        }
       >
         <FullscreenContent editor={editor} request={request} />
       </DialogContent>
@@ -329,7 +344,21 @@ function FullscreenContent({ editor, request }: { editor: Editor; request: Fulls
         )}
         {!table && !image && <CopyTool label={t("command.edit.copyCode")} read={() => source} />}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div
+        data-preview={preview || undefined}
+        data-wide={table || split || undefined}
+        className={cn(
+          "flex min-h-0 flex-auto flex-col md:flex-row",
+          preview && (math && !split ? "h-48" : "h-[min(52dvh,32rem)]"),
+        )}
+        style={
+          image
+            ? {
+                height: `clamp(11rem, calc(${request.image.naturalHeight}px + 6.5rem), min(55dvh, 32rem))`,
+              }
+            : undefined
+        }
+      >
         {!image && (
           <div
             hidden={preview && !split}

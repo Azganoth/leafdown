@@ -36,6 +36,24 @@ const caretLine = () =>
   });
 
 describe("desktop code block collapse", () => {
+  it("opens code at a readable width with room around the dialog", async () => {
+    const { codeCollapse: fixture } = await getDesktopE2ERunContext();
+    await openRecentPath(fixture.path);
+    await $(control("Full screen")).click();
+
+    const dialog = $('[data-slot="dialog-content"]');
+    await expect(dialog.$("code")).toHaveText(/row 12/u);
+    const layout = await dialog.execute((node) => {
+      const { width, height } = node.getBoundingClientRect();
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      return { width, height, rem, viewportWidth: innerWidth, viewportHeight: innerHeight };
+    });
+    expect(layout.width).toBeLessThanOrEqual(52 * layout.rem);
+    expect(layout.width).toBeLessThan(layout.viewportWidth);
+    expect(layout.height).toBeLessThan(layout.viewportHeight - 4 * layout.rem);
+    await dialog.$('[data-slot="dialog-close"]').click();
+  });
+
   it("shows eight lines, expands under the arrow keys, and collapses from the shared toggle", async () => {
     const { codeCollapse: fixture } = await getDesktopE2ERunContext();
     await openRecentPath(fixture.path);

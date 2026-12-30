@@ -9,6 +9,11 @@ import type { Disposable } from "@/lib/lifecycle";
 
 import { canInsertBlockAtBoundary, type BoundaryInsertKind } from "../commands/inserting/blocks";
 import {
+  cancelSurfaceUpdate,
+  type EditorSurface,
+  isEditorHidden,
+  measureEditorSurface,
+  scheduleSurfaceUpdate,
   getEditorSurfaceElementAt,
   isEditorSurfaceElement,
   markEditorOverlay,
@@ -175,7 +180,6 @@ class BlockSelectionView {
     number,
     { gutter: DOMRect; block: DOMRect; interactiveLeft: number; interactiveRight: number }
   >();
-  private animationFrame: number | null = null;
   private hoveredPos: number | null = null;
   private hoveredHandleGutter: HTMLDivElement | null = null;
   private pendingCollapsePos: number | null = null;
@@ -310,9 +314,7 @@ class BlockSelectionView {
     this.view.dom.ownerDocument.defaultView?.removeEventListener("resize", this.schedulePosition);
     this.resizeObserver?.disconnect();
 
-    if (this.animationFrame !== null) {
-      this.view.dom.ownerDocument.defaultView?.cancelAnimationFrame(this.animationFrame);
-    }
+    cancelSurfaceUpdate(this.view, this.position);
 
     this.cancelPendingDrag();
     this.overlay.remove();
@@ -366,16 +368,14 @@ class BlockSelectionView {
 
   // The layer spans the window, so it is clipped to the scrolled view that holds the document,
   // which hides and disarms any part of a control past that view's edges.
-  private measureSurface() {
-    const scroller = findScrollingAncestor(this.view.dom);
-
+  private measureSurface({ scroller, rect }: EditorSurface) {
     if (this.resizeObserver && scroller !== this.observedSurface) {
       if (this.observedSurface) this.resizeObserver.unobserve(this.observedSurface);
       if (scroller) this.resizeObserver.observe(scroller);
       this.observedSurface = scroller;
     }
 
-    this.surface = scroller?.getBoundingClientRect() ?? null;
+    this.surface = rect;
 
     if (!this.surface) {
       return null;
@@ -470,27 +470,28 @@ class BlockSelectionView {
   }
 
   private readonly schedulePosition = () => {
+    if (this.overlay.hidden && isEditorHidden(this.view)) return;
     if (!this.insertionMenuOpen) this.clearInsertionTarget();
-    const frame = this.view.dom.ownerDocument.defaultView?.requestAnimationFrame;
-
-    if (!frame || this.animationFrame !== null) {
-      return;
-    }
-
-    this.animationFrame = frame(() => {
-      this.animationFrame = null;
-      this.position();
-    });
+    scheduleSurfaceUpdate(this.view, this.position);
   };
 
   // Every layout read comes before every write, so a pass forces one layout of the document
   // however many blocks it holds, and a second of the control layer alone.
-  private position() {
+  private readonly position = (
+    surface: EditorSurface | null = isEditorHidden(this.view)
+      ? null
+      : measureEditorSurface(this.view),
+  ) => {
+    if (!surface) {
+      this.overlay.hidden = true;
+      return;
+    }
+    if (this.overlay.hidden) this.overlay.hidden = false;
     const previousBlock = this.insertionTarget
       ? this.geometry.get(this.insertionTarget.pos)?.block
       : null;
     this.geometry.clear();
-    const clipPath = this.measureSurface();
+    const clipPath = this.measureSurface(surface);
     const visible = this.measureBlocks(
       this.surface?.top ?? 0,
       this.surface?.bottom ?? this.view.dom.ownerDocument.defaultView?.innerHeight ?? Infinity,
@@ -599,7 +600,7 @@ class BlockSelectionView {
         this.insertionIndicator.hidden = false;
       }
     }
-  }
+  };
 
   private clearInsertionTarget() {
     this.insertionTarget = null;
@@ -664,10 +665,16 @@ class BlockSelectionView {
   }
 
   private readonly handleInsertionPointer = (event: MouseEvent) => {
+    if (isEditorHidden(this.view)) return;
     if (this.insertionMenuOpen || this.pressedHandle || getBlockMarqueePreview(this.view.state))
       return;
     if (!this.isInSurface(event.clientX, event.clientY)) return this.clearInsertionTarget();
-    const element = getEditorSurfaceElementAt(this.view, event.clientX, event.clientY);
+    const element = getEditorSurfaceElementAt(
+      this.view,
+      event.clientX,
+      event.clientY,
+      event.target,
+    );
     // A nested heading's fold marker reaches into its container's insertion slot, and the marker,
     // standing nearer the pointer, keeps the press.
     if (
@@ -845,6 +852,7 @@ class BlockSelectionView {
   }
 
   private readonly handleHoverPointer = (event: MouseEvent) => {
+    if (isEditorHidden(this.view)) return;
     if (getBlockMarqueePreview(this.view.state)) return;
     const target = event.target;
     if (!(target instanceof Element)) return this.clearHover();

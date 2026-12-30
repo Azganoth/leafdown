@@ -14,11 +14,16 @@ import {
   moveTableRowsTo,
 } from "../commands/formatting/tables";
 import {
+  cancelSurfaceUpdate,
+  type EditorSurface,
+  isEditorHidden,
+  measureEditorSurface,
+  scheduleSurfaceUpdate,
   getEditorSurfaceElementAt,
   isEditorSurfaceElement,
   markEditorOverlay,
 } from "../utils/editorSurface";
-import { bindOverlayScroll, findScrollingAncestor } from "../utils/scrollingAncestor";
+import { bindOverlayScroll } from "../utils/scrollingAncestor";
 import {
   getSelectedTableAxis,
   setTableAxisSelection,
@@ -179,6 +184,7 @@ class TableControlsView {
   private readonly indicator: HTMLDivElement;
   private readonly unbindScroll: () => void;
   private readonly localizationChange: Disposable;
+  private readonly resizeObserver: ResizeObserver | null;
   private hovered: HoveredCell | null = null;
   private insertion: Insertion | null = null;
   private press: GripPress | null = null;
@@ -186,7 +192,6 @@ class TableControlsView {
   private dropBoundary: number | null = null;
   private pointer: Point | null = null;
   private surface: DOMRect | null = null;
-  private animationFrame: number | null = null;
 
   constructor(private view: EditorView) {
     const doc = view.dom.ownerDocument;
@@ -234,6 +239,9 @@ class TableControlsView {
     doc.defaultView?.addEventListener("resize", this.scheduleRefresh);
     view.root.addEventListener("scroll", this.scheduleRefresh, true);
     this.localizationChange = localizer.onDidChange(this.label);
+    this.resizeObserver =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(this.scheduleRefresh);
+    this.resizeObserver?.observe(view.dom);
   }
 
   update(view: EditorView, previousState: EditorView["state"]) {
@@ -259,9 +267,8 @@ class TableControlsView {
     doc.defaultView?.removeEventListener("resize", this.scheduleRefresh);
     this.view.root.removeEventListener("scroll", this.scheduleRefresh, true);
 
-    if (this.animationFrame !== null) {
-      doc.defaultView?.cancelAnimationFrame(this.animationFrame);
-    }
+    this.resizeObserver?.disconnect();
+    cancelSurfaceUpdate(this.view, this.refresh);
 
     this.endPress();
     this.layer.remove();
@@ -282,32 +289,16 @@ class TableControlsView {
   };
 
   private readonly scheduleRefresh = () => {
-    const frame = this.view.dom.ownerDocument.defaultView?.requestAnimationFrame;
-
-    if (!frame || this.animationFrame !== null) {
-      return;
-    }
-
-    this.animationFrame = frame(() => {
-      this.animationFrame = null;
-      this.refresh();
-    });
+    if (this.pointer && !this.press) scheduleSurfaceUpdate(this.view, this.refresh);
   };
 
-  // Content moved under a pointer that held still, so what it is over is found again.
-  private refresh() {
-    if (this.press) {
-      return;
-    }
-
-    if (!this.pointer) {
-      return this.clear();
-    }
-
+  private readonly refresh = (surface: EditorSurface | null) => {
+    if (this.press || !this.pointer) return;
+    if (!surface) return this.handlePointerLeave();
     const { x, y } = this.pointer;
     this.insertion = null;
-    this.resolveHover(x, y, this.view.dom.ownerDocument.elementFromPoint?.(x, y) ?? null);
-  }
+    this.resolveHover(x, y, null, surface);
+  };
 
   private clear() {
     this.hovered = null;
@@ -324,8 +315,8 @@ class TableControlsView {
     }
   }
 
-  private measureSurface() {
-    this.surface = findScrollingAncestor(this.view.dom)?.getBoundingClientRect() ?? null;
+  private measureSurface(surface = measureEditorSurface(this.view)) {
+    this.surface = surface.rect;
 
     if (!this.surface) {
       this.layer.style.removeProperty("clip-path");
@@ -397,15 +388,18 @@ class TableControlsView {
     });
   }
 
-  private resolveHover(x: number, y: number, target: EventTarget | null) {
+  private resolveHover(x: number, y: number, target: EventTarget | null, surface?: EditorSurface) {
     if (getBlockMarqueePreview(this.view.state)) return this.clear();
-    this.measureSurface();
-    const element = getEditorSurfaceElementAt(this.view, x, y);
-    if (!this.isInSurface(x, y) || !isEditorSurfaceElement(this.view, element)) {
+    this.measureSurface(surface);
+    if (!this.isInSurface(x, y)) return this.clear();
+    const hit =
+      target instanceof Element ? target : this.view.dom.ownerDocument.elementFromPoint?.(x, y);
+    const element = getEditorSurfaceElementAt(this.view, x, y, hit);
+    if (!isEditorSurfaceElement(this.view, element)) {
       return this.clear();
     }
 
-    const onControl = target instanceof Node && this.layer.contains(target);
+    const onControl = !!hit && this.layer.contains(hit);
     let cell = element?.closest<HTMLTableCellElement>("th, td");
     // The outer half of a grip lies beyond its cell. Probe inward so the pointer can
     // enter from the gutter and travel along the edge without crossing the text.
@@ -596,6 +590,10 @@ class TableControlsView {
   }
 
   private readonly handlePointerMove = (event: MouseEvent) => {
+    if (isEditorHidden(this.view)) {
+      if (this.pointer || this.press) this.handlePointerLeave();
+      return;
+    }
     this.pointer = { x: event.clientX, y: event.clientY };
 
     if (this.press) {

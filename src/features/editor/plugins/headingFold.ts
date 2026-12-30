@@ -14,7 +14,11 @@ import { $prose } from "@milkdown/kit/utils";
 import { t } from "@/lib/i18n";
 
 import { collectChangedRanges, type ChangedRange } from "../utils/changedRanges";
-import { getEditorSurfaceElementAt, isEditorSurfaceElement } from "../utils/editorSurface";
+import {
+  isEditorHidden,
+  getEditorSurfaceElementAt,
+  isEditorSurfaceElement,
+} from "../utils/editorSurface";
 import { findScrollingAncestor } from "../utils/scrollingAncestor";
 import { getBlockMarqueePreview } from "./blockMarqueeState";
 import { finalizeSourceProjection } from "./sourceProjection";
@@ -498,6 +502,7 @@ const trackMarkerHover = (view: EditorView) => {
   };
 
   const handleMouseMove = (event: MouseEvent) => {
+    if (isEditorHidden(view)) return;
     pointer = { x: event.clientX, y: event.clientY };
     frame ||= window?.requestAnimationFrame(update) ?? 0;
   };

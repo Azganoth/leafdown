@@ -663,6 +663,27 @@ describe("block selection interaction", () => {
       expect(queryGutter(4)).toBeNull();
     });
 
+    it("skips block measurements in hidden tabs and restores the gutters on return", async () => {
+      const { mounted, targets, layer, getGutter } = await mountScrolled();
+      const block = mounted.view.nodeDOM(targets[2].pos);
+      if (!(block instanceof Element)) throw new Error("Expected a rendered paragraph.");
+      const reads = vi.spyOn(block, "getClientRects");
+      mounted.root.hidden = true;
+      dispatchDOMEvent(document, "scroll");
+      await settleAnimationFrame();
+      expect(layer).toHaveAttribute("hidden");
+      dispatchDOMEvent(document, "scroll");
+      await settleAnimationFrame();
+      expect(reads).not.toHaveBeenCalled();
+
+      mounted.root.hidden = false;
+      dispatchDOMEvent(window, "resize");
+      await settleAnimationFrame();
+      expect(reads).toHaveBeenCalled();
+      expect(layer).not.toHaveAttribute("hidden");
+      expect(getGutter(2).style.top).toBe("150px");
+    });
+
     it("adds a gutter as its block scrolls into view and drops it once the block leaves", async () => {
       const { nodeRects, getGutter, queryGutter } = await mountScrolled();
       const handle = getHandle(Number(getGutter(2).dataset.leafdownBlockPos));

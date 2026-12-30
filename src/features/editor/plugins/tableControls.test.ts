@@ -210,6 +210,38 @@ describe("table controls", () => {
     expect(mounted.getMarkdown()).toBe(before);
   });
 
+  it("shares one viewport measurement and uses the top cell under a stationary pointer", async () => {
+    const mounted = await mountEditor(THREE_BODY_ROWS);
+    layOutTable(mounted);
+    mounted.root.style.overflowY = "auto";
+    const surface = vi
+      .spyOn(mounted.root, "getBoundingClientRect")
+      .mockReturnValue(createRect(0, 0, 800, 600));
+    const cells = mounted.view.dom.querySelectorAll("td");
+    const { rowGrip } = getControls();
+    hover(cellCenter(1, 0));
+    await settleAnimationFrame();
+    const before = rowGrip.style.top;
+    surface.mockClear();
+    const stack = vi.fn(() => [document.body]);
+    stubElementsFromPoint(stack);
+    vi.spyOn(document, "elementFromPoint").mockReturnValue(cells[2]);
+    document.dispatchEvent(new Event("scroll"));
+    document.dispatchEvent(new Event("scroll"));
+    await settleAnimationFrame();
+    expect(surface).toHaveBeenCalledTimes(1);
+    expect(stack).not.toHaveBeenCalled();
+    expect(rowGrip.hidden).toBe(false);
+    expect(rowGrip.style.top).not.toBe(before);
+
+    mounted.root.hidden = true;
+    document.dispatchEvent(new Event("scroll"));
+    await settleAnimationFrame();
+    hover(cellCenter(1, 0));
+    expect(rowGrip.hidden).toBe(true);
+    expect(surface).toHaveBeenCalledTimes(1);
+  });
+
   it("holds a settled add button through small pointer adjustments and clears it on scroll", async () => {
     const mounted = await mountEditor(THREE_BODY_ROWS);
     layOutTable(mounted);

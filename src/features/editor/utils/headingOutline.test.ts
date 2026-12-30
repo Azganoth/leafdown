@@ -8,6 +8,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { EDITOR_TEST_ROOT_CLASS_NAME } from "@/test/factories/editor";
 import { setupMilkdownEditorMount, type MountedMilkdownEditor } from "@/test/utils/milkdown";
 
+import { getHeadingScrollTail } from "./headingNavigation";
 import {
   findLastHeadingAtOrAbove,
   getActiveLine,
@@ -17,6 +18,7 @@ import {
   jumpToOutlineHeading,
   type OutlineHeading,
 } from "./headingOutline";
+import { jumpToHeading } from "./wikiHeadings";
 
 const schema = new Schema({
   nodes: {
@@ -208,5 +210,23 @@ describe("outline navigation", () => {
 
     expect(viewport.scrollTop).toBe(120);
     expect(headingClearance(mounted, "First")).toBe(DOCUMENT_TOP);
+  });
+
+  it("makes room for a link jump to a heading at the end without growing on repeated jumps", async () => {
+    const { mounted, viewport } = await mountScrolledEditor("# Opening\n\nBody\n\n## End", {
+      End: 650,
+    });
+    Object.defineProperties(viewport, {
+      clientHeight: { value: 500 },
+      scrollHeight: { get: () => 730 + getHeadingScrollTail(viewport) },
+    });
+
+    expect(jumpToHeading(mounted.view, { fragment: "end" })).toBe(true);
+    expect(viewport.scrollTop).toBe(650);
+    expect(headingClearance(mounted, "End")).toBe(DOCUMENT_TOP);
+    expect(getHeadingScrollTail(viewport)).toBe(420);
+
+    expect(jumpToHeading(mounted.view, "End")).toBe(true);
+    expect(getHeadingScrollTail(viewport)).toBe(420);
   });
 });

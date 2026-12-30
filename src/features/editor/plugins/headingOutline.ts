@@ -6,9 +6,9 @@ import {
   scheduleSurfaceUpdate,
   type EditorSurface,
 } from "../utils/editorSurface";
+import { headingOutlinePinKey } from "../utils/headingNavigation";
 import {
   getOutlineHeadings,
-  headingOutlinePinKey,
   headingOutlinesEqual,
   measureActiveHeading,
   type HeadingOutlineState,

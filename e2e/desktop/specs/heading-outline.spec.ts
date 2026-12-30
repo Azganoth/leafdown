@@ -333,11 +333,10 @@ describe("desktop heading outline", () => {
       async () => (await rows[3].getAttribute("aria-current")) === "location",
       { timeoutMsg: "The chosen heading did not become current." },
     );
-    // The last heading ends the document, so it cannot scroll up to the top of the view.
     const placement = await getPlacement();
     expect(placement.insideSurface).toBe(true);
     expect(placement.headingVisible).toBe(true);
-    expect(placement.scrollTop).toBeGreaterThan(0);
+    await expectRestingClearance();
 
     await leaveOutline();
     await browser.waitUntil(async () => !(await isOutlineOpen()), {

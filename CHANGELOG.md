@@ -9,6 +9,9 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Fixed
 
 - Scrolling is smoother in documents with many tables and when several large documents are open.
+- Give inactive document tabs a visible background, keep titles steady when switching tabs, and match the spacing around the document card.
+- Bring headings to the top of the document pane when jumping from the outline or a link, including headings near the end of a file.
+- Keep sidebar file rows in place when switching to a document outside the open folder. The notice appears at the bottom of the sidebar.
 
 ## [0.1.0-alpha.9] - 2026-12-30
 

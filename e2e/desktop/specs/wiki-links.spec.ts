@@ -150,11 +150,24 @@ describe("desktop wiki links", () => {
     });
 
     await (await findTreeItem("index.md")).click();
+    const sidebar = $('[data-testid="article-navigator-host"]');
+    const notice = sidebar.$('[role="status"][data-slot="card-footer"]');
+    const getSidebarGeometry = () =>
+      sidebar.execute((element) => {
+        const list = element.querySelector('[data-slot="card-content"]')!.getBoundingClientRect();
+        const firstRow = element.querySelector('[role="treeitem"]')!.getBoundingClientRect();
+        return { listTop: list.top, listHeight: list.height, rowTop: firstRow.top };
+      });
+    const sidebarGeometry = await getSidebarGeometry();
+    await expect(notice).toHaveAttribute("aria-hidden", "true");
     await ctrlClickElement(await link("[[../outside.md|Outside]]").getElement());
     await expect(titledDialog("Open outside folder?")).toBeDisplayed();
     await titledDialog("Open outside folder?").$("button=Open file").click();
     await waitForActiveEditorText("Outside heading");
     await expect(await findTreeItem("index.md")).toBeDisplayed();
+    await expect(notice).toHaveAttribute("aria-hidden", "false");
+    await expect(notice).toHaveText("This document is outside the open folder.");
+    expect(await getSidebarGeometry()).toEqual(sidebarGeometry);
 
     await browser.execute(() => {
       Object.defineProperty(navigator.clipboard, "writeText", {

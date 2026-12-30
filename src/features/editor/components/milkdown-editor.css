@@ -699,7 +699,7 @@
       }
 
       .leafdown-callout-toggle {
-        @apply -ml-1.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-hidden hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring;
+        @apply -ml-2 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-hidden hover:bg-foreground/8 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring;
 
         &[aria-expanded="false"] .leafdown-callout-chevron {
           @apply mt-0 -ml-0.5 -rotate-45;

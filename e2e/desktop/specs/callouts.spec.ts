@@ -93,19 +93,26 @@ describe("desktop callouts", () => {
           .getBoundingClientRect();
         const label = node.querySelector<HTMLElement>(".leafdown-callout-label")!;
         const title = node.querySelector<HTMLElement>(".leafdown-callout-title")!;
-        const textStart = label.hidden
+        const textStart = !title.hidden
           ? title.getBoundingClientRect().left + parseFloat(getComputedStyle(title).paddingLeft)
-          : label.getBoundingClientRect().left;
+          : type.left + parseFloat(getComputedStyle(label.parentElement!).paddingLeft);
         return {
           dialect: node.dataset.dialect,
           typeWidth: type.width,
+          labelWidth: label.getBoundingClientRect().width,
           typeHeight: type.height,
           bodyOffset:
             node.querySelector<HTMLElement>(".leafdown-callout-body")!.getBoundingClientRect()
               .left - textStart,
         };
       }),
-    )) as { dialect: string; typeWidth: number; typeHeight: number; bodyOffset: number }[];
+    )) as {
+      dialect: string;
+      typeWidth: number;
+      labelWidth: number;
+      typeHeight: number;
+      bodyOffset: number;
+    }[];
     expect(headers.map(({ dialect }) => dialect)).toEqual([
       "github",
       "mkdocs",
@@ -113,7 +120,8 @@ describe("desktop callouts", () => {
       "vitepress",
     ]);
     for (const header of headers) {
-      expect(header.typeWidth).toBe(header.typeHeight);
+      expect(header.labelWidth).toBeGreaterThan(0);
+      expect(header.typeWidth).toBeGreaterThan(header.labelWidth + header.typeHeight);
       expect(Math.abs(header.bodyOffset)).toBeLessThan(0.5);
     }
 

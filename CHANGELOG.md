@@ -9,12 +9,14 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 ### Added
 
 - Choose **View > Full width** to use the available editor space in every document.
+- Drag document tabs to reorder them. A preview follows the pointer as neighboring tabs make room. The tab menu also offers **Move left** and **Move right**.
 
 ### Changed
 
 - Clear the navigator selection by clicking empty list space, and open an article in a separate window from its context menu.
 - Use the app’s radio controls when choosing a move or copy destination.
 - Open expanded blocks in a vertically resizable dialog, with a readable maximum width for code.
+- Mark tabs for changed or missing files with an amber filename and icon. Choose **Review file…** from the tab menu to see recovery options.
 
 ### Fixed
 

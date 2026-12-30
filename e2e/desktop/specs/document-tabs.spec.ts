@@ -261,6 +261,34 @@ describe("desktop document tabs", () => {
     await (await findDocumentTab(calloutsName)).click();
     await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Callouts tab edit"));
 
+    const [first, , last] = await getTabGeometry();
+    const y = Math.round(first.textY + 4);
+    await browser
+      .action("pointer")
+      .move({ origin: "viewport", x: Math.round(last.x + last.width / 2), y })
+      .down()
+      .move({ origin: "viewport", x: Math.round(first.x + first.width / 4), y, duration: 250 })
+      .perform(true);
+    const preview = $('[data-testid="document-tab-drag-preview"]');
+    await expect(preview).toHaveText(separatorName);
+    await browser.waitUntil(async () => (await getTabGeometry())[0].x > first.x + 10, {
+      timeoutMsg: "The first tab did not slide aside while the dragged tab was held.",
+    });
+    await browser.action("pointer").up().perform();
+    await expect(preview).not.toExist();
+    const reorderedTabs = await browser.execute(() =>
+      [...document.querySelectorAll('[data-testid="document-tab"]')].map((tab) =>
+        tab.getAttribute("aria-label"),
+      ),
+    );
+    expect(reorderedTabs).toEqual([
+      separatorName + ", unsaved",
+      calloutsName + ", unsaved",
+      citationsName,
+    ]);
+    await expect(await findDocumentTab(calloutsName)).toHaveAttribute("aria-selected", "true");
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Callouts tab edit"));
+
     const closeControl = $("aria/Close window");
     await closeControl.click();
     const prompt = $('[data-slot="dialog-content"][data-open]');

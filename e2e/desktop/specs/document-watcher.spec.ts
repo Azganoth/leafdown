@@ -9,6 +9,9 @@ import { getDesktopE2ERunContext } from "../support/runContext.js";
 import { APP_BINARY_PATH } from "../support/suite.js";
 import {
   dismissToasts,
+  dispatchContextMenu,
+  findDocumentTab,
+  findMenuItem,
   getSaveMenuItem,
   openRecentPath,
   replaceEditorText,
@@ -112,10 +115,31 @@ describe("desktop active document watcher", () => {
     await dismissToasts();
 
     await browser.keys([Key.Ctrl, "n", Key.NULL]);
+    await expect(await findDocumentTab("Untitled")).toHaveAttribute("aria-selected", "true");
+    const changedTab = await findDocumentTab(basename(documentWatcher.path));
+    const getGeometry = () =>
+      changedTab.execute((tab) => {
+        const { x, width } = tab.getBoundingClientRect();
+        const title = tab.querySelector(".truncate")!.getBoundingClientRect();
+        return { x, width, titleX: title.x, titleY: title.y };
+      });
+    const beforeChange = await getGeometry();
     await replaceFile(documentWatcher.path, "Replaced by rename.\n");
 
     await expect(review()).toHaveText(expect.stringContaining("File changed outside Leafdown"));
     await expect(prompt()).not.toExist();
+    await expect(changedTab).toHaveAttribute("aria-description", "Changed on disk");
+    await expect(
+      changedTab.$('[data-testid="document-tab-close"] [data-tab-warning="modified"]'),
+    ).toExist();
+    expect(await getGeometry()).toEqual(beforeChange);
+    await dispatchContextMenu(changedTab);
+    await (await findMenuItem((text) => text === "Review file…")).click();
+    await expect($("[data-file-panel]")).toHaveText(
+      expect.stringContaining(basename(documentWatcher.path)),
+    );
+    await expect(changedTab).toHaveAttribute("aria-selected", "false");
+    await browser.keys(Key.Escape);
     await browser.keys([Key.Ctrl, "w", Key.NULL]);
     await expect(prompt()).toHaveText(expect.stringContaining("File changed on disk"));
     await waitForEditorText("Rewritten in place.");
@@ -187,6 +211,7 @@ describe("desktop active document watcher", () => {
     await expect(prompt()).toHaveText(expect.stringContaining("File missing"));
     await prompt().$("button=Keep editing").click();
     await expect(review()).toHaveText(expect.stringContaining("File no longer found"));
+    await expect(changedTab).toHaveAttribute("aria-description", "File missing");
     await expect(documentState()).toHaveText("File missing");
     await waitForEditorText("Unsaved local edit.");
   });

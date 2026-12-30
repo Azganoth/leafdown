@@ -1710,7 +1710,7 @@
 }
 
 .leafdown-block-gutter[data-table]:not([data-rtl]) {
-  @apply -translate-x-[calc(100%+1rem)];
+  @apply -translate-x-[calc(100%+24px)];
 }
 
 .leafdown-block-gutter[data-rtl] {
@@ -1831,7 +1831,7 @@
 }
 
 .leafdown-table-insert-button {
-  @apply size-5.5 rounded-full border border-border bg-popover text-foreground shadow-sm hover:border-primary hover:bg-primary hover:text-primary-foreground;
+  @apply size-[22px] rounded-full border border-border bg-popover text-foreground shadow-sm hover:border-primary hover:bg-primary hover:text-primary-foreground;
 
   svg {
     @apply size-3.5 fill-none stroke-current stroke-2;

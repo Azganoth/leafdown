@@ -262,13 +262,12 @@ describe("desktop table controls", () => {
 
     const lastRow = await cellPoint(1, 0);
     const table = await tableRect();
-    await hover({ x: lastRow.x, y: Math.round(table.top + table.height - 4) });
-    const firstInsert = await waitForControl(ROW_INSERT_SELECTOR);
-    expect(Math.abs(firstInsert.x - lastRow.x)).toBeLessThanOrEqual(1);
-    const other = await cellPoint(1, 1);
-    await hover({ x: other.x, y: Math.round(table.top + table.height - 4) });
+    const y = Math.round(table.top + table.height - 4);
+    await hover({ x: lastRow.x, y });
+    expect(await controlPoint(ROW_INSERT_SELECTOR)).toBeNull();
+    await hover({ x: Math.round(table.left - 12), y });
     const rowInsert = await waitForControl(ROW_INSERT_SELECTOR);
-    expect(Math.abs(rowInsert.x - other.x)).toBeLessThanOrEqual(1);
+    expect(rowInsert.x + 11).toBeLessThanOrEqual(table.left);
     expect(Math.abs(rowInsert.y - (table.top + table.height))).toBeLessThanOrEqual(1);
     await dispatchPointerSequence([
       { type: "mousedown", point: rowInsert, buttons: 1 },
@@ -292,9 +291,8 @@ describe("desktop table controls", () => {
     await expect($(TABLE_SELECTOR)).toBeDisplayed();
     await dismissToasts();
 
-    const cell = await cellPoint(1, 0);
     const table = await tableRect();
-    await hover({ x: cell.x, y: Math.round(table.top + table.height - 4) });
+    await hover({ x: Math.round(table.left - 12), y: Math.round(table.top + table.height - 4) });
     const point = await waitForControl(ROW_INSERT_SELECTOR);
     await hover(point);
     const distance = await browser.execute(

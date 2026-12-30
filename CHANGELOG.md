@@ -6,8 +6,14 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Changed
+
+- Clear the navigator selection by clicking empty list space, and open an article in a separate window from its context menu.
+- Use the app’s radio controls when choosing a move or copy destination.
+
 ### Fixed
 
+- Table insertion buttons now appear only to the left of rows and above columns so clicks inside cells no longer add rows or columns by accident.
 - Scrolling is smoother in documents with many tables and when several large documents are open.
 - Give inactive document tabs a visible background, keep titles steady when switching tabs, and match the spacing around the document card.
 - Bring headings to the top of the document pane when jumping from the outline or a link, including headings near the end of a file.

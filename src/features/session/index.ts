@@ -70,6 +70,7 @@ export {
   notifyOpenMarkdownFileError,
   openFolderContextAtPath,
   openBookmark,
+  openFileInNewWindow,
   openLaunchDocuments,
   openMarkdownFileAtPath,
   reopenClosedMarkdownTab,

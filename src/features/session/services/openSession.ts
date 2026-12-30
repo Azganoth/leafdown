@@ -101,16 +101,20 @@ const openLaunchDocument = async (path: string) => {
   }
 };
 
+export const openFileInNewWindow = async (path: string) => {
+  if (!findTabByPath(useSessionStore.getState(), path)) {
+    await sessionPlatform.openFileInNewWindow(path);
+    return true;
+  }
+  return openLaunchDocument(path);
+};
+
 export const openBookmark = async (bookmark: Bookmark, newWindow = false) => {
   if (!bookmark.isFile)
     return newWindow
       ? activateNamedFolder(bookmark.contextId, true)
       : activateNamedFolder(bookmark.contextId);
-  if (newWindow && !findTabByPath(useSessionStore.getState(), bookmark.path)) {
-    await sessionPlatform.openFileInNewWindow(bookmark.path);
-    return true;
-  }
-  return openLaunchDocument(bookmark.path);
+  return newWindow ? openFileInNewWindow(bookmark.path) : openLaunchDocument(bookmark.path);
 };
 
 export const pickAndOpenMarkdownFile = async () => {

@@ -41,9 +41,9 @@ export const TABLE_DRAGGING_ATTRIBUTE = "data-leafdown-table-dragging";
 const TABLE_DRAG_THRESHOLD = 5;
 const GRIP_HALF_WIDTH = 10;
 const COLUMN_GRIP_HALF_LENGTH = 26;
-const INSERT_DISTANCE = 9;
+const INSERT_OFFSET = 12;
 const INSERT_RADIUS = 11;
-const INSERT_SETTLE_MS = 110;
+const MARGIN_REACH = INSERT_OFFSET + INSERT_RADIUS;
 // Lets a control centered on the table's last border survive rounding against the scroll edge.
 const VISIBLE_EDGE_TOLERANCE = 1;
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -72,7 +72,6 @@ interface Point {
 interface Insertion extends Point {
   axis: TableAxis;
   boundary: number;
-  movedAt: number;
 }
 
 interface GripPress {
@@ -401,21 +400,16 @@ class TableControlsView {
 
     const onControl = !!hit && this.layer.contains(hit);
     let cell = element?.closest<HTMLTableCellElement>("th, td");
-    // The outer half of a grip lies beyond its cell. Probe inward so the pointer can
-    // enter from the gutter and travel along the edge without crossing the text.
-    if (
-      !cell &&
-      element &&
-      this.view.dom.contains(element) &&
-      !element.closest("p, pre, h1, h2, h3, h4, h5, h6")
-    ) {
+    if (!cell && element && !element.closest("p, pre, h1, h2, h3, h4, h5, h6")) {
+      const cellAt = (left: number, top: number) =>
+        getEditorSurfaceElementAt(this.view, left, top)?.closest<HTMLTableCellElement>("th, td");
+      // End buttons straddle the corners, so a straight probe can miss the last cell.
       cell =
-        getEditorSurfaceElementAt(this.view, x + GRIP_HALF_WIDTH, y)?.closest<HTMLTableCellElement>(
-          "th, td",
-        ) ??
-        getEditorSurfaceElementAt(this.view, x, y + GRIP_HALF_WIDTH)?.closest<HTMLTableCellElement>(
-          "th, td",
-        );
+        cellAt(x + MARGIN_REACH, y) ??
+        cellAt(x, y + MARGIN_REACH) ??
+        cellAt(x + MARGIN_REACH, y - INSERT_RADIUS) ??
+        cellAt(x - INSERT_RADIUS, y + MARGIN_REACH) ??
+        cellAt(x + INSERT_RADIUS, y + MARGIN_REACH);
     }
     const table = cell?.closest("table");
     if (!cell || !table || !this.view.dom.contains(table)) {
@@ -431,49 +425,24 @@ class TableControlsView {
   }
 
   private findInsertion(geometry: TableGeometry, { x, y }: Point): Insertion | null {
-    const { rowControlsX: left, columnControlsY: top, visibleRight } = geometry;
-    const row = this.findRowBoundary(geometry, y);
-    const column = this.findColumnBoundary(geometry, x);
-    const rowY = row === null ? NaN : getRowBoundaryY(geometry, row);
-    const columnX = column === null ? NaN : getColumnBoundaryX(geometry, column);
-    const previous = this.insertion;
-    const now = performance.now();
-    const withinButton = previous && Math.hypot(x - previous.x, y - previous.y) <= INSERT_RADIUS;
-
-    // Leave the left edge to the row grip. The corner inserts before the first column.
-    const corner =
-      column === 0 &&
-      Math.abs(x - columnX) <= INSERT_RADIUS &&
-      Math.abs(y - top) <= INSERT_RADIUS &&
-      top === geometry.table.top;
-    const nearRow =
-      x >= left + INSERT_RADIUS &&
-      x <= visibleRight - INSERT_RADIUS &&
-      Math.abs(rowY - y) <= INSERT_DISTANCE;
-    const nearColumn =
-      corner || (columnX > left + GRIP_HALF_WIDTH && Math.abs(columnX - x) <= INSERT_DISTANCE);
-
-    if (withinButton && (now - previous.movedAt >= INSERT_SETTLE_MS || (!nearRow && !nearColumn))) {
-      return previous;
+    const { rowControlsX: left, table } = geometry;
+    if (x < left && x >= left - MARGIN_REACH) {
+      const boundary = this.findRowBoundary(geometry, y);
+      if (boundary !== null) {
+        const rowY = getRowBoundaryY(geometry, boundary);
+        if (Math.abs(y - rowY) <= INSERT_RADIUS) {
+          return { axis: "row", boundary, x: left - INSERT_OFFSET, y: rowY };
+        }
+      }
     }
-
-    // Keep the current direction while crossing an intersection.
-    if (
-      row !== null &&
-      nearRow &&
-      (!nearColumn ||
-        (previous ? previous.axis === "row" : Math.abs(rowY - y) <= Math.abs(columnX - x)))
-    ) {
-      return { axis: "row", boundary: row, x, y: rowY, movedAt: now };
-    }
-    if (column !== null && nearColumn) {
-      return {
-        axis: "column",
-        boundary: column,
-        x: columnX,
-        y: corner ? top : Math.max(top, Math.min(y, geometry.table.bottom)),
-        movedAt: now,
-      };
+    if (y < table.top && y >= table.top - MARGIN_REACH) {
+      const boundary = this.findColumnBoundary(geometry, x);
+      if (boundary !== null) {
+        const columnX = getColumnBoundaryX(geometry, boundary);
+        if (Math.abs(x - columnX) <= INSERT_RADIUS) {
+          return { axis: "column", boundary, x: columnX, y: table.top - INSERT_OFFSET };
+        }
+      }
     }
     return null;
   }

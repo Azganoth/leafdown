@@ -11,6 +11,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   createTooltipHandle,
   Tooltip,
@@ -44,12 +45,12 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
-  const selectedInput = useRef<HTMLInputElement>(null);
+  const selectedInput = useRef<HTMLSpanElement>(null);
   const [folderTooltip] = useState(() => createTooltipHandle<string>());
   useEffect(() => {
     if (extra.length) {
       const input = selectedInput.current;
-      if (input && !input.disabled) input.focus();
+      if (input && input.getAttribute("aria-disabled") !== "true") input.focus();
       else searchInput.current?.focus();
     }
   }, [extra]);
@@ -154,10 +155,11 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
             spellCheck={false}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <div
-            className="h-48 overflow-auto rounded-md border p-1"
-            role="radiogroup"
+          <RadioGroup
+            className="block h-48 overflow-auto rounded-md border p-1"
             aria-label={t("articleNavigator.copyTo.folders")}
+            value={parent}
+            onValueChange={select}
           >
             {options.map((path) => {
               const selected = isSamePath(path, parent);
@@ -175,15 +177,11 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
                     disabled && "opacity-50",
                   )}
                 >
-                  <input
+                  <RadioGroupItem
                     ref={selected ? selectedInput : undefined}
-                    type="radio"
-                    name="copy-destination"
-                    className="accent-primary"
-                    checked={selected}
+                    value={path}
                     disabled={busy || disabled}
                     aria-description={disabled ? t("articleNavigator.copyTo.invalid") : undefined}
-                    onChange={() => select(path)}
                   />
                   <FolderIcon className="size-4 shrink-0" aria-hidden />
                   <span className="min-w-0 truncate" dir="rtl">
@@ -197,7 +195,7 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
                 {t("articleNavigator.copyTo.empty")}
               </p>
             )}
-          </div>
+          </RadioGroup>
           <Tooltip handle={folderTooltip}>
             {({ payload }) => (
               <TooltipContent className="wrap-anywhere" side="right">

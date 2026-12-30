@@ -1,9 +1,9 @@
 import { Plugin } from "@milkdown/kit/prose/state";
 import { $prose } from "@milkdown/kit/utils";
 
+import { headingOutlinePinKey } from "../utils/headingNavigation";
 import {
   getOutlineHeadings,
-  headingOutlinePinKey,
   headingOutlinesEqual,
   measureActiveHeading,
   type HeadingOutlineState,

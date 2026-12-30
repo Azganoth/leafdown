@@ -1,14 +1,13 @@
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
-import { PluginKey, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
-import {
-  getFoldedHeadings,
-  getFoldedSections,
-  isInFoldedSection,
-  revealFoldedPosition,
-} from "../plugins/headingFold";
+import { getFoldedHeadings, getFoldedSections, isInFoldedSection } from "../plugins/headingFold";
 import { finalizeSourceProjection } from "../plugins/sourceProjection";
+import {
+  getHeadingScrollTail,
+  headingOutlinePinKey,
+  navigateToHeadingPosition,
+} from "./headingNavigation";
 import { findScrollingAncestor } from "./scrollingAncestor";
 import { plainHeadingText } from "./wikiHeadings";
 
@@ -30,11 +29,6 @@ export interface HeadingOutlineState {
   activePosition: number | null;
 }
 
-interface OutlinePin {
-  position: number;
-  scrollTop: number;
-}
-
 export const EMPTY_HEADING_OUTLINE: HeadingOutlineState = {
   headings: [],
   activePosition: null,
@@ -43,10 +37,6 @@ export const EMPTY_HEADING_OUTLINE: HeadingOutlineState = {
 // The current heading is the last one to have reached this distance below the top of the view.
 // It clears the editor's top padding, so a document opening on a heading marks that heading.
 const ACTIVE_LINE_OFFSET = 80;
-
-// Holds the heading chosen from the outline while the view stays where navigation left it, since
-// a heading in the last screen of a document cannot scroll up to the active line.
-export const headingOutlinePinKey = new PluginKey<OutlinePin | null>("leafdown-heading-outline");
 
 export const getOutlineHeadings = (
   doc: ProseMirrorNode,
@@ -151,12 +141,15 @@ export const measureActiveHeading = (view: EditorView, outlineHeadings: OutlineH
     return pin.position;
   }
 
+  const maxScroll = viewport
+    ? Math.max(0, viewport.scrollHeight - viewport.clientHeight - getHeadingScrollTail(viewport))
+    : 0;
   const line = viewport
     ? getActiveLine(
         viewport.getBoundingClientRect().top,
         viewport.clientHeight,
-        viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop,
-        viewport.scrollHeight - viewport.clientHeight,
+        Math.max(0, maxScroll - viewport.scrollTop),
+        maxScroll,
       )
     : ACTIVE_LINE_OFFSET;
   const index = findLastHeadingAtOrAbove(
@@ -186,14 +179,6 @@ export const headingOutlinesEqual = (left: HeadingOutlineState, right: HeadingOu
     );
   });
 
-const beginsDocument = (doc: ProseMirrorNode, position: number) => {
-  const $position = doc.resolve(position);
-  for (let depth = 0; depth <= $position.depth; depth += 1) {
-    if ($position.index(depth) !== 0) return false;
-  }
-  return true;
-};
-
 export const jumpToOutlineHeading = (view: EditorView, position: number) => {
   const before = getOutlineHeadings(view.state.doc);
   const index = before.findIndex((heading) => heading.position === position);
@@ -203,31 +188,6 @@ export const jumpToOutlineHeading = (view: EditorView, position: number) => {
   if (after.length !== before.length) return false;
   const heading = after[index];
   if (!heading) return false;
-  revealFoldedPosition(view, heading.position);
-
-  const viewport = findScrollingAncestor(view.dom);
-  const element = view.nodeDOM(heading.position);
-  if (element instanceof Element) {
-    if (viewport) {
-      // The heading comes to rest where the document's first line rests at the start of the
-      // scroll, so it keeps the editor's top padding at every width and clears an open search panel.
-      viewport.scrollTop = beginsDocument(view.state.doc, heading.position)
-        ? 0
-        : element.getBoundingClientRect().top - view.dom.getBoundingClientRect().top;
-    } else {
-      element.scrollIntoView({ block: "start" });
-    }
-  }
-
-  const selection = TextSelection.near(view.state.doc.resolve(heading.position + 1), 1);
-  view.dispatch(
-    view.state.tr
-      .setSelection(selection)
-      .setMeta(
-        headingOutlinePinKey,
-        viewport ? { position: heading.position, scrollTop: viewport.scrollTop } : null,
-      ),
-  );
-  view.focus();
+  navigateToHeadingPosition(view, heading.position);
   return true;
 };

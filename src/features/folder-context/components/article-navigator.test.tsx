@@ -631,7 +631,9 @@ describe("article-navigator", () => {
       />,
     );
 
-    expect(screen.getByText("This document is outside the open folder.")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("status")).getByText("This document is outside the open folder."),
+    ).toBeVisible();
   });
 
   it("does not show the detached-document message for articles inside the folder context", () => {
@@ -643,7 +645,7 @@ describe("article-navigator", () => {
       />,
     );
 
-    expect(screen.queryByText("This document is outside the open folder.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("shows one empty folder context message", () => {

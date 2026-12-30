@@ -1,5 +1,11 @@
 @reference "../../../app.css";
 
+.leafdown-heading-scroll-tail::after {
+  @apply block;
+  height: var(--leafdown-heading-scroll-tail);
+  content: "";
+}
+
 /* Registered so `1lh` computes against the block's own line height and inherits into the gutter as
    a length, which a plain custom property would re-resolve against the occupant's line height. */
 @property --leafdown-block-line {

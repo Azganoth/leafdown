@@ -1,6 +1,5 @@
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import type { EditorState } from "@milkdown/kit/prose/state";
-import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
 import {
@@ -8,6 +7,7 @@ import {
   getSourceProjectionCanonicalState,
 } from "../plugins/sourceProjection";
 import { slugifyHeading } from "./headingAnchors";
+import { navigateToHeadingPosition } from "./headingNavigation";
 import { parseWikiLink } from "./wikiLinkMarkdown";
 
 export interface WikiHeading {
@@ -85,8 +85,6 @@ export const jumpToHeading = (view: EditorView, target: HeadingTarget, beforeJum
   if (!heading) return false;
   beforeJump?.();
   finalizeSourceProjection(view);
-  const selection = TextSelection.near(view.state.doc.resolve(heading.position), 1);
-  view.focus();
-  view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
+  navigateToHeadingPosition(view, heading.position - 1);
   return true;
 };

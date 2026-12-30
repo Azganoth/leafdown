@@ -177,7 +177,7 @@ export function DocumentTabs({
         }}
       >
         <ContextMenuTrigger
-          className="flex h-10 shrink-0 items-center gap-1 pb-1"
+          className="flex h-11 shrink-0 items-center gap-1 pb-2"
           data-external-drop-tabs=""
           onContextMenu={(event) => {
             if (!prepareMenu(event.target)) {
@@ -379,8 +379,8 @@ function DocumentTabItem({ label, onClose, tab }: DocumentTabItemProps) {
                 preview: tab.preview ? "true" : "false",
               })}
               className={cn(
-                "group/tab active-item-marker flex max-w-64 min-w-28 shrink surface-enter items-center gap-2 rounded-md py-0 pr-1.5 pl-3 text-sm text-muted-foreground outline-none select-none",
-                "transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
+                "group/tab active-item-marker flex max-w-64 min-w-28 shrink surface-enter items-center gap-2 rounded-md bg-card py-0 pr-1.5 pl-3 text-sm font-medium text-muted-foreground outline-none select-none",
+                "transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
                 tab.preview && "italic",
               )}
               data-preview={tab.preview || undefined}
@@ -403,17 +403,10 @@ function DocumentTabItem({ label, onClose, tab }: DocumentTabItemProps) {
             />
           }
         >
-          {/* Only the hidden medium-weight copy sizes the tab, so activating it moves no tab.
-            The padding, cancelled by negative margins, lets a slanted preview name's
-            letters overhang their advance width without being clipped or resizing the tab. */}
-          <span
-            className="relative -mx-[0.2em] min-w-0 flex-1 overflow-hidden px-[0.2em] whitespace-nowrap after:invisible after:font-medium after:content-[attr(data-label)]"
-            data-label={label.folder ? `${label.name} ${label.folder}` : label.name}
-          >
-            <span className="absolute inset-0 truncate px-[0.2em]">
-              {label.name}
-              {label.folder && <span className="text-muted-foreground"> {label.folder}</span>}
-            </span>
+          {/* The padding lets slanted preview letters overhang without widening the tab. */}
+          <span className="-mx-[0.2em] min-w-0 flex-1 truncate px-[0.2em]">
+            {label.name}
+            {label.folder && <span className="text-muted-foreground"> {label.folder}</span>}
           </span>
           <span
             aria-hidden

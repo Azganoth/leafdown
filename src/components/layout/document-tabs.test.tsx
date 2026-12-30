@@ -131,7 +131,7 @@ describe("DocumentTabs", () => {
     ).toBeNull();
   });
 
-  it("sizes each tab by a copy of the label it shows", () => {
+  it("shows the parent folder in the visible titles of duplicate filenames", () => {
     setDefaultSession({
       documents: [
         createSavedDocument({ path: "C:/Notes/guides/README.md" }),
@@ -142,18 +142,11 @@ describe("DocumentTabs", () => {
 
     renderTabs();
 
-    const labels = screen
-      .getAllByRole("tab")
-      .map((tab) => tab.querySelector<HTMLElement>("[data-label]"));
-
-    expect(labels.map((label) => label?.dataset.label)).toEqual([
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "README.md guides",
       "readme.md api",
       "plan.md",
     ]);
-    expect(labels.map((label) => label?.textContent)).toEqual(
-      labels.map((label) => label?.dataset.label),
-    );
   });
 
   it("names a preview tab as one and keeps it when it is double-clicked", async () => {

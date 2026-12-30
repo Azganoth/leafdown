@@ -58,9 +58,26 @@ const getTabGeometry = () =>
   browser.execute(() =>
     [...document.querySelectorAll('[data-testid="document-tab"]')].map((tab) => {
       const { width, x } = tab.getBoundingClientRect();
-      return { width, x };
+      const range = document.createRange();
+      range.selectNodeContents(tab.querySelector(".truncate")!);
+      const text = range.getBoundingClientRect();
+      return { width, x, textWidth: text.width, textX: text.x, textY: text.y };
     }),
   );
+
+const getWorkspaceGaps = () =>
+  browser.execute(() => {
+    const tabs = document
+      .querySelector('[data-testid="document-tab-list"]')!
+      .getBoundingClientRect();
+    const sidebar = document
+      .querySelector('[data-testid="article-navigator-host"]')!
+      .getBoundingClientRect();
+    const card = document
+      .querySelector('[data-testid="active-document-host"] [data-slot="card"]')!
+      .getBoundingClientRect();
+    return { above: card.top - tabs.bottom, beside: card.left - sidebar.right };
+  });
 
 const getFilenameGeometry = (item: WebdriverIO.Element) =>
   item.execute((row) => {
@@ -190,6 +207,9 @@ describe("desktop document tabs", () => {
     await dismissToasts();
 
     await expect(await findDocumentTab(separatorName)).toHaveAttribute("aria-selected", "true");
+    const { above, beside } = await getWorkspaceGaps();
+    expect(above).toBeGreaterThan(0);
+    expect(Math.abs(above - beside)).toBeLessThanOrEqual(1);
     const tabGeometry = await getTabGeometry();
     const filenameGeometry = await getFilenameGeometry(await findTreeItem(separatorName));
     await appendToActiveEditor("Separator tab edit");

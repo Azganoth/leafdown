@@ -46,7 +46,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -278,8 +278,9 @@ export function ArticleNavigator({
 }: ArticleNavigatorProps) {
   const { t } = useLocalization();
   const { directories: canBrowse, recoverableRemoval } = documentProvider.capabilities;
+  const nativeFiles = supportsNativeFiles();
   const actions =
-    supportsNativeFiles() && canBrowse && offeredActions && "copyPath" in offeredActions
+    nativeFiles && canBrowse && offeredActions && "copyPath" in offeredActions
       ? offeredActions
       : undefined;
   const canDelete = actions && recoverableRemoval;
@@ -869,7 +870,6 @@ export function ArticleNavigator({
 
   const rowsContent = (
     <>
-      {activeDocumentIsDetached && <DetachedDocumentNotice />}
       {scanWarningCount > 0 && <FolderScanWarningNotice warningCount={scanWarningCount} />}
       {folderContext.isEmpty &&
         (hasRows ? (
@@ -1090,6 +1090,23 @@ export function ArticleNavigator({
           </>
         )}
       </CardContent>
+      {(nativeFiles || activeDocumentIsDetached) && (
+        <CardFooter
+          aria-hidden={!activeDocumentIsDetached}
+          className="block shrink-0 px-3"
+          role="status"
+        >
+          <NavigatorNotice
+            className={cn(
+              "mx-0 bg-art-tint ring-1 ring-primary/15 ring-inset",
+              !activeDocumentIsDetached && "invisible",
+            )}
+            icon={InfoIcon}
+          >
+            {t("articleNavigator.detachedDocument")}
+          </NavigatorNotice>
+        </CardFooter>
+      )}
     </Card>
   );
 
@@ -1454,14 +1471,6 @@ function NavigatorEmptyState({ art, children }: { art: ReactNode; children: Reac
   );
 }
 
-function DetachedDocumentNotice() {
-  const { t } = useLocalization();
-
-  return (
-    <NavigatorNotice icon={InfoIcon}>{t("articleNavigator.detachedDocument")}</NavigatorNotice>
-  );
-}
-
 interface FolderScanWarningNoticeProps {
   warningCount: number;
 }
@@ -1478,14 +1487,21 @@ function FolderScanWarningNotice({ warningCount }: FolderScanWarningNoticeProps)
 
 interface NavigatorNoticeProps {
   children: ReactNode;
+  className?: string;
   icon: LucideIcon;
   tone?: "info" | "warning";
 }
 
-function NavigatorNotice({ children, icon: Icon, tone = "info" }: NavigatorNoticeProps) {
+function NavigatorNotice({ children, className, icon: Icon, tone = "info" }: NavigatorNoticeProps) {
   return (
-    <div className="mx-1 flex shrink-0 gap-2 rounded-md bg-muted/60 px-2 py-1.5 text-[0.8125rem]/5 text-muted-foreground">
+    <div
+      className={cn(
+        "mx-1 flex shrink-0 gap-2 rounded-md bg-muted/60 px-2 py-1.5 text-[0.8125rem]/5 text-muted-foreground",
+        className,
+      )}
+    >
       <span
+        aria-hidden="true"
         className={cn(
           "flex size-5 shrink-0 items-center justify-center rounded-md",
           tone === "warning" ? "bg-foreground/10 text-foreground" : "bg-art-tint text-primary",

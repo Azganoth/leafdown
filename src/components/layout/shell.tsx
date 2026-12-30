@@ -63,6 +63,7 @@ import {
   notifyOpenMarkdownFileError,
   openFolderSearchMatch,
   openMarkdownFileAtPath,
+  openFileInNewWindow,
   searchFolderFurther,
   submitFolderSearch,
   useDocumentWatchers,
@@ -333,6 +334,9 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
                           importTarget={importTarget}
                           ref={navigatorRef}
                           viewMenu={<NavigatorViewMenu commands={commands} />}
+                          onOpenArticleInNewWindow={(path) => {
+                            void openFileInNewWindow(path).catch(notifyOpenMarkdownFileError);
+                          }}
                           onOpenBackgroundArticle={handleOpenBackgroundArticle}
                           onKeepArticle={handleKeepArticle}
                           onOpenArticle={handleOpenArticle}

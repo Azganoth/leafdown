@@ -6,6 +6,11 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Changed
+
+- Clear the navigator selection by clicking empty list space, and open an article in a separate window from its context menu.
+- Use the app’s radio controls when choosing a move or copy destination.
+
 ### Fixed
 
 - Table insertion buttons now appear only to the left of rows and above columns so clicks inside cells no longer add rows or columns by accident.

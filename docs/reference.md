@@ -369,7 +369,7 @@ Right-click a row, the folder name, or empty space. Press `Shift+F10` or `Menu` 
 
 | Target | Group 1 | Group 2 | Group 3 | Group 4 | Group 5 | Group 6 | Group 7 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Markdown file | Open, Open in background tab, Bookmark file or Remove bookmark | Cut, Copy, Copy as | Duplicate, Move to…, Copy to… | Open file location | Rename, Delete |  |  |
+| Markdown file | Open, Open in background tab, Open in new window, Bookmark file or Remove bookmark | Cut, Copy, Copy as | Duplicate, Move to…, Copy to… | Open file location | Rename, Delete |  |  |
 | Folder | New file, New folder | Open in new window, Bookmark folder or Remove bookmark | Find in this folder..., Replace in this folder... | Cut, Copy, Paste, Copy as | Duplicate, Move to…, Copy to… | Open folder location | Rename, Delete |
 | Other file | Open externally | Cut, Copy, Copy as | Duplicate, Move to…, Copy to… | Open file location | Rename, Delete |  |  |
 | Possible drawing without verified ownership | Copy as | Open file location |  |  |  |  |  |

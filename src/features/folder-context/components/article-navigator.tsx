@@ -232,6 +232,7 @@ interface ArticleNavigatorProps {
   wholeWord?: boolean;
   viewMenu?: ReactNode;
   onOpenBackgroundArticle?: (path: string) => void;
+  onOpenArticleInNewWindow?: (path: string) => void;
   actions?: ArticleNavigatorEntryActions | NavigatorCopyActions;
   activeArticlePath: string | null;
   fileIconStyle?: FileIconStyle;
@@ -265,6 +266,7 @@ export function ArticleNavigator({
   wholeWord,
   viewMenu,
   onOpenBackgroundArticle,
+  onOpenArticleInNewWindow,
   actions: offeredActions,
   activeArticlePath,
   fileIconStyle = "neutral",
@@ -935,6 +937,11 @@ export function ArticleNavigator({
   const navigatorRows = offeredActions ? (
     <ContextMenuTrigger
       className="flex min-h-16 flex-1 flex-col gap-1 select-auto"
+      onClick={(event) => {
+        if (event.target instanceof Element && !event.target.closest("[data-navigator-path]")) {
+          clearSelection();
+        }
+      }}
       onClickCapture={drag.suppressClick}
       onDoubleClickCapture={drag.suppressClick}
       onMouseDown={(event) => {
@@ -1312,6 +1319,12 @@ export function ArticleNavigator({
                     <PanelTopOpenIcon />
                     {t("articleNavigator.menu.openBackground")}
                   </ContextMenuItem>
+                  {onOpenArticleInNewWindow && (
+                    <ContextMenuItem onClick={() => onOpenArticleInNewWindow(menuTarget.path)}>
+                      <PanelTopOpenIcon />
+                      {t("session.bookmarks.newWindow")}
+                    </ContextMenuItem>
+                  )}
                   {fileBookmarkItem?.(menuTarget.path)}
                 </ContextMenuGroup>
                 <ContextMenuSeparator />

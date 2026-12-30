@@ -1451,6 +1451,18 @@ describe("article-navigator entry actions", () => {
     expect(folder).toHaveAttribute("aria-expanded", "true");
   });
 
+  it("clears the selection when clicking empty list space", async () => {
+    const { user } = renderNavigatorWithActions();
+    const [first, second] = screen.getAllByRole("treeitem");
+    await user.keyboard("{Control>}");
+    await user.click(first);
+    await user.click(second);
+    await user.keyboard("{/Control}");
+    expect(screen.getAllByRole("treeitem", { selected: true })).toHaveLength(2);
+    await user.click(screen.getByRole("tree"));
+    expect(screen.queryAllByRole("treeitem", { selected: true })).toHaveLength(0);
+  });
+
   it("builds and changes a selection from row and root menus without opening anything", async () => {
     const onOpenArticle = vi.fn();
     const { user } = renderWithUser(
@@ -1641,7 +1653,10 @@ describe("article-navigator entry actions", () => {
     original.focus();
     await user.keyboard("{Shift>}{F10}{/Shift}");
     await user.click(await screen.findByRole("menuitem", { name: "Copy to…" }));
-    expect(await screen.findByRole("radio", { name: "docs" })).toBeDisabled();
+    expect(await screen.findByRole("radio", { name: "docs" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(screen.getByRole("radio", { name: "docs" })).toHaveAccessibleDescription(
       "Choose a folder outside the selection.",
     );

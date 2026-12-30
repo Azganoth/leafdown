@@ -31,6 +31,8 @@ File bookmarks follow renames in Leafdown, including changes to a parent folder.
 
 Choose a folder bookmark to open its session with its own tabs and drafts, including untitled notes and documents outside the root. Switching preserves the current retained session first; a failure leaves that work open. Restoring starts a fresh undo history. Entering from an unnamed session asks about its unsaved changes before replacing its tabs. A session already open elsewhere brings its window forward.
 
+Choose **Open in new window** on a Markdown file row to open an unowned file separately. If it is already open or has a retained draft, Leafdown brings its owning window or session forward.
+
 Choose **Open in new window** on a folder row to keep browsing the current folder while opening the subfolder's session. This works without a bookmark. If the subfolder is already open, Leafdown brings its window forward.
 
 Removing a folder bookmark keeps its session available when you reopen the folder path. **Recover drafts…**, below Add bookmark, lists closed sessions with unsaved text, even if they no longer have bookmarks or their folders are missing. Recovered documents remain unsaved until you save them. Bookmarks and retained drafts are independent of recent history. **Restore session** controls which windows reopen automatically at startup; turning it off does not discard retained folder drafts. Only **Save** writes a Markdown file.
@@ -72,6 +74,8 @@ Renaming a file or folder moves its open tabs in every window and preserves edit
 **File > Close window** (`Alt+F4`) closes one window. **File > Quit** (`Mod+Q`) closes them all. Retained folder sessions always park their tabs and drafts; failed persistence keeps the window open. For unnamed sessions, **Restore session** keeps windows and unsaved edits at quit or when closing the last window, and closing a window while others remain asks as usual. With restoration off, unnamed unsaved changes prompt before closing. Canceling a quit stops there, leaving that window and those not yet asked open.
 
 ## Work in the article navigator
+
+Click empty space in the list to clear selected entries.
 
 Click a Markdown file once to preview it. Double-click it or choose **Open** from its menu to keep it open.
 

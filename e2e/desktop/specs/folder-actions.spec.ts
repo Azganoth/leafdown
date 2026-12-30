@@ -158,7 +158,7 @@ const selectArchiveDestination = async () => {
   await search.waitForDisplayed();
   await browser.waitUntil(() => search.isFocused());
   await search.setValue("archive");
-  await $('[role="dialog"] input[type="radio"]').click();
+  await $('[role="dialog"] [role="radio"]').click();
 };
 
 const waitForNameEditor = async (inputLabel: string) => {
@@ -477,6 +477,9 @@ describe("desktop article navigator actions", () => {
     await $(rootMenuSelector).waitForDisplayed();
     await browser.keys("Escape");
     await $(rootMenuSelector).waitForDisplayed({ reverse: true });
+    const viewportSize = await viewport.getSize();
+    await viewport.click({ x: 0, y: Math.floor(viewportSize.height / 2) - 48 });
+    await expect(await findTreeItem("zz-219.md")).toHaveAttribute("aria-selected", "false");
 
     const editor = $('[data-testid="active-document-host"] [contenteditable="true"]');
     await editor.$("p").click();

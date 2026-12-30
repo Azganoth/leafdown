@@ -194,8 +194,20 @@ describe("Shell", () => {
     const file = screen.getByRole("treeitem", { name: "readme.md" });
     await user.pointer({ keys: "[MouseRight]", target: file });
     await screen.findByRole("menu", { name: "File actions" });
-    expect(screen.queryByRole("menuitem", { name: "Open in new window" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Open in new window" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Bookmark folder" })).toBeNull();
+  });
+
+  it("opens a navigator file in a new window", async () => {
+    mockInvokeCommands({ open_new_window: () => undefined });
+    setDefaultSession({ folderContext: nestedFolderContext });
+    const { user } = renderWithUser(<Shell />);
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: screen.getByRole("treeitem", { name: "readme.md" }),
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Open in new window" }));
+    expect(getLastInvokeArgs("open_new_window")).toEqual({ documentPath: TEST_MARKDOWN_FILE_PATH });
   });
 
   it("enables Reopen closed tab in the File menu after a saved tab closes", async () => {

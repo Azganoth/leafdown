@@ -1,4 +1,6 @@
 import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
   ArrowRightToLineIcon,
   CopyIcon,
   CopyXIcon,
@@ -10,6 +12,7 @@ import {
   PinIcon,
   SaveIcon,
   SquareXIcon,
+  TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
 
@@ -36,6 +39,7 @@ import {
   closeDocumentTab,
   closeDocumentTabs,
   keepDocumentTab,
+  useSessionStore,
   type DocumentTab,
 } from "@/features/session";
 import { handleUnexpectedError } from "@/lib/errors";
@@ -46,6 +50,7 @@ interface DocumentTabMenuProps {
   activeTabId: string | null;
   folderContext: FolderContextState | null;
   onReveal: () => void;
+  onReview: () => void;
   tab: DocumentTab;
   tabs: readonly DocumentTab[];
 }
@@ -68,12 +73,16 @@ export function DocumentTabMenu({
   activeTabId,
   folderContext,
   onReveal,
+  onReview,
   tab,
   tabs,
 }: DocumentTabMenuProps) {
   const { t } = useLocalization();
   const { document, id } = tab;
   const isActive = id === activeTabId;
+  const index = tabs.indexOf(tab);
+  const previousId = tabs[index - 1]?.id;
+  const nextId = tabs[index + 1]?.id;
   const canSave = document.status === "untitled" || document.isDirty;
   const savedPath = document.status === "saved" ? document.path : null;
   const ancestorPaths =
@@ -89,7 +98,7 @@ export function DocumentTabMenu({
       ? relativePath.replaceAll("/", "\\")
       : relativePath;
   const otherTabs = tabs.filter((other) => other.id !== id);
-  const tabsToRight = tabs.slice(tabs.indexOf(tab) + 1);
+  const tabsToRight = tabs.slice(index + 1);
 
   return (
     <>
@@ -100,6 +109,17 @@ export function DocumentTabMenu({
               <PinIcon />
               {t("command.view.keepTab")}
               {isActive && <TabMenuShortcut command="view.keepTab" />}
+            </ContextMenuItem>
+          </ContextMenuGroup>
+          <ContextMenuSeparator />
+        </>
+      )}
+      {document.status === "saved" && document.externalChange && (
+        <>
+          <ContextMenuGroup>
+            <ContextMenuItem onClick={onReview}>
+              <TriangleAlertIcon />
+              {t("session.notices.reviewFile")}
             </ContextMenuItem>
           </ContextMenuGroup>
           <ContextMenuSeparator />
@@ -156,6 +176,29 @@ export function DocumentTabMenu({
           </ContextMenuGroup>
         </>
       )}
+      <ContextMenuSeparator />
+      <ContextMenuGroup>
+        <ContextMenuItem
+          disabled={!previousId}
+          onClick={
+            previousId
+              ? () => useSessionStore.getState().moveTab(id, previousId, "before")
+              : undefined
+          }
+        >
+          <ArrowLeftIcon />
+          {t("shell.documentTabs.menu.moveLeft")}
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={!nextId}
+          onClick={
+            nextId ? () => useSessionStore.getState().moveTab(id, nextId, "after") : undefined
+          }
+        >
+          <ArrowRightIcon />
+          {t("shell.documentTabs.menu.moveRight")}
+        </ContextMenuItem>
+      </ContextMenuGroup>
       <ContextMenuSeparator />
       <ContextMenuGroup>
         <ContextMenuItem onClick={() => closeTab(id)}>

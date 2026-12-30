@@ -45,6 +45,8 @@ Single-clicking an article in the navigator, a folder-search result, a link, or 
 
 ![An italic preview tab beside a kept tab; choosing another article reuses only the preview.](illustrations/tabs.svg)
 
+Drag a tab and release it in the gap as neighboring tabs slide aside, or choose **Move left** or **Move right** from its context menu. Hold the pointer near the edge of a crowded tab strip to scroll while dragging. The current document stays selected.
+
 Each tab keeps its unsaved edits, undo history, position, and search. A dot marks unsaved changes. Use one action at a time:
 
 - **Next tab:** **View > Next tab**, `Mod+Tab` or `Mod+PageDown`.
@@ -247,7 +249,7 @@ Leafdown watches every open file, including those outside the pinned folder:
 
 **Keep editing** and Escape leave your text and the file untouched. The same disk version does not ask again, but another external change does. Saving over an external change still asks first, and saving a missing file offers Save as. A changed background tab waits until you select it; a change to the document you are already editing opens the dialog immediately while Leafdown is focused.
 
-Select a warning beside a tab to review that file, or the warning in the status bar to review all affected files. Choose **Show**, **Save as…**, or, for changed files, **Reload from disk…**. Leafdown asks before discarding unsaved edits. Closing the panel keeps the warnings and save protections in place.
+An amber filename and icon mark a file that changed or went missing. Hover over the tab to see its status, then choose **Review file…** from its context menu. Use the status bar warning to review all affected files. Choose **Show**, **Save as…**, or, for changed files, **Reload from disk…**. Leafdown asks before discarding unsaved edits. Closing the panel keeps the warnings and save protections in place.
 
 Saving retains the file's trailing blank lines, though they are not displayed as empty document lines. Selecting everything and replacing or deleting it removes those lines too.
 

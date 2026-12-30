@@ -14,7 +14,6 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/compone
 import { getDocumentNotice, useSessionStore, type DocumentTab } from "@/features/session";
 import { useLocalization } from "@/lib/i18n";
 import { listenForCopy, holdExportFeedback } from "@/lib/toast";
-import { cn } from "@/lib/utils";
 
 const COPY_DURATION_MS = 3000;
 
@@ -49,40 +48,47 @@ function ReviewTitle() {
   useEffect(holdExportFeedback, []);
   return <PopoverTitle>{t("session.notices.actions")}</PopoverTitle>;
 }
-export function FileReview({ tab }: { tab?: DocumentTab }) {
+interface FileReviewTarget {
+  tab: DocumentTab;
+  anchor: HTMLElement;
+  onClose: () => void;
+}
+
+export function FileReview({ target }: { target?: FileReviewTarget }) {
   const { t } = useLocalization();
   const tabs = useSessionStore((state) => state.tabs);
-  const notices = (tab ? [tab] : tabs).map(getDocumentNotice).filter((item) => item !== null);
+  const notices = (target ? [target.tab] : tabs)
+    .map(getDocumentNotice)
+    .filter((item) => item !== null);
   const first = notices[0];
   if (!first) return null;
   const label =
     notices.length > 1
       ? t("session.notices.multiple", { count: notices.length })
       : t(first.missing ? "session.notices.missing" : "session.notices.modified");
-  const Icon = first.missing ? FileQuestionMarkIcon : FileClockIcon;
   return (
-    <Popover>
-      <PopoverTrigger
-        data-file-review={tab ? "tab" : "status"}
-        aria-label={tab ? first.name + " — " + label : label}
-        className={cn(
-          "flex h-[1.375rem] items-center gap-1 rounded-md border border-amber-600/25 bg-amber-500/10 text-xs font-medium text-amber-800 hover:bg-amber-500/20 dark:text-amber-300",
-          tab ? "-ml-1 w-6 shrink-0 justify-center self-center" : "min-w-10 px-1.5",
-        )}
-      >
-        {tab ? (
-          <Icon className="size-4" />
-        ) : (
-          <>
-            <TriangleAlertIcon className="size-3.5 shrink-0" />
-            <span className="truncate">{label}</span>
-            <ChevronUpIcon className="size-3 shrink-0" />
-          </>
-        )}
-      </PopoverTrigger>
+    <Popover
+      open={target ? true : undefined}
+      onOpenChange={(open) => {
+        if (!open) target?.onClose();
+      }}
+    >
+      {!target && (
+        <PopoverTrigger
+          data-file-review="status"
+          aria-label={label}
+          className="flex h-[1.375rem] min-w-10 items-center gap-1 rounded-md border border-amber-600/25 bg-amber-500/10 px-1.5 text-xs font-medium text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+        >
+          <TriangleAlertIcon className="size-3.5 shrink-0" />
+          <span className="truncate">{label}</span>
+          <ChevronUpIcon className="size-3 shrink-0" />
+        </PopoverTrigger>
+      )}
       <PopoverContent
+        anchor={target?.anchor}
         data-file-panel=""
-        side={tab ? "bottom" : "top"}
+        finalFocus={target ? () => target.anchor.isConnected && target.anchor : undefined}
+        side={target ? "bottom" : "top"}
         align="start"
         className="max-h-(--available-height) w-96 max-w-(--available-width) gap-0 overflow-y-auto rounded-xl px-4 py-2 shadow-lg"
       >

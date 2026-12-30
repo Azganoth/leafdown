@@ -415,9 +415,11 @@ Right-click a tab or press `Shift+F10` or `Menu` on the focused tab. Actions app
 | Group | Items in order | Availability |
 | --- | --- | --- |
 | Preview | Keep tab | Preview tabs. |
+| File review | Review file… | Files that changed on disk or went missing. |
 | Save | Save, Save as..., Save a copy… | Save is enabled for unsaved or untitled documents. Save as... and Save a copy… are always available. |
 | Location | Reveal in sidebar, Open file location | Saved files. Reveal in sidebar requires a file in the current navigator. |
 | Copy | Copy path, Copy relative path | Saved files. Copy relative path requires a file within the current folder. |
+| Reorder | Move left, Move right | Each action requires a neighboring tab in that direction. |
 | Close | Close, Close others, Close tabs to the right, Close all | Each action requires at least one applicable tab. |
 
 The menu on unused tab-strip space offers **New document**, **Open...**, and **Close all tabs**. See [Tab actions and closing behavior](./specification.md#interface-model).

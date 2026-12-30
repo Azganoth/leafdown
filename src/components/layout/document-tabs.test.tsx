@@ -13,6 +13,7 @@ import {
   useSessionStore,
 } from "@/features/session";
 import {
+  createFileMetadata,
   createSavedDocument,
   createSavedMarkdownDocumentResult,
   createUntitledDocument,
@@ -105,6 +106,39 @@ describe("DocumentTabs", () => {
     renderTabs();
 
     expect(getTabNames()).toEqual(["README.md, guides", "readme.md, api", "plan.md"]);
+  });
+
+  it("drags a background tab past a neighbor without selecting it", async () => {
+    setDefaultSession({
+      documents: [
+        createSavedDocument(),
+        createSavedDocument({ path: specPath }),
+        createSavedDocument({ path: outsidePath }),
+      ],
+    });
+    const { user } = renderTabs();
+    const list = screen.getByRole("tablist");
+    const [first, source, target] = within(list).getAllByRole("tab");
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 352, 36));
+    for (const [index, tab] of [first, source, target].entries()) {
+      vi.spyOn(tab.parentElement!, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(index * 120, 0, 112, 36),
+      );
+    }
+    act(() => first.focus());
+
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: source, coords: { clientX: 155, clientY: 12 } },
+      { target, coords: { clientX: 320, clientY: 12 } },
+    ]);
+    expect(screen.getByTestId("document-tab-drag-preview")).toHaveTextContent("spec.md");
+    expect(target).toHaveStyle({ translate: "-112px" });
+    expect(getTabNames()).toEqual(["readme.md", "spec.md", "outside.md"]);
+
+    await user.pointer({ keys: "[/MouseLeft]", target, coords: { clientX: 320, clientY: 12 } });
+    expect(getTabNames()).toEqual(["readme.md", "outside.md", "spec.md"]);
+    await waitFor(() => expect(screen.queryByTestId("document-tab-drag-preview")).toBeNull());
+    expect(first).toHaveAttribute("aria-selected", "true");
   });
 
   it("shows a saved tab's path in a tooltip, over its close mark too, and none for the new button", async () => {
@@ -254,6 +288,8 @@ describe("document tab context menus", () => {
       "Open file location",
       "Copy path",
       "Copy relative path",
+      "Move left",
+      "Move right",
       "Close",
       "Close others",
       "Close tabs to the right",
@@ -261,7 +297,7 @@ describe("document tab context menus", () => {
     ]);
     for (const item of screen.getAllByRole("menuitem"))
       expect(item.querySelector("svg")).not.toBeNull();
-    expect(screen.getAllByRole("separator")).toHaveLength(4);
+    expect(screen.getAllByRole("separator")).toHaveLength(5);
     expect(menuItem("Save")).toHaveAttribute("aria-disabled", "true");
     expect(menuItem("Save as...")).not.toHaveAttribute("aria-disabled");
     expect(menuItem("Close tabs to the right")).toHaveAttribute("aria-disabled", "true");
@@ -287,6 +323,8 @@ describe("document tab context menus", () => {
       "Save",
       "Save as...",
       "Save a copy…",
+      "Move left",
+      "Move right",
       "Close",
       "Close others",
       "Close tabs to the right",
@@ -294,7 +332,7 @@ describe("document tab context menus", () => {
     ]);
     expect(menuItem("Save")).not.toHaveAttribute("aria-disabled");
     expect(menuItem("Save").querySelector("[data-slot=shortcut-keys]")).not.toBeNull();
-    expect(screen.getAllByRole("separator")).toHaveLength(1);
+    expect(screen.getAllByRole("separator")).toHaveLength(2);
     await user.keyboard("{Escape}");
 
     await rightClick(user, screen.getByRole("tab", { name: "outside.md" }));
@@ -304,6 +342,8 @@ describe("document tab context menus", () => {
       "Save a copy…",
       "Open file location",
       "Copy path",
+      "Move left",
+      "Move right",
       "Close",
       "Close others",
       "Close tabs to the right",
@@ -337,6 +377,33 @@ describe("document tab context menus", () => {
       expect(activeTab()).toHaveAccessibleName("readme.md");
     },
   );
+
+  it("moves a focused background tab without switching documents or moving the editor panels", async () => {
+    setDefaultSession({
+      documents: [
+        createSavedDocument(),
+        createSavedDocument({ path: specPath }),
+        createSavedDocument({ path: outsidePath }),
+      ],
+      previewIndex: 1,
+    });
+    const { user } = renderTabs();
+    const panels = screen.getAllByTestId("document-tab-panel");
+    const preview = screen.getByRole("tab", { name: "spec.md, preview" });
+    act(() => preview.focus());
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.click(menuItem("Move left"));
+
+    expect(getTabNames()).toEqual(["spec.md, preview", "readme.md", "outside.md"]);
+    expect(activeTab()).toHaveAccessibleName("readme.md");
+    expect(screen.getAllByTestId("document-tab-panel")).toEqual(panels);
+    await waitFor(() => expect(preview).toHaveFocus());
+
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    expect(menuItem("Move left")).toHaveAttribute("aria-disabled", "true");
+    await user.click(menuItem("Move right"));
+    expect(getTabNames()).toEqual(["readme.md", "spec.md, preview", "outside.md"]);
+  });
 
   it("saves a copy of the inactive unsaved tab without switching or renaming it", async () => {
     setDefaultSession({
@@ -563,14 +630,43 @@ it("opens recovery for an inactive tab without switching documents", async () =>
   setDefaultSession({
     documents: [
       createSavedDocument({ path: "C:/notes/lost.md", externalChange: { kind: "missing" } }),
+      createSavedDocument({
+        path: specPath,
+        isDirty: true,
+        externalChange: {
+          kind: "modified",
+          fingerprint: "changed",
+          metadata: createFileMetadata(),
+        },
+      }),
       createUntitledDocument(),
     ],
-    activeIndex: 1,
+    activeIndex: 2,
   });
   const { user } = renderTabs();
   const active = useSessionStore.getState().activeTabId;
-  await user.click(screen.getByRole("button", { name: "lost.md — File no longer found" }));
+  const missing = screen.getByRole("tab", { name: "lost.md" });
+  const changed = screen.getByRole("tab", { name: "spec.md, unsaved" });
+  expect(missing).toHaveAccessibleDescription("File missing");
+  expect(changed).toHaveAccessibleDescription("Changed on disk");
+  expect(activeTab()).not.toHaveAccessibleDescription();
+
+  expect(within(changed).getByTestId("document-tab-close")).toHaveAttribute("data-unsaved", "true");
+  expect(
+    within(changed).getByTestId("document-tab-close").querySelector("[data-tab-warning]"),
+  ).toHaveAttribute("data-tab-warning", "modified");
+  await rightClick(user, changed);
+  await user.click(menuItem("Review file…"));
+  expect(await screen.findByRole("button", { name: "Reload spec.md from disk…" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Show lost.md" })).toBeNull();
+  await user.keyboard("{Escape}");
+
+  await waitFor(() => expect(changed).toHaveFocus());
+  act(() => missing.focus());
+  await user.keyboard("{Shift>}{F10}{/Shift}");
+  await user.click(menuItem("Review file…"));
   expect(await screen.findByText("Save as…")).toBeVisible();
+  expect(screen.queryByText("Reload from disk…")).toBeNull();
   expect(useSessionStore.getState().activeTabId).toBe(active);
   await user.click(screen.getByRole("button", { name: "Show lost.md" }));
   expect(useSessionStore.getState().activeTabId).not.toBe(active);

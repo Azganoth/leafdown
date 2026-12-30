@@ -106,6 +106,7 @@ export interface SessionStore extends SessionState {
   activateTab: (tabId: string) => void;
   /** Turns a preview tab into an ordinary one. */
   keepTab: (tabId: string) => void;
+  moveTab: (tabId: string, targetId: string, side: "before" | "after") => void;
   /** Closes the tabs, activating the nearest remaining tab when the active one closes. */
   closeTabs: (tabIds: readonly string[], options?: { remember?: boolean }) => void;
   forgetClosedTab: (tab: ClosedTab) => void;
@@ -293,6 +294,20 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
           )
         : state,
     ),
+  moveTab: (tabId, targetId, side) =>
+    set((state) => {
+      const from = state.tabs.findIndex((tab) => tab.id === tabId);
+      const target = state.tabs.findIndex((tab) => tab.id === targetId);
+      if (from < 0 || target < 0 || from === target) return state;
+
+      const to = target + Number(side === "after") - Number(from < target);
+      if (from === to) return state;
+
+      return {
+        tabs: state.tabs.toSpliced(from, 1).toSpliced(to, 0, state.tabs[from]),
+        backgroundTabIds: [],
+      };
+    }),
   closeTabs: (tabIds, { remember = false } = {}) =>
     set((state) => {
       const closing = new Set(tabIds);

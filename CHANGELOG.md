@@ -6,6 +6,10 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Scrolling is smoother in documents with many tables and when several large documents are open.
+
 ## [0.1.0-alpha.9] - 2026-12-30
 
 ### Highlights

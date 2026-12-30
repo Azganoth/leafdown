@@ -9,6 +9,7 @@ import {
   revealFoldedPosition,
 } from "../plugins/headingFold";
 import { finalizeSourceProjection } from "../plugins/sourceProjection";
+import { measureEditorSurface } from "./editorSurface";
 import { findScrollingAncestor } from "./scrollingAncestor";
 import { plainHeadingText } from "./wikiHeadings";
 
@@ -134,13 +135,17 @@ const headingTop = (view: EditorView, position: number) => {
     : Number.POSITIVE_INFINITY;
 };
 
-export const measureActiveHeading = (view: EditorView, outlineHeadings: OutlineHeading[]) => {
+export const measureActiveHeading = (
+  view: EditorView,
+  outlineHeadings: OutlineHeading[],
+  surface = measureEditorSurface(view),
+) => {
   const sections = getFoldedSections(view.state);
   const headings = outlineHeadings.filter(
     (heading) => !isInFoldedSection(sections, heading.position),
   );
   if (headings.length === 0) return null;
-  const viewport = findScrollingAncestor(view.dom);
+  const viewport = surface.scroller;
   const pin = headingOutlinePinKey.getState(view.state);
   if (
     pin &&
@@ -153,7 +158,7 @@ export const measureActiveHeading = (view: EditorView, outlineHeadings: OutlineH
 
   const line = viewport
     ? getActiveLine(
-        viewport.getBoundingClientRect().top,
+        surface.rect?.top ?? 0,
         viewport.clientHeight,
         viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop,
         viewport.scrollHeight - viewport.clientHeight,

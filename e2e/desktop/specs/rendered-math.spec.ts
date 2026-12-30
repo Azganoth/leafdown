@@ -47,10 +47,10 @@ const waitForProjection = (text: string) =>
 
 const readPreviewRect = () =>
   browser.execute(() => {
-    const { bottom, left, right, top } = document
+    const { bottom, left, top } = document
       .querySelector(".leafdown-math-preview")!
       .getBoundingClientRect();
-    return { bottom, left, right, top };
+    return { bottom, left, top };
   });
 
 const pressMath = (element: ReturnType<typeof math>) =>
@@ -312,15 +312,16 @@ describe("desktop rendered math", () => {
       expect(blockPreview.left).toBeGreaterThanOrEqual(blockSource.right - 1);
       expect(blockPreview.top).toBeLessThan(blockSource.bottom);
     } else expect(blockPreview.top).toBeGreaterThanOrEqual(blockSource.bottom - 1);
-    await browser
-      .action("pointer")
-      .move({
-        duration: 0,
-        origin: "viewport",
-        x: Math.round((blockPreview.left + blockPreview.right) / 2),
-        y: Math.round((blockPreview.top + blockPreview.bottom) / 2),
-      })
-      .perform();
+    await preview().execute((node) => {
+      const rect = node.getBoundingClientRect();
+      const clientX = rect.left + rect.width / 2;
+      const clientY = rect.top + rect.height / 2;
+      const target = document.elementFromPoint(clientX, clientY);
+      if (!target || !node.contains(target)) {
+        throw new Error(`Math preview obscured by ${target?.outerHTML.slice(0, 160)}`);
+      }
+      target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, clientX, clientY }));
+    });
     await $('[data-block-tools="math"] button').click();
     await expect($('[role="dialog"] .katex')).toBeDisplayed();
     await browser.keys(Key.Escape);

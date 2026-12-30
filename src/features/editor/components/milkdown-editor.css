@@ -1896,7 +1896,7 @@
   .ProseMirror {
     @apply min-h-full max-w-none px-6 py-2;
     pre.leafdown-code-sample {
-      @apply m-0 min-h-[60vh] rounded-none border-0 bg-transparent px-0 py-4;
+      @apply m-0 rounded-none border-0 bg-transparent px-0 py-4;
       &.leafdown-code-block--numbered code::before,
       &.leafdown-code-block--numbered .leafdown-code-line-break::after {
         left: 0;
@@ -1906,7 +1906,21 @@
 }
 
 .leafdown-fullscreen[data-slot="dialog-content"] {
-  @apply gap-0 p-0;
-  top: calc(var(--visible-top, 2rem) + 1rem);
-  height: calc(var(--visible-height, 100dvh - 2rem) - 2rem);
+  --leafdown-fullscreen-available-height: var(--visible-height, calc(100dvh - 2rem));
+  --leafdown-fullscreen-max-height: max(
+    0px,
+    min(82dvh, calc(var(--leafdown-fullscreen-available-height) - 2rem))
+  );
+  @apply w-208 max-w-[calc(100%-2rem)] resize-y gap-0 p-0;
+  top: calc(var(--visible-top, 2rem) + var(--leafdown-fullscreen-available-height) / 2);
+  min-height: min(10rem, var(--leafdown-fullscreen-max-height));
+  max-height: var(--leafdown-fullscreen-max-height);
+
+  &:has(> [data-preview]) {
+    min-height: min(12rem, var(--leafdown-fullscreen-max-height));
+  }
+
+  &:has(> [data-wide]) {
+    @apply w-256;
+  }
 }

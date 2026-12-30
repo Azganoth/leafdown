@@ -54,6 +54,21 @@ const appendToActiveEditor = async (text: string) => {
   await expect(editor).toHaveText(expect.stringContaining(text));
 };
 
+const waitForActiveGutters = () =>
+  browser.waitUntil(
+    () =>
+      browser.execute(() => {
+        const layers = [...document.querySelectorAll(".leafdown-block-gutter-layer")].filter(
+          (layer) => layer.getClientRects().length > 0,
+        );
+        return (
+          layers.length === 1 &&
+          !!layers[0].querySelector(".leafdown-block-gutter")?.getClientRects().length
+        );
+      }),
+    { timeoutMsg: "Only the active editor should display its block gutters after switching tabs." },
+  );
+
 const getTabGeometry = () =>
   browser.execute(() =>
     [...document.querySelectorAll('[data-testid="document-tab"]')].map((tab) => {
@@ -230,10 +245,12 @@ describe("desktop document tabs", () => {
     await expect(inactiveSeparatorRow).toHaveAttribute("aria-description", "Unsaved changes");
     expect(await getFilenameGeometry(inactiveSeparatorRow)).toEqual(filenameGeometry);
     await expect($(ACTIVE_EDITOR)).not.toHaveText(expect.stringContaining("Separator tab edit"));
+    await waitForActiveGutters();
     await appendToActiveEditor("Callouts tab edit");
 
     await (await findDocumentTab(separatorName)).click();
     await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Separator tab edit"));
+    await waitForActiveGutters();
     await expect($(ACTIVE_EDITOR)).not.toHaveText(expect.stringContaining("Callouts tab edit"));
     await expect(await findDocumentTab(calloutsName)).toHaveAttribute(
       "aria-label",

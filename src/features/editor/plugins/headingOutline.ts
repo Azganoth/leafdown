@@ -1,6 +1,11 @@
 import { Plugin } from "@milkdown/kit/prose/state";
 import { $prose } from "@milkdown/kit/utils";
 
+import {
+  cancelSurfaceUpdate,
+  scheduleSurfaceUpdate,
+  type EditorSurface,
+} from "../utils/editorSurface";
 import { headingOutlinePinKey } from "../utils/headingNavigation";
 import {
   getOutlineHeadings,
@@ -29,19 +34,20 @@ export const createLeafdownHeadingOutlinePlugin = (
         view: (view) => {
           let headings = getOutlineHeadings(view.state.doc, getFoldedHeadings(view.state));
           let published: HeadingOutlineState | null = null;
-          let frame = 0;
           const scrollTarget: HTMLElement | Window = findScrollingAncestor(view.dom) ?? window;
 
-          const publish = () => {
-            frame = 0;
-            if (view.isDestroyed) return;
-            const outline = { headings, activePosition: measureActiveHeading(view, headings) };
+          const publish = (surface: EditorSurface | null) => {
+            if (!surface) return;
+            const outline = {
+              headings,
+              activePosition: measureActiveHeading(view, headings, surface),
+            };
             if (published && headingOutlinesEqual(published, outline)) return;
             published = outline;
             onOutlineChanged(outline);
           };
           const schedulePublish = () => {
-            if (!frame) frame = window.requestAnimationFrame(publish);
+            scheduleSurfaceUpdate(view, publish);
           };
 
           scrollTarget.addEventListener("scroll", schedulePublish, { passive: true });
@@ -68,7 +74,7 @@ export const createLeafdownHeadingOutlinePlugin = (
               }
             },
             destroy: () => {
-              window.cancelAnimationFrame(frame);
+              cancelSurfaceUpdate(view, publish);
               scrollTarget.removeEventListener("scroll", schedulePublish);
               resizeObserver?.disconnect();
             },

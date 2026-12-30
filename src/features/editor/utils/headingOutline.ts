@@ -3,12 +3,12 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 
 import { getFoldedHeadings, getFoldedSections, isInFoldedSection } from "../plugins/headingFold";
 import { finalizeSourceProjection } from "../plugins/sourceProjection";
+import { measureEditorSurface } from "./editorSurface";
 import {
   getHeadingScrollTail,
   headingOutlinePinKey,
   navigateToHeadingPosition,
 } from "./headingNavigation";
-import { findScrollingAncestor } from "./scrollingAncestor";
 import { plainHeadingText } from "./wikiHeadings";
 
 export type HeadingContainer = "blockquote" | "bullet_list" | "ordered_list" | "callout";
@@ -124,13 +124,17 @@ const headingTop = (view: EditorView, position: number) => {
     : Number.POSITIVE_INFINITY;
 };
 
-export const measureActiveHeading = (view: EditorView, outlineHeadings: OutlineHeading[]) => {
+export const measureActiveHeading = (
+  view: EditorView,
+  outlineHeadings: OutlineHeading[],
+  surface = measureEditorSurface(view),
+) => {
   const sections = getFoldedSections(view.state);
   const headings = outlineHeadings.filter(
     (heading) => !isInFoldedSection(sections, heading.position),
   );
   if (headings.length === 0) return null;
-  const viewport = findScrollingAncestor(view.dom);
+  const viewport = surface.scroller;
   const pin = headingOutlinePinKey.getState(view.state);
   if (
     pin &&
@@ -146,7 +150,7 @@ export const measureActiveHeading = (view: EditorView, outlineHeadings: OutlineH
     : 0;
   const line = viewport
     ? getActiveLine(
-        viewport.getBoundingClientRect().top,
+        surface.rect?.top ?? 0,
         viewport.clientHeight,
         Math.max(0, maxScroll - viewport.scrollTop),
         maxScroll,

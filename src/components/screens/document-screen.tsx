@@ -58,6 +58,7 @@ export function DocumentScreen({
   const softWrapCodeBlocks = useSettingsStore((state) => state.softWrapCodeBlocks);
   const documentFont = useSettingsStore((state) => state.documentFont);
   const textSize = useSettingsStore((state) => state.textSize);
+  const fullWidth = useSettingsStore((state) => state.fullWidth);
   const lineSpacing = useSettingsStore((state) => state.lineSpacing);
   const outlineDepth = useSettingsStore((state) => state.outlineDepth);
   const updateSetting = useSettingsStore((state) => state.updateSetting);
@@ -137,6 +138,7 @@ export function DocumentScreen({
               onCodeBlockSettingChange={updateSetting}
               documentFont={documentFont}
               textSize={textSize}
+              fullWidth={fullWidth}
               lineSpacing={lineSpacing}
               onContentChanged={() => {
                 markDocumentDirty(documentKey);

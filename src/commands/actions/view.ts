@@ -110,6 +110,14 @@ export const toggleFullscreen = async () => {
   }
 };
 
+export const toggleFullWidth = () => {
+  const settings = useSettingsStore.getState();
+  settings.updateSetting("fullWidth", !settings.fullWidth);
+};
+
+export const getFullWidthState = (context: AppCommandContext) =>
+  checked(context.settings.fullWidth);
+
 export const toggleAlwaysOnTop = async () => {
   try {
     await setAlwaysOnTop(!useSettingsStore.getState().alwaysOnTop);

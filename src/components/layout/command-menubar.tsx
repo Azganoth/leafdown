@@ -319,6 +319,7 @@ export function CommandMenubar({
             <CommandItems commandIds={["view.nextTab", "view.previousTab", "view.keepTab"]} inset />
             <MenubarSeparator />
             <CommandItems commandIds={["view.zoomIn", "view.zoomOut", "view.resetZoom"]} inset />
+            <CommandCheckboxItem commandId="view.fullWidth" />
             <CommandCheckboxItem commandId="view.alwaysOnTop" />
             <CommandCheckboxItem commandId="view.fullscreen" />
             <MenubarSeparator />

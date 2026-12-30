@@ -74,6 +74,7 @@ export const useAppCommands = () => {
   );
   const folderContext = useSessionStore((state) => state.folderContext);
   const folderContextLoading = useSessionStore((state) => state.folderContextLoad !== null);
+  const fullWidth = useSettingsStore((state) => state.fullWidth);
   const alwaysOnTop = useSettingsStore((state) => state.alwaysOnTop);
   const articleSortOrder = useSettingsStore((state) => state.articleSortOrder);
   const insertFinalNewline = useSettingsStore((state) => state.insertFinalNewline);
@@ -105,6 +106,7 @@ export const useAppCommands = () => {
       recentFolders,
     },
     settings: {
+      fullWidth,
       alwaysOnTop,
       articleSortOrder,
       insertFinalNewline,

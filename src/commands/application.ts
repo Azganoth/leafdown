@@ -72,6 +72,7 @@ export const APPLICATION_COMMANDS = {
   "view.zoomIn": appCommand(view.zoomIn, view.getZoomInState),
   "view.zoomOut": appCommand(view.zoomOut, view.getZoomOutState),
   "view.resetZoom": appCommand(view.resetZoom, view.getResetZoomState),
+  "view.fullWidth": appCommand(view.toggleFullWidth, view.getFullWidthState),
   "view.alwaysOnTop": appCommand(view.toggleAlwaysOnTop, view.getAlwaysOnTopState),
   "view.fullscreen": appCommand(view.toggleFullscreen, view.getFullscreenState),
   "view.appearance.system": appCommand(view.setSystemTheme, view.getSystemThemeState),

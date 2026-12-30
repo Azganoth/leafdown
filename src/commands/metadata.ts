@@ -221,6 +221,7 @@ export const COMMAND_DEFINITIONS: Record<AppCommandId, CommandDefinition> = {
   "view.zoomIn": commandDef({ key: "=", mod: true }),
   "view.zoomOut": commandDef({ key: "-", mod: true }),
   "view.resetZoom": commandDef({ key: "0", mod: true }),
+  "view.fullWidth": commandDef(),
   "view.alwaysOnTop": commandDef(),
   "view.fullscreen": commandDef({ key: "F11" }),
   "view.appearance.system": commandDef(),

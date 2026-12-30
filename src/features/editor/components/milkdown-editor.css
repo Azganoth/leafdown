@@ -209,6 +209,10 @@
 
   /* Keep the full marker and handle gutter at the logical start. The opposite side only needs
      room for the outline in a narrow pane, and balances the margins again as the pane widens. */
+  &[data-full-width] .ProseMirror {
+    @apply max-w-none;
+  }
+
   .ProseMirror {
     @apply mx-auto w-full wrap-anywhere caret-primary outline-none;
     min-height: calc(100cqh - 2 * var(--leafdown-page-padding));

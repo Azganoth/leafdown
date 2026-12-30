@@ -24,6 +24,7 @@ export interface CalloutTypeControl {
 export type AppCommandRecentItemsContext = Pick<RecentItemsState, "recentFiles" | "recentFolders">;
 export type AppCommandSettingsContext = Pick<
   SettingsState,
+  | "fullWidth"
   | "alwaysOnTop"
   | "articleSortOrder"
   | "insertFinalNewline"

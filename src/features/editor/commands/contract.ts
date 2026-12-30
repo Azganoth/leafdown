@@ -28,6 +28,8 @@ export const EDITOR_COMMAND_IDS = [
   "edit.jumpToLineEnd",
   "edit.jumpToFootnoteDefinition",
   "edit.renameFootnote",
+  "edit.copyCode",
+  "edit.goToLink",
   "edit.copyLinkDestination",
   "edit.removeLink",
   "edit.chooseLinkFile",

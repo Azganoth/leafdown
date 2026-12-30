@@ -23,6 +23,7 @@ export interface ArticleNavigatorFileRow extends ArticleNavigatorRowBase {
   kind: "file";
   isActive: boolean;
   isDirty: boolean;
+  nameMatch?: RegExp;
 }
 
 export interface ArticleNavigatorUnsupportedFileRow
@@ -52,6 +53,7 @@ interface BuildArticleNavigatorRowsOptions {
   draft?: ArticleNavigatorDraft | null;
   expandedDirectoryPaths: string[];
   tree: ArticleTree;
+  nameMatch?: RegExp;
   unsavedArticlePaths?: readonly string[];
 }
 
@@ -72,6 +74,7 @@ export const buildArticleNavigatorRows = ({
   draft = null,
   expandedDirectoryPaths,
   tree,
+  nameMatch,
   unsavedArticlePaths,
 }: BuildArticleNavigatorRowsOptions): ArticleNavigatorRow[] => {
   const expandedDirectoryPathSet = new PathSet(expandedDirectoryPaths);
@@ -99,6 +102,7 @@ export const buildArticleNavigatorRows = ({
         return {
           ...base,
           kind: "file",
+          nameMatch,
           isActive: activeArticlePaths.has(node.path),
           isDirty: unsavedPaths.has(node.path),
         };
@@ -182,31 +186,32 @@ const filterArticleTreeNodesToArticles = (nodes: ArticleTreeNode[]): ArticleTree
   return { holdsArticle, holdsFile, nodes: listedNodes };
 };
 
-export const filterArticleTreeByArticleName = (tree: ArticleTree, query: string): ArticleTree => {
-  const normalizedQuery = query.trim().toLowerCase();
-
-  if (!normalizedQuery) {
+export const filterArticleTreeByArticleName = (
+  tree: ArticleTree,
+  pattern: RegExp | null,
+): ArticleTree => {
+  if (!pattern) {
     return tree;
   }
 
   return {
     ...tree,
-    children: filterArticleTreeNodesByArticleName(tree.children, normalizedQuery),
+    children: filterArticleTreeNodesByArticleName(tree.children, pattern),
   };
 };
 
 const filterArticleTreeNodesByArticleName = (
   nodes: ArticleTreeNode[],
-  normalizedQuery: string,
+  pattern: RegExp,
 ): ArticleTreeNode[] =>
   nodes.flatMap((node): ArticleTreeNode[] => {
     switch (node.kind) {
       case "file":
-        return node.name.toLowerCase().includes(normalizedQuery) ? [node] : [];
+        return pattern.test(node.name) ? [node] : [];
       case "unsupportedFile":
         return [];
       case "directory": {
-        const children = filterArticleTreeNodesByArticleName(node.children, normalizedQuery);
+        const children = filterArticleTreeNodesByArticleName(node.children, pattern);
 
         return children.length > 0 ? [{ ...node, children }] : [];
       }

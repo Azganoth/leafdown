@@ -2,6 +2,7 @@ import "@milkdown/kit/prose/tables/style/tables.css";
 import "@milkdown/kit/prose/view/style/prosemirror.css";
 import "katex/dist/katex.min.css";
 import "./milkdown-editor.css";
+import { editorViewCtx } from "@milkdown/kit/core";
 import { ExternalLinkIcon, LinkIcon, UnlinkIcon, TypeIcon } from "lucide-react";
 import { useLayoutEffect, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
@@ -23,6 +24,7 @@ import "./drawing.css";
 
 import type { CodeBlockSetting } from "../plugins/codeBlockControls";
 import type { DrawingRequest, DrawingRoot, FrameActions } from "../plugins/drawing";
+import { openMarkdownLink } from "../plugins/linkActivation";
 import type {
   DocumentFont,
   DocumentLineSpacing,
@@ -34,11 +36,13 @@ import { activateMarkdownLink, type MarkdownLinkContext } from "../utils/linkAct
 import type { MarkdownReferenceContext } from "../utils/markdownReferences";
 import { DrawingDialog, type DrawingDialogProps } from "./drawing-dialog";
 import { EditorBlockInsertionMenu } from "./editor-block-insertion-menu";
+import { EditorBlockTools } from "./editor-block-tools";
 import { EditorCalloutTypePicker } from "./editor-callout-type-picker";
 import { EditorCodeBlockLanguagePicker } from "./editor-code-block-language-picker";
 import { EditorContextPopup } from "./editor-context-popup";
 import { EditorControlTooltip } from "./editor-control-tooltip";
 import { EditorFootnotePreview } from "./editor-footnote-preview";
+import { EditorHexPreview } from "./editor-hex-preview";
 import { EditorLinkPreview } from "./editor-link-preview";
 import { EditorSearchPanel } from "./editor-search-panel";
 
@@ -53,6 +57,7 @@ export interface MilkdownEditorProps extends Partial<MarkdownReferenceContext> {
   readOnly?: boolean;
   initialMarkdown: string;
   initialViewState?: EditorViewState | null;
+  onBeforeHeadingJump?: () => void;
   onOpenMarkdownPath?: MarkdownLinkContext["onOpenMarkdownPath"];
   onReadMarkdownPath?: MarkdownLinkContext["onReadMarkdownPath"];
   wikiCompletionPaths?: string[];
@@ -66,6 +71,7 @@ export interface MilkdownEditorProps extends Partial<MarkdownReferenceContext> {
   onCodeBlockSettingChange?: (setting: CodeBlockSetting, enabled: boolean) => void;
   autoPairBracketsAndQuotes?: boolean;
   displayCodeBlockLineNumbers?: boolean;
+  hexColorPreview?: "underline" | "mixed";
   softWrapCodeBlocks?: boolean;
   documentFont?: DocumentFont;
   textSize?: DocumentTextSize;
@@ -83,6 +89,7 @@ export function MilkdownEditor({
   initialViewState = null,
   documentPath = null,
   folderContextPath = null,
+  onBeforeHeadingJump,
   onOpenMarkdownPath,
   onReadMarkdownPath,
   wikiCompletionPaths = [],
@@ -95,13 +102,24 @@ export function MilkdownEditor({
   onHeadingOutlineChanged,
   onCodeBlockSettingChange,
   autoPairBracketsAndQuotes = true,
-  displayCodeBlockLineNumbers = false,
-  softWrapCodeBlocks = false,
+  hexColorPreview = "underline",
+  displayCodeBlockLineNumbers: numbered = false,
+  softWrapCodeBlocks: wrapped = false,
   documentFont = "inter",
   textSize = 16,
   lineSpacing = "default",
 }: MilkdownEditorProps) {
+  const [local, setLocal] = useState<Partial<Record<CodeBlockSetting, boolean>>>({});
+  const displayCodeBlockLineNumbers = onCodeBlockSettingChange
+    ? numbered
+    : (local.displayCodeBlockLineNumbers ?? numbered);
+  const softWrapCodeBlocks = onCodeBlockSettingChange
+    ? wrapped
+    : (local.softWrapCodeBlocks ?? wrapped);
   const {
+    toolsEditor,
+    hexPreview,
+    setHexPreview,
     applyCalloutType,
     applyCodeBlockLanguage,
     blockInsertionRequest,
@@ -133,11 +151,15 @@ export function MilkdownEditor({
     readOnly,
     initialMarkdown,
     initialViewState,
-    onCodeBlockSettingChange,
+    localCodeSettings: !onCodeBlockSettingChange,
+    onCodeBlockSettingChange:
+      onCodeBlockSettingChange ??
+      ((key, value) => setLocal((current) => ({ ...current, [key]: value }))),
     onContentChanged,
     onCommandStateChanged,
     onDocumentStatusChanged,
     onHeadingOutlineChanged,
+    onBeforeHeadingJump,
     onOpenMarkdownPath,
     onReadMarkdownPath,
     softWrapCodeBlocks,
@@ -197,6 +219,7 @@ export function MilkdownEditor({
     <div
       className={cn("leafdown-editor", className)}
       data-read-only={readOnly || undefined}
+      data-hex-preview={hexColorPreview}
       data-code-block-soft-wrap={softWrapCodeBlocks}
       data-document-font={documentFont}
       data-text-size={textSize}
@@ -250,6 +273,7 @@ export function MilkdownEditor({
               void activateMarkdownLink({
                 documentPath,
                 folderContextPath,
+                onBeforeHeadingJump,
                 onOpenMarkdownPath,
                 target,
               });
@@ -295,6 +319,14 @@ export function MilkdownEditor({
         onReturnFocus={focusEditor}
       />
       <EditorFootnotePreview request={footnotePreviewRequest} />
+      {hexPreview && <EditorHexPreview request={hexPreview} onClose={() => setHexPreview(null)} />}
+      {toolsEditor?.ctx && (
+        <EditorBlockTools
+          editor={toolsEditor}
+          hidden={!!contextPopupRequest}
+          openLink={(target) => void openMarkdownLink(toolsEditor.ctx.get(editorViewCtx), target)}
+        />
+      )}
       <EditorLinkPreview request={linkPreviewRequest} />
       <EditorControlTooltip request={controlTooltipRequest} />
     </div>

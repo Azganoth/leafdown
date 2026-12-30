@@ -57,10 +57,10 @@
   [data-slot="dialog-close"] {
     @apply top-1 right-1;
   }
-  .web-workspace aside {
+  .web-panes > aside {
     @apply min-h-0 shrink-0 overflow-y-auto;
   }
-  .web-workspace aside > [data-slot="card"] {
+  .web-panes > aside > [data-slot="card"] {
     @apply min-h-72;
   }
   .web-drafts {
@@ -106,12 +106,12 @@
   .web-panes > :is(aside, main) {
     @apply col-start-1 row-start-1;
   }
-  .web-workspace[data-browsing="false"] aside,
-  .web-workspace[data-browsing="true"] main,
+  .web-workspace[data-browsing="false"] .web-panes > aside,
+  .web-workspace[data-browsing="true"] .web-panes > main,
   body:has(.web-workspace[data-browsing="true"]) [data-leafdown-editor-overlay] {
     @apply invisible;
   }
-  .web-workspace aside {
+  .web-panes > aside {
     @apply h-auto w-full gap-1;
   }
   .web-workspace > header,

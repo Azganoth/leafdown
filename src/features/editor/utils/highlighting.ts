@@ -1,6 +1,7 @@
 import type { Decoration } from "@milkdown/kit/prose/view";
 import { createParser, type Parser } from "@milkdown/plugin-highlight/shiki";
 import bash from "@shikijs/langs/bash";
+import css from "@shikijs/langs/css";
 import javascript from "@shikijs/langs/javascript";
 import json from "@shikijs/langs/json";
 import markdown from "@shikijs/langs/markdown";
@@ -25,7 +26,7 @@ const highlighterCore = new AsyncLazy(
   () =>
     createHighlighterCore({
       themes: [githubLight, githubDark],
-      langs: [markdown, mermaid, typescript, javascript, json, rust, bash],
+      langs: [markdown, mermaid, typescript, javascript, json, rust, bash, css],
       engine: createJavaScriptRegexEngine(),
     }),
   { retryOnFailure: true },

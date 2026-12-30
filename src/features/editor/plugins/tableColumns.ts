@@ -1,6 +1,6 @@
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import type { EditorState } from "@milkdown/kit/prose/state";
-import { Plugin } from "@milkdown/kit/prose/state";
+import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { $prose } from "@milkdown/kit/utils";
 
 const TABLE_NODE_NAME = "table";
@@ -66,10 +66,12 @@ const fitColumns = (tables: readonly HTMLTableElement[]) => {
  * The fit has to be standing before the caret lands: entering a projection is appended to the
  * transaction that moved the caret there, so by the time this runs the source is already shown.
  */
+export const leafdownTableColumnsPluginKey = new PluginKey("leafdownTableColumns");
 export const createLeafdownTableColumnsPlugin = () =>
   $prose(
     () =>
       new Plugin({
+        key: leafdownTableColumnsPluginKey,
         view: (editorView) => {
           let fittedNodes = new WeakMap<HTMLTableElement, ProseMirrorNode>();
           let heldTable: HTMLTableElement | null = null;

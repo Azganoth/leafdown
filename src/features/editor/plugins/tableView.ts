@@ -6,7 +6,7 @@ import { $view } from "@milkdown/kit/utils";
 export const createLeafdownTableViewPlugin = () =>
   $view(tableSchema.node, () => (initialNode) => new LeafdownTableNodeView(initialNode));
 
-class LeafdownTableNodeView implements NodeView {
+export class LeafdownTableNodeView implements NodeView {
   readonly dom = document.createElement("div");
   readonly contentDOM: HTMLElement;
 

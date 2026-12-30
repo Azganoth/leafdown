@@ -1,4 +1,9 @@
 import {
+  DownloadIcon,
+  FilePlusIcon,
+  FolderInputIcon,
+  FolderPlusIcon,
+  Trash2Icon,
   ArrowLeftIcon,
   CloudIcon,
   CopyIcon,
@@ -27,8 +32,9 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useBrowserLayout } from "@/features/browser";
-import { MilkdownEditor } from "@/features/editor";
+import { type HeadingTarget, MilkdownEditor } from "@/features/editor";
 import { ArticleNavigator, type NavigatorCopyActions } from "@/features/folder-context";
 import type { DesktopConnection, ScanMarkdownFolderResult } from "@/features/storage";
 import { requestConfirmation } from "@/lib/confirmation";
@@ -95,7 +101,7 @@ export function ConnectedEditor({
   const current = active?.base;
   const canSave = active?.dirty && !changed && !busy && (online || !!connection.cache.copy);
   const layout = useBrowserLayout(!!current, !!desktop);
-  const open = async (path: string, heading?: string) => {
+  const open = async (path: string, heading?: HeadingTarget) => {
     const opened = await session.run(() => session.open(path, heading));
     if (layout.browsing && (opened || session.active?.base.path === path)) layout.edit();
     return opened;
@@ -188,6 +194,7 @@ export function ConnectedEditor({
   const entryMenu = (path: string, kind: "root" | "directory" | "file") => {
     const downloads = connection.cache.copy && (
       <ContextMenuItem disabled={busy} onClick={() => session.manageDownloads(path)}>
+        <DownloadIcon />
         {t("connected.downloads")}
       </ContextMenuItem>
     );
@@ -200,15 +207,18 @@ export function ConnectedEditor({
         {directory && permissions.write && (
           <>
             <ContextMenuItem disabled={busy} onClick={() => prepare("create", path, true)}>
+              <FilePlusIcon />
               {t("connected.create")}
             </ContextMenuItem>
             <ContextMenuItem disabled={busy} onClick={() => prepare("folder", path, true)}>
+              <FolderPlusIcon />
               {t("connected.folder")}
             </ContextMenuItem>
           </>
         )}
         {safe && permissions.moveEntries && (
           <ContextMenuItem disabled={busy} onClick={() => prepare("move", path, directory)}>
+            <FolderInputIcon />
             {t("connected.move")}
           </ContextMenuItem>
         )}
@@ -221,6 +231,7 @@ export function ConnectedEditor({
               variant="destructive"
               onClick={() => prepare("remove", path, directory)}
             >
+              <Trash2Icon />
               {t("connected.remove")}
             </ContextMenuItem>
           )}
@@ -284,20 +295,27 @@ export function ConnectedEditor({
           <div className="web-drafts flex items-center gap-2 overflow-auto px-2 text-sm">
             <span>{t(snapshot.pendingCount ? "connected.localDrafts" : "connected.drafts")}</span>
             {Array.from(drafts.keys(), (path) => (
-              <Button
-                key={path}
-                size="sm"
-                variant={drafts.get(path)?.changed ? "outline" : "secondary"}
-                disabled={busy}
-                onClick={() => void open(path)}
-              >
-                <span className="web-draft-path" title={relative(path)}>
-                  {relative(path)}
-                </span>
-                {drafts.get(path)?.changed && (
-                  <span className="shrink-0 text-destructive">{t("connected.conflicted")}</span>
-                )}
-              </Button>
+              <Tooltip key={path}>
+                <TooltipTrigger
+                  whenCutShort
+                  render={
+                    <Button
+                      size="sm"
+                      variant={drafts.get(path)?.changed ? "outline" : "secondary"}
+                      disabled={busy}
+                      onClick={() => void open(path)}
+                    >
+                      <span className="web-draft-path">{relative(path)}</span>
+                      {drafts.get(path)?.changed && (
+                        <span className="shrink-0 text-destructive">
+                          {t("connected.conflicted")}
+                        </span>
+                      )}
+                    </Button>
+                  }
+                />
+                <TooltipContent>{relative(path)}</TooltipContent>
+              </Tooltip>
             ))}
           </div>
         )}

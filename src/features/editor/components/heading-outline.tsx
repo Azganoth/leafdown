@@ -1,4 +1,5 @@
 import "./heading-outline.css";
+import { PinIcon, PinOffIcon } from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -11,6 +12,7 @@ import {
   type TransitionEvent,
 } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   createTooltipHandle,
   Tooltip,
@@ -30,16 +32,21 @@ import {
 import {
   getAnchoredOutlinePanelLayout,
   getOutlinePanelLayout,
+  OUTLINE_HEADER_HEIGHT,
+  OUTLINE_ROW_HEIGHT,
   type OutlinePanelLayout,
 } from "../utils/outlinePanelLayout";
 
 interface HeadingOutlineProps {
+  pinned?: boolean;
+  onPinnedChange?: (pinned: boolean) => void;
   outline: HeadingOutlineState;
   depth: OutlineDepth;
   onDepthChange: (depth: OutlineDepth) => void;
   onNavigate: (position: number) => void;
 }
 
+const MIN_DOCK_WIDTH = 740;
 const INDENT_STEP = 14;
 // Over this strip along the marks, moving the pointer scrolls a long list instead of choosing.
 const SCRUB_STRIP_WIDTH = 26;
@@ -71,7 +78,14 @@ const centerRow = (list: HTMLElement, position: number | null) => {
   list.scrollTop = row ? row.offsetTop - (list.clientHeight - row.offsetHeight) / 2 : 0;
 };
 
-export function HeadingOutline({ outline, depth, onDepthChange, onNavigate }: HeadingOutlineProps) {
+export function HeadingOutline({
+  pinned = false,
+  onPinnedChange,
+  outline,
+  depth,
+  onDepthChange,
+  onNavigate,
+}: HeadingOutlineProps) {
   const { t } = useLocalization();
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -85,9 +99,22 @@ export function HeadingOutline({ outline, depth, onDepthChange, onNavigate }: He
   const [layout, setLayout] = useState<OutlinePanelLayout | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const [rowTooltip] = useState(() => createTooltipHandle<string>());
-  const open = layout !== null;
+  const [canPin, setCanPin] = useState(false);
+  const docked = canPin && pinned;
+  const open = docked || layout !== null;
   const visible = getVisibleOutlineHeadings(outline.headings, depth);
   const current = getShownHeadingPosition(visible, outline.activePosition);
+  const hasRows = visible.length > 0;
+  useLayoutEffect(() => {
+    const surface = rootRef.current?.parentElement;
+    if (!surface || !hasRows || !onPinnedChange) return;
+    const measure = () => setCanPin(surface.clientWidth >= MIN_DOCK_WIDTH);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(surface);
+    return () => observer.disconnect();
+  }, [hasRows, onPinnedChange]);
+
   const tabStop = preview ?? current ?? visible[0]?.position ?? null;
 
   useEffect(
@@ -111,9 +138,9 @@ export function HeadingOutline({ outline, depth, onDepthChange, onNavigate }: He
     }
     appliedLayoutRef.current = null;
     centerRow(list, current);
-  }, [layout, current]);
+  }, [layout, current, docked, depth]);
 
-  if (visible.length === 0) return null;
+  if (!hasRows) return null;
 
   const shallowestLevel = Math.min(...visible.map((heading) => heading.level));
   const contextNames = {
@@ -170,6 +197,7 @@ export function HeadingOutline({ outline, depth, onDepthChange, onNavigate }: He
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (docked) return;
     if (event.pointerType === "touch") return;
     if (!open) {
       trackPointer(event.clientY);
@@ -206,7 +234,7 @@ export function HeadingOutline({ outline, depth, onDepthChange, onNavigate }: He
     }
     window.clearTimeout(openTimerRef.current);
     openTimerRef.current = 0;
-    if (open) closeTimerRef.current = window.setTimeout(close, CLOSE_DELAY_MS);
+    if (open && !docked) closeTimerRef.current = window.setTimeout(close, CLOSE_DELAY_MS);
   };
 
   const handleFocus = (event: FocusEvent<HTMLDivElement>) => {
@@ -279,9 +307,9 @@ export function HeadingOutline({ outline, depth, onDepthChange, onNavigate }: He
       0,
       nextVisible.findIndex((heading) => heading.position === anchor),
     );
+    setPreview(null);
     if (!rootRef.current || !layout) return;
     scrubOriginRef.current = null;
-    setPreview(null);
     setLayout(
       getAnchoredOutlinePanelLayout(
         layout.top,
@@ -307,6 +335,7 @@ export function HeadingOutline({ outline, depth, onDepthChange, onNavigate }: He
       ref={rootRef}
       className="leafdown-outline"
       data-open={open || undefined}
+      data-pinned={docked || undefined}
       data-testid="heading-outline"
       onBlur={handleBlur}
       onFocus={handleFocus}
@@ -317,16 +346,22 @@ export function HeadingOutline({ outline, depth, onDepthChange, onNavigate }: He
       onPointerMove={handlePointerMove}
       onPointerOut={handlePointerOut}
       onPointerOver={handlePointerOver}
-      style={{ "--outline-count": visible.length } as CSSProperties}
+      style={
+        {
+          "--outline-count": visible.length,
+          "--outline-row": OUTLINE_ROW_HEIGHT + "px",
+          "--outline-header": OUTLINE_HEADER_HEIGHT + "px",
+        } as CSSProperties
+      }
     >
       <nav
         aria-label={t("headingOutline.title")}
         className="leafdown-outline-panel"
         onTransitionEnd={handleTransitionEnd}
-        style={layout ? { top: layout.top } : undefined}
+        style={!docked && layout ? { top: layout.top } : undefined}
       >
         <div className="leafdown-outline-header" inert={!open}>
-          <span>{t("headingOutline.heading")}</span>
+          <span className="min-w-0 truncate">{t("headingOutline.heading")}</span>
           <div
             aria-label={t("headingOutline.levels")}
             className="leafdown-outline-levels"
@@ -345,6 +380,33 @@ export function HeadingOutline({ outline, depth, onDepthChange, onNavigate }: He
               </button>
             ))}
           </div>
+          {canPin && onPinnedChange && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t(docked ? "headingOutline.unpin" : "headingOutline.pin")}
+                    onClick={() => {
+                      if (docked) close();
+                      else {
+                        window.clearTimeout(closeTimerRef.current);
+                        setPreview(null);
+                        setLayout(null);
+                      }
+                      onPinnedChange(!docked);
+                    }}
+                  />
+                }
+              >
+                {docked ? <PinOffIcon /> : <PinIcon />}
+              </TooltipTrigger>
+              <TooltipContent>
+                {t(docked ? "headingOutline.unpin" : "headingOutline.pin")}
+              </TooltipContent>
+            </Tooltip>
+          )}
         </div>
         <ol ref={listRef} className="leafdown-outline-list">
           {visible.map((heading) => {

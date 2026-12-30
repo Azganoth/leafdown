@@ -1,6 +1,12 @@
 import type { BaseUIEvent } from "@base-ui/react/types";
 import type { LucideIcon } from "lucide-react";
 import {
+  CheckCheckIcon,
+  FlipHorizontalIcon,
+  ListChecksIcon,
+  SquareIcon,
+  SquareCheckIcon,
+  SquareDashedIcon,
   BanIcon,
   LinkIcon,
   ChevronRightIcon,
@@ -14,6 +20,7 @@ import {
   PanelTopOpenIcon,
   FileTextIcon,
   FolderInputIcon,
+  FoldersIcon,
   FolderOpenIcon,
   FolderPlusIcon,
   InfoIcon,
@@ -28,7 +35,6 @@ import {
 import {
   useEffect,
   useImperativeHandle,
-  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -107,7 +113,7 @@ import {
   PathSet,
   rebasePath,
 } from "@/lib/path";
-import { isMacPlatform } from "@/lib/platform";
+import { createNamePattern } from "@/lib/searchPattern";
 import { cn } from "@/lib/utils";
 
 import { useNavigatorClipboard } from "../hooks/useNavigatorClipboard";
@@ -120,6 +126,7 @@ import {
   filterArticleTreeToArticles,
   getArticleAncestorDirectoryPaths,
   getArticleDirectoryPaths,
+  getArticleFileCount,
   getArticleNavigatorRowIndexes,
   type ArticleNavigatorDirectoryRow,
   type ArticleNavigatorDraft,
@@ -205,6 +212,14 @@ export interface ArticleNavigatorHandle {
   importPaths: (paths: string[], parent: string) => boolean;
 }
 
+export interface NavigatorSearchContent {
+  query: string;
+  onChange: (value: string) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  count: number;
+  rows: ReactNode;
+}
+
 interface ArticleNavigatorProps {
   touchControls?: boolean;
   onReturnToArticle?: () => void;
@@ -212,6 +227,9 @@ interface ArticleNavigatorProps {
   fileBookmarkItem?: (path: string) => ReactNode;
   folderShortcutItems?: (path: string) => ReactNode;
   folderSelector?: ReactNode;
+  renderSearch?: (content: NavigatorSearchContent) => ReactNode;
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
   viewMenu?: ReactNode;
   onOpenBackgroundArticle?: (path: string) => void;
   actions?: ArticleNavigatorEntryActions | NavigatorCopyActions;
@@ -242,6 +260,9 @@ export function ArticleNavigator({
   fileBookmarkItem,
   folderShortcutItems,
   folderSelector,
+  renderSearch,
+  caseSensitive,
+  wholeWord,
   viewMenu,
   onOpenBackgroundArticle,
   actions: offeredActions,
@@ -274,7 +295,7 @@ export function ArticleNavigator({
   const setFilterQuery = useArticleNavigatorStore((state) => state.setFilterQuery);
   const filterRef = useRef<HTMLInputElement>(null);
   const collapsedMatches = useArticleNavigatorStore((state) => state.collapsedMatches);
-  useEffect(() => () => setFilterQuery(""), [setFilterQuery]);
+  useEffect(() => () => setFilterQuery(""), [setFilterQuery, folderContext.path]);
   const [menuTarget, setMenuTarget] = useState<ArticleNavigatorMenuTarget>({
     kind: "root",
     path: folderContext.path,
@@ -290,7 +311,8 @@ export function ArticleNavigator({
   const listedTree = showAllFiles
     ? folderContext.tree
     : filterArticleTreeToArticles(folderContext.tree);
-  const filteredTree = filterArticleTreeByArticleName(listedTree, filterQuery);
+  const nameMatch = createNamePattern(filterQuery, caseSensitive, wholeWord);
+  const filteredTree = filterArticleTreeByArticleName(listedTree, nameMatch);
   const expandedPaths = isFiltering
     ? getArticleDirectoryPaths(filteredTree).filter((path) => !collapsedMatches.has(path))
     : expandedDirectoryPaths;
@@ -311,8 +333,10 @@ export function ArticleNavigator({
     draft: edit?.kind === "create" ? edit : null,
     expandedDirectoryPaths: expandedPaths,
     tree: filteredTree,
+    nameMatch: nameMatch ?? undefined,
     unsavedArticlePaths,
   });
+  const rowIndexes = getArticleNavigatorRowIndexes(rows);
   const hasRows = rows.length > 0;
   const handleFilterKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (
@@ -331,7 +355,6 @@ export function ArticleNavigator({
       requestFocus((first ?? rows[0]).path);
     }
   };
-  const rowIndexes = useMemo(() => getArticleNavigatorRowIndexes(rows), [rows]);
   const [selection, setSelection] = useState(() => singleSelection(null));
   const [selecting, setSelecting] = useState(false);
   const [inspect, setInspect] = useState(false);
@@ -564,9 +587,7 @@ export function ArticleNavigator({
         >
           <CopyPlusIcon />
           {t("articleNavigator.menu.duplicate")}
-          <ContextMenuShortcut aria-hidden>
-            {isMacPlatform() ? "Command+D" : "Ctrl+D"}
-          </ContextMenuShortcut>
+          <ContextMenuShortcut keys={["Mod", "D"]} />
         </ContextMenuItem>
         {(["move", "copy"] as const).map((action) => (
           <ContextMenuItem
@@ -582,7 +603,7 @@ export function ArticleNavigator({
               });
             }}
           >
-            {action === "move" ? <FolderInputIcon /> : <CopyIcon />}
+            {action === "move" ? <FolderInputIcon /> : <FoldersIcon />}
             {t(action === "move" ? "articleNavigator.menu.moveTo" : "articleNavigator.menu.copyTo")}
           </ContextMenuItem>
         ))}
@@ -624,7 +645,7 @@ export function ArticleNavigator({
       >
         <ClipboardPasteIcon />
         {t("command.edit.paste")}
-        <ContextMenuShortcut aria-hidden>Ctrl+V</ContextMenuShortcut>
+        <ContextMenuShortcut keys={["Mod", "V"]} />
       </ContextMenuItem>
     );
   const copyMenu = copyActions && copyEntries.length > 0 && (
@@ -638,7 +659,7 @@ export function ArticleNavigator({
             >
               <ScissorsIcon />
               {t("command.edit.cut")}
-              <ContextMenuShortcut aria-hidden>Ctrl+X</ContextMenuShortcut>
+              <ContextMenuShortcut keys={["Mod", "X"]} />
             </ContextMenuItem>
             <ContextMenuItem
               disabled={!menuEntries.length}
@@ -646,7 +667,7 @@ export function ArticleNavigator({
             >
               <CopyIcon />
               {t("command.edit.copy")}
-              <ContextMenuShortcut aria-hidden>Ctrl+C</ContextMenuShortcut>
+              <ContextMenuShortcut keys={["Mod", "C"]} />
             </ContextMenuItem>
             {pasteItem}
           </>
@@ -795,7 +816,7 @@ export function ArticleNavigator({
         isFiltering &&
         finishedEdit?.kind === "rename" &&
         finishedEdit.entryKind === "file" &&
-        !getPathParts(result.path).name.toLowerCase().includes(filterQuery.trim().toLowerCase())
+        !nameMatch?.test(getPathParts(result.path).name)
       ) {
         setFilterQuery("");
         expandDirectories(
@@ -911,10 +932,34 @@ export function ArticleNavigator({
     actions?.searchFolder(menuTarget.path, mode);
   };
 
+  const navigatorRows = offeredActions ? (
+    <ContextMenuTrigger
+      className="flex min-h-16 flex-1 flex-col gap-1 select-auto"
+      onClickCapture={drag.suppressClick}
+      onDoubleClickCapture={drag.suppressClick}
+      onMouseDown={(event) => {
+        drag.start(
+          event,
+          event.target instanceof Element
+            ? (event.target.closest("[data-navigator-path]")?.getAttribute(ROW_PATH_ATTRIBUTE) ??
+                null)
+            : null,
+        );
+        if (event.button === 2 && !isEditing) event.preventDefault();
+      }}
+      onContextMenu={prepareRowsMenu}
+      onTouchStart={prepareRowsMenu}
+      ref={rowsHostRef}
+    >
+      {rowsContent}
+    </ContextMenuTrigger>
+  ) : (
+    rowsContent
+  );
   const card = (
     <Card
       size="sm"
-      className="min-h-0 min-w-0 flex-1 max-[34rem]:gap-1 max-[34rem]:py-1"
+      className="min-h-0 min-w-0 flex-1 gap-2 max-[34rem]:gap-1 max-[34rem]:py-1"
       data-external-import-root={canImport ? folderContext.path : undefined}
     >
       <CardHeader
@@ -939,14 +984,21 @@ export function ArticleNavigator({
                   event.currentTarget.contains(event.target) &&
                   !event.shiftKey &&
                   !event.altKey &&
-                  !event.metaKey
+                  !hasNonPrimaryModifierEvent(event.nativeEvent)
                 ) {
-                  if (event.ctrlKey && event.key.toLowerCase() === "v") {
+                  if (
+                    isPrimaryModifierEvent(event.nativeEvent) &&
+                    event.key.toLowerCase() === "v"
+                  ) {
                     event.preventDefault();
                     if (!event.repeat) clipboard.paste(folderContext.path);
                     return;
                   }
-                  if (!event.ctrlKey && event.key === "Escape" && clipboard.cancel) {
+                  if (
+                    !isPrimaryModifierEvent(event.nativeEvent) &&
+                    event.key === "Escape" &&
+                    clipboard.cancel
+                  ) {
                     event.preventDefault();
                     clipboard.cancel();
                     return;
@@ -991,63 +1043,51 @@ export function ArticleNavigator({
       </CardHeader>
 
       <CardContent className="min-h-0 flex-1 gap-2 overflow-y-auto px-3 pt-1">
-        {!folderContext.isEmpty && (
-          <InputGroup className="h-8 shrink-0 border-transparent bg-muted/50 shadow-none dark:bg-muted/50">
-            <InputGroupInput
-              aria-label={t("articleNavigator.filter.label")}
-              autoComplete="off"
-              className="h-8 text-[0.8125rem]/5 md:text-[0.8125rem]/5"
-              onChange={(event) => setFilterQuery(event.target.value)}
-              onKeyDown={handleFilterKeyDown}
-              placeholder={t("articleNavigator.filter.placeholder")}
-              ref={filterRef}
-              spellCheck={false}
-              type="text"
-              value={filterQuery}
-            />
-            <InputGroupAddon align="inline-start">
-              <SearchIcon className="size-4" />
-            </InputGroupAddon>
-            {filterQuery && (
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton
-                  aria-label={t("articleNavigator.filter.clear")}
-                  onClick={() => {
-                    filterRef.current?.focus();
-                    setFilterQuery("");
-                  }}
-                  size="icon-xs"
-                >
-                  <XIcon data-icon="inline-end" />
-                </InputGroupButton>
-              </InputGroupAddon>
-            )}
-          </InputGroup>
-        )}
-        {offeredActions ? (
-          <ContextMenuTrigger
-            className="flex min-h-16 flex-1 flex-col gap-1 select-auto"
-            onClickCapture={drag.suppressClick}
-            onDoubleClickCapture={drag.suppressClick}
-            onMouseDown={(event) => {
-              drag.start(
-                event,
-                event.target instanceof Element
-                  ? (event.target
-                      .closest("[data-navigator-path]")
-                      ?.getAttribute(ROW_PATH_ATTRIBUTE) ?? null)
-                  : null,
-              );
-              if (event.button === 2 && !isEditing) event.preventDefault();
-            }}
-            onContextMenu={prepareRowsMenu}
-            onTouchStart={prepareRowsMenu}
-            ref={rowsHostRef}
-          >
-            {rowsContent}
-          </ContextMenuTrigger>
+        {renderSearch ? (
+          renderSearch({
+            query: filterQuery,
+            onKeyDown: handleFilterKeyDown,
+            onChange: setFilterQuery,
+            count: isFiltering ? getArticleFileCount(filteredTree) : 0,
+            rows: navigatorRows,
+          })
         ) : (
-          rowsContent
+          <>
+            {!folderContext.isEmpty && (
+              <InputGroup className="h-8 shrink-0 border-transparent bg-muted/50 shadow-none dark:bg-muted/50">
+                <InputGroupInput
+                  aria-label={t("articleNavigator.filter.label")}
+                  autoComplete="off"
+                  className="h-8 text-[0.8125rem]/5 md:text-[0.8125rem]/5"
+                  onChange={(event) => setFilterQuery(event.target.value)}
+                  onKeyDown={handleFilterKeyDown}
+                  placeholder={t("articleNavigator.filter.placeholder")}
+                  ref={filterRef}
+                  spellCheck={false}
+                  type="text"
+                  value={filterQuery}
+                />
+                <InputGroupAddon align="inline-start">
+                  <SearchIcon className="size-4" />
+                </InputGroupAddon>
+                {filterQuery && (
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      aria-label={t("articleNavigator.filter.clear")}
+                      onClick={() => {
+                        filterRef.current?.focus();
+                        setFilterQuery("");
+                      }}
+                      size="icon-xs"
+                    >
+                      <XIcon data-icon="inline-end" />
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                )}
+              </InputGroup>
+            )}
+            {navigatorRows}
+          </>
         )}
       </CardContent>
     </Card>
@@ -1158,28 +1198,31 @@ export function ArticleNavigator({
             <ContextMenuItem
               onClick={() => setSelection(toggleSelection(selection, menuTarget.path))}
             >
+              {selected ? <SquareIcon /> : <SquareCheckIcon />}
               {t(selected ? "articleNavigator.menu.deselect" : "articleNavigator.menu.select")}
             </ContextMenuItem>
           )}
           <ContextMenuSub>
             <ContextMenuSubTrigger disabled={!hasRows}>
+              <ListChecksIcon />
               {t("articleNavigator.menu.selection")}
             </ContextMenuSubTrigger>
             <ContextMenuSubContent>
               <ContextMenuItem onClick={() => selectVisible(false)}>
+                <CheckCheckIcon />
                 {t("command.edit.selectAll")}
-                <ContextMenuShortcut aria-hidden>
-                  {isMacPlatform() ? "Command+A" : "Ctrl+A"}
-                </ContextMenuShortcut>
+                <ContextMenuShortcut keys={["Mod", "A"]} />
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={!selection.paths.size}
                 onClick={() => setSelection(singleSelection(null))}
               >
+                <SquareDashedIcon />
                 {t("articleNavigator.menu.none")}
-                <ContextMenuShortcut aria-hidden>Escape</ContextMenuShortcut>
+                <ContextMenuShortcut keys={["Escape"]} />
               </ContextMenuItem>
               <ContextMenuItem onClick={() => selectVisible(true)}>
+                <FlipHorizontalIcon />
                 {t("articleNavigator.menu.invert")}
               </ContextMenuItem>
             </ContextMenuSubContent>
@@ -1212,7 +1255,7 @@ export function ArticleNavigator({
                 >
                   <Trash2Icon />
                   {t("articleNavigator.menu.delete")}
-                  <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
+                  <ContextMenuShortcut keys={["Delete"]} />
                 </ContextMenuItem>
               </ContextMenuGroup>
             )}
@@ -1325,7 +1368,7 @@ export function ArticleNavigator({
                     <ContextMenuItem onClick={() => startRename(menuTarget)}>
                       <PencilLineIcon />
                       {t("articleNavigator.menu.rename")}
-                      <ContextMenuShortcut aria-hidden>F2</ContextMenuShortcut>
+                      <ContextMenuShortcut keys={["F2"]} />
                     </ContextMenuItem>
                     {canDelete && (
                       <ContextMenuItem
@@ -1341,7 +1384,7 @@ export function ArticleNavigator({
                       >
                         <Trash2Icon />
                         {t("articleNavigator.menu.delete")}
-                        <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
+                        <ContextMenuShortcut keys={["Delete"]} />
                       </ContextMenuItem>
                     )}
                   </ContextMenuGroup>
@@ -1961,7 +2004,7 @@ function ArticleNavigatorTreeItem({
           aria-label={
             row.kind === "draft"
               ? t("articleNavigator.draftRow.label", { entryKind: row.entryKind })
-              : touchControls
+              : touchControls || (row.kind === "file" && row.nameMatch)
                 ? row.name
                 : undefined
           }
@@ -2074,6 +2117,20 @@ function DirectoryRowContent({
   );
 }
 
+export function ArticleName({ name, pattern }: { name: string; pattern?: RegExp }) {
+  const match = pattern?.exec(name);
+  if (!match) return name;
+  return (
+    <>
+      {name.slice(0, match.index)}
+      <mark className="rounded-[0.125rem] bg-[oklch(0.88_0.12_90)] text-inherit dark:bg-[oklch(0.5_0.08_90)]">
+        {match[0]}
+      </mark>
+      {name.slice(match.index + match[0].length)}
+    </>
+  );
+}
+
 function FileRowContent({
   fileIconStyle,
   nameEditor,
@@ -2089,7 +2146,11 @@ function FileRowContent({
         appearance={fileIconStyle}
         kind={row.kind === "file" ? "article" : getFileIconKind(row.name)}
       />
-      {nameEditor ?? <span className="min-w-0 truncate">{row.name}</span>}
+      {nameEditor ?? (
+        <span className="min-w-0 truncate">
+          <ArticleName name={row.name} pattern={row.kind === "file" ? row.nameMatch : undefined} />
+        </span>
+      )}
       {row.kind === "file" && nameEditor === null && (
         <span aria-hidden className="ml-auto grid w-4 shrink-0 place-items-center">
           {row.isDirty && <span className="size-2 rounded-full bg-muted-foreground" />}

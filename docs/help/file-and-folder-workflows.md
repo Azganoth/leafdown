@@ -15,19 +15,19 @@ From a terminal, pass a file or folder as the first argument. For example, `leaf
 
 ## Bookmark files and folders
 
-Open **Bookmarks** in the navigator header, on welcome, or through **File > Bookmarks…**. Search by name or path; long lists scroll while the bottom actions remain visible. A left accent marker identifies the current folder. File and folder icons distinguish destinations with the same name. Check the path under each name or search for it in the command palette.
+Open **Bookmarks** in the navigator header, on Welcome or through **File > Bookmarks…**. Search by name or path. The current folder appears first. Hover over a name to see its full path. The tab count beside a closed folder tells you how many tabs it will reopen.
 
-Choose the outline bookmark to **Bookmark folder**, or the filled bookmark to **Remove bookmark**. Removing a bookmark only removes the shortcut. Your folder stays open, and its tabs, drafts, and files remain intact, including in other windows.
+Choose the outline bookmark to **Bookmark folder**. To remove a shortcut, hover over the row or focus it with the keyboard, open the actions menu and choose **Remove bookmark**. Your tabs, drafts and files stay intact in every window.
 
 To bookmark a Markdown file, right-click it in the navigator and choose **Bookmark file**. For the active saved document, use **File > Bookmark file**. Choose **Remove bookmark** in the same menu to undo this.
 
 To bookmark a subfolder, right-click its row or focus it and press `Shift+F10`. Choose **Bookmark folder**. The shortcut uses the folder's name and appears in Bookmarks in every window. Choose **Remove bookmark** on the same row to remove the shortcut while keeping its session and drafts.
 
-To add a shortcut anywhere on your computer, choose **Add bookmark…**, then **File** or **Folder**. Type the path or use the picker. Keep the suggested name or enter your own, then choose **Add bookmark**. The destination stays closed.
+To add a shortcut anywhere on your computer, choose **Add bookmark…**, then **File** or **Folder**. Type the path or use the picker. Keep the suggested name or enter your own, then choose **Add bookmark**. The saved shortcut receives focus without opening the destination. If your search would hide it, Leafdown clears the search.
 
 Choose a file bookmark to open a regular tab in your current folder. From welcome, Leafdown opens the file’s parent folder. If a window already has that tab, Leafdown brings it forward. If a parked session has it, Leafdown restores the session and selects the tab, including unsaved edits. This also applies to **Open in new window**. Bookmarking a file alone does not keep its drafts.
 
-File bookmarks follow renames in Leafdown, including changes to a parent folder. If Leafdown cannot open a file, the shortcut stays in the list. Right-click a bookmark on Welcome, in the picker or in the Bookmarks dialog for **Edit**, **Remove bookmark** and **Open in new window**. You can also focus the row and press `Shift+F10` or `Menu`. Editing a bookmark's destination changes only the shortcut; it never moves documents or changes the folder already open.
+File bookmarks follow renames in Leafdown, including changes to a parent folder. If Leafdown cannot open a file, the shortcut stays in the list. Right-click a bookmark on Welcome, in the picker or in the Bookmarks dialog for **Edit**, **Remove bookmark** and **Open in new window**. You can also focus the row and press `Shift+F10` or `Menu`. Editing a shortcut leaves your documents and open folder in place. If another window changes the shortcut while you edit, close the form and choose **Edit** again to see the latest details.
 
 Choose a folder bookmark to open its session with its own tabs and drafts, including untitled notes and documents outside the root. Switching preserves the current retained session first; a failure leaves that work open. Restoring starts a fresh undo history. Entering from an unnamed session asks about its unsaved changes before replacing its tabs. A session already open elsewhere brings its window forward.
 
@@ -164,10 +164,12 @@ Choose **Copy as > Wiki link** for compatible Markdown files when the active doc
 
 ## Search the folder
 
-1. Choose **Edit > Find and replace > Find in folder...** (`Mod+Shift+F`).
+1. Type in the sidebar to search **Both** file names and text. Open the search icon to limit results to **Name** or **Text**. **Edit > Find and replace > Find in folder...** (`Mod+Shift+F`) opens **Text** with your last search.
 2. Type your query. **Match case** and **Whole word** narrow matches. Search covers the folder's Markdown articles and includes open documents' unsaved edits.
 3. Choose a result to open its file and highlight the match. The arrow keys move between result rows; `Enter` opens a match.
 4. Press `Escape` to return to the navigator and document, with the match selected.
+
+In **Both**, each matching file appears once. Choose a file that matches by name alone to open it.
 
 Right-click a file heading to open it in a regular tab, reveal it in the sidebar or open its location. Middle-click a heading or match to open the file in the background while you keep browsing results.
 
@@ -175,13 +177,13 @@ Right-click a match and choose **Open match in new tab** to keep the highlighted
 
 Files too large to search or not valid UTF-8 or UTF-16 are skipped and listed. To search only the active note, use **Edit > Find and replace > Find...** (`Mod+F`).
 
-Toggle **File filters** in the Find controls to narrow the Markdown files searched. For example, enter `guides/**/*.md` in **Include** and `**/archive/**` in **Exclude**. Paths are relative to the open folder. Choose **File filters** again or press `Escape` from a filter field to collapse the section. Active filters still apply when collapsed. Right-click a folder in the navigator and choose **Find in this folder...** or **Replace in this folder...** to fill **Include** for that folder and its subfolders.
+Choose **Search options > File filters** below the search field to narrow the Markdown files searched. For example, enter `guides/**/*.md` in **Include** and `**/archive/**` in **Exclude**. Paths are relative to the open folder. Choose **File filters** again or press `Escape` from a filter field to collapse the section. Active filters still apply when collapsed. Right-click a folder in the navigator and choose **Find in this folder...** or **Replace in this folder...** to fill **Include** for that folder and its subfolders.
 
 ## Replace across the folder
 
-1. Choose **Edit > Find and replace > Replace in folder...** (`Mod+Shift+H`), or toggle **Replace** in the Find controls.
+1. Choose **Edit > Find and replace > Replace in folder...** (`Mod+Shift+H`), or choose **Search options > Replace** below the search field.
 2. Enter the search text and **Replace with** text. The preview strikes out each match and shows its replacement beside it.
-3. Review the complete preview. Use **File filters** to narrow which files will be replaced. Editing a field updates the preview before any file is written.
+3. Review the complete preview. Even in **Both**, replacement changes only document text. File names stay the same. Use **File filters** to narrow which files will be replaced. Editing a field updates the preview before any file is written.
 4. Choose the **Replace all** icon beside the replacement field once the preview is complete. If a previewed open document has unsaved edits, save or discard them when asked. The preview refreshes before writing.
 
 Leafdown writes files in turn and reports results. A file changed since the preview, one that cannot be written, or one edited in another window is skipped and listed; other files can still be replaced. Normally only lines with replacements change. A warning-marked file is written as Save would write it and can also change formatting elsewhere, such as table padding.
@@ -205,6 +207,10 @@ Links from either source use a relative path when the saved document and target 
 ## Links and images
 
 Relative paths begin at the saved document's location. For example, `notes/today.md` can link to a sibling with `[Tomorrow](tomorrow.md)` and to an image one folder up with `![Seedling](../images/seedling.png)`. Save an untitled note before expecting relative paths to resolve.
+
+Place the caret in a link and press `F12`, or hold `Mod` and click it. For example, `[Install](#installation)` jumps to **Installation** here and `[Install](guide.md#installation)` goes there in `guide.md`. For a second heading with the same name, use `#installation-1`.
+
+In the desktop workspace, press `Alt+Left` to return to where you followed a link and `Alt+Right` to go forward again. Both commands are under **Edit > Jump**. The shortcuts work even when the linked file replaced a preview tab.
 
 Local Markdown links open in Leafdown and keep the navigator's folder pinned. Hover a link, or press `Mod+Alt+P` with the caret in it, to preview its target or named heading. Non-Markdown local links ask before opening with the system default app. Web links open in your browser.
 
@@ -237,7 +243,7 @@ Leafdown watches every open file, including those outside the pinned folder:
 
 **Keep editing** and Escape leave your text and the file untouched. The same disk version does not ask again, but another external change does. Saving over an external change still asks first, and saving a missing file offers Save as. A changed background tab waits until you select it; a change to the document you are already editing opens the dialog immediately while Leafdown is focused.
 
-Changed and missing files also share a notification in the regular notification stack, with no timeout. **Actions** offers **Show**, **Save as…**, and, for a changed file, **Reload from disk…**. Reloading from this menu asks before discarding unsaved edits. Each action names its document and still applies to that document after you switch tabs. Dismissing the notification leaves the file's status, dialog decision, and save protections in place.
+Select a warning beside a tab to review that file, or the warning in the status bar to review all affected files. Choose **Show**, **Save as…**, or, for changed files, **Reload from disk…**. Leafdown asks before discarding unsaved edits. Closing the panel keeps the warnings and save protections in place.
 
 Saving retains the file's trailing blank lines, though they are not displayed as empty document lines. Selecting everything and replacing or deleting it removes those lines too.
 

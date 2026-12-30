@@ -25,7 +25,7 @@ For a single file, use **File > Open...** (`Mod+O`). Leafdown accepts `.md`, `.m
 
 Click an article in the navigator, or use the arrow keys and press `Enter`. This opens it in the preview tab; choosing another article can replace that preview. Double-click the article or choose **View > Keep tab** (`Mod+Shift+K`) to keep it open. Editing or saving it keeps it too.
 
-To find a note by name, type in the navigator’s filter. Press `ArrowDown` to move to the first visible match or `Escape` to clear the filter. The navigator sits above the document in a narrow window. Hide or show it with **View > Toggle sidebar** (`Mod+Shift+E`).
+Type in the sidebar to search file names and document text together. Open the search icon to choose **Name**, **Text** or **Both**. Switching scopes keeps your query. Clear the field to return to the file tree. In **Name**, press `ArrowDown` to move to the first visible match or `Escape` to clear the filter. The navigator sits above the document in a narrow window. Hide or show it with **View > Toggle sidebar** (`Mod+Shift+E`).
 
 To start a fresh note, choose **File > New** (`Mod+N`) and start typing. It stays untitled until you save it.
 
@@ -56,6 +56,8 @@ Close one tab with **File > Close document** (`Mod+W`). Leafdown asks before dis
 A retained folder session parks its tabs and drafts when you leave it or close its window. An unnamed folder or a window closed while others remain asks about unsaved work. Closing the last window keeps its session instead when restoration is on.
 
 **File > Quit** (`Mod+Q`) keeps your windows, tabs, and unsaved edits for the next launch when **Preferences > Files > Restore session** is on, as it is by default. Turn it off to have quitting ask about unsaved changes instead.
+
+Welcome shows up to five bookmarks. Choose **View all bookmarks** to see more. **Resume 3 tabs** beside a bookmarked folder means opening it will restore three tabs.
 
 To keep distinct sets of tabs and drafts, use **File > Bookmarks…**. File and folder bookmarks remain available with restoration off. Closing a bookmarked folder parks its session. See [File and folder workflows](file-and-folder-workflows.md).
 

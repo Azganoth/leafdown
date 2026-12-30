@@ -73,7 +73,8 @@ describe("desktop code block collapse", () => {
       timeoutMsg: "ArrowDown did not land on the first revealed line.",
     });
 
-    await click(await centerOf(control("Expand all code blocks")));
+    await click(await centerOf(control("Code block options")));
+    await click(await centerOf(control("Collapse all code blocks")));
 
     await expect(block()).toHaveAttribute("data-leafdown-code-collapse", "collapsed");
     await browser.waitUntil(async () => (await caretLine()) === 8, {
@@ -86,43 +87,36 @@ describe("desktop code block collapse", () => {
     expect(await caretLine()).toBe(8);
   });
 
-  it("shows its toggles above the code while the caret is in it, and they act on every block", async () => {
-    const expandAll = control("Expand all code blocks");
+  it("keeps copy and options above the code and applies settings from the menu", async () => {
+    const more = control("Code block options");
     const lineNumbers = control("Display line numbers for code blocks");
-
-    await browser.waitUntil(
-      async () =>
-        (await $("pre .leafdown-code-controls").execute(
-          (controls) => getComputedStyle(controls).opacity,
-        )) === "1",
-      { timeoutMsg: "The toggles did not show with the caret in the block." },
-    );
     const placement = (await block().execute((pre) => {
       const code = pre.querySelector("code")!.getBoundingClientRect();
-      return [...pre.querySelectorAll(".leafdown-code-control:not([hidden])")].map((button) => {
+      return [...pre.querySelectorAll(".leafdown-code-copy, .leafdown-code-more")].map((button) => {
         const box = button.getBoundingClientRect();
         const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
         return { aboveCode: box.bottom <= code.top, reachable: button.contains(hit) };
       });
     })) as { aboveCode: boolean; reachable: boolean }[];
     expect(placement).toEqual(
-      Array.from({ length: 3 }, () => ({ aboveCode: true, reachable: true })),
+      Array.from({ length: 2 }, () => ({ aboveCode: true, reachable: true })),
     );
 
+    await click(await centerOf(more));
     await click(await centerOf(lineNumbers));
 
     await expect(block()).toHaveElementClass("leafdown-code-block--numbered");
     await expect($(lineNumbers)).toHaveAttribute("aria-pressed", "true");
 
+    await click(await centerOf(more));
     await click(await centerOf(lineNumbers));
 
     await expect(block()).not.toHaveElementClass("leafdown-code-block--numbered");
-    await expect($(expandAll)).toHaveAttribute("aria-pressed", "true");
-
-    await click(await centerOf(expandAll));
+    await click(await centerOf(more));
+    await click(await centerOf(control("Collapse all code blocks")));
 
     await expect(block()).toHaveAttribute("data-leafdown-code-collapse", "collapsed");
-    await expect($(expandAll)).toHaveAttribute("aria-pressed", "false");
+    await expect($(control("Expand all code blocks"))).toExist();
     expect(await caretLine()).toBe(8);
   });
 });

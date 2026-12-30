@@ -255,13 +255,26 @@ describe("callout type changes", () => {
     expect(mounted.getMarkdown()).toBe(edited);
   });
 
-  it("opens from the type icon at the start of the callout header", async () => {
+  it("keeps a custom title ahead of the type picker until the title is cleared", async () => {
+    const { mounted } = await mountWithRequests(withProse('??? tip "Field notes"\n    Body text'));
+    const header = mounted.view.dom.querySelector<HTMLElement>(".leafdown-callout-header")!;
+    const title = header.querySelector("textarea")!;
+    const type = header.querySelector("[data-leafdown-callout-type]")!;
+    expect(header.firstElementChild).toHaveAttribute("aria-expanded", "false");
+    expect(title.nextElementSibling).toBe(type);
+    expect(type).toHaveTextContent("Tip");
+    title.value = "";
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(type.nextElementSibling).toBe(title);
+  });
+
+  it("opens from the labeled type button at the start of an ordinary callout", async () => {
     const { mounted, requests } = await mountWithRequests(withProse("!!! tip\n    Body text"));
     const header = mounted.view.dom.querySelector<HTMLElement>(".leafdown-callout-header")!;
     const icon = mounted.view.dom.querySelector<HTMLButtonElement>("[data-leafdown-callout-type]")!;
 
-    expect(header.firstElementChild).toBe(icon);
-    expect(icon).toHaveTextContent("");
+    expect(header.querySelector(":scope > :not([hidden])")).toBe(icon);
+    expect(icon).toHaveTextContent("Tip");
     expect(icon).toHaveAccessibleName("Callout type: tip");
     expect(icon).not.toHaveAttribute("title");
     expect(icon.tabIndex).toBe(-1);

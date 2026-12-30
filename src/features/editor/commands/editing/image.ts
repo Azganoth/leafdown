@@ -23,8 +23,9 @@ import { isStandaloneImage } from "../../utils/sourceProjectionImageSyntax";
 
 // A reference image takes its target from a definition other references may share, so it is not
 // one this image can change on its own.
-const isReplaceableImage = (node: ProseMirrorNode | null | undefined): node is ProseMirrorNode =>
-  isStandaloneImage(node) && readReferenceType(node.attrs) === null;
+export const isReplaceableImage = (
+  node: ProseMirrorNode | null | undefined,
+): node is ProseMirrorNode => isStandaloneImage(node) && readReferenceType(node.attrs) === null;
 
 const findBlockImagePosition = (selection: BlockSelection) => {
   const targets = getSelectedBlockTargets(selection);

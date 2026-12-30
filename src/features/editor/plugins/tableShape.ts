@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
-import { Plugin, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
+import { Plugin, PluginKey, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
 import type { MarkdownNode } from "@milkdown/kit/transformer";
 import { $prose, $remark } from "@milkdown/kit/utils";
 
@@ -148,10 +148,12 @@ export const createLeafdownTableShapePlugin = () =>
 /// The parser is not the only way a ragged table reaches the document; pasted HTML builds one
 /// through `parseDOM`. Runs ahead of `prosemirror-tables`, whose own repair chooses which end of a
 /// short row to fill from a rowspan heuristic and pushes authored cells into other columns.
+export const leafdownTableShapeGuardPluginKey = new PluginKey("leafdownTableShapeGuard");
 export const createLeafdownTableShapeGuardPlugin = () =>
   $prose(
     () =>
       new Plugin({
+        key: leafdownTableShapeGuardPluginKey,
         appendTransaction: (_transactions, oldState, state) => {
           if (oldState.doc === state.doc) {
             return null;

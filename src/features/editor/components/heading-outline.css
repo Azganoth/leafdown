@@ -1,16 +1,31 @@
 @reference "../../../app.css";
 
-/* A zero-width column on the document surface's right edge. Its size container lets the rail's
+/* The floating outline is a zero-width column on the document surface's right edge. Its size container lets the rail's
    row pitch and the panel's height follow the surface's height. */
 .leafdown-outline {
   @apply pointer-events-none absolute inset-y-0 right-3 z-20 w-0;
   container-type: size;
   --outline-pitch: clamp(5px, calc((100cqh - 60px) / var(--outline-count)), 12px);
   --outline-edge: 12px;
-  --outline-row: 28px;
-  --outline-row-gap: 2px;
-  --outline-header: 34px;
   --outline-title: min(15rem, calc(100vw - 7.5rem));
+}
+
+.leafdown-outline[data-pinned] {
+  @apply relative inset-auto w-72 shrink-0 self-stretch;
+  --outline-title: auto;
+
+  .leafdown-outline-title {
+    @apply flex-1;
+  }
+
+  .leafdown-outline-panel {
+    @apply inset-0 rounded-none border-0 border-l border-border bg-card shadow-none transition-none;
+  }
+
+  .leafdown-outline-list {
+    @apply flex-1;
+    scrollbar-width: thin;
+  }
 }
 
 .leafdown-outline-panel {
@@ -24,7 +39,7 @@
     @apply bg-muted/75;
   }
 
-  .leafdown-outline[data-open] & {
+  .leafdown-outline[data-open]:not([data-pinned]) & {
     @apply border-border bg-popover text-popover-foreground shadow-md;
   }
 }
@@ -45,7 +60,7 @@
   @apply flex items-center rounded-md bg-muted p-0.5;
 
   button {
-    @apply h-5 rounded-[4px] px-1.5 text-[11px] font-medium text-muted-foreground tabular-nums outline-hidden hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50;
+    @apply h-6 min-w-6 rounded-[4px] px-1 text-xs font-medium text-muted-foreground tabular-nums outline-hidden hover:text-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-ring;
   }
 
   button[data-included] {
@@ -96,7 +111,7 @@
 }
 
 .leafdown-outline-list {
-  @apply flex min-h-0 flex-col overflow-hidden transition-[gap] duration-200 ease-out motion-reduce:transition-none;
+  @apply flex min-h-0 flex-col overflow-hidden;
   max-height: calc(100cqh - 2 * var(--outline-edge) - 18px);
   scrollbar-width: none;
   /* Each edge fades in over the first 1.25rem scrolled away from it, marking headings beyond. */
@@ -117,13 +132,16 @@
 
   .leafdown-outline[data-open] & {
     @apply overflow-y-auto;
-    gap: var(--outline-row-gap);
     max-height: calc(100cqh - 2 * var(--outline-edge) - 18px - var(--outline-header));
+  }
+
+  .leafdown-outline[data-pinned] & {
+    @apply max-h-none;
   }
 }
 
 .leafdown-outline-row {
-  @apply flex w-full shrink-0 cursor-pointer items-stretch rounded-md text-left text-[13px] text-foreground/80 outline-hidden transition-[height] duration-200 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none;
+  @apply flex w-full shrink-0 cursor-pointer items-stretch rounded-md text-left text-[13px] text-foreground/80 outline-hidden transition-[height] duration-200 ease-out focus-visible:inset-ring-2 focus-visible:inset-ring-ring motion-reduce:transition-none;
   height: var(--outline-pitch);
 
   &[data-level="1"] {
@@ -137,7 +155,7 @@
   &[data-level="4"],
   &[data-level="5"],
   &[data-level="6"] {
-    @apply text-[12.5px] text-muted-foreground;
+    @apply text-muted-foreground;
   }
 
   .leafdown-outline[data-open] & {
@@ -150,7 +168,7 @@
   }
 
   .leafdown-outline[data-open] &[aria-current="location"] {
-    @apply bg-primary/10 text-foreground;
+    @apply bg-primary/10 text-selected-foreground;
   }
 }
 

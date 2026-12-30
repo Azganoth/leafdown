@@ -1,4 +1,11 @@
-import { CopyIcon } from "lucide-react";
+import {
+  ClipboardTypeIcon,
+  FileTextIcon,
+  FolderTreeIcon,
+  LinkIcon,
+  BracketsIcon,
+  CopyIcon,
+} from "lucide-react";
 
 import {
   ContextMenuItem,
@@ -60,12 +67,18 @@ function NavigatorCopyOptions({
   const directories = entries.filter((entry) => entry.kind === "directory").length;
   const nameKind = directories === entries.length ? "folder" : directories === 0 ? "file" : "mixed";
   const nameItems = [
-    { label: t("articleNavigator.menu.copyName", { kind: nameKind }), text: names },
     {
+      icon: FileTextIcon,
+      label: t("articleNavigator.menu.copyName", { kind: nameKind }),
+      text: names,
+    },
+    {
+      icon: CopyIcon,
       label: t("articleNavigator.menu.path"),
       text: allowHostPaths ? copyLines(entries.map(({ path }) => path)) : null,
     },
     {
+      icon: FolderTreeIcon,
       label: t("articleNavigator.menu.relativePath"),
       text: copyLines(entries.map(({ path }) => projectRelativePath(folderPath, path))),
     },
@@ -94,9 +107,10 @@ function NavigatorCopyOptions({
   return (
     <>
       {nameItems.map(
-        ({ label, text }) =>
+        ({ label, text, icon: Icon }) =>
           text !== null && (
             <ContextMenuItem key={label} onClick={() => actions.copyText(text)}>
+              <Icon />
               {label}
             </ContextMenuItem>
           ),
@@ -106,11 +120,13 @@ function NavigatorCopyOptions({
         <ContextMenuItem
           onClick={() => actions.copyText(markdown.map((render) => render()).join("\n"))}
         >
+          <LinkIcon />
           {t("articleNavigator.menu.markdownLink")}
         </ContextMenuItem>
       )}
       {wiki !== null && (
         <ContextMenuItem onClick={() => actions.copyText(wiki)}>
+          <BracketsIcon />
           {t("articleNavigator.menu.wikiLink")}
         </ContextMenuItem>
       )}
@@ -125,8 +141,8 @@ export function NavigatorCopyMenu(props: NavigatorCopyMenuProps) {
 
   return (
     <ContextMenuSub>
-      <ContextMenuSubTrigger className="gap-2">
-        <CopyIcon />
+      <ContextMenuSubTrigger>
+        <ClipboardTypeIcon />
         {t("articleNavigator.menu.copyAs")}
       </ContextMenuSubTrigger>
       <ContextMenuSubContent aria-label={t("articleNavigator.menu.copyAs")}>

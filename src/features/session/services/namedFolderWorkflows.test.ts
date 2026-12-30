@@ -255,13 +255,14 @@ describe("named folder workflows", () => {
       createMilkdownEditorBridge({ getSettledMarkdown: () => "Latest unsaved text" }),
     );
     following = followKeptSession();
-    expect(await keepNamedFolder(" Personal notes ")).toBe(true);
+    const bookmarkId = await keepNamedFolder(" Personal notes ");
+    expect(bookmarkId).toEqual(expect.any(String));
     expect(getLastInvokeArgs("report_window_session")).toMatchObject({
       snapshots: expect.any(Array),
       contextId: null,
     });
     expect(getLastInvokeArgs("create_named_folder")).toEqual({
-      id: expect.any(String),
+      id: bookmarkId,
       name: "Personal notes",
       path: TEST_NOTES_FOLDER_PATH,
     });

@@ -15,6 +15,7 @@ export interface ToastActionMenu {
 }
 
 export interface ToastData {
+  exportResult?: boolean;
   actionMenu?: ToastActionMenu;
 }
 
@@ -113,4 +114,50 @@ const showToast = (
     title: message.title,
     type,
   });
+};
+
+const copyListeners = new Set<(title: string) => void>();
+export const notifyCopy = (title: string) => {
+  if (!copyListeners.size) notifySuccess(title);
+  else for (const listener of copyListeners) listener(title);
+};
+export const listenForCopy = (listener: (title: string) => void) => {
+  copyListeners.add(listener);
+  return () => {
+    copyListeners.delete(listener);
+  };
+};
+
+const activeExports = new Set<string>();
+let reviews = 0;
+export const holdExportFeedback = () => {
+  if (++reviews === 1) for (const id of activeExports) toastManager.update(id, { timeout: 0 });
+  return () => {
+    if (--reviews === 0)
+      for (const id of activeExports) toastManager.update(id, { timeout: undefined });
+  };
+};
+
+export const notifyExport = (
+  type: "success" | "error" | "warning",
+  message: MessageData,
+  action: ToastActionButton,
+) => {
+  const id = toastManager.add({
+    ...message,
+    type,
+    data: { exportResult: true },
+    onClose: () => {
+      activeExports.delete(id);
+    },
+    ...((type !== "success" || reviews > 0) && { timeout: 0 }),
+    actionProps: {
+      children: action.label,
+      onClick: () => {
+        toastManager.close(id);
+        action.run();
+      },
+    },
+  });
+  if (type === "success") activeExports.add(id);
 };

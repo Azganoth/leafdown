@@ -103,6 +103,7 @@ export interface SettingsState {
   whenDroppingMarkdownFile: DropBehavior;
   autoPairBracketsAndQuotes: boolean;
   displayCodeBlockLineNumbers: boolean;
+  hexColorPreview: "underline" | "mixed";
   softWrapCodeBlocks: boolean;
 }
 
@@ -141,6 +142,7 @@ export const createDefaultSettingsState = (): SettingsState => ({
   whenDroppingMarkdownFile: "open",
   autoPairBracketsAndQuotes: true,
   displayCodeBlockLineNumbers: false,
+  hexColorPreview: "underline",
   softWrapCodeBlocks: false,
 });
 
@@ -172,6 +174,7 @@ const SETTINGS_CONTRACT = definePersistedState({
   whenDroppingMarkdownFile: oneOf(DROP_BEHAVIORS),
   autoPairBracketsAndQuotes: booleanValue,
   displayCodeBlockLineNumbers: booleanValue,
+  hexColorPreview: oneOf(["underline", "mixed"] as const),
   softWrapCodeBlocks: booleanValue,
   version: numberValue,
 } satisfies Record<keyof SettingsPersistedState, unknown>);

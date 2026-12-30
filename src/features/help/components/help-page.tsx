@@ -50,7 +50,7 @@ export function HelpPageContent({
       initialFocus={initialFocus ?? popupRef}
       className={cn(
         // The window's titlebar stays above the dialog, so the dialog keeps its height clear of it.
-        "top-[calc(50%+0.75rem)] flex max-h-[calc(100dvh-4.5rem)] min-h-0 flex-col gap-0 overflow-hidden p-0 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1",
+        "top-[calc(50%+0.75rem)] flex max-h-[calc(100dvh-4.5rem)] min-h-0 flex-col gap-0 overflow-hidden p-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-1",
         !fitContent && "h-[min(55rem,calc(100dvh-4.5rem))]",
         DIALOG_WIDTHS[kind],
         className,
@@ -117,7 +117,7 @@ function SectionList({
               <button
                 type="button"
                 aria-current={active === section.id ? "location" : undefined}
-                className="-ml-px block w-full border-l-2 border-transparent py-1 pr-2 pl-3 text-left text-[0.8125rem] leading-snug text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-[current=location]:border-primary aria-[current=location]:font-medium aria-[current=location]:text-foreground"
+                className="-ml-px block w-full border-l-2 border-transparent py-1 pr-2 pl-3 text-left text-[0.8125rem] leading-snug text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=location]:border-primary aria-[current=location]:font-medium aria-[current=location]:text-foreground"
                 onClick={(event) => onReveal(section.id, event.currentTarget)}
               >
                 {section.label}

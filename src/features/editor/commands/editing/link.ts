@@ -5,11 +5,13 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 
 import { getMarkdownLinkTarget } from "@/lib/path";
 
+import { openMarkdownLink } from "../../plugins/linkActivation";
 import {
   finalizeSourceProjection,
   getActiveSourceProjectionAdapterId,
   getSourceProjectionCanonicalState,
 } from "../../plugins/sourceProjection";
+import { leafdownWikiLinkNavigationPluginKey } from "../../plugins/wikiLinkNavigation";
 import { selectLinkFilePath } from "../../services/linkFilePicker";
 import { BARE_AUTOLINK_ATTRIBUTE_NAME } from "../../utils/bareAutolinkMarkdown";
 import { AUTHORED_URL_ATTRIBUTE_NAME } from "../../utils/characterReferenceMarkdown";
@@ -221,6 +223,16 @@ export const canCopyLinkDestination = (state: EditorState) => {
   const resolved = resolveLinkTarget(state);
 
   return resolved !== null && getLinkDestination(resolved.target) !== "";
+};
+
+export const goToLink = async (view: EditorView) => {
+  const target = resolveLinkTarget(view.state)?.target;
+  if (!target || !getLinkDestination(target)) return false;
+  if (target.form !== "wiki") return openMarkdownLink(view, getLinkDestination(target));
+  const activate = leafdownWikiLinkNavigationPluginKey.getState(view.state);
+  if (!activate) return false;
+  await activate(view, target.link);
+  return true;
 };
 
 export const copyLinkDestination = async (view: EditorView) => {

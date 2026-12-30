@@ -1,11 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { toastManager } from "@/lib/toast";
 import { createSavedDocument, createFileMetadata } from "@/test/factories/document";
 import { setDefaultSession } from "@/test/utils/appStores";
 
 import { useSessionStore } from "../stores/session";
-import { followDocumentNotices } from "./documentNotices";
+import { getDocumentNotice } from "./documentNotices";
 import { openMarkdownFileAtPath } from "./documentOpenWorkflows";
 import { saveDocumentTabAs } from "./documentWorkflows";
 
@@ -18,79 +17,39 @@ vi.mock("./documentWorkflows", async (original) => ({
   saveDocumentTabAs: vi.fn(async () => false),
 }));
 
-let stop: (() => void) | undefined;
-afterEach(() => {
-  stop?.();
-  stop = undefined;
-});
 const missingDocument = () => createSavedDocument({ externalChange: { kind: "missing" } });
-const lastOptions = () => vi.mocked(toastManager.add).mock.calls.at(-1)![0];
-
+const notices = () =>
+  useSessionStore
+    .getState()
+    .tabs.map(getDocumentNotice)
+    .filter((n) => n !== null);
 describe("document notices", () => {
-  it("groups affected documents, updates in place and closes once resolved", () => {
+  it("keeps all affected tabs until resolved or closed", () => {
     const first = missingDocument();
     setDefaultSession({ documents: [first] });
-    stop = followDocumentNotices();
-    expect(lastOptions()).toMatchObject({
-      type: "warning",
-      timeout: 0,
-      title: "File no longer found",
-    });
-    const second = createSavedDocument({
-      path: "C:/notes/second.md",
-      externalChange: { kind: "missing" },
-    });
-    useSessionStore.getState().openTab(second);
-    expect(toastManager.add).toHaveBeenCalledOnce();
-    expect(toastManager.update).toHaveBeenCalledWith(
-      "test-toast",
-      expect.objectContaining({ title: "2 documents need attention" }),
-    );
+    useSessionStore
+      .getState()
+      .openTab(
+        createSavedDocument({ path: "C:/notes/other.md", externalChange: { kind: "missing" } }),
+      );
+    expect(notices()).toHaveLength(2);
     useSessionStore
       .getState()
       .setDocumentFileState(first.path, { metadata: first.metadata, externalChange: null });
+    expect(notices()).toHaveLength(1);
     useSessionStore.getState().closeTabs([useSessionStore.getState().activeTabId!]);
-    expect(toastManager.close).toHaveBeenCalledWith("test-toast");
+    expect(notices()).toHaveLength(0);
   });
-
-  it("acknowledges dismissal until a different disk version arrives", () => {
-    const document = createSavedDocument({
-      isDirty: true,
-      externalChange: {
-        kind: "modified",
-        fingerprint: "version-a",
-        metadata: createFileMetadata(),
-      },
-    });
-    setDefaultSession({ documents: [document] });
-    stop = followDocumentNotices();
-    lastOptions().onClose?.();
-    useSessionStore.getState().setDocumentFileState(document.path, {
-      metadata: document.metadata,
-      externalChange: document.externalChange,
-    });
-    expect(toastManager.add).toHaveBeenCalledOnce();
-    useSessionStore.getState().setDocumentFileState(document.path, {
-      metadata: document.metadata,
-      externalChange: {
-        kind: "modified",
-        fingerprint: "version-b",
-        metadata: createFileMetadata(),
-      },
-    });
-    expect(toastManager.add).toHaveBeenCalledTimes(2);
-  });
-
   it("targets the original tab after switching and keeps a cancelled save notice", async () => {
     setDefaultSession({ documents: [missingDocument()] });
     const original = useSessionStore.getState().activeTabId!;
-    stop = followDocumentNotices();
-    const items = lastOptions().data!.actionMenu!.items;
+
+    const items = notices()[0].items;
     useSessionStore.getState().openTab(createSavedDocument({ path: "C:/notes/other.md" }));
     items[1].run();
     await Promise.resolve();
     expect(saveDocumentTabAs).toHaveBeenCalledWith(original);
-    expect(toastManager.close).not.toHaveBeenCalled();
+    expect(notices()).toHaveLength(1);
     items[0].run();
     expect(useSessionStore.getState().activeTabId).toBe(original);
     useSessionStore.getState().closeTabs([original]);
@@ -104,8 +63,8 @@ describe("document notices", () => {
       externalChange: { kind: "modified", fingerprint: "changed", metadata: createFileMetadata() },
     });
     setDefaultSession({ documents: [document] });
-    stop = followDocumentNotices();
-    const items = lastOptions().data!.actionMenu!.items;
+
+    const items = notices()[0].items;
     items[2].run();
     expect(openMarkdownFileAtPath).toHaveBeenCalledWith(document.path, {
       reload: true,
@@ -116,24 +75,5 @@ describe("document notices", () => {
       .setDocumentFileState(document.path, { metadata: document.metadata, externalChange: null });
     items[2].run();
     expect(openMarkdownFileAtPath).toHaveBeenCalledOnce();
-  });
-
-  it("allows a missing file to notify again after it returns, and disposes subscriptions", () => {
-    const document = missingDocument();
-    setDefaultSession({ documents: [document] });
-    stop = followDocumentNotices();
-    lastOptions().onClose?.();
-    useSessionStore
-      .getState()
-      .setDocumentFileState(document.path, { metadata: document.metadata, externalChange: null });
-    useSessionStore.getState().setDocumentFileState(document.path, {
-      metadata: document.metadata,
-      externalChange: { kind: "missing" },
-    });
-    expect(toastManager.add).toHaveBeenCalledTimes(2);
-    stop();
-    stop = undefined;
-    useSessionStore.getState().openTab(missingDocument());
-    expect(toastManager.add).toHaveBeenCalledTimes(2);
   });
 });

@@ -20,7 +20,7 @@ import { NamedFolderSelector, NamedFoldersDialog, NamedFoldersList } from "./nam
 vi.mock("../services/namedFolderWorkflows", () => ({
   showNamedFolders: () => useNamedFoldersStore.setState({ dialogOpen: true }),
   runNamedFolderAction: async (action: () => Promise<unknown>) => action(),
-  createFileBookmark: vi.fn(async () => true),
+  createFileBookmark: vi.fn(async () => "file"),
   activateNamedFolder: vi.fn(async () => true),
   keepNamedFolder: vi.fn(async () => true),
   renameNamedFolder: vi.fn(async () => undefined),
@@ -29,8 +29,8 @@ vi.mock("../services/namedFolderWorkflows", () => ({
 }));
 
 vi.mock("../services/namedFolderForms", () => ({
-  addNamedFolder: vi.fn(async () => true),
-  updateNamedFolder: vi.fn(async () => true),
+  addNamedFolder: vi.fn(async () => "new"),
+  updateNamedFolder: vi.fn(async (entry: { id: string }) => entry.id),
 }));
 vi.mock("@/features/folder-context", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/folder-context")>()),
@@ -47,6 +47,115 @@ const folder = {
 };
 
 describe("named folder controls", () => {
+  it("shows resumable tabs only on parked folders on Welcome", () => {
+    useNamedFoldersStore.setState({
+      folders: [
+        { ...folder, tabCount: 2 },
+        { ...folder, id: "single", name: "Single", tabCount: 1 },
+        { ...folder, id: "empty", name: "Empty", tabCount: 0 },
+        { ...folder, id: "open", name: "Open", windowLabel: "other", tabCount: 3 },
+        { ...folder, id: "file", name: "Note", isFile: true, contextId: null },
+      ],
+    });
+    renderWithUser(<NamedFoldersList />);
+    expect(screen.getAllByText(/^Resume /u)).toHaveLength(2);
+    expect(screen.getByText("Resume 1 tab")).toBeVisible();
+    expect(screen.getByText("Resume 2 tabs")).toBeVisible();
+  });
+  it("limits Welcome to five shortcuts and offers the complete list", async () => {
+    useNamedFoldersStore.setState({
+      folders: Array.from({ length: 6 }, (_, index) => ({
+        ...folder,
+        id: String(index),
+        name: "Folder " + index,
+        path: "C:/Folder " + index,
+      })),
+    });
+    const { user } = renderWithUser(
+      <>
+        <NamedFoldersList />
+        <NamedFoldersDialog />
+      </>,
+    );
+    expect(screen.getByRole("button", { name: "Folder 4" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Folder 5" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "View all bookmarks" }));
+    expect(screen.getByRole("button", { name: "Folder 5" })).toBeVisible();
+  });
+  it("keeps the current folder first and distinguishes parked folders by path and tab count", async () => {
+    const folders = [
+      { ...folder, path: "C:/Team/North/Notes", tabCount: 3 },
+      {
+        ...folder,
+        id: "active",
+        contextId: "active",
+        name: "Work",
+        path: "C:/Team/Work",
+        tabCount: 1,
+      },
+      { ...folder, id: "south", contextId: "south", path: "C:/Team/South/Notes", tabCount: 2 },
+    ];
+    useNamedFoldersStore.setState({
+      folders,
+      activeId: "active",
+      dialogOpen: true,
+      sessions: [folders[0], folders[2]],
+    });
+    const { user } = renderWithUser(<NamedFoldersDialog />);
+    await user.click(screen.getByRole("textbox", { name: "Search bookmarks…" }));
+    await user.keyboard("{ArrowDown}");
+    const row = screen.getByRole("button", { name: "Work" });
+    expect(row).toHaveFocus();
+    expect(row).toHaveTextContent("Current");
+    expect(screen.queryByText("1 tab")).toBeNull();
+    for (const label of ["North / Notes", "South / Notes", "3 tabs", "2 tabs"]) {
+      expect(screen.getByText(label)).toBeVisible();
+    }
+    await user.click(screen.getByRole("button", { name: "Recover drafts…" }));
+    const recovery = within(screen.getByRole("dialog", { name: "Recover drafts" }));
+    expect(recovery.getByText("South / Notes")).toBeVisible();
+    expect(recovery.getByText("2 tabs")).toBeVisible();
+  });
+  it("finds and focuses a newly saved bookmark outside the previous filter", async () => {
+    useNamedFoldersStore.setState({ folders: [folder], dialogOpen: true });
+    const { user } = renderWithUser(<NamedFoldersDialog />);
+    const search = screen.getByRole("textbox", { name: "Search bookmarks…" });
+    await user.type(search, "Personal");
+    await user.click(screen.getByRole("button", { name: "Add bookmark…" }));
+    await user.click(screen.getByRole("button", { name: "Select folder" }));
+    vi.mocked(addNamedFolder).mockImplementationOnce(async () => {
+      const id = crypto.randomUUID();
+      useNamedFoldersStore.setState({
+        folders: [folder, { ...folder, id, contextId: "new", name: "Picked", path: "C:/Picked" }],
+      });
+      return id;
+    });
+    await user.click(screen.getByRole("button", { name: "Add bookmark" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Picked" })).toHaveFocus());
+    expect(search).toHaveValue("");
+    expect(activateNamedFolder).not.toHaveBeenCalled();
+  });
+  it.each(["Personal", "Notes"])(
+    "keeps a matching filter and reveals a renamed row for %s",
+    async (query) => {
+      useNamedFoldersStore.setState({ folders: [folder], dialogOpen: true });
+      const { user } = renderWithUser(<NamedFoldersDialog />);
+      const search = screen.getByRole("textbox", { name: "Search bookmarks…" });
+      await user.type(search, query);
+      await user.click(screen.getByRole("button", { name: "Actions for Personal notes" }));
+      await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+      const name = screen.getByRole("textbox", { name: "Name" });
+      await user.clear(name);
+      await user.type(name, "Writing");
+      vi.mocked(updateNamedFolder).mockImplementationOnce(async () => {
+        useNamedFoldersStore.setState({ folders: [{ ...folder, name: "Writing" }] });
+        return folder.id;
+      });
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Writing" })).toHaveFocus());
+      expect(search).toHaveValue(query === "Personal" ? "" : query);
+    },
+  );
   it("defaults a pasted file path to its filename and accepts a custom name", async () => {
     useNamedFoldersStore.setState({ dialogOpen: true });
     const { user } = renderWithUser(<NamedFoldersDialog />);
@@ -72,9 +181,10 @@ describe("named folder controls", () => {
     useNamedFoldersStore.setState({ dialogOpen: true, folders: [folder, file] });
     const { user } = renderWithUser(<NamedFoldersDialog />);
     expect(screen.getByText(folder.path)).toBeVisible();
-    expect(screen.getByText(file.path)).toBeVisible();
+    expect(screen.getByText("Outside / Review.md")).toBeVisible();
     await user.type(screen.getByRole("textbox", { name: "Search bookmarks…" }), "review.md");
-    await user.click(screen.getByRole("button", { name: "Remove bookmark" }));
+    await user.click(screen.getByRole("button", { name: "Actions for Personal notes" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove bookmark" }));
     expect(removeNamedFolder).toHaveBeenCalledWith(file);
   });
   it("opens accessible selection from the navigator and selects a parked folder", async () => {
@@ -185,7 +295,7 @@ describe("named folder controls", () => {
       dialogOpen: true,
     });
     const { user } = renderWithUser(<NamedFoldersDialog />);
-    expect(screen.getByRole("button", { name: "Remove bookmark" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Actions for Personal notes" })).toBeEnabled();
     await user.pointer({
       target: screen.getByRole("button", { name: "Personal notes" }),
       keys: "[MouseRight]",
@@ -265,7 +375,8 @@ describe("named folder controls", () => {
   it("removes a parked entry without selecting it", async () => {
     useNamedFoldersStore.setState({ folders: [folder], dialogOpen: true });
     const { user } = renderWithUser(<NamedFoldersDialog />);
-    await user.click(screen.getByRole("button", { name: "Remove bookmark" }));
+    await user.click(screen.getByRole("button", { name: "Actions for Personal notes" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove bookmark" }));
     expect(removeNamedFolder).toHaveBeenCalledWith(folder);
     expect(activateNamedFolder).not.toHaveBeenCalled();
   });
@@ -277,6 +388,19 @@ describe("named folder controls", () => {
     await user.click(screen.getByRole("button", { name: folder.name }));
     expect(screen.getByRole("dialog", { name: "Bookmarks" })).toBeInTheDocument();
   });
+  it("keeps the user's changes visible when an edit conflicts with another window", async () => {
+    useNamedFoldersStore.setState({ folders: [folder], dialogOpen: true });
+    const { user } = renderWithUser(<NamedFoldersDialog />);
+    await user.click(screen.getByRole("button", { name: "Actions for Personal notes" }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Select folder" }));
+    vi.mocked(updateNamedFolder).mockRejectedValueOnce({ kind: "invalidContext" });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("changed in another window");
+    expect(screen.getByRole("textbox", { name: "Folder" })).toHaveValue("C:/Picked");
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue(folder.name);
+  });
+
   it("shows an Add failure in the form without clearing its values or the current session", async () => {
     setDefaultSession({ folderContext: createFolderContext({ path: "C:/Notes" }) });
     useNamedFoldersStore.setState({ dialogOpen: true, activeId: "personal" });
@@ -308,7 +432,8 @@ describe("named folder controls", () => {
       useNamedFoldersStore.setState({ folders: [] });
     });
     const { user } = renderWithUser(<NamedFoldersDialog />);
-    await user.click(screen.getByRole("button", { name: "Remove bookmark" }));
+    await user.click(screen.getByRole("button", { name: "Actions for Personal notes" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove bookmark" }));
     expect(screen.getByRole("button", { name: "Notes" })).toHaveAttribute("aria-current", "true");
     expect(useNamedFoldersStore.getState().activeId).toBe(folder.contextId);
     await user.click(screen.getByRole("button", { name: "Bookmark folder" }));

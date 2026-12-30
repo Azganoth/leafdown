@@ -99,13 +99,14 @@ class CalloutNodeView implements NodeView {
     this.title.addEventListener("input", this.handleTitleInput);
     this.typeButton.type = "button";
     this.typeButton.disabled = !this.view.editable;
-    // Reached by keyboard through `Callout type...`, so the icon costs no tab stop in text.
+    // Reached by keyboard through `Callout type...`, so the button costs no tab stop in text.
     this.typeButton.tabIndex = -1;
     this.typeButton.className = "leafdown-callout-type";
     this.typeButton.dataset.leafdownCalloutType = "";
     this.typeButton.addEventListener("mousedown", this.handleTypeButtonMouseDown);
     this.typeButton.addEventListener("click", this.handleTypeButtonClick);
-    this.header.append(this.typeButton, this.label, this.title, this.toggle);
+    this.typeButton.append(this.label);
+    this.header.append(this.toggle, this.title, this.typeButton);
     this.dom.append(this.header, this.contentDOM);
     this.render();
   }
@@ -162,10 +163,13 @@ class CalloutNodeView implements NodeView {
         title: String(title ?? defaultTitle),
       }),
     );
-    this.label.hidden = dialect !== "github";
+    this.header.toggleAttribute("data-custom-title", !!title);
+    if (title && this.header.lastElementChild !== this.typeButton)
+      this.header.append(this.typeButton);
+    if (!title && this.typeButton.nextElementSibling !== this.title)
+      this.header.insertBefore(this.typeButton, this.title);
     this.label.textContent = defaultTitle;
     this.title.hidden = dialect === "github";
-    this.title.placeholder = title === "" ? "" : defaultTitle;
     if (this.title.value !== (title ?? "")) this.title.value = title ?? "";
     this.typeButton.setAttribute("aria-label", t("editor.callout.type", { type: String(token) }));
     this.contentDOM.hidden = collapsible && !this.expanded;

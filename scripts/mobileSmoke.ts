@@ -131,7 +131,7 @@ export const exerciseMobile = async (
     page.setDefaultTimeout(15000);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     const row = (name: string) => page.getByRole("treeitem", { name, exact: true });
-    let dialog = page.getByRole("dialog");
+    let dialog = page.locator('[role="dialog"]:not([data-slot="toast"])');
     const currentEditor = () =>
       page.locator(".web-page:not([hidden]) .ProseMirror[contenteditable=true]");
     let editor = currentEditor();
@@ -399,7 +399,7 @@ export const exerciseMobile = async (
       await context.setOffline(true);
       page = await context.newPage();
       page.setDefaultTimeout(15000);
-      dialog = page.getByRole("dialog");
+      dialog = page.locator('[role="dialog"]:not([data-slot="toast"])');
       editor = currentEditor();
       const restart = await page.goto(origin);
       assert.ok(restart?.fromServiceWorker());

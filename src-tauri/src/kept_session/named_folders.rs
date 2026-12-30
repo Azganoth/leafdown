@@ -44,6 +44,8 @@ struct NamedFolderEntry {
     context_id: Option<String>,
     window_label: Option<String>,
     has_unsaved_drafts: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tab_count: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -131,6 +133,7 @@ impl Inner {
                         Owner::Window(label) => Some(label.clone()),
                         _ => None,
                     },
+                    tab_count: entry.window.state["tabs"].as_array().map(Vec::len),
                     has_unsaved_drafts: entry.window.state["tabs"]
                         .as_array()
                         .is_some_and(|tabs| tabs.iter().any(|tab| tab["isDirty"] == true)),
@@ -147,6 +150,7 @@ impl Inner {
                         context_id: None,
                         window_label: None,
                         has_unsaved_drafts: false,
+                        tab_count: None,
                     });
                 }
                 sessions
@@ -167,6 +171,7 @@ impl Inner {
                         context_id: session.context_id.clone(),
                         window_label: session.window_label.clone(),
                         has_unsaved_drafts: session.has_unsaved_drafts,
+                        tab_count: session.tab_count,
                     })
             })
             .collect();

@@ -128,6 +128,8 @@ Visit https://example.com for details.
 
 **Try it:** Type or paste these forms. Hover a local Markdown link, or use `Mod+Alt+P` with the caret in it, to preview its document without opening it.
 
+Point at a link to open it, edit its Markdown or copy its destination. Point at a loaded image to see its dimensions, cycle through display widths or open it in **Full screen**. The width affects only the current view. Standalone images also offer description editing and, for direct file targets on desktop, replacement.
+
 ## Tables
 
 Use pipes between cells and a separator row after the header. Colons in that separator set column alignment.
@@ -145,6 +147,8 @@ Right-click in a table, or press `Shift+F10`, to open its commands. Choose the r
 
 Click the slim grip on the left edge to select a row, including the header. The grip on the top edge selects a column. Drag a grip to move a body row or column. The header stays at the top.
 
+Click in a cell to show the floating toolbar above the table. Use **Row** or **Column** to insert, move or delete, or choose an alignment. Click an active alignment again to clear it. You can copy the table as Markdown or keep editing in **Full screen**.
+
 Point between rows or columns to see a line and a `+` button. Move along the line and click `+` to insert there. Use the top left corner to insert before the first column. The handle farther to the left selects the whole table, and its `+` inserts a block above or below it.
 
 ## Code blocks
@@ -161,7 +165,11 @@ const pots = 3;
 
 **Try it:** **Insert > Code block** or **Format > Code block** (`Mod+Alt+C`). Click a fenced block's language badge or use **Format > Code block language...** to change its language. Line numbers and soft wrap change presentation, never the saved code.
 
-For a collapsed code block, choose **Show more lines** below the preview. Use **Expand all code blocks** in a code block's toolbar to expand or collapse long blocks throughout the document, or press `Mod+.` with the caret in a long block to toggle that block.
+The copy icon copies the whole code block, including hidden lines. Open **Code block options** to copy with Markdown fences or expand and collapse all long blocks in this document. Choose **Show more lines** or **Collapse block** to change one block, or press `Mod+.` inside it.
+
+Click the underline or swatch on a color such as `#28b687`, or press `Mod+Alt+P` with the caret in the value. The preview lets you copy the original hex value or its CSS RGB or HSL equivalent. Click the characters to edit them.
+
+Use the expand icon to edit a code block in **Full screen**. Line numbers and wrapping there apply only to that view. Press `Escape`, click outside or use the close button to return to the document. Edits carry over immediately.
 
 ## Footnotes and definitions
 
@@ -222,6 +230,8 @@ $$
 ````
 
 **Try it:** Type dollar delimiters, or use **Insert > Code block** and choose `math` from its language badge. Moving into the formula reveals its source; invalid TeX stays visible for correction.
+
+Display equations and Mermaid diagrams show the preview beside the source when space allows. In **Full screen**, choose **Source** to see both. Drag a preview to pan, use the wheel or zoom buttons to resize it, and choose **Fit** to recenter it. Clicking the percentage returns to actual size.
 
 ## Citations
 
@@ -284,7 +294,7 @@ Keep related articles in one folder.
 
 **Try it:** **Insert > Callout** lists your document's shared dialect first, or GitHub alert types when there is none or more than one. Submenus offer the other dialects. Choose a type to insert an empty callout with no title. The command palette's **Callout...** offers only the inferred dialect.
 
-Change a callout within its dialect through **Format > Callout** or its header icon. For an MkDocs collapsible admonition, `???` starts closed and `???+` starts open; **Format > Callout > Callout opens expanded** switches that choice. Ordinary MkDocs insertion starts with `!!!`.
+A custom title comes first, with the type on the right. An ordinary callout leads with its type. Change the type within its dialect through **Format > Callout** or the type button. For an MkDocs collapsible admonition, `???` starts closed and `???+` starts open; **Format > Callout > Callout opens expanded** switches that choice. Ordinary MkDocs insertion starts with `!!!`.
 
 ## Frontmatter
 

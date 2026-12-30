@@ -9,7 +9,12 @@ import {
   EDITOR_TEST_ROOT_CLASS_NAME,
   createMarkdownReferenceContext,
 } from "@/test/factories/editor";
-import { dispatchClick, dispatchMouseEvent, type TestMouseEventOptions } from "@/test/utils/events";
+import {
+  dispatchKeyDown,
+  dispatchClick,
+  dispatchMouseEvent,
+  type TestMouseEventOptions,
+} from "@/test/utils/events";
 import { setupMilkdownEditorMount, type MountedMilkdownEditor } from "@/test/utils/milkdown";
 import { withMacUserAgent, withWindowsUserAgent } from "@/test/utils/platform";
 import { dispatchEditorMouseClick } from "@/test/utils/prosemirror";
@@ -59,6 +64,89 @@ const dispatchLinkGesture = (
 };
 
 describe("Markdown links", () => {
+  it.each(["#start-here-1", "readme.md#start-here-1"])(
+    "follows %s in the live document",
+    async (target) => {
+      mockTauriApiCommand("resolveMarkdownLinkTarget", () => ({
+        kind: "localMarkdown",
+        path: "C:/Notes/readme.md",
+      }));
+      const open = vi.fn(() => true);
+      const mounted = await mountLinkEditor(
+        "See [Next](" + target + ")\n\n# Start here\n\n# Start here\n\nLast",
+        target.startsWith("#") ? null : "C:/Notes/readme.md",
+        open,
+      );
+      await withWindowsUserAgent(async () => {
+        dispatchClick(within(mounted.view.dom).getByText("Next"), { ctrl: true });
+        await waitFor(() =>
+          expect(mounted.view.state.selection.$from.parent.textContent).toBe("Start here"),
+        );
+      });
+      expect(mounted.view.state.selection.$from.index(0)).toBe(2);
+      expect(countTauriApiCalls("resolveMarkdownLinkTarget")).toBe(target.startsWith("#") ? 0 : 1);
+      expect(open).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["[Next](#R%C3%A9sum%C3%A9%20notes)", "[[#Résumé notes|Next]]"])(
+    "follows projected source with F12 for %s",
+    async (source) => {
+      const mounted = await mountLinkEditor("See " + source + "\n\n# Résumé notes");
+      const { view } = mounted;
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 5)));
+      expect(view.state.doc.textContent).toContain(source);
+      expect(dispatchKeyDown(view.dom, "F12").defaultPrevented).toBe(true);
+      await waitFor(() =>
+        expect(view.state.selection.$from.parent.textContent).toBe("Résumé notes"),
+      );
+      expect(mounted.getMarkdown()).toBe("See " + source + "\n\n# Résumé notes\n");
+    },
+  );
+
+  const followHeading = async (target: string) => {
+    const path = "C:/Notes/guide.md";
+    mockTauriApiCommand("resolveMarkdownLinkTarget", () => ({ kind: "localMarkdown", path }));
+    const open = vi.fn(() => true);
+    const mounted = await mountEditor("See [Next](" + target + ")", {
+      documentPath: "C:/Notes/readme.md",
+      onReadMarkdownPath: async () => "# Install",
+      onOpenMarkdownPath: open,
+    });
+    await withWindowsUserAgent(async () => {
+      dispatchClick(within(mounted.view.dom).getByText("Next"), { ctrl: true });
+    });
+    return { open, path };
+  };
+
+  it.each(["#missing", "guide.md#missing"])("stays put for %s", async (target) => {
+    const { open } = await followHeading(target);
+    await waitFor(() =>
+      expect(toastManager.add).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Heading not found." }),
+      ),
+    );
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("passes the anchor to the linked document", async () => {
+    const { open, path } = await followHeading("guide.md#install");
+    await waitFor(() => expect(open).toHaveBeenCalledWith(path, { fragment: "install" }));
+  });
+
+  it("preserves web fragments", async () => {
+    const url = "https://example.com/guide#install";
+    mockTauriApiCommand("resolveMarkdownLinkTarget", ({ target }) => ({
+      kind: "externalWeb",
+      url: target,
+    }));
+    const mounted = await mountLinkEditor("See [Next](" + url + ")");
+    await withWindowsUserAgent(async () => {
+      dispatchClick(within(mounted.view.dom).getByText("Next"), { ctrl: true });
+    });
+    await waitFor(() => expect(openUrl).toHaveBeenCalledWith(url));
+  });
+
   it("places the caret for normal link clicks without activating links", async () => {
     const mounted = await mountLinkEditor("[Guide](guide.md)");
     const link = within(mounted.view.dom).getByRole("link", { name: "Guide" });

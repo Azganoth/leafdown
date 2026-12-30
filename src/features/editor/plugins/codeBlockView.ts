@@ -1,9 +1,11 @@
+import { serializerCtx } from "@milkdown/kit/core";
 import { codeBlockSchema } from "@milkdown/kit/preset/commonmark";
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { Decoration, EditorView, NodeView } from "@milkdown/kit/prose/view";
 import { $view } from "@milkdown/kit/utils";
 
+import { copyText, COPY_CONFIRMATION_MS } from "@/lib/copyText";
 import { localizer, t } from "@/lib/i18n";
 
 import { MermaidSourceError, type MermaidTheme } from "../services/mermaidMessages";
@@ -13,6 +15,7 @@ import { readCodeFenced } from "../utils/codeMarkdown";
 import { describeMathError, renderMathTex } from "../utils/mathRender";
 import {
   collapseAllCodeBlocks,
+  collapseCodeBlock,
   countCollapsedCodeLines,
   expandAllCodeBlocks,
   expandCodeBlock,
@@ -33,10 +36,15 @@ let nextMermaidDescriptionId = 0;
 const MERMAID_EDIT_RENDER_DELAY = 400;
 
 export interface LeafdownCodeBlockViewOptions {
+  localSettings?: () => boolean;
   onSettingChange?: (setting: CodeBlockSetting, enabled: boolean) => void;
 }
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const COPY_ICON = ["M9 9h12v12H9z", "M5 15H3V3h12v2"];
+const COPIED_ICON = ["m5 12 4 4L19 6"];
+const MORE_ICON = ["M5 12h.1M12 12h.1M19 12h.1"];
+const SOURCE_ICON = ["m8 6-6 6 6 6", "m16 6 6 6-6 6"];
 const EXPAND_ALL_ICON = [
   "M12 22v-6",
   "M12 8V2",
@@ -68,8 +76,10 @@ export const mermaidSourceError = (source: string): string | null => {
 export const createLeafdownCodeBlockViewPlugin = (options: LeafdownCodeBlockViewOptions = {}) =>
   $view(
     codeBlockSchema.node,
-    () => (node, view, getPos, decorations) =>
-      new LeafdownCodeBlockNodeView(node, view, getPos, decorations, options),
+    (ctx) => (node, view, getPos, decorations) =>
+      new LeafdownCodeBlockNodeView(node, view, getPos, decorations, options, (block) =>
+        ctx.get(serializerCtx)(view.state.schema.topNodeType.create(null, block)),
+      ),
   );
 
 const createChevron = () => {
@@ -94,10 +104,20 @@ const createIcon = (paths: readonly string[]) => {
 class LeafdownCodeBlockNodeView implements NodeView {
   readonly dom = document.createElement("pre");
   readonly contentDOM = document.createElement("code");
+  private readonly languageLabel = document.createElement("span");
   private readonly badge = document.createElement("button");
   private readonly expandButton = document.createElement("button");
   private readonly expandLabel = document.createElement("span");
   private readonly header = document.createElement("span");
+  private readonly count = document.createElement("span");
+  private readonly fullscreen = document.createElement("button");
+  private readonly copy = document.createElement("button");
+  private readonly more = document.createElement("button");
+  private readonly editSource = document.createElement("button");
+  private readonly copyMarkdown = document.createElement("button");
+  private readonly documentLabel = document.createElement("span");
+  private readonly settingsLabel = document.createElement("span");
+  private copiedTimer: number | undefined;
   private readonly controls = document.createElement("span");
   private readonly expandAllButton = document.createElement("button");
   private readonly softWrapButton = document.createElement("button");
@@ -135,8 +155,10 @@ class LeafdownCodeBlockNodeView implements NodeView {
     private readonly getPos: () => number | undefined,
     decorations: readonly Decoration[],
     private readonly options: LeafdownCodeBlockViewOptions,
+    private readonly serialize: (node: ProseMirrorNode) => string,
   ) {
     this.collapse = readCodeBlockCollapse(decorations);
+    this.badge.append(this.languageLabel);
     this.badge.type = "button";
     this.badge.disabled = !this.view.editable;
     this.badge.contentEditable = "false";
@@ -153,8 +175,19 @@ class LeafdownCodeBlockNodeView implements NodeView {
     this.expandButton.addEventListener("mousedown", this.handleChromeMouseDown);
     // The controls that act on every code block cost no tab stop either; Preferences holds both
     // settings, and `Fold or unfold section` expands a block from its caret.
+    this.dom.addEventListener("leafdown-code-copied", this.confirmCopy);
+    this.count.className = "leafdown-code-count";
     this.controls.className = "leafdown-code-controls";
+    this.controls.popover = "auto";
+    this.more.popoverTargetElement = this.controls;
+    this.controls.addEventListener("click", this.closeMenu);
+    this.controls.addEventListener("toggle", this.trackMenu);
     for (const [button, icon, handleClick] of [
+      [this.fullscreen, ["M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"], this.handleFullscreen],
+      [this.copy, COPY_ICON, this.handleCopy],
+      [this.more, MORE_ICON, null],
+      [this.editSource, SOURCE_ICON, this.handleEditSource],
+      [this.copyMarkdown, COPY_ICON, this.handleCopyMarkdown],
       [this.expandAllButton, EXPAND_ALL_ICON, this.handleExpandAllClick],
       [this.softWrapButton, SOFT_WRAP_ICON, this.handleSoftWrapClick],
       [this.lineNumbersButton, LINE_NUMBERS_ICON, this.handleLineNumbersClick],
@@ -164,8 +197,7 @@ class LeafdownCodeBlockNodeView implements NodeView {
       button.className = "leafdown-code-control";
       button.append(createIcon(icon));
       button.addEventListener("mousedown", this.handleChromeMouseDown);
-      button.addEventListener("click", handleClick);
-      this.controls.append(button);
+      if (handleClick) button.addEventListener("click", handleClick);
     }
     this.controlsChange = onCodeBlockControlsChange(view, () => this.renderControls());
     this.expandButton.className = "leafdown-code-expand";
@@ -198,7 +230,26 @@ class LeafdownCodeBlockNodeView implements NodeView {
     );
     this.header.className = "leafdown-code-header";
     this.header.contentEditable = "false";
-    this.header.append(this.controls, this.badge);
+    this.controls.append(
+      this.copyMarkdown,
+      this.documentLabel,
+      this.expandAllButton,
+      this.settingsLabel,
+      this.softWrapButton,
+      this.lineNumbersButton,
+    );
+    this.copy.classList.add("leafdown-code-copy");
+    this.more.classList.add("leafdown-code-more");
+    this.editSource.classList.add("leafdown-code-edit");
+    this.header.append(
+      this.badge,
+      this.count,
+      this.editSource,
+      this.copy,
+      this.fullscreen,
+      this.more,
+      this.controls,
+    );
     this.dom.append(
       this.header,
       this.contentDOM,
@@ -267,13 +318,23 @@ class LeafdownCodeBlockNodeView implements NodeView {
     this.expandButton.removeEventListener("mousedown", this.handleChromeMouseDown);
     this.expandButton.removeEventListener("click", this.handleExpandClick);
     this.controlsChange();
+    window.clearTimeout(this.copiedTimer);
+    this.dom.removeEventListener("leafdown-code-copied", this.confirmCopy);
+    this.controls.removeEventListener("click", this.closeMenu);
+    this.controls.removeEventListener("toggle", this.trackMenu);
+    this.view.dom.removeEventListener("keydown", this.dismissMenu, true);
     for (const [button, handleClick] of [
+      [this.fullscreen, this.handleFullscreen],
+      [this.copy, this.handleCopy],
+      [this.more, null],
+      [this.editSource, this.handleEditSource],
+      [this.copyMarkdown, this.handleCopyMarkdown],
       [this.expandAllButton, this.handleExpandAllClick],
       [this.softWrapButton, this.handleSoftWrapClick],
       [this.lineNumbersButton, this.handleLineNumbersClick],
     ] as const) {
       button.removeEventListener("mousedown", this.handleChromeMouseDown);
-      button.removeEventListener("click", handleClick);
+      if (handleClick) button.removeEventListener("click", handleClick);
     }
     this.mathPreview.removeEventListener("mousedown", this.handlePreviewMouseDown);
     this.mermaidPanel.removeEventListener("mousedown", this.handleMermaidPanelMouseDown);
@@ -296,7 +357,7 @@ class LeafdownCodeBlockNodeView implements NodeView {
 
     // Indented code has no fence line to carry a language on.
     this.badge.hidden = !readCodeFenced(this.node.attrs);
-    this.badge.textContent = language || t("editor.codeBlock.badge.empty");
+    this.languageLabel.textContent = language || t("editor.codeBlock.badge.empty");
     this.badge.setAttribute(
       "aria-label",
       language
@@ -310,7 +371,15 @@ class LeafdownCodeBlockNodeView implements NodeView {
       this.mathPreview.textContent = describeMathError(this.mathError);
     }
 
-    this.expandButton.hidden = this.collapse !== "collapsed";
+    this.copyMarkdown.hidden = this.badge.hidden;
+    this.editSource.hidden = !this.view.editable;
+    const count = 1 + (this.node.textContent.match(/\n/gu)?.length ?? 0);
+    this.count.hidden = count === 1;
+    this.count.textContent = t("editor.codeBlock.lines", { count });
+    this.header.toggleAttribute("data-single-line", count === 1);
+    this.expandButton.hidden = this.collapse === null;
+    this.expandButton.setAttribute("aria-expanded", String(this.collapse === "expanded"));
+    this.expandLabel.textContent = t("editor.codeBlock.collapse");
     if (this.collapse === "collapsed") {
       this.expandLabel.textContent = t("editor.codeBlock.expand", {
         count: countCollapsedCodeLines(this.node),
@@ -321,8 +390,26 @@ class LeafdownCodeBlockNodeView implements NodeView {
   private renderControls() {
     const { collapsible, expanded, lineNumbers, softWrap } = readCodeBlockControls(this.view.state);
     this.expandAllButton.hidden = !collapsible;
+    this.documentLabel.hidden = !collapsible;
+    this.documentLabel.textContent = t("editor.codeBlock.document");
+    this.settingsLabel.textContent = this.options.localSettings?.()
+      ? t("editor.codeBlock.local")
+      : t("editor.codeBlock.global");
+    for (const [button, label] of [
+      [this.fullscreen, t("command.view.fullscreen")],
+      [this.copy, this.copiedTimer === undefined ? t("command.edit.copyCode") : t("editor.copied")],
+      [this.more, t("editor.codeBlock.more")],
+      [this.editSource, t("editor.codeBlock.edit")],
+      [this.copyMarkdown, t("editor.codeBlock.copyMarkdown")],
+      [
+        this.expandAllButton,
+        expanded ? t("editor.codeBlock.collapseAll") : t("editor.codeBlock.expandAll"),
+      ],
+    ] as const) {
+      button.setAttribute("aria-label", label);
+      setControlTooltip(button, label);
+    }
     for (const [button, label, pressed] of [
-      [this.expandAllButton, t("editor.codeBlock.expandAll"), expanded],
       [this.softWrapButton, t("editor.codeBlock.softWrap"), softWrap],
       [this.lineNumbersButton, t("editor.codeBlock.lineNumbers"), lineNumbers],
     ] as const) {
@@ -528,7 +615,62 @@ ${source}`;
 
   private readonly handleExpandClick = () => {
     const position = this.getPos();
-    if (position !== undefined) expandCodeBlock(this.view, position);
+    if (position === undefined) return;
+    if (this.collapse === "expanded") collapseCodeBlock(this.view, position);
+    else expandCodeBlock(this.view, position);
+  };
+
+  private readonly handleEditSource = () => {
+    const position = this.getPos();
+    if (position === undefined || !this.view.editable) return;
+    this.view.dispatch(
+      this.view.state.tr.setSelection(TextSelection.create(this.view.state.doc, position + 1)),
+    );
+    this.view.focus();
+  };
+
+  private readonly confirmCopy = () => {
+    if (!this.dom.isConnected) return;
+    window.clearTimeout(this.copiedTimer);
+    this.copy.replaceChildren(createIcon(COPIED_ICON));
+    this.copiedTimer = window.setTimeout(() => {
+      this.copiedTimer = undefined;
+      this.copy.replaceChildren(createIcon(COPY_ICON));
+      this.renderControls();
+    }, COPY_CONFIRMATION_MS);
+    this.renderControls();
+  };
+
+  private readonly handleFullscreen = () => {
+    this.view.dom.dispatchEvent(new CustomEvent("leafdown-fullscreen", { detail: this.getPos() }));
+  };
+
+  private readonly handleCopy = async () => {
+    if (await copyText(this.node.textContent)) this.confirmCopy();
+  };
+
+  private readonly handleCopyMarkdown = async () => {
+    if (await copyText(this.serialize(this.node))) this.confirmCopy();
+  };
+
+  private readonly trackMenu = (event: Event) => {
+    if (event instanceof ToggleEvent && event.newState === "open") {
+      this.renderControls();
+      this.view.dom.addEventListener("keydown", this.dismissMenu, true);
+    } else this.view.dom.removeEventListener("keydown", this.dismissMenu, true);
+  };
+
+  private readonly dismissMenu = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    this.controls.hidePopover();
+  };
+
+  private readonly closeMenu = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest("button"))
+      this.controls.hidePopover?.();
   };
 
   private readonly handleExpandAllClick = () => {

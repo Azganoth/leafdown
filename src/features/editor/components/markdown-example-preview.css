@@ -18,7 +18,7 @@
   }
 
   button,
-  .leafdown-code-controls,
+  .ProseMirror pre:has(> .leafdown-code-header) :is(.leafdown-code-header, .leafdown-code-expand),
   .leafdown-block-gutter-layer {
     @apply hidden;
   }

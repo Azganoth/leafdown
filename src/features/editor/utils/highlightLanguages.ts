@@ -7,6 +7,7 @@ export const HIGHLIGHT_LANGUAGES = [
   "json",
   "rust",
   "bash",
+  "css",
 ] as const;
 
 export type HighlightLanguage = (typeof HIGHLIGHT_LANGUAGES)[number];

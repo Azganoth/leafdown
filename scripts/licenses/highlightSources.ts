@@ -10,6 +10,7 @@ const approved = new Map([
     "@shikijs/langs@4.8.2",
     new Set([
       "bash",
+      "css",
       "shellscript",
       "javascript",
       "json",

@@ -175,6 +175,41 @@ describe("table controls", () => {
     expect(columnInsert).toHaveAttribute("hidden");
   });
 
+  it("scrolls the owning editor over add buttons and grips without consuming zoom or horizontal gestures", async () => {
+    const mounted = await mountEditor(THREE_BODY_ROWS);
+    layOutTable(mounted);
+    const before = mounted.getMarkdown();
+    const pane = mounted.view.dom.parentElement!;
+    pane.style.overflowY = "auto";
+    mounted.view.dom.style.lineHeight = "24px";
+    vi.spyOn(pane, "clientHeight", "get").mockReturnValue(400);
+    vi.spyOn(pane, "scrollHeight", "get").mockReturnValue(1200);
+    const { rowInsert, columnInsert, rowGrip, columnGrip } = getControls();
+    const wheel = (target: Element, init: WheelEventInit) => {
+      const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init });
+      // happy-dom omits mouse modifiers from WheelEvent.
+      Object.assign(event, { ctrlKey: init.ctrlKey, shiftKey: init.shiftKey });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    hover({ clientX: cellCenter(1, 0).clientX, clientY: rowBoundaryY(2) });
+    expect(wheel(rowInsert.querySelector("path")!, { deltaY: 80 })).toBe(true);
+    expect(pane.scrollTop).toBe(80);
+    hover({ clientX: columnBoundaryX(1), clientY: cellCenter(1, 0).clientY });
+    expect(wheel(columnInsert, { deltaMode: WheelEvent.DOM_DELTA_LINE, deltaY: -2 })).toBe(true);
+    expect(pane.scrollTop).toBe(32);
+    hover(cellCenter(1, 0));
+    expect(wheel(rowGrip, { deltaMode: WheelEvent.DOM_DELTA_PAGE, deltaY: 1 })).toBe(true);
+    expect(pane.scrollTop).toBe(432);
+    expect(wheel(columnGrip, { deltaY: -32 })).toBe(true);
+    expect(wheel(columnGrip, { deltaY: 60, ctrlKey: true })).toBe(false);
+    expect(wheel(columnGrip, { deltaY: 60, shiftKey: true })).toBe(false);
+    expect(wheel(columnGrip, { deltaY: 2, deltaX: 80 })).toBe(false);
+    expect(pane.scrollTop).toBe(400);
+    expect(mounted.getMarkdown()).toBe(before);
+  });
+
   it("holds a settled add button through small pointer adjustments and clears it on scroll", async () => {
     const mounted = await mountEditor(THREE_BODY_ROWS);
     layOutTable(mounted);

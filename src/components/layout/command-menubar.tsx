@@ -216,6 +216,8 @@ export function CommandMenubar({
             />
             <CommandSubmenu
               commandIds={[
+                "edit.jumpBack",
+                "edit.jumpForward",
                 "edit.jumpToTop",
                 "edit.jumpToBottom",
                 "edit.jumpToSelection",
@@ -226,7 +228,12 @@ export function CommandMenubar({
               labelId="menu.edit.jump"
             />
             <CommandSubmenu
-              commandIds={["edit.copyLinkDestination", "edit.removeLink", "edit.chooseLinkFile"]}
+              commandIds={[
+                "edit.goToLink",
+                "edit.copyLinkDestination",
+                "edit.removeLink",
+                "edit.chooseLinkFile",
+              ]}
               labelId="menu.edit.link"
             />
             <CommandItems commandIds={["edit.renameFootnote", "edit.replaceImage"]} />

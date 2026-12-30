@@ -40,14 +40,11 @@ export const createBookmark = (name: string, path: string) =>
         const currentPath = getSessionFolderPath(useSessionStore.getState());
         if (currentPath && isSamePath(currentPath, path.trim()) && !(await flushContextSession()))
           return false;
-        const contextId = await sessionPlatform.createNamedFolder(
-          crypto.randomUUID(),
-          name.trim(),
-          path.trim(),
-        );
+        const id = crypto.randomUUID();
+        const contextId = await sessionPlatform.createNamedFolder(id, name.trim(), path.trim());
         useNamedFoldersStore.setState({ activeId: contextId });
         await refreshNamedFolders();
-        return true;
+        return id;
       });
     } finally {
       useNamedFoldersStore.setState({ transitioning: false });
@@ -56,11 +53,12 @@ export const createBookmark = (name: string, path: string) =>
 
 export const createFileBookmark = async (name: string, path: string) => {
   if (!name.trim() || !path.trim()) return false;
-  await sessionPlatform.createNamedFolder(crypto.randomUUID(), name.trim(), path.trim(), {
+  const id = crypto.randomUUID();
+  await sessionPlatform.createNamedFolder(id, name.trim(), path.trim(), {
     isFile: true,
   });
   await refreshNamedFolders();
-  return true;
+  return id;
 };
 
 export const toggleFileBookmark = (path: string, bookmark?: Bookmark) =>

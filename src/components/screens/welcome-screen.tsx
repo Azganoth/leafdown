@@ -1,4 +1,12 @@
-import { FilePlusIcon, ListXIcon, XIcon } from "lucide-react";
+import {
+  FileTextIcon,
+  FolderIcon,
+  CopyIcon,
+  FolderOpenIcon,
+  FilePlusIcon,
+  ListXIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 
 import {
@@ -425,17 +433,20 @@ function RecentItemRow({
       <ContextMenuContent finalFocus={() => returnFocus.current ?? openButton.current}>
         <ContextMenuGroup>
           <ContextMenuItem onClick={() => onOpenItem(path)}>
+            {kind === "files" ? <FileTextIcon /> : <FolderIcon />}
             {t("articleNavigator.menu.open")}
           </ContextMenuItem>
         </ContextMenuGroup>
         <ContextMenuSeparator />
         <ContextMenuGroup>
           <ContextMenuItem onClick={() => ARTICLE_NAVIGATOR_ENTRY_ACTIONS.revealEntry(path)}>
+            <FolderOpenIcon />
             {t("articleNavigator.menu.openLocation", {
               kind: kind === "files" ? "file" : "directory",
             })}
           </ContextMenuItem>
           <ContextMenuItem onClick={() => ARTICLE_NAVIGATOR_ENTRY_ACTIONS.copyPath(path)}>
+            <CopyIcon />
             {t("articleNavigator.menu.copyPath")}
           </ContextMenuItem>
         </ContextMenuGroup>
@@ -446,6 +457,7 @@ function RecentItemRow({
               removeOnClose.current = true;
             }}
           >
+            <ListXIcon />
             {t(messageIds.removeAction)}
           </ContextMenuItem>
         </ContextMenuGroup>

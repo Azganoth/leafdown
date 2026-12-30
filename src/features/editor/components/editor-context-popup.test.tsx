@@ -126,7 +126,7 @@ const withEnabledCommands = (...commandIds: EditorCommandId[]) => ({
 
 const QUICK_ACTION_LABELS = ["Cut", "Copy", "Paste", "Delete"];
 const INLINE_ACTION_LABELS = ["Strong", "Emphasis", "Inline code", "Link"];
-const LINK_ACTION_LABELS = ["Copy destination", "Remove link", "Choose file..."];
+const LINK_ACTION_LABELS = ["Go to link", "Copy destination", "Remove link", "Choose file..."];
 const TABLE_ROW_LABELS = [
   "Add row above",
   "Add row below",
@@ -155,6 +155,36 @@ const controlLabels = () =>
     .map((control) => control.getAttribute("aria-label") ?? control.textContent);
 
 describe("editor-context-popup", () => {
+  it("scrolls the editor through the toolbar unless the toolbar itself overflows", async () => {
+    const { container: pane } = render(<textarea aria-label="Document" />);
+    pane.style.overflowY = "auto";
+    const editor = screen.getByRole("textbox");
+    vi.spyOn(pane, "clientHeight", "get").mockReturnValue(300);
+    vi.spyOn(pane, "scrollHeight", "get").mockReturnValue(900);
+    renderWithUser(
+      <EditorContextPopup
+        request={{ ...POINTER_REQUEST, anchor: { ...ANCHOR, contextElement: editor } }}
+        commandState={enabledPopupCommandState}
+        onClose={noop}
+        onExecute={noop}
+        onReturnFocus={noop}
+      />,
+    );
+    const popup = await screen.findByTestId("editor-context-popup");
+    const control = screen.getByRole("button", { name: "Copy" });
+    const wheel = () =>
+      control.dispatchEvent(
+        new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 50 }),
+      );
+    expect(wheel()).toBe(false);
+    expect(pane.scrollTop).toBe(50);
+    popup.style.overflowY = "auto";
+    vi.spyOn(popup, "clientHeight", "get").mockReturnValue(100);
+    vi.spyOn(popup, "scrollHeight", "get").mockReturnValue(200);
+    expect(wheel()).toBe(true);
+    expect(pane.scrollTop).toBe(50);
+  });
+
   it("opens a submenu on hover while keeping focus in the editor", async () => {
     const { user } = renderWithUser(
       <>
@@ -1099,6 +1129,7 @@ describe("editor-context-popup", () => {
       <EditorContextPopup
         request={{ ...POINTER_REQUEST, selectionKind: "caret" }}
         commandState={withEnabledCommands(
+          "edit.goToLink",
           "edit.copyLinkDestination",
           "edit.removeLink",
           "edit.chooseLinkFile",
@@ -1109,7 +1140,7 @@ describe("editor-context-popup", () => {
       />,
     );
 
-    expect(controlLabels().slice(0, 5)).toEqual(["Paste", ...LINK_ACTION_LABELS, "Block type"]);
+    expect(controlLabels().slice(0, 6)).toEqual(["Paste", ...LINK_ACTION_LABELS, "Block type"]);
 
     const rows = LINK_ACTION_LABELS.map((name) => {
       const button = screen.getByRole("button", { name });
@@ -1145,6 +1176,7 @@ describe("editor-context-popup", () => {
       <EditorContextPopup
         request={{ ...POINTER_REQUEST, container: "table", selectionKind: "caret" }}
         commandState={withEnabledCommands(
+          "edit.goToLink",
           "edit.copyLinkDestination",
           "edit.removeLink",
           "edit.chooseLinkFile",
@@ -1157,7 +1189,7 @@ describe("editor-context-popup", () => {
 
     const buttons = LINK_ACTION_LABELS.map((name) => screen.getByRole("button", { name }));
 
-    expect(buttons.map((button) => button.textContent)).toEqual(["", "", ""]);
+    expect(buttons.map((button) => button.textContent)).toEqual(LINK_ACTION_LABELS.map(() => ""));
     expect(new Set(buttons.map((button) => button.parentElement)).size).toBe(1);
   });
 
@@ -1575,6 +1607,7 @@ describe("editor-context-popup", () => {
         { ...KEYBOARD_REQUEST, selectionKind: "caret" },
         {
           commandState: withEnabledCommands(
+            "edit.goToLink",
             "edit.copyLinkDestination",
             "edit.removeLink",
             "edit.chooseLinkFile",

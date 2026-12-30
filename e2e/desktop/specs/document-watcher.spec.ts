@@ -69,7 +69,7 @@ const waitForEditorText = (text: string) =>
 
 const documentState = () => $('[data-testid="status-bar-document-state"]');
 
-const toast = () => $('[data-slot="toast"][data-type="warning"]');
+const review = () => $('[data-file-review="status"]');
 const prompt = () => $('[data-slot="dialog-content"][data-open]');
 
 const save = async () => {
@@ -114,7 +114,7 @@ describe("desktop active document watcher", () => {
     await browser.keys([Key.Ctrl, "n", Key.NULL]);
     await replaceFile(documentWatcher.path, "Replaced by rename.\n");
 
-    await expect(toast()).toHaveText(expect.stringContaining("File changed outside Leafdown"));
+    await expect(review()).toHaveText(expect.stringContaining("File changed outside Leafdown"));
     await expect(prompt()).not.toExist();
     await browser.keys([Key.Ctrl, "w", Key.NULL]);
     await expect(prompt()).toHaveText(expect.stringContaining("File changed on disk"));
@@ -140,18 +140,18 @@ describe("desktop active document watcher", () => {
       }),
     ).toBe(true);
     await prompt().$("button=Keep editing").click();
-    await expect(toast()).toHaveText(expect.stringContaining("File changed outside Leafdown"));
+    await expect(review()).toHaveText(expect.stringContaining("File changed outside Leafdown"));
     await expect(documentState()).toHaveText("Unsaved, changed on disk");
     await waitForEditorText("Unsaved local edit.");
-    await toast().$("button=Actions").click();
-    await $('[role="menuitem"]*=Reload ').click();
+    await review().click();
+    await $("[data-file-panel]").$("button*=Reload").click();
     const reloadPrompt = $('[data-slot="dialog-content"][data-open]');
     await expect(reloadPrompt).toBeDisplayed();
     await reloadPrompt.$("button=Keep editing").click();
     expect(
       await browser.execute(() => {
         const viewports = document.querySelectorAll('[data-slot="toast-viewport"]');
-        const notice = document.querySelector('[data-slot="toast"][data-type="warning"]');
+        const notice = document.querySelector('[data-file-review="status"]');
         if (viewports.length !== 1 || !notice) return false;
         const bounds = notice.getBoundingClientRect();
         return (
@@ -161,7 +161,7 @@ describe("desktop active document watcher", () => {
         );
       }),
     ).toBe(true);
-    await expect(toast()).toBeDisplayed();
+    await expect(review()).toBeDisplayed();
     await waitForEditorText("Unsaved local edit.");
     await dismissToasts();
 
@@ -178,7 +178,7 @@ describe("desktop active document watcher", () => {
       { timeoutMsg: "The confirmed overwrite did not reach the file." },
     );
     await browser.pause(WATCHER_SETTLE_MS);
-    expect(await $$('[data-slot="toast"][data-type="warning"]').length).toBe(0);
+    expect(await $$('[data-file-review="status"]').length).toBe(0);
     await expect(documentState()).not.toExist();
     await dismissToasts();
 
@@ -186,7 +186,7 @@ describe("desktop active document watcher", () => {
 
     await expect(prompt()).toHaveText(expect.stringContaining("File missing"));
     await prompt().$("button=Keep editing").click();
-    await expect(toast()).toHaveText(expect.stringContaining("File no longer found"));
+    await expect(review()).toHaveText(expect.stringContaining("File no longer found"));
     await expect(documentState()).toHaveText("File missing");
     await waitForEditorText("Unsaved local edit.");
   });

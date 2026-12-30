@@ -12,6 +12,7 @@ import { t } from "@/lib/i18n";
 import { notifyWarning } from "@/lib/toast";
 
 import type { MarkdownReferenceContext } from "./markdownReferences";
+import type { HeadingTarget } from "./wikiHeadings";
 
 const TAP_DURATION_MS = 450;
 const TAP_DISTANCE = 10;
@@ -54,13 +55,14 @@ export const touchLinkHandlers = <T>(
 };
 
 export interface MarkdownLinkContext extends MarkdownReferenceContext {
-  onOpenMarkdownPath: (path: string, heading?: string) => boolean | Promise<boolean>;
-  onReadMarkdownPath?: (path: string) => Promise<string>;
+  onBeforeHeadingJump?: () => void;
+  onOpenMarkdownPath: (path: string, heading?: HeadingTarget) => boolean | Promise<boolean>;
+  onReadMarkdownPath?: (path: string, live?: boolean) => Promise<string>;
 }
 
 export interface ActivateMarkdownLinkOptions extends MarkdownLinkContext {
   target: string;
-  heading?: string;
+  heading?: HeadingTarget;
 }
 
 interface ResolveMarkdownLinkOptions extends ActivateMarkdownLinkOptions {
@@ -212,7 +214,7 @@ export const activateMarkdownLink = async (options: ActivateMarkdownLinkOptions)
   try {
     const resolution = await resolveMarkdownLink(options);
 
-    return activateResolvedMarkdownLink(options, resolution);
+    return await activateResolvedMarkdownLink(options, resolution);
   } catch (error) {
     notifyOperationFailure(t("editor.link.resolveFailed"), error, "activateMarkdownLink");
     return false;

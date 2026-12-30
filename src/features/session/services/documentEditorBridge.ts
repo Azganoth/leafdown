@@ -1,4 +1,5 @@
 import type {
+  HeadingTarget,
   CalloutTypeChoice,
   CalloutTypeChoices,
   DocumentReplacementPlan,
@@ -34,7 +35,10 @@ class DocumentEditorBridgeStore {
   private readonly bridges = new PathMap<MilkdownEditorBridge>();
   private shownDocumentKey: string | null = null;
   private pendingFocus: string | null = null;
-  private pendingHeading: { documentKey: string; heading: string } | null = null;
+  private pendingNavigation:
+    | { documentKey: string; heading: HeadingTarget }
+    | { documentKey: string; location: EditorViewState }
+    | null = null;
   private pendingSearchMatch: PendingSearchMatch | null = null;
   private readonly commandStateChanged = new SignalSource();
   private readonly documentStatusChanged = new SignalSource();
@@ -72,8 +76,8 @@ class DocumentEditorBridgeStore {
       this.pendingFocus = null;
     }
 
-    if (this.pendingHeading && !isSamePath(this.pendingHeading.documentKey, documentKey)) {
-      this.pendingHeading = null;
+    if (this.pendingNavigation && !isSamePath(this.pendingNavigation.documentKey, documentKey)) {
+      this.pendingNavigation = null;
     }
 
     if (this.pendingSearchMatch && !isSamePath(this.pendingSearchMatch.documentKey, documentKey)) {
@@ -103,6 +107,14 @@ class DocumentEditorBridgeStore {
   getDocumentStatus = (documentKey: string): EditorDocumentStatus | null =>
     this.bridges.get(documentKey)?.getDocumentStatus?.() ?? null;
 
+  getNavigationLocation = (documentKey: string) =>
+    this.getShownBridge(documentKey)?.getViewState?.({ navigation: true }) ?? null;
+
+  restoreLocation = (documentKey: string, location: EditorViewState) => {
+    this.pendingNavigation = { documentKey, location };
+    this.settlePendingRequests();
+  };
+
   getViewState = (documentKey: string): EditorViewState | null =>
     this.bridges.get(documentKey)?.getViewState?.() ?? null;
 
@@ -121,8 +133,8 @@ class DocumentEditorBridgeStore {
   insertLink = (documentKey: string, label: string, target: string) =>
     this.bridges.get(documentKey)?.insertLink?.(label, target) ?? false;
 
-  requestHeading = (documentKey: string, heading: string) => {
-    this.pendingHeading = { documentKey, heading };
+  requestHeading = (documentKey: string, heading: HeadingTarget) => {
+    this.pendingNavigation = { documentKey, heading };
     this.settlePendingRequests();
   };
 
@@ -191,7 +203,7 @@ class DocumentEditorBridgeStore {
     this.bridges.clear();
     this.shownDocumentKey = null;
     this.pendingFocus = null;
-    this.pendingHeading = null;
+    this.pendingNavigation = null;
     this.pendingSearchMatch?.resolve(null);
     this.pendingSearchMatch = null;
     this.fireCommandStateChanged();
@@ -212,12 +224,12 @@ class DocumentEditorBridgeStore {
       focusBridge.focus?.();
     }
 
-    const heading = this.pendingHeading;
-    const headingBridge = heading && this.getShownBridge(heading.documentKey);
-
-    if (heading && headingBridge) {
-      this.pendingHeading = null;
-      headingBridge.navigateToHeading?.(heading.heading);
+    const navigation = this.pendingNavigation;
+    const bridge = navigation && this.getShownBridge(navigation.documentKey);
+    if (navigation && bridge) {
+      this.pendingNavigation = null;
+      if ("location" in navigation) bridge.restoreLocation?.(navigation.location);
+      else bridge.navigateToHeading?.(navigation.heading);
     }
 
     const searchMatch = this.pendingSearchMatch;

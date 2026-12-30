@@ -18,8 +18,8 @@ import { useSettingsStore } from "@/features/preferences";
 import {
   documentEditorBridge,
   getSessionFolderPath,
-  notifyOpenMarkdownFileError,
-  openMarkdownFileAtPath,
+  followDocumentLink,
+  rememberHeadingJump,
   retryDocumentDrawing,
   saveDocumentTab,
   saveDocumentTabAs,
@@ -33,24 +33,17 @@ import { getPathIdentityKey } from "@/lib/path";
 import { notifyError } from "@/lib/toast";
 
 interface DocumentScreenProps {
+  outlinePinned?: boolean;
+  onOutlinePinnedChange?: (pinned: boolean) => void;
   tab: DocumentTab;
   active: boolean;
   wikiCompletionPaths: string[];
   drawingPaths?: string[];
 }
 
-const handleOpenMarkdownPath = async (path: string, heading?: string) => {
-  try {
-    const opened = await openMarkdownFileAtPath(path, { preview: true });
-    if (opened && heading) documentEditorBridge.requestHeading(path, heading);
-    return opened;
-  } catch (error) {
-    notifyOpenMarkdownFileError(error);
-    return false;
-  }
-};
-
 export function DocumentScreen({
+  outlinePinned,
+  onOutlinePinnedChange,
   active,
   tab,
   drawingPaths,
@@ -61,6 +54,7 @@ export function DocumentScreen({
   const displayCodeBlockLineNumbers = useSettingsStore(
     (state) => state.displayCodeBlockLineNumbers,
   );
+  const hexColorPreview = useSettingsStore((state) => state.hexColorPreview);
   const softWrapCodeBlocks = useSettingsStore((state) => state.softWrapCodeBlocks);
   const documentFont = useSettingsStore((state) => state.documentFont);
   const textSize = useSettingsStore((state) => state.textSize);
@@ -101,10 +95,10 @@ export function DocumentScreen({
       className="flex size-full"
     >
       <Card className="min-h-0 min-w-0 flex-1 gap-0 py-0">
-        <CardContent className="relative min-h-0 flex-1 p-0">
+        <CardContent className="relative min-h-0 flex-1 flex-row gap-0 p-0">
           <ScrollArea
             key={viewportKey}
-            className="min-h-0 flex-1"
+            className="min-h-0 min-w-0 flex-1"
             viewportClassName="[container-type:size]"
             data-testid="document-surface-scroll-area"
           >
@@ -128,12 +122,17 @@ export function DocumentScreen({
               initialViewState={viewState}
               documentPath={document.status === "saved" ? document.path : null}
               folderContextPath={folderContextPath}
-              onOpenMarkdownPath={handleOpenMarkdownPath}
-              onReadMarkdownPath={async (path) => (await openMarkdownDocument(path)).content}
+              onBeforeHeadingJump={rememberHeadingJump}
+              onOpenMarkdownPath={followDocumentLink}
+              onReadMarkdownPath={async (path, live) =>
+                (live ? documentEditorBridge.getSettledMarkdown(path) : null) ??
+                (await openMarkdownDocument(path)).content
+              }
               drawingPaths={drawingPaths}
               wikiCompletionPaths={wikiCompletionPaths}
               autoPairBracketsAndQuotes={autoPairBracketsAndQuotes}
               displayCodeBlockLineNumbers={displayCodeBlockLineNumbers}
+              hexColorPreview={hexColorPreview}
               softWrapCodeBlocks={softWrapCodeBlocks}
               onCodeBlockSettingChange={updateSetting}
               documentFont={documentFont}
@@ -149,6 +148,8 @@ export function DocumentScreen({
             />
           </ScrollArea>
           <HeadingOutline
+            pinned={outlinePinned}
+            onPinnedChange={onOutlinePinnedChange}
             depth={outlineDepth}
             onDepthChange={(depth) => updateSetting("outlineDepth", depth)}
             onNavigate={(position) =>

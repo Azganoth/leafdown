@@ -47,6 +47,8 @@ export const createAppCommandContext = (
     },
     editor: createEditorCommandState(),
     hasClosedTabs: false,
+    canGoBack: false,
+    canGoForward: false,
     folderContext: null,
     folderContextLoading: false,
     recentItems: { recentFiles: [], recentFolders: [], ...recentItems },

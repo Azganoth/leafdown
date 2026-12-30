@@ -1,4 +1,19 @@
 import {
+  ArrowRightToLineIcon,
+  CopyIcon,
+  CopyXIcon,
+  FilePenLineIcon,
+  FilesIcon,
+  FolderOpenIcon,
+  FolderTreeIcon,
+  PanelLeftOpenIcon,
+  PinIcon,
+  SaveIcon,
+  SquareXIcon,
+  XIcon,
+} from "lucide-react";
+
+import {
   COMMAND_DEFINITIONS,
   copyFilePath,
   getShortcutKeys,
@@ -13,7 +28,6 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut,
 } from "@/components/ui/context-menu";
-import { ShortcutKeys } from "@/components/ui/shortcut-keys";
 import {
   getArticleAncestorDirectoryPaths,
   type FolderContextState,
@@ -47,13 +61,7 @@ export const closeTab = (id: string) => {
 export function TabMenuShortcut({ command }: { command: AppCommandId }) {
   const shortcut = COMMAND_DEFINITIONS[command].shortcuts?.[0];
 
-  return (
-    shortcut && (
-      <ContextMenuShortcut aria-hidden>
-        <ShortcutKeys keys={getShortcutKeys(shortcut)} size="sm" />
-      </ContextMenuShortcut>
-    )
-  );
+  return shortcut && <ContextMenuShortcut keys={getShortcutKeys(shortcut)} />;
 }
 
 export function DocumentTabMenu({
@@ -89,6 +97,7 @@ export function DocumentTabMenu({
         <>
           <ContextMenuGroup>
             <ContextMenuItem onClick={() => keepDocumentTab(id)}>
+              <PinIcon />
               {t("command.view.keepTab")}
               {isActive && <TabMenuShortcut command="view.keepTab" />}
             </ContextMenuItem>
@@ -98,14 +107,17 @@ export function DocumentTabMenu({
       )}
       <ContextMenuGroup>
         <ContextMenuItem disabled={!canSave} onClick={() => void saveTabDocument(id)}>
+          <SaveIcon />
           {t("command.file.save")}
           {isActive && canSave && <TabMenuShortcut command="file.save" />}
         </ContextMenuItem>
         <ContextMenuItem onClick={() => void saveTabDocument(id, "as")}>
+          <FilePenLineIcon />
           {t("command.file.saveAs")}
           {isActive && <TabMenuShortcut command="file.saveAs" />}
         </ContextMenuItem>
         <ContextMenuItem onClick={() => void saveTabDocument(id, "copy")}>
+          <FilesIcon />
           {t("command.file.saveCopy")}
         </ContextMenuItem>
       </ContextMenuGroup>
@@ -120,20 +132,24 @@ export function DocumentTabMenu({
                   revealFileInSidebar(savedPath, ancestorPaths);
                 }}
               >
+                <PanelLeftOpenIcon />
                 {t("command.file.revealInSidebar")}
               </ContextMenuItem>
             )}
             <ContextMenuItem onClick={() => void openFileLocation(savedPath)}>
+              <FolderOpenIcon />
               {t("command.file.openLocation")}
             </ContextMenuItem>
           </ContextMenuGroup>
           <ContextMenuSeparator />
           <ContextMenuGroup>
             <ContextMenuItem onClick={() => void copyFilePath(savedPath)}>
+              <CopyIcon />
               {t("articleNavigator.menu.copyPath")}
             </ContextMenuItem>
             {copyRelativePath && (
               <ContextMenuItem onClick={() => void copyFilePath(copyRelativePath)}>
+                <FolderTreeIcon />
                 {t("articleNavigator.menu.copyRelativePath")}
               </ContextMenuItem>
             )}
@@ -143,6 +159,7 @@ export function DocumentTabMenu({
       <ContextMenuSeparator />
       <ContextMenuGroup>
         <ContextMenuItem onClick={() => closeTab(id)}>
+          <XIcon />
           {t("shell.documentTabs.menu.close")}
           {isActive && <TabMenuShortcut command="file.closeDocument" />}
         </ContextMenuItem>
@@ -150,15 +167,18 @@ export function DocumentTabMenu({
           disabled={!otherTabs.length}
           onClick={() => closeTabs(otherTabs.map((other) => other.id))}
         >
+          <SquareXIcon />
           {t("shell.documentTabs.menu.closeOthers")}
         </ContextMenuItem>
         <ContextMenuItem
           disabled={!tabsToRight.length}
           onClick={() => closeTabs(tabsToRight.map((other) => other.id))}
         >
+          <ArrowRightToLineIcon />
           {t("shell.documentTabs.menu.closeRight")}
         </ContextMenuItem>
         <ContextMenuItem onClick={() => closeTabs(tabs.map((other) => other.id))}>
+          <CopyXIcon />
           {t("shell.documentTabs.menu.closeAll")}
         </ContextMenuItem>
       </ContextMenuGroup>

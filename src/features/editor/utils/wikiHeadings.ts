@@ -7,6 +7,7 @@ import {
   finalizeSourceProjection,
   getSourceProjectionCanonicalState,
 } from "../plugins/sourceProjection";
+import { slugifyHeading } from "./headingAnchors";
 import { parseWikiLink } from "./wikiLinkMarkdown";
 
 export interface WikiHeading {
@@ -48,10 +49,42 @@ export const getWikiHeadingsFromState = (state: EditorState) =>
 export const findWikiHeadingFromState = (state: EditorState, text: string) =>
   getWikiHeadingsFromState(state).find((heading) => heading.text === text) ?? null;
 
-export const jumpToWikiHeading = (view: EditorView, text: string) => {
-  finalizeSourceProjection(view);
-  const heading = findWikiHeading(view.state.doc, text);
+/**
+ * The heading a Markdown `#fragment` reaches, by the anchors exported HTML gives headings and then
+ * by their text, so a preview reaches the heading the exported page would.
+ */
+export const findFragmentHeading = (doc: ProseMirrorNode, fragment: string): WikiHeading | null => {
+  const usedIds = new Set<string>();
+  const headings = getWikiHeadings(doc).map((heading) => {
+    const base = slugifyHeading(heading.text) || "section";
+    let id = base;
+
+    for (let suffix = 1; usedIds.has(id); suffix += 1) id = `${base}-${suffix}`;
+    usedIds.add(id);
+
+    return { heading, id };
+  });
+  const slug = slugifyHeading(fragment);
+
+  return (
+    headings.find(({ id }) => id === fragment)?.heading ??
+    headings.find(({ heading }) => slug !== "" && slugifyHeading(heading.text) === slug)?.heading ??
+    headings.find(({ heading }) => heading.text === fragment)?.heading ??
+    null
+  );
+};
+
+export type HeadingTarget = string | { fragment: string };
+
+export const jumpToHeading = (view: EditorView, target: HeadingTarget, beforeJump?: () => void) => {
+  const doc = getSourceProjectionCanonicalState(view.state)?.doc ?? view.state.doc;
+  const heading =
+    typeof target === "string"
+      ? findWikiHeading(doc, target)
+      : findFragmentHeading(doc, target.fragment);
   if (!heading) return false;
+  beforeJump?.();
+  finalizeSourceProjection(view);
   const selection = TextSelection.near(view.state.doc.resolve(heading.position), 1);
   view.focus();
   view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());

@@ -1,14 +1,18 @@
 import {
+  PencilLineIcon,
   BookmarkIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
   FileTextIcon,
   FolderIcon,
-  FolderPlusIcon,
+  BookmarkPlusIcon,
+  EllipsisIcon,
+  HistoryIcon,
   SearchIcon,
   SquareArrowOutUpRightIcon,
 } from "lucide-react";
 import { useRef, useState, type ComponentProps, type ReactElement } from "react";
+import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -26,9 +30,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Bookmark } from "@/features/storage";
-import { handleRowContextMenuKey } from "@/lib/contextMenu";
+import { handleRowContextMenuKey, openContextMenuAtElement } from "@/lib/contextMenu";
 import { useLocalization } from "@/lib/i18n";
 import { getPathParts, isSamePath } from "@/lib/path";
+import { cn } from "@/lib/utils";
 
 import {
   activateNamedFolder,
@@ -42,6 +47,7 @@ import {
 import { openBookmark } from "../services/openSession";
 import { useNamedFoldersStore } from "../stores/namedFolders";
 import { getSessionFolderPath, useSessionStore } from "../stores/session";
+import { bookmarkLocations } from "../utils/bookmarkLocations";
 import { NamedFolderDialog } from "./named-folder-dialog";
 
 interface FolderShortcutMenuItemsProps {
@@ -96,7 +102,13 @@ export function NamedFolderSelector() {
   );
 }
 
+const WELCOME_BOOKMARK_LIMIT = 5;
+
+const matchesQuery = ({ name, path }: { name: string; path: string }, query: string) =>
+  `${name} ${path}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+
 interface FolderChoice {
+  location: string;
   name: string;
   path: string;
   folder: Bookmark | null;
@@ -118,26 +130,42 @@ function FolderPicker({ onSelected }: FolderPickerProps) {
   const recoverable = sessions.filter(
     (session) => session.hasUnsavedDrafts && !session.windowLabel,
   );
+  const recoveryLocations = bookmarkLocations(recoverable);
   const [recovering, setRecovering] = useState(false);
   const [query, setQuery] = useState("");
   const [editor, setEditor] = useState<FolderEditorState | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const rowsRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement>(null);
-  const choices: FolderChoice[] = folders.map((folder) => ({
-    name: folder.name,
-    path: folder.path,
-    folder,
-    current:
+  const current = folders.find(
+    (folder) =>
       !folder.isFile &&
-      (folder.contextId === activeId ||
-        Boolean(!activeId && path && isSamePath(folder.path, path))),
-  }));
-  if (path && !choices.some((choice) => choice.current))
-    choices.unshift({ name: getPathParts(path).name, path, folder: null, current: true });
-  const visible = choices.filter((choice) =>
-    `${choice.name} ${choice.path}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+      (folder.contextId === activeId || (!activeId && path && isSamePath(folder.path, path))),
   );
+  const ordered: (Bookmark | { name: string; path: string })[] = folders.filter(
+    (folder) => folder !== current,
+  );
+  if (current) ordered.unshift(current);
+  else if (path) ordered.unshift({ name: getPathParts(path).name, path });
+  const locations = bookmarkLocations(ordered);
+  const choices: FolderChoice[] = ordered.map((entry, index) => ({
+    location: locations[index],
+    name: entry.name,
+    path: entry.path,
+    folder: "id" in entry ? entry : null,
+    current: entry === current || !("id" in entry),
+  }));
+  const visible = choices.filter((choice) => matchesQuery(choice, query));
+  const revealSaved = (id: string) => {
+    const saved = useNamedFoldersStore.getState().folders.find((item) => item.id === id);
+    // The dialog resolves its focus target during unmount, before a batched filter change would reveal the row.
+    if (saved && !matchesQuery(saved, query)) flushSync(() => setQuery(""));
+    const row = Array.from(
+      rowsRef.current?.querySelectorAll<HTMLButtonElement>("[data-folder-choice]") ?? [],
+    ).find((button) => button.dataset.folderChoice === id);
+    row?.scrollIntoView({ block: "nearest" });
+    returnFocus.current = row ?? searchRef.current;
+  };
   const focusRow = (index: number) => {
     const buttons = rowsRef.current?.querySelectorAll<HTMLButtonElement>("[data-folder-choice]");
     if (!buttons?.length) return;
@@ -223,7 +251,7 @@ function FolderPicker({ onSelected }: FolderPickerProps) {
             setEditor({ folder: null });
           }}
         >
-          <FolderPlusIcon />
+          <BookmarkPlusIcon />
           {t("session.bookmarks.add")}
         </Button>
         {recoverable.length > 0 && (
@@ -236,6 +264,7 @@ function FolderPicker({ onSelected }: FolderPickerProps) {
               setRecovering(true);
             }}
           >
+            <HistoryIcon />
             {t("session.bookmarks.recover")}
           </Button>
         )}
@@ -256,11 +285,20 @@ function FolderPicker({ onSelected }: FolderPickerProps) {
           </DialogHeader>
           <ScrollArea viewportClassName="max-h-64">
             <div className="flex flex-col gap-1" inert={busy}>
-              {recoverable.map((session) => (
+              {recoverable.map((session, index) => (
                 <FolderTooltip key={session.id} content={session.path}>
                   <Button
                     variant="ghost"
-                    className="w-full justify-start"
+                    aria-label={session.name}
+                    aria-description={
+                      session.tabCount
+                        ? [
+                            session.path,
+                            t("session.bookmarks.tabs", { count: session.tabCount }),
+                          ].join("\n")
+                        : session.path
+                    }
+                    className="h-auto w-full justify-start py-1.5 text-[0.8125rem]/5 font-normal"
                     onClick={() =>
                       void runNamedFolderAction(async () => {
                         if (await activateNamedFolder(session.id, false, undefined, true)) {
@@ -270,8 +308,12 @@ function FolderPicker({ onSelected }: FolderPickerProps) {
                       })
                     }
                   >
-                    <FolderIcon data-icon="inline-start" />
-                    <span className="truncate">{session.name}</span>
+                    <BookmarkLabel name={session.name} location={recoveryLocations[index]} />
+                    {!!session.tabCount && (
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {t("session.bookmarks.tabs", { count: session.tabCount })}
+                      </span>
+                    )}
                   </Button>
                 </FolderTooltip>
               ))}
@@ -282,7 +324,10 @@ function FolderPicker({ onSelected }: FolderPickerProps) {
       {editor && (
         <NamedFolderDialog
           folder={editor.folder}
-          returnFocus={returnFocus}
+          returnFocus={() =>
+            returnFocus.current?.isConnected ? returnFocus.current : searchRef.current
+          }
+          onSaved={revealSaved}
           onClose={() => setEditor(null)}
         />
       )}
@@ -291,18 +336,27 @@ function FolderPicker({ onSelected }: FolderPickerProps) {
 }
 
 interface FolderRowProps {
+  showResume?: boolean;
   onRemoved: () => void;
   choice: FolderChoice;
   onSelected?: () => void;
   onEdit: (element: HTMLElement | null) => void;
 }
 function FolderRow({
-  choice: { name, path, folder, current },
+  showResume,
+  choice: { name, path, location, folder, current },
   onSelected,
   onEdit,
   onRemoved,
 }: FolderRowProps) {
   const { t } = useLocalization();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const count =
+    !current && folder && !folder.isFile && !folder.windowLabel ? folder.tabCount : null;
+  const resume = count
+    ? t(showResume ? "session.bookmarks.resume" : "session.bookmarks.tabs", { count })
+    : null;
+  const actionsLabel = t("session.bookmarks.actions", { name });
   const rowButton = useRef<HTMLButtonElement>(null);
   const editing = useRef(false);
   const menuFocus = useRef<HTMLElement | null>(null);
@@ -311,13 +365,15 @@ function FolderRow({
     void runNamedFolderAction(async () => {
       if (folder) {
         await removeNamedFolder(folder);
-        if (!current) onRemoved();
+        if (current) rowButton.current?.focus();
+        else onRemoved();
       } else await keepNamedFolder(name);
     });
   };
   return (
     <ContextMenu
       onOpenChange={(open) => {
+        setMenuOpen(open);
         if (open) editing.current = false;
       }}
     >
@@ -350,27 +406,64 @@ function FolderRow({
         >
           <Button
             ref={rowButton}
-            data-folder-choice
+            data-folder-choice={folder?.id ?? ""}
             variant="ghost"
             size="default"
             aria-current={current ? "true" : undefined}
             aria-label={name}
-            aria-description={path}
-            className="h-auto min-w-0 flex-1 justify-start py-2 font-normal hover:bg-transparent dark:hover:bg-transparent"
+            aria-description={resume ? [path, resume].join("\n") : path}
+            className={cn(
+              "h-auto min-w-0 flex-1 justify-start py-1.5 text-[0.8125rem]/5 font-normal hover:bg-transparent dark:hover:bg-transparent",
+              folder && !resume && !current && "pr-9",
+            )}
             onClick={() =>
               void runNamedFolderAction(async () => {
                 if (!folder || (await openBookmark(folder))) onSelected?.();
               })
             }
           >
-            <BookmarkLabel name={name} path={path} isFile={folder?.isFile} />
+            <BookmarkLabel name={name} location={location} isFile={folder?.isFile} />
+            {(current || resume) && (
+              <span
+                className={cn(
+                  "shrink-0 text-xs text-muted-foreground",
+                  folder &&
+                    "group-focus-within/folder:invisible group-hover/folder:invisible [@media(hover:none)]:invisible",
+                  folder && menuOpen && "invisible",
+                )}
+              >
+                {current ? t("session.bookmarks.current") : resume}
+              </span>
+            )}
           </Button>
         </FolderTooltip>
-        <FolderTooltip content={bookmarkLabel}>
-          <Button variant="ghost" size="icon" aria-label={bookmarkLabel} onClick={toggleBookmark}>
-            <BookmarkIcon className={folder ? "fill-current" : undefined} />
-          </Button>
-        </FolderTooltip>
+        {folder ? (
+          <FolderTooltip content={actionsLabel}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={actionsLabel}
+              aria-description={path}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              className="absolute right-1 opacity-0 group-focus-within/folder:opacity-100 group-hover/folder:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100"
+              onClick={(event) => openContextMenuAtElement(event.currentTarget)}
+            >
+              <EllipsisIcon />
+            </Button>
+          </FolderTooltip>
+        ) : (
+          <FolderTooltip content={bookmarkLabel}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={bookmarkLabel}
+              onClick={toggleBookmark}
+            >
+              <BookmarkIcon />
+            </Button>
+          </FolderTooltip>
+        )}
       </ContextMenuTrigger>
       <ContextMenuContent
         finalFocus={() => (editing.current ? false : (menuFocus.current ?? rowButton.current))}
@@ -383,10 +476,14 @@ function FolderRow({
                 onEdit(rowButton.current);
               }}
             >
+              <PencilLineIcon />
               {t("session.bookmarks.editAction")}
             </ContextMenuItem>
           )}
-          <ContextMenuItem onClick={toggleBookmark}>{bookmarkLabel}</ContextMenuItem>
+          <ContextMenuItem onClick={toggleBookmark}>
+            <BookmarkIcon />
+            {bookmarkLabel}
+          </ContextMenuItem>
         </ContextMenuGroup>
         {folder && (
           <>
@@ -395,6 +492,7 @@ function FolderRow({
               <ContextMenuItem
                 onClick={() => void runNamedFolderAction(() => openBookmark(folder, true))}
               >
+                <SquareArrowOutUpRightIcon />
                 {t("session.bookmarks.newWindow")}
               </ContextMenuItem>
             </ContextMenuGroup>
@@ -407,16 +505,16 @@ function FolderRow({
 
 interface BookmarkLabelProps {
   name: string;
-  path: string;
+  location: string;
   isFile?: boolean;
 }
-function BookmarkLabel({ name, path, isFile }: BookmarkLabelProps) {
+function BookmarkLabel({ name, location, isFile }: BookmarkLabelProps) {
   return (
     <>
       {isFile ? <FileTextIcon /> : <FolderIcon />}
-      <span className="flex min-w-0 flex-col text-left">
+      <span className="flex min-w-0 flex-1 flex-col text-left">
         <span className="truncate">{name}</span>
-        <span className="truncate text-xs text-muted-foreground">{path}</span>
+        <span className="truncate text-xs text-muted-foreground">{location}</span>
       </span>
     </>
   );
@@ -428,11 +526,13 @@ export function NamedFoldersList() {
   const [editor, setEditor] = useState<Bookmark | null>(null);
   const returnFocus = useRef<HTMLElement>(null);
   const bookmarksButton = useRef<HTMLButtonElement>(null);
+  const preview = folders.slice(0, WELCOME_BOOKMARK_LIMIT);
+  const locations = bookmarkLocations(preview);
   return (
     <section aria-label={t("session.bookmarks.title")} className="flex min-w-0 flex-col">
       <Button
         variant="ghost"
-        className="h-10 justify-start gap-3 px-3 hover:bg-foreground/5"
+        className="h-8 justify-start gap-2 px-3 text-[0.8125rem]/5 hover:bg-foreground/5"
         ref={bookmarksButton}
         onClick={showNamedFolders}
       >
@@ -440,10 +540,17 @@ export function NamedFoldersList() {
         {t("session.bookmarks.title")}
         <ChevronRightIcon className="ml-auto text-muted-foreground" />
       </Button>
-      {folders.map((folder) => (
+      {preview.map((folder, index) => (
         <FolderRow
+          showResume
           key={folder.id}
-          choice={{ name: folder.name, path: folder.path, folder, current: false }}
+          choice={{
+            name: folder.name,
+            path: folder.path,
+            location: locations[index],
+            folder,
+            current: false,
+          }}
           onEdit={(element) => {
             returnFocus.current = element;
             setEditor(folder);
@@ -451,10 +558,23 @@ export function NamedFoldersList() {
           onRemoved={() => bookmarksButton.current?.focus()}
         />
       ))}
+      {folders.length > WELCOME_BOOKMARK_LIMIT && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="justify-start px-3 text-muted-foreground"
+          onClick={showNamedFolders}
+        >
+          {t("session.bookmarks.all")}
+          <ChevronRightIcon className="ml-auto" />
+        </Button>
+      )}
       {editor && (
         <NamedFolderDialog
           folder={editor}
-          returnFocus={returnFocus}
+          returnFocus={() =>
+            returnFocus.current?.isConnected ? returnFocus.current : bookmarksButton.current
+          }
           onClose={() => setEditor(null)}
         />
       )}

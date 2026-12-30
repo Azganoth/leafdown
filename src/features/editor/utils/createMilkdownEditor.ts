@@ -167,6 +167,7 @@ import { createLeafdownHardBreakFormPlugin } from "../plugins/hardBreakForm";
 import { createLeafdownHeadingFoldPlugin } from "../plugins/headingFold";
 import { createLeafdownHeadingFormPlugin } from "../plugins/headingForm";
 import { createLeafdownHeadingOutlinePlugin } from "../plugins/headingOutline";
+import { createHexColorPreviewPlugin, type HexPreviewRequest } from "../plugins/hexColorPreview";
 import { createLeafdownHtmlViewPlugin } from "../plugins/htmlView";
 import { createLeafdownImageViewPlugin } from "../plugins/imageView";
 import { createLeafdownLinkActivationPlugin } from "../plugins/linkActivation";
@@ -317,6 +318,8 @@ export interface CreateMilkdownEditorOptions {
   contextPopup?: LeafdownContextPopupPluginOptions;
   blockInsertion?: BlockInsertionOptions;
   footnotePreview?: LeafdownFootnotePreviewPluginOptions;
+  onHexPreview?: (request: HexPreviewRequest | null) => void;
+  localCodeSettings?: () => boolean;
   linkPreview?: LeafdownLinkPreviewPluginOptions;
   controlTooltip?: LeafdownControlTooltipPluginOptions;
   codeBlockLanguage?: LeafdownCodeBlockLanguagePluginOptions;
@@ -331,6 +334,7 @@ export interface CreateMilkdownEditorOptions {
   onContentChanged?: () => void;
   onDocumentStatusChanged?: (status: EditorDocumentStatus) => void;
   onHeadingOutlineChanged?: (outline: HeadingOutlineState) => void;
+  onBeforeHeadingJump?: () => void;
   onOpenMarkdownPath?: MarkdownLinkContext["onOpenMarkdownPath"];
   onReadMarkdownPath?: MarkdownLinkContext["onReadMarkdownPath"];
   getWikiCompletionPaths?: () => string[];
@@ -385,6 +389,8 @@ export const createMilkdownEditor = async ({
   contextPopup,
   blockInsertion,
   footnotePreview,
+  onHexPreview,
+  localCodeSettings,
   linkPreview,
   controlTooltip,
   codeBlockLanguage,
@@ -399,6 +405,7 @@ export const createMilkdownEditor = async ({
   onContentChanged,
   onDocumentStatusChanged,
   onHeadingOutlineChanged,
+  onBeforeHeadingJump,
   onOpenMarkdownPath = DEFAULT_OPEN_MARKDOWN_PATH,
   onReadMarkdownPath,
   getWikiCompletionPaths = () => [],
@@ -406,6 +413,7 @@ export const createMilkdownEditor = async ({
   const parser = await createLeafdownHighlightParser();
   const getLinkContext = (): MarkdownLinkContext => ({
     ...getMarkdownReferenceContext(),
+    onBeforeHeadingJump,
     onOpenMarkdownPath,
     onReadMarkdownPath,
   });
@@ -481,6 +489,7 @@ export const createMilkdownEditor = async ({
     .use(createLeafdownFootnoteDefinitionLabelPlugin())
     .use(createLeafdownFootnoteNavigationPlugin())
     .use(createLeafdownFootnotePreviewPlugin(footnotePreview))
+    .use(createHexColorPreviewPlugin(onHexPreview))
     .use(createLeafdownLinkPreviewPlugin(getLinkContext, linkPreview))
     .use(createLeafdownControlTooltipPlugin(controlTooltip))
     .use(createLeafdownStrikethroughInputRule())
@@ -497,6 +506,23 @@ export const createMilkdownEditor = async ({
     .use(markdownReferenceContextCtx)
     .use(createLeafdownImageViewPlugin(getMarkdownReferenceContext))
     .use(createLeafdownTableViewPlugin())
+    .use(
+      $prose(
+        () =>
+          new Plugin({
+            view: () => ({
+              update(view, previous) {
+                if (
+                  previous.doc !== view.state.doc ||
+                  !previous.selection.eq(view.state.selection)
+                ) {
+                  view.dom.dispatchEvent(new Event("leafdown-selection-change"));
+                }
+              },
+            }),
+          }),
+      ),
+    )
     .use(createLeafdownTableColumnsPlugin())
     .use(createLeafdownLinkActivationPlugin(getLinkContext))
     .use(createLeafdownWikiLinkNavigationPlugin(getLinkContext))
@@ -517,7 +543,12 @@ export const createMilkdownEditor = async ({
     .use(createLeafdownCodeBlockLanguagePlugin(codeBlockLanguage))
     .use(createLeafdownCalloutTypePlugin(calloutType))
     .use(createLeafdownMermaidModePlugin())
-    .use(createLeafdownCodeBlockViewPlugin({ onSettingChange: onCodeBlockSettingChange }))
+    .use(
+      createLeafdownCodeBlockViewPlugin({
+        localSettings: localCodeSettings,
+        onSettingChange: onCodeBlockSettingChange,
+      }),
+    )
     .use(createLeafdownCalloutViewPlugin())
     .use(createLeafdownCalloutInputPlugin())
     .use(createLeafdownSearchPlugin(search))

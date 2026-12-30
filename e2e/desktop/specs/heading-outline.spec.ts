@@ -371,6 +371,35 @@ describe("desktop heading outline", () => {
     await browser.setWindowSize(1200, 600);
     await chooseRow(quotedPosition, "Quoted");
     await expectRestingClearance();
+    await hoverRow(quotedPosition);
+    await browser.waitUntil(isOutlineOpen, { timeoutMsg: "The outline did not open for pinning." });
+    await $(`${OUTLINE} [aria-label="Pin outline"]`).click();
+    await expect($(OUTLINE)).toHaveAttribute("data-pinned", "true");
+    await browser.waitUntil(async () => (await rows[0].getSize("height")) === 32, {
+      timeoutMsg: "The pinned outline did not expand to full row height.",
+    });
+    expect(await $('[data-testid="document-tab"][aria-selected="true"]').getSize("height")).toBe(
+      36,
+    );
+    await leaveOutline();
+    await chooseRow(await rows[0].getAttribute("data-outline-position"), "Same");
+    const fitsBesideEditor = await browser.execute((selector) => {
+      const panel = document.querySelector(`${selector} nav`)!.getBoundingClientRect();
+      const viewport = document
+        .querySelector(
+          "[data-testid=active-document-host] [data-testid=document-surface-scroll-area]",
+        )!
+        .getBoundingClientRect();
+      return viewport.right <= panel.left && panel.height >= viewport.height - 1;
+    }, OUTLINE);
+    expect(fitsBesideEditor).toBe(true);
+    await browser.setWindowSize(640, 600);
+    await browser.waitUntil(async () => !(await isOutlineOpen()), {
+      timeoutMsg: "Narrowing the editor did not restore the rail.",
+    });
+    await browser.setWindowSize(1200, 600);
+    await expect($(OUTLINE)).toHaveAttribute("data-pinned", "true");
+    await $(`${OUTLINE} [aria-label="Unpin outline"]`).click();
     await browser.setWindowSize(640, 600);
 
     await hoverRow(await rows[0].getAttribute("data-outline-position"));

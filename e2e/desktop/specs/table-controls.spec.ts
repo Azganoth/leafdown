@@ -285,6 +285,45 @@ describe("desktop table controls", () => {
     ]);
   });
 
+  it("scrolls the document from the row insertion handle", async () => {
+    const { tableAlignment } = await getDesktopE2ERunContext();
+    await closeAllDocuments();
+    await openRecentPath(tableAlignment.path);
+    await expect($(TABLE_SELECTOR)).toBeDisplayed();
+    await dismissToasts();
+
+    const cell = await cellPoint(1, 0);
+    const table = await tableRect();
+    await hover({ x: cell.x, y: Math.round(table.top + table.height - 4) });
+    const point = await waitForControl(ROW_INSERT_SELECTOR);
+    await hover(point);
+    const distance = await browser.execute(
+      (selector, handle, { x, y }) => {
+        const editor = document.querySelector(selector)?.closest<HTMLElement>(".leafdown-editor");
+        const pane = editor?.closest<HTMLElement>("[data-slot=scroll-area-viewport]");
+        const target = document.elementFromPoint(x, y);
+        if (!editor || !pane || !target?.closest(handle))
+          throw new Error("Expected the add handle over the document.");
+        const minHeight = editor.style.minHeight;
+        const before = pane.scrollTop;
+        try {
+          editor.style.minHeight = "200vh";
+          target.dispatchEvent(
+            new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 60 }),
+          );
+          return pane.scrollTop - before;
+        } finally {
+          editor.style.minHeight = minHeight;
+          pane.scrollTop = before;
+        }
+      },
+      TABLE_SELECTOR,
+      ROW_INSERT_SELECTOR,
+      point,
+    );
+    expect(distance).toBe(60);
+  });
+
   it("aligns columns from the popup and the command palette and saves the delimiter row", async () => {
     const { tableAlignment } = await getDesktopE2ERunContext();
     await closeAllDocuments();

@@ -8,7 +8,7 @@ the applicable license text. Matching terms are reproduced together.
 
 The drawing editor uses Shiki 3.23.0. Its language modules include embedded
 grammars. Its themes are dark-plus and light-plus. The Markdown editor uses
-Shiki 4.8.2 with javascript, json, markdown, mermaid, rust, shellscript
+Shiki 4.8.2 with css, javascript, json, markdown, mermaid, rust, shellscript
 (imported as bash), typescript, github-dark and github-light.
 
 Source and modifications
@@ -79,7 +79,7 @@ tm-grammars@1.31.0    angular-ts, bat, bibtex, c, clojure, coffee, cpp,
   objective-cpp, perl, php, powershell, pug, python, raku, rst, ruby, rust,
   scss, shaderlab, shellscript, sql, tex, tsx, typescript, vb, xml, xsl
 tm-themes@1.12.0    dark-plus, light-plus
-tm-grammars@1.34.0    javascript, json, markdown, rust, shellscript, typescript
+tm-grammars@1.34.0    css, javascript, json, markdown, rust, shellscript, typescript
 https://raw.githubusercontent.com/microsoft/vscode/main/LICENSE.txt
 Copyright (c) 2015 - present Microsoft Corporation
 

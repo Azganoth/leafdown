@@ -40,8 +40,9 @@ const unsupported = (): never => {
 const resolveLink = async ({
   target,
 }: ResolveMarkdownLinkTargetArgs): Promise<ResolveMarkdownLinkTargetResult> => {
+  const [file] = target.split("#");
   const article = ARTICLES.find(
-    ({ name, path }) => target === name || target === "./" + name || target === path,
+    ({ name, path }) => file === name || file === "./" + name || file === path,
   );
   return article ? { kind: "localMarkdown", path: article.path } : { kind: "unsupportedTarget" };
 };

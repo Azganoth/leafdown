@@ -101,6 +101,7 @@ describe("EditorCodeBlockLanguagePicker", () => {
     expect(optionNames()).toEqual([
       "No language",
       "bash sh, shell, shellscript",
+      "css",
       "javascript js, jsx",
       "json",
       "markdown md",

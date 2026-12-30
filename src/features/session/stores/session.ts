@@ -77,7 +77,19 @@ export interface DocumentFileState {
   externalChange: ExternalFileChange | null;
 }
 
+export interface NavigationLocation {
+  tabId: string;
+  path: string | null;
+  view: EditorViewState;
+}
+
+interface NavigationHistory {
+  back: readonly NavigationLocation[];
+  forward: readonly NavigationLocation[];
+}
+
 export interface SessionStore extends SessionState {
+  navigation: NavigationHistory;
   backgroundTabIds: readonly string[];
   closedTabs: readonly ClosedTab[];
   setFolderContext: (folderContext: FolderContextState | null) => void;
@@ -126,7 +138,8 @@ export interface SessionStore extends SessionState {
   reset: () => void;
 }
 
-const EMPTY_WORKSPACE: SessionState & Pick<SessionStore, "backgroundTabIds"> = {
+const EMPTY_WORKSPACE: SessionState & Pick<SessionStore, "backgroundTabIds" | "navigation"> = {
+  navigation: { back: [], forward: [] },
   backgroundTabIds: [],
   folderContext: null,
   folderContextLoad: null,

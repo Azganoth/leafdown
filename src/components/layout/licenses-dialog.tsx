@@ -54,7 +54,7 @@ export function LicensesDialog({ desktop, compact }: LicensesDialogProps) {
             className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto"
           >
             {notices.map(({ name }) => (
-              <TabsTrigger key={name} value={name} className="min-h-8 max-sm:min-h-11">
+              <TabsTrigger key={name} value={name} className="max-sm:min-h-11">
                 {name}
               </TabsTrigger>
             ))}

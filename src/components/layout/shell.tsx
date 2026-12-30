@@ -164,6 +164,8 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
   const sidebarShown = sidebarAvailable && sidebarVisible;
   const stackPanes = useMediaQuery(STACK_PANES_QUERY, { noSsr: true });
   const articleNavigatorShown = Boolean(folderContext || folderContextLoadPath) && sidebarVisible;
+  const caseSensitive = useFolderSearchStore((state) => state.caseSensitive);
+  const wholeWord = useFolderSearchStore((state) => state.wholeWord);
   const welcomeGlowShown = sessionMode === "welcome" && !articleNavigatorShown;
   const statusBarShown = activeDocument !== null && statusBarVisible;
   const windowTitle = activeDocument
@@ -289,34 +291,38 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
                         folderContextLoadPath && (
                           <ArticleNavigatorSkeleton folderPath={folderContextLoadPath} />
                         )
-                      ) : folderSearchOpen ? (
-                        <FolderSearchPanel
-                          folderSelector={<NamedFolderSelector />}
-                          folderName={folderContext.tree.name}
-                          folderPath={folderContext.path}
-                          actions={{
-                            openFile: handleKeepArticle,
-                            openBackground: handleOpenBackgroundArticle,
-                            openMatch: handleActivateFolderSearchMatch,
-                            reveal: (path) => {
-                              const ancestors = getArticleAncestorDirectoryPaths(
-                                folderContext.tree,
-                                path,
-                              );
-                              return ancestors && (() => revealFileInSidebar(path, ancestors));
-                            },
-                            openLocation: ARTICLE_NAVIGATOR_ENTRY_ACTIONS.revealEntry,
-                            copyPath: ARTICLE_NAVIGATOR_ENTRY_ACTIONS.copyPath,
-                            copyMatch: ARTICLE_NAVIGATOR_ENTRY_ACTIONS.copyText,
-                          }}
-                          onApply={handleApplyFolderReplacement}
-                          onCancel={cancelFolderSearch}
-                          onClose={closeFolderSearch}
-                          onSearchFurther={searchFolderFurther}
-                          onSubmit={submitFolderSearch}
-                        />
                       ) : (
                         <ArticleNavigator
+                          caseSensitive={caseSensitive}
+                          wholeWord={wholeWord}
+                          renderSearch={(navigator) => (
+                            <FolderSearchPanel
+                              navigator={navigator}
+                              tree={folderContext.tree}
+                              folderName={folderContext.tree.name}
+                              folderPath={folderContext.path}
+                              actions={{
+                                openFile: handleKeepArticle,
+                                openBackground: handleOpenBackgroundArticle,
+                                openMatch: handleActivateFolderSearchMatch,
+                                reveal: (path) => {
+                                  const ancestors = getArticleAncestorDirectoryPaths(
+                                    folderContext.tree,
+                                    path,
+                                  );
+                                  return ancestors && (() => revealFileInSidebar(path, ancestors));
+                                },
+                                openLocation: ARTICLE_NAVIGATOR_ENTRY_ACTIONS.revealEntry,
+                                copyPath: ARTICLE_NAVIGATOR_ENTRY_ACTIONS.copyPath,
+                                copyMatch: ARTICLE_NAVIGATOR_ENTRY_ACTIONS.copyText,
+                              }}
+                              onApply={handleApplyFolderReplacement}
+                              onCancel={cancelFolderSearch}
+                              onClose={closeFolderSearch}
+                              onSearchFurther={searchFolderFurther}
+                              onSubmit={submitFolderSearch}
+                            />
+                          )}
                           fileBookmarkItem={renderFileBookmarkItem}
                           folderShortcutItems={renderFolderShortcutItems}
                           folderSelector={<NamedFolderSelector />}
@@ -451,7 +457,6 @@ function NavigatorViewMenu({ commands }: { commands: ReturnType<typeof useAppCom
       <ContextMenuGroup>
         <ContextMenuSub>
           <ContextMenuSubTrigger
-            className="gap-2"
             disabled={ARTICLE_SORT_COMMANDS.every((id) => !commandState(id).enabled)}
           >
             <ArrowDownAZIcon />

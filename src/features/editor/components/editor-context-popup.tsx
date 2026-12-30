@@ -1,13 +1,7 @@
 import {
   ArrowDownIcon,
-  ArrowDownFromLineIcon,
   ArrowDownToLineIcon,
-  ArrowLeftIcon,
-  ArrowLeftFromLineIcon,
-  ArrowRightIcon,
-  ArrowRightFromLineIcon,
   ArrowUpIcon,
-  ArrowUpFromLineIcon,
   BoldIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -16,6 +10,7 @@ import {
   Code2Icon,
   CopyIcon,
   CornerDownRightIcon,
+  ExternalLinkIcon,
   FileCodeIcon,
   FolderOpenIcon,
   Columns3Icon,
@@ -86,9 +81,11 @@ import {
   type ContextPopupTable,
 } from "../plugins/contextPopup";
 import { isDismissedFromOutside } from "../utils/popoverDismissal";
+import { bindOverlayScroll } from "../utils/scrollingAncestor";
 import type { TableAxis } from "../utils/tables";
 import { CalloutTypeIcon } from "./callout-type-icon";
 import { EditorInsertMenuItems, INSERT_MENU_COMMAND_IDS } from "./editor-insert-menu";
+import { ROW_ACTIONS, COLUMN_ACTIONS, DELETE_COLUMN_ACTION } from "./tableActions";
 
 interface ContextButtonCommand {
   commandId: EditorCommandId;
@@ -138,12 +135,14 @@ const IMAGE_COMMANDS = [
 ] satisfies readonly ContextButtonCommand[];
 
 const LINK_COMMANDS = [
+  { commandId: "edit.goToLink", icon: ExternalLinkIcon },
   { commandId: "edit.copyLinkDestination", icon: ClipboardCopyIcon },
   { commandId: "edit.removeLink", icon: UnlinkIcon },
   { commandId: "edit.chooseLinkFile", icon: FolderOpenIcon },
 ] satisfies readonly ContextButtonCommand[];
 
 const CODE_BLOCK_COMMANDS = [
+  { commandId: "edit.copyCode", icon: ClipboardCopyIcon },
   { commandId: "format.codeBlockLanguage", icon: FileCodeIcon },
 ] satisfies readonly ContextButtonCommand[];
 
@@ -151,19 +150,8 @@ const CALLOUT_COMMANDS = [
   { commandId: "format.calloutExpanded", icon: UnfoldVerticalIcon },
 ] satisfies readonly ContextButtonCommand[];
 
-const TABLE_ROW_COMMANDS = [
-  { commandId: "format.table.addRowAbove", icon: ArrowUpFromLineIcon },
-  { commandId: "format.table.addRowBelow", icon: ArrowDownFromLineIcon },
-  { commandId: "format.table.moveRowUp", icon: ArrowUpIcon },
-  { commandId: "format.table.moveRowDown", icon: ArrowDownIcon },
-  { commandId: "format.table.deleteRow", icon: Trash2Icon, destructive: true, dividerBefore: true },
-] satisfies readonly ContextButtonCommand[];
-
 const TABLE_COLUMN_COMMANDS = [
-  { commandId: "format.table.addColumnBefore", icon: ArrowLeftFromLineIcon },
-  { commandId: "format.table.addColumnAfter", icon: ArrowRightFromLineIcon },
-  { commandId: "format.table.moveColumnLeft", icon: ArrowLeftIcon },
-  { commandId: "format.table.moveColumnRight", icon: ArrowRightIcon },
+  ...COLUMN_ACTIONS,
   {
     commandId: "format.table.columnAlignment.left",
     dividerBefore: true,
@@ -183,12 +171,7 @@ const TABLE_COLUMN_COMMANDS = [
     labelId: "editor.contextPopup.table.alignRight",
     uncheckCommandId: "format.table.columnAlignment.default",
   },
-  {
-    commandId: "format.table.deleteColumn",
-    icon: Trash2Icon,
-    destructive: true,
-    dividerBefore: true,
-  },
+  DELETE_COLUMN_ACTION,
 ] satisfies readonly ContextButtonCommand[];
 
 const getTableDeleteLabel = (
@@ -280,7 +263,7 @@ const getContextRows = (
   const deleteLabel = getTableDeleteLabel(table, tableAxis);
   if (inTable) {
     const actions: readonly ContextButtonCommand[] =
-      tableAxis === "row" ? TABLE_ROW_COMMANDS : TABLE_COLUMN_COMMANDS;
+      tableAxis === "row" ? ROW_ACTIONS : TABLE_COLUMN_COMMANDS;
     rows.push(
       { id: "tableScope", kind: "tableScope" },
       {
@@ -500,6 +483,7 @@ export function EditorContextPopup({
     }),
     [request],
   );
+
   const canExecute = (commandId: EditorCommandId) => isCommandEnabled(commandId, commandState);
   const isChecked = (commandId: EditorCommandId) =>
     request?.inlineFormatting?.[commandId] ?? commandState.checkedCommands[commandId];
@@ -698,7 +682,15 @@ export function EditorContextPopup({
           hasHeldFocusRef.current = true;
         }}
         onKeyDownCapture={handleKeyDown}
-        ref={contentRef}
+        ref={(popup) => {
+          contentRef.current = popup;
+          if (!popup) return;
+          const unbindScroll = bindOverlayScroll(popup, request.anchor.contextElement);
+          return () => {
+            contentRef.current = null;
+            unbindScroll();
+          };
+        }}
         render={<Toolbar />}
         role="toolbar"
         side="bottom"
@@ -808,7 +800,7 @@ function ContextCommandRow({
               aria-pressed={checked}
               data-popup-move={isContextPopupMove(commandId) ? "" : undefined}
               className={cn(
-                "h-auto min-h-8 gap-1.5 rounded-sm px-1.5 py-1 whitespace-normal aria-pressed:bg-primary/10 aria-pressed:text-primary",
+                "h-auto min-h-8 gap-2 rounded-sm px-2 py-1 whitespace-normal aria-pressed:bg-primary/10 aria-pressed:text-selected-foreground",
                 inTable ? "min-w-0 flex-1" : "w-full",
                 inTable && !showLabels && "px-0",
                 destructive && showLabels && "text-destructive hover:text-destructive",
@@ -837,7 +829,7 @@ function ContextCommandRow({
                 )}
               />
               {showLabels && (
-                <span className="min-w-0 text-sm wrap-anywhere">
+                <span className="min-w-0 text-[0.8125rem]/5 wrap-anywhere">
                   {shortLabelId ? t(shortLabelId) : label}
                 </span>
               )}
@@ -913,7 +905,7 @@ function ContextTableScope({ axis, table, onSelectAxis, row }: ContextTableScope
             <Button
               aria-pressed={axis === choice}
               onMouseDown={(event) => event.preventDefault()}
-              className="h-auto min-h-8 min-w-0 flex-auto rounded-sm whitespace-normal aria-pressed:bg-muted aria-pressed:font-semibold aria-pressed:inset-ring aria-pressed:inset-ring-border"
+              className="h-auto min-h-8 min-w-0 flex-auto rounded-sm whitespace-normal aria-pressed:bg-primary/10 aria-pressed:font-medium aria-pressed:text-selected-foreground"
               onClick={() => onSelectAxis(choice)}
               size="sm"
               type="button"
@@ -966,7 +958,7 @@ function ContextSubmenu({ children, icon: Icon, label, row }: ContextSubmenuProp
         {...toolbarPosition(row, 0)}
       >
         <Icon data-icon="inline-start" />
-        <span className="min-w-0 flex-1 text-left text-sm wrap-anywhere">{label}</span>
+        <span className="min-w-0 flex-1 text-left text-[0.8125rem]/5 wrap-anywhere">{label}</span>
         <ChevronRightIcon className="text-muted-foreground" />
       </ToolbarButton>
       <DropdownMenuContent

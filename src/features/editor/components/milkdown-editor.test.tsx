@@ -104,6 +104,10 @@ describe("milkdown-editor", () => {
       const options = getCreateOptions();
 
       expect(options.isAutoPairEnabled?.()).toBe(true);
+      expect(screen.getByTestId("milkdown-editor-host")).toHaveAttribute(
+        "data-hex-preview",
+        "underline",
+      );
       expect(options.getMarkdownReferenceContext?.()).toEqual({
         documentPath: "C:/Notes/readme.md",
         folderContextPath: "C:/Notes",
@@ -121,6 +125,7 @@ describe("milkdown-editor", () => {
           folderContextPath="C:/Notes"
           autoPairBracketsAndQuotes={false}
           displayCodeBlockLineNumbers
+          hexColorPreview="mixed"
           softWrapCodeBlocks
           onCodeBlockSettingChange={onCodeBlockSettingChange}
           documentFont="system"
@@ -131,6 +136,10 @@ describe("milkdown-editor", () => {
 
       expect(milkdownEditorMocks.createMilkdownEditor).toHaveBeenCalledTimes(1);
       expect(options.isAutoPairEnabled?.()).toBe(false);
+      expect(screen.getByTestId("milkdown-editor-host")).toHaveAttribute(
+        "data-hex-preview",
+        "mixed",
+      );
       expect(options.areCodeLineNumbersEnabled?.()).toBe(true);
       expect(options.isCodeBlockSoftWrapEnabled?.()).toBe(true);
       options.onCodeBlockSettingChange?.("softWrapCodeBlocks", false);

@@ -18,7 +18,7 @@ import {
   isEditorSurfaceElement,
   markEditorOverlay,
 } from "../utils/editorSurface";
-import { findScrollingAncestor } from "../utils/scrollingAncestor";
+import { bindOverlayScroll, findScrollingAncestor } from "../utils/scrollingAncestor";
 import {
   getSelectedTableAxis,
   setTableAxisSelection,
@@ -141,7 +141,8 @@ const createControl = (doc: Document, className: string, axis: TableAxis) => {
 };
 
 const getOverlayOwner = (view: EditorView) =>
-  view.root.nodeType === Node.DOCUMENT_NODE ? (view.root as Document).body : view.root;
+  view.dom.closest('[data-slot="dialog-content"]') ??
+  (view.root.nodeType === Node.DOCUMENT_NODE ? (view.root as Document).body : view.root);
 
 const getTablePos = (view: EditorView, table: HTMLTableElement) => {
   const cell = table.querySelector("th, td");
@@ -176,6 +177,7 @@ class TableControlsView {
   private readonly rowInsert: HTMLButtonElement;
   private readonly columnInsert: HTMLButtonElement;
   private readonly indicator: HTMLDivElement;
+  private readonly unbindScroll: () => void;
   private readonly localizationChange: Disposable;
   private hovered: HoveredCell | null = null;
   private insertion: Insertion | null = null;
@@ -191,6 +193,7 @@ class TableControlsView {
     this.layer = doc.createElement("div");
     this.layer.className = "leafdown-table-controls-layer";
     markEditorOverlay(view, this.layer);
+    this.unbindScroll = bindOverlayScroll(this.layer, view.dom);
 
     this.indicator = doc.createElement("div");
     this.indicator.className = "leafdown-table-indicator";
@@ -247,6 +250,7 @@ class TableControlsView {
 
   destroy() {
     const doc = this.view.dom.ownerDocument;
+    this.unbindScroll();
     this.localizationChange.dispose();
     doc.removeEventListener("mousemove", this.handlePointerMove);
     doc.removeEventListener("mouseup", this.handleDocumentMouseUp);

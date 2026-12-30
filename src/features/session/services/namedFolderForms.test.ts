@@ -8,7 +8,7 @@ import { createBookmark, refreshNamedFolders } from "./namedFolderWorkflows";
 import { openFolderContextAtPath } from "./openSession";
 
 vi.mock("./namedFolderWorkflows", () => ({
-  createBookmark: vi.fn(async () => true),
+  createBookmark: vi.fn(async () => "new"),
   refreshNamedFolders: vi.fn(async () => undefined),
 }));
 vi.mock("./openSession", () => ({ openFolderContextAtPath: vi.fn(async () => true) }));
@@ -23,10 +23,11 @@ const folder = {
 
 describe("named folder forms", () => {
   beforeEach(() => {
+    useNamedFoldersStore.setState({ folders: [folder] });
     vi.spyOn(sessionPlatform, "editNamedFolder").mockResolvedValue(undefined);
   });
   it("creates a bookmark without opening its folder", async () => {
-    expect(await addNamedFolder("Writing", "C:/Writing")).toBe(true);
+    expect(await addNamedFolder("Writing", "C:/Writing")).toBe("new");
     expect(createBookmark).toHaveBeenCalledWith("Writing", "C:/Writing");
     expect(openFolderContextAtPath).not.toHaveBeenCalled();
   });
@@ -37,7 +38,7 @@ describe("named folder forms", () => {
   });
   it("saves name and a changed location together at the current revision", async () => {
     useNamedFoldersStore.setState({ revision: 5 });
-    expect(await updateNamedFolder(folder, " Writing ", " C:/Writing ")).toBe(true);
+    expect(await updateNamedFolder(folder, " Writing ", " C:/Writing ")).toBe(folder.id);
     expect(sessionPlatform.editNamedFolder).toHaveBeenCalledWith(folder.id, {
       name: "Writing",
       path: "C:/Writing",
@@ -50,6 +51,30 @@ describe("named folder forms", () => {
     expect(sessionPlatform.editNamedFolder).toHaveBeenCalledWith(folder.id, {
       name: "Writing",
       expectedRevision: useNamedFoldersStore.getState().revision,
+    });
+  });
+  it.each([[{ ...folder, name: "Renamed" }], [{ ...folder, path: "C:/Moved" }], [null]])(
+    "rejects edits to a changed or removed bookmark",
+    async (latest) => {
+      useNamedFoldersStore.setState({ folders: latest ? [latest] : [], revision: 6 });
+      await expect(updateNamedFolder(folder, folder.name, "C:/Writing")).rejects.toMatchObject({
+        kind: "invalidContext",
+      });
+      expect(sessionPlatform.editNamedFolder).not.toHaveBeenCalled();
+    },
+  );
+  it("accepts unrelated updates and checks the latest revision at write time", async () => {
+    useNamedFoldersStore.setState({
+      folders: [
+        { ...folder, tabCount: 2 },
+        { ...folder, id: "new", path: "C:/New" },
+      ],
+      revision: 7,
+    });
+    await updateNamedFolder(folder, "Writing", folder.path);
+    expect(sessionPlatform.editNamedFolder).toHaveBeenCalledWith(folder.id, {
+      name: "Writing",
+      expectedRevision: 7,
     });
   });
   it("preserves an edit failure without reporting success", async () => {

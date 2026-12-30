@@ -77,8 +77,6 @@ export const findSelectedCodeBlockPosition = (state: EditorState): number | null
   return null;
 };
 
-// A block without a language shows its badge only while it is the one being worked in, which the
-// pointer half of is plain CSS and the caret half is this.
 const createActiveBlockDecorations = (state: EditorState) => {
   const positions = new Set(
     [findSelectedCodeBlockPosition(state), getCodeBlockLanguageRequestPosition(state)].filter(

@@ -44,6 +44,8 @@ export interface AppCommandContext {
   activeDocument: ActiveDocumentState | null;
   tabs: AppCommandTabsContext;
   hasClosedTabs: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
   editor: EditorCommandState;
   folderContext: FolderContextState | null;
   folderContextLoading: boolean;

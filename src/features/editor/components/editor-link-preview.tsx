@@ -79,6 +79,13 @@ function LinkPreviewBody({ request }: { request: LinkPreviewRequest }) {
 
 export function EditorLinkPreview({ request }: EditorLinkPreviewProps) {
   const anchor = useEditorPreviewAnchor(request);
+  const offset = () => {
+    const bar =
+      request?.source === "pointer" && request.anchor instanceof HTMLAnchorElement
+        ? request.anchor.ownerDocument.querySelector<HTMLElement>('[data-block-tools="link"]')
+        : null;
+    return bar ? bar.offsetHeight + 12 : 6;
+  };
 
   return (
     <Tooltip open={request !== null}>
@@ -91,7 +98,7 @@ export function EditorLinkPreview({ request }: EditorLinkPreviewProps) {
         className="leafdown-link-preview block w-68 max-w-none rounded-none bg-transparent p-0 text-left text-popover-foreground"
         role="tooltip"
         side="top"
-        sideOffset={6}
+        sideOffset={offset}
       >
         {request && (
           <div className="leafdown-link-preview-edge">

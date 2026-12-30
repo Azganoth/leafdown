@@ -15,14 +15,12 @@ import {
   touchLinkHandlers,
   type MarkdownLinkContext,
 } from "../utils/linkActivation";
-import {
-  findWikiHeading,
-  findWikiHeadingFromState,
-  jumpToWikiHeading,
-} from "../utils/wikiHeadings";
+import { findWikiHeading, findWikiHeadingFromState, jumpToHeading } from "../utils/wikiHeadings";
 import { parseWikiLink, WIKI_LINK_NODE_NAME, type WikiLink } from "../utils/wikiLinkMarkdown";
 
-export const leafdownWikiLinkNavigationPluginKey = new PluginKey("leafdownWikiLinkNavigation");
+export const leafdownWikiLinkNavigationPluginKey = new PluginKey<
+  (view: EditorView, link: WikiLink) => Promise<void>
+>("leafdownWikiLinkNavigation");
 
 const getWikiLinkElement = (root: HTMLElement, target: EventTarget | null) => {
   if (!(target instanceof Element)) return null;
@@ -68,7 +66,7 @@ export const createLeafdownWikiLinkNavigationPlugin = (getContext: () => Markdow
       try {
         const result = await resolve(view, link);
         if (result.kind === "sameDocument") {
-          jumpToWikiHeading(view, link.heading ?? "");
+          jumpToHeading(view, link.heading ?? "", getContext().onBeforeHeadingJump);
         } else if (result.kind === "localMarkdown" && !supportsNativeFiles()) {
           await getContext().onOpenMarkdownPath(result.path, link.heading ?? undefined);
         } else if (result.kind === "localMarkdown") {
@@ -78,7 +76,7 @@ export const createLeafdownWikiLinkNavigationPlugin = (getContext: () => Markdow
             heading: link.heading ?? undefined,
           });
         } else if (result.kind === "missingHeading") {
-          notifyWarning(t("editor.link.missing"), link.heading ?? link.path);
+          notifyWarning(t("editor.link.missingHeading"), link.heading ?? link.path);
         } else if (result.kind === "missing") {
           notifyWarning(t("editor.link.missing"), result.path);
         } else if (result.kind === "untitledRelative") {
@@ -101,6 +99,7 @@ export const createLeafdownWikiLinkNavigationPlugin = (getContext: () => Markdow
 
     return new Plugin({
       key: leafdownWikiLinkNavigationPluginKey,
+      state: { init: () => activate, apply: (_, current) => current },
       props: {
         handleDOMEvents: {
           ...touchLinkHandlers(

@@ -63,6 +63,7 @@ import { setCodeLineNumbersEnabled } from "../plugins/codeLineNumbers";
 import { isContextPopupAdjustment, type ContextPopupRequest } from "../plugins/contextPopup";
 import type { ControlTooltipRequest } from "../plugins/controlTooltip";
 import type { FootnotePreviewRequest } from "../plugins/footnotePreview";
+import type { HexPreviewRequest } from "../plugins/hexColorPreview";
 import type { LinkPreviewRequest } from "../plugins/linkPreview";
 import {
   CLOSED_EDITOR_SEARCH_STATE,
@@ -70,6 +71,10 @@ import {
   type SearchMode,
   type SearchQueryChange,
 } from "../plugins/search";
+import {
+  finalizeSourceProjection,
+  getSourceProjectionCanonicalState,
+} from "../plugins/sourceProjection";
 import type { HtmlExportSnapshot } from "../services/htmlExport";
 import {
   createMilkdownEditor,
@@ -90,16 +95,18 @@ import {
 } from "../utils/headingOutline";
 import type { MarkdownLinkContext } from "../utils/linkActivation";
 import type { MarkdownReferenceContext } from "../utils/markdownReferences";
+import { findScrollingAncestor } from "../utils/scrollingAncestor";
 import type { DocumentReplacementPlan } from "../utils/textReplacement";
 import type {
   DocumentSearchMatches,
   SearchMatchTarget,
   TextSearchQuery,
 } from "../utils/textSearch";
-import { jumpToWikiHeading } from "../utils/wikiHeadings";
+import { jumpToHeading, type HeadingTarget } from "../utils/wikiHeadings";
 
 /** Carries the caret and focus across a remount that replaces the document text. */
 export interface EditorViewState {
+  scrollTop?: number;
   anchor: number;
   head: number;
   focused: boolean;
@@ -126,12 +133,13 @@ export interface MilkdownEditorBridge {
   getHtmlExportSnapshot?: () => HtmlExportSnapshot | null;
   getCommandState?: () => EditorCommandState;
   getDocumentStatus?: () => EditorDocumentStatus;
-  getViewState?: () => EditorViewState | null;
+  getViewState?: (options?: { navigation: boolean }) => EditorViewState | null;
+  restoreLocation?: (location: EditorViewState) => void;
   /** Focuses the editor where its selection is, without scrolling. */
   focus?: () => void;
   prepareLinkDrop?: (left: number, top: number) => ReturnType<typeof prepareLinkDrop>;
   insertLink?: (label: string, target: string) => boolean;
-  navigateToHeading?: (heading: string) => void;
+  navigateToHeading?: (heading: HeadingTarget) => void;
   navigateToOutlineHeading?: (position: number) => boolean;
   runCommand?: (commandId: EditorCommandId) => boolean | Promise<boolean>;
   readCalloutTypes?: (choice: CalloutTypeChoice) => CalloutTypeChoices | null;
@@ -169,11 +177,13 @@ interface UseMilkdownEditorInstanceOptions extends Partial<MarkdownReferenceCont
   readOnly?: boolean;
   initialMarkdown: string;
   initialViewState?: EditorViewState | null;
+  localCodeSettings?: boolean;
   onCodeBlockSettingChange?: (setting: CodeBlockSetting, enabled: boolean) => void;
   onCommandStateChanged?: () => void;
   onContentChanged?: () => void;
   onDocumentStatusChanged?: () => void;
   onHeadingOutlineChanged?: (outline: HeadingOutlineState) => void;
+  onBeforeHeadingJump?: () => void;
   onOpenMarkdownPath?: MarkdownLinkContext["onOpenMarkdownPath"];
   onReadMarkdownPath?: MarkdownLinkContext["onReadMarkdownPath"];
   softWrapCodeBlocks?: boolean;
@@ -191,11 +201,13 @@ export const useMilkdownEditorInstance = ({
   readOnly = false,
   initialMarkdown,
   initialViewState = null,
+  localCodeSettings,
   onCodeBlockSettingChange,
   onCommandStateChanged,
   onContentChanged,
   onDocumentStatusChanged,
   onHeadingOutlineChanged,
+  onBeforeHeadingJump,
   onOpenMarkdownPath = DEFAULT_OPEN_MARKDOWN_PATH,
   onReadMarkdownPath,
   softWrapCodeBlocks = false,
@@ -205,8 +217,9 @@ export const useMilkdownEditorInstance = ({
   const { t } = useLocalization();
   const translationRef = useRef(t);
   const rootRef = useRef<HTMLDivElement>(null);
+  const [toolsEditor, setToolsEditor] = useState<MilkdownEditorInstance | null>(null);
   const editorRef = useRef<MilkdownEditorInstance | null>(null);
-  const pendingHeadingRef = useRef<string | null>(null);
+  const pendingNavigationRef = useRef<HeadingTarget | EditorViewState | null>(null);
   const pendingSearchMatchRef = useRef<PendingSearchMatch | null>(null);
   const [commandState, setCommandState] = useState<EditorCommandState>(
     INACTIVE_EDITOR_COMMAND_STATE,
@@ -218,6 +231,7 @@ export const useMilkdownEditorInstance = ({
   const blockInsertionRequestRef = useRef<BlockInsertionRequest | null>(null);
   const [footnotePreviewRequest, setFootnotePreviewRequest] =
     useState<FootnotePreviewRequest | null>(null);
+  const [hexPreview, setHexPreview] = useState<HexPreviewRequest | null>(null);
   const [linkPreviewRequest, setLinkPreviewRequest] = useState<LinkPreviewRequest | null>(null);
   const [controlTooltipRequest, setControlTooltipRequest] = useState<ControlTooltipRequest | null>(
     null,
@@ -241,11 +255,13 @@ export const useMilkdownEditorInstance = ({
     folderContextPath,
     initialMarkdown,
     initialViewState,
+    localCodeSettings,
     onCodeBlockSettingChange,
     onCommandStateChanged,
     onContentChanged,
     onDocumentStatusChanged,
     onHeadingOutlineChanged,
+    onBeforeHeadingJump,
     onOpenMarkdownPath,
     onReadMarkdownPath,
     softWrapCodeBlocks,
@@ -266,11 +282,13 @@ export const useMilkdownEditorInstance = ({
       folderContextPath,
       initialMarkdown,
       initialViewState,
+      localCodeSettings,
       onCodeBlockSettingChange,
       onCommandStateChanged,
       onContentChanged,
       onDocumentStatusChanged,
       onHeadingOutlineChanged,
+      onBeforeHeadingJump,
       onOpenMarkdownPath,
       onReadMarkdownPath,
       softWrapCodeBlocks,
@@ -281,6 +299,7 @@ export const useMilkdownEditorInstance = ({
     displayCodeBlockLineNumbers,
     initialMarkdown,
     initialViewState,
+    localCodeSettings,
     documentPath,
     folderContextPath,
     onCodeBlockSettingChange,
@@ -288,6 +307,7 @@ export const useMilkdownEditorInstance = ({
     onContentChanged,
     onDocumentStatusChanged,
     onHeadingOutlineChanged,
+    onBeforeHeadingJump,
     onOpenMarkdownPath,
     onReadMarkdownPath,
     softWrapCodeBlocks,
@@ -310,14 +330,23 @@ export const useMilkdownEditorInstance = ({
         editorRef.current?.ctx ? getMilkdownEditorHtmlExportSnapshot(editorRef.current) : null,
       getCommandState: () => commandStateRef.current,
       getDocumentStatus: () => documentStatusRef.current,
-      getViewState: () => {
+      getViewState: (options) => {
         if (!editorRef.current?.ctx) {
           return null;
         }
 
         const view = editorRef.current.ctx.get(editorViewCtx);
+        if (options?.navigation) {
+          const { anchor, head } =
+            getSourceProjectionCanonicalState(view.state) ?? view.state.selection;
+          return {
+            anchor,
+            head,
+            focused: true,
+            scrollTop: findScrollingAncestor(view.dom)?.scrollTop,
+          };
+        }
         const { anchor, head } = view.state.selection;
-
         return { anchor, head, focused: view.hasFocus() };
       },
       prepareLinkDrop: (left, top) =>
@@ -331,13 +360,24 @@ export const useMilkdownEditorInstance = ({
 
         return insertLinkTarget(editorRef.current.ctx.get(editorViewCtx), { label, target });
       },
-      navigateToHeading: (heading) => {
+      restoreLocation: (location) => {
         if (!editorRef.current?.ctx) {
-          pendingHeadingRef.current = heading;
+          pendingNavigationRef.current = location;
           return;
         }
-        if (!jumpToWikiHeading(editorRef.current.ctx.get(editorViewCtx), heading)) {
-          notifyWarning(translationRef.current("editor.link.missing"), heading);
+        finalizeSourceProjection(editorRef.current.ctx.get(editorViewCtx));
+        restoreViewState(editorRef.current, location);
+      },
+      navigateToHeading: (heading) => {
+        if (!editorRef.current?.ctx) {
+          pendingNavigationRef.current = heading;
+          return;
+        }
+        if (!jumpToHeading(editorRef.current.ctx.get(editorViewCtx), heading)) {
+          notifyWarning(
+            translationRef.current("editor.link.missingHeading"),
+            typeof heading === "string" ? heading : heading.fragment,
+          );
         }
       },
       navigateToOutlineHeading: (position) => {
@@ -703,6 +743,8 @@ export const useMilkdownEditorInstance = ({
           onClose: closeFootnotePreview,
           onRequest: requestFootnotePreview,
         },
+        onHexPreview: setHexPreview,
+        localCodeSettings: () => liveOptionsRef.current.localCodeSettings ?? false,
         linkPreview: {
           onClose: closeLinkPreview,
           onRequest: requestLinkPreview,
@@ -764,6 +806,9 @@ export const useMilkdownEditorInstance = ({
             liveOptionsRef.current.onHeadingOutlineChanged?.(outline);
           }
         },
+        onBeforeHeadingJump: () => {
+          if (isActiveEditorCallback()) liveOptionsRef.current.onBeforeHeadingJump?.();
+        },
         onOpenMarkdownPath: (path, heading) => {
           if (!isActiveEditorCallback()) {
             return false;
@@ -773,8 +818,8 @@ export const useMilkdownEditorInstance = ({
             ? liveOptionsRef.current.onOpenMarkdownPath(path, heading)
             : liveOptionsRef.current.onOpenMarkdownPath(path);
         },
-        onReadMarkdownPath: (path) =>
-          liveOptionsRef.current.onReadMarkdownPath?.(path) ??
+        onReadMarkdownPath: (path, live) =>
+          liveOptionsRef.current.onReadMarkdownPath?.(path, live) ??
           Promise.reject(new Error("Markdown reader is unavailable.")),
         getWikiCompletionPaths: () => liveOptionsRef.current.wikiCompletionPaths,
       });
@@ -794,6 +839,7 @@ export const useMilkdownEditorInstance = ({
       }
 
       editorRef.current = editor;
+      setToolsEditor(editor);
       syncCodeBlockSettings(
         editor,
         liveOptionsRef.current.displayCodeBlockLineNumbers,
@@ -811,11 +857,16 @@ export const useMilkdownEditorInstance = ({
       ) {
         editor.ctx.get(editorViewCtx).focus();
       }
-      if (pendingHeadingRef.current) {
-        const heading = pendingHeadingRef.current;
-        pendingHeadingRef.current = null;
-        if (!jumpToWikiHeading(editor.ctx.get(editorViewCtx), heading)) {
-          notifyWarning(translationRef.current("editor.link.missing"), heading);
+      if (pendingNavigationRef.current) {
+        const heading = pendingNavigationRef.current;
+        pendingNavigationRef.current = null;
+        if (typeof heading === "object" && "anchor" in heading) {
+          restoreViewState(editor, heading);
+        } else if (!jumpToHeading(editor.ctx.get(editorViewCtx), heading)) {
+          notifyWarning(
+            translationRef.current("editor.link.missingHeading"),
+            typeof heading === "string" ? heading : heading.fragment,
+          );
         }
       }
       if (pendingSearchMatchRef.current) {
@@ -840,6 +891,7 @@ export const useMilkdownEditorInstance = ({
       if (editorRef.current) {
         void editorRef.current.destroy();
         editorRef.current = null;
+        setToolsEditor(null);
       }
 
       closeContextPopup();
@@ -903,6 +955,7 @@ export const useMilkdownEditorInstance = ({
   };
 
   return {
+    toolsEditor,
     applyCalloutType,
     applyCodeBlockLanguage,
     blockInsertionRequest,
@@ -920,6 +973,8 @@ export const useMilkdownEditorInstance = ({
     executeBlockInsertion,
     focusEditor,
     footnotePreviewRequest,
+    hexPreview,
+    setHexPreview,
     linkPreviewRequest,
     controlTooltipRequest,
     readBlockInsertionCalloutTypes,
@@ -966,11 +1021,16 @@ const restoreViewState = (editor: MilkdownEditorInstance, viewState: EditorViewS
       view.focus();
     }
 
-    view.dispatch(
-      view.state.tr
-        .setSelection(TextSelection.between(resolve(viewState.anchor), resolve(viewState.head)))
-        .scrollIntoView(),
+    const transaction = view.state.tr.setSelection(
+      TextSelection.between(resolve(viewState.anchor), resolve(viewState.head)),
     );
+    const viewport = findScrollingAncestor(view.dom);
+    if (viewport && viewState.scrollTop !== undefined) {
+      view.dispatch(transaction);
+      viewport.scrollTop = viewState.scrollTop;
+    } else {
+      view.dispatch(transaction.scrollIntoView());
+    }
   } catch (error) {
     handleUnexpectedError(error, "restoreEditorViewState");
   }

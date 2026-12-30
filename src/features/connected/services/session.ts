@@ -1,7 +1,7 @@
 import { createRef } from "react";
 
 import { browserSessions } from "@/features/browser";
-import type { MilkdownEditorBridge } from "@/features/editor";
+import type { HeadingTarget, MilkdownEditorBridge } from "@/features/editor";
 import { installStorage, type ScanMarkdownFolderResult } from "@/features/storage";
 import type { CancellationToken } from "@/lib/cancellation";
 
@@ -17,7 +17,7 @@ interface BufferState {
   dirty: boolean;
   changed?: Remote;
   queued?: boolean;
-  heading?: string;
+  heading?: HeadingTarget;
   key: number;
 }
 
@@ -217,7 +217,7 @@ export class ConnectedSession {
     download(path, new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))]));
   }
 
-  private show(base: ConnectedDocument, heading?: string) {
+  private show(base: ConnectedDocument, heading?: HeadingTarget) {
     this.active = { base, dirty: false, initial: base.content, key: ++this.key, heading };
   }
 
@@ -262,7 +262,7 @@ export class ConnectedSession {
     }
   }
 
-  async open(path: string, heading?: string) {
+  async open(path: string, heading?: HeadingTarget) {
     if (this.active?.base.path === path) {
       if (heading) this.editor.current?.navigateToHeading?.(heading);
       else await this.revalidate();

@@ -12,7 +12,6 @@ import { createContextPopupAnchor, type ContextPopupAnchor } from "../utils/cont
 import { getFootnoteReferenceElementAtTarget } from "../utils/footnoteReferenceElements";
 import type { MarkdownLinkContext } from "../utils/linkActivation";
 import {
-  findFragmentPreviewHeading,
   findLinkPreviewTargetAtSelection,
   getDocumentPreviewText,
   getHeadingContentStart,
@@ -20,7 +19,7 @@ import {
   getLinkPreviewTargetAtElement,
   type LinkPreviewTarget,
 } from "../utils/linkPreview";
-import { findWikiHeading } from "../utils/wikiHeadings";
+import { findFragmentHeading, findWikiHeading } from "../utils/wikiHeadings";
 import { getSourceProjectionCanonicalState } from "./sourceProjection";
 
 export const leafdownLinkPreviewPluginKey = new PluginKey("leafdownLinkPreview");
@@ -82,9 +81,7 @@ const describeDocument = (
   }
 
   const match =
-    target.kind === "wiki"
-      ? findWikiHeading(doc, heading)
-      : findFragmentPreviewHeading(doc, heading);
+    target.kind === "wiki" ? findWikiHeading(doc, heading) : findFragmentHeading(doc, heading);
 
   if (!match) {
     return { content: { kind: "missingHeading" }, documentName, heading };

@@ -6,6 +6,32 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added
+
+- Go back and forward through desktop link jumps with `Alt+Left` and `Alt+Right`, including jumps between preview tabs.
+- Follow a link with `F12` or **Go to link**. Markdown links can jump to a heading in this document or another file.
+- Search file names and document text together by default. Choose **Name** or **Text** to narrow the search. Clear the field to return to the file tree.
+- Pin the outline beside the editor and see how many tabs a bookmarked folder will reopen on Welcome.
+
+- Open tables, images, code, Mermaid diagrams and display math in a full-screen dialog. Edit tables and code in place, or zoom and pan a preview.
+- Use floating controls for links, images and tables. Callouts lead with their custom title or type, and wide pages show Mermaid and math previews beside the source.
+
+- Copy an entire code block or include its Markdown fences. Short snippets share a row with their controls, and long blocks can be collapsed individually.
+- Preview hex colors in code and copy their hex, RGB or HSL values. Editor preferences offer underlines or a mix of inline swatches and code block underlines.
+- CSS syntax highlighting in fenced code blocks.
+
+### Changed
+
+- Find the current folder first in Bookmarks, distinguish similar destinations by their paths and see how many tabs will reopen. Welcome previews five bookmarks. Hover or focus a shortcut to reach its actions.
+- Give tabs more room and align menu labels, search results, editor tools and keyboard focus across the workspace.
+- Show consistent icons and platform shortcuts in context menus for tabs, files, search results, bookmarks and recent items.
+
+### Fixed
+
+- Protect bookmarks from conflicting edits in another window and reveal the saved shortcut even when a search would hide it.
+- Keep scrolling the document when the pointer is over table insertion handles, block controls or floating editor tools.
+- Callouts stay visible when the browser editor hides the file sidebar on narrow screens.
+
 ## [0.1.0-alpha.8] - 2026-12-28
 
 ### Highlights
@@ -29,6 +55,8 @@ Choose **Go to line** beside a Mermaid error to jump to the affected line and co
 - Right-click folder search results, recent items and bookmarks for actions specific to each row. Middle-click a search result to open its file in the background.
 
 ### Changed
+
+- Review changed and missing files from their tabs or the status bar. Navigator copies confirm in the status bar, and HTML exports offer Show in folder.
 
 - Drawing notes use new syntax highlighting rules for DAX, GLSL and Tcl. Some advanced expressions may appear in plain text. Saved code and language labels stay the same.
 - Desktop controls and empty areas no longer show the browser menu. Text fields and selectable information keep their native editing and copying options.

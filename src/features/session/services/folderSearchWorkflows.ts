@@ -188,9 +188,13 @@ class FolderSearchSession implements Disposable {
       return;
     }
 
-    if (!previous.open) {
+    if (!previous.open && state.focusRequestId !== previous.focusRequestId) {
       this.search(true);
-    } else if (state.globs !== previous.globs || hasQueryChanged(state, previous)) {
+    } else if (
+      !previous.open ||
+      state.globs !== previous.globs ||
+      hasQueryChanged(state, previous)
+    ) {
       if (state.globs !== previous.globs) {
         this.engine?.dispose();
         this.engine = null;
@@ -349,6 +353,8 @@ export const openFolderSearch = (mode: "find" | "replace" = "find", include?: st
     settings.updateSetting("sidebarVisible", true);
   }
 
+  const navigator = useArticleNavigatorStore.getState();
+  if (navigator.filterQuery) navigator.setFilterQuery("");
   useFolderSearchStore.getState().openFolderSearch(mode, include);
 };
 

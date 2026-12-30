@@ -31,8 +31,13 @@ const CONTROL_NAMES: Record<Control, string> = {
 
 const controlsOf = (mounted: MountedMilkdownEditor, control: Control) =>
   [...mounted.view.dom.querySelectorAll<HTMLButtonElement>("pre .leafdown-code-control")].filter(
-    (button) => button.getAttribute("aria-label") === CONTROL_NAMES[control],
+    (button) =>
+      button.getAttribute("aria-label") === CONTROL_NAMES[control] ||
+      (control === "expandAll" && button.getAttribute("aria-label") === "Collapse all code blocks"),
   );
+
+const documentActions = (mounted: MountedMilkdownEditor) =>
+  controlsOf(mounted, "expandAll").map((button) => button.getAttribute("aria-label"));
 
 const pressedOf = (mounted: MountedMilkdownEditor, control: Control) =>
   controlsOf(mounted, control).map((button) => button.getAttribute("aria-pressed"));
@@ -65,7 +70,9 @@ describe("code block controls", () => {
         expect(button.hidden).toBe(false);
       }
     }
-    expect(pressedOf(mounted, "expandAll")).toEqual(["false", "false", "false"]);
+    expect(documentActions(mounted)).toEqual(
+      Array.from({ length: 3 }, () => "Expand all code blocks"),
+    );
     expect(pressedOf(mounted, "softWrap")).toEqual(["true", "true", "true"]);
     expect(pressedOf(mounted, "lineNumbers")).toEqual(["false", "false", "false"]);
   });
@@ -92,12 +99,16 @@ describe("code block controls", () => {
     expect(press(controlsOf(mounted, "expandAll")[1]).defaultPrevented).toBe(true);
 
     expect(collapseStates(mounted)).toEqual(["expanded", null, "expanded"]);
-    expect(pressedOf(mounted, "expandAll")).toEqual(["true", "true", "true"]);
+    expect(documentActions(mounted)).toEqual(
+      Array.from({ length: 3 }, () => "Collapse all code blocks"),
+    );
 
     press(controlsOf(mounted, "expandAll")[0]);
 
     expect(collapseStates(mounted)).toEqual(["collapsed", null, "collapsed"]);
-    expect(pressedOf(mounted, "expandAll")).toEqual(["false", "false", "false"]);
+    expect(documentActions(mounted)).toEqual(
+      Array.from({ length: 3 }, () => "Expand all code blocks"),
+    );
     expect(mounted.view.state.selection.from).toBe(caret);
     expect(mounted.getMarkdown()).toBe(before);
     expect(onContentChanged).not.toHaveBeenCalled();
@@ -109,7 +120,9 @@ describe("code block controls", () => {
     setTextSelection(mounted.view, getEditorTextPosition(mounted, "first 11"));
 
     expect(collapseStates(mounted)).toEqual(["expanded", null, "collapsed"]);
-    expect(pressedOf(mounted, "expandAll")).toEqual(["false", "false", "false"]);
+    expect(documentActions(mounted)).toEqual(
+      Array.from({ length: 3 }, () => "Expand all code blocks"),
+    );
 
     press(controlsOf(mounted, "expandAll")[2]);
 

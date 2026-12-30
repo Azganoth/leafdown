@@ -28,7 +28,7 @@ export function DocumentTypographyPreview({ font, textSize, lineSpacing }: Docum
             </p>
           </li>
         </ul>
-        <pre>
+        <pre className="leafdown-code-sample">
           <code>const answer = 42;</code>
         </pre>
       </div>

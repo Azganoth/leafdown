@@ -11,6 +11,7 @@ import { canToggleSectionFold, toggleSectionFold } from "../plugins/headingFold"
 import { withEditorView } from "../utils/milkdown";
 import { EDITOR_COMMAND_IDS, type EditorCommandId, type EditorCommandState } from "./contract";
 import * as clipboard from "./editing/clipboard";
+import { copySelectedCode, canCopyCode } from "./editing/copyCode";
 import * as deletion from "./editing/deletion";
 import * as history from "./editing/history";
 import * as image from "./editing/image";
@@ -129,6 +130,8 @@ export const EDITOR_COMMANDS = {
     selection.canJumpToFootnoteDefinition,
   ),
   "edit.renameFootnote": viewCommand(selection.renameFootnote, selection.canRenameFootnote),
+  "edit.copyCode": viewCommand(copySelectedCode, canCopyCode),
+  "edit.goToLink": viewCommand(link.goToLink, link.canCopyLinkDestination),
   "edit.copyLinkDestination": viewCommand(link.copyLinkDestination, link.canCopyLinkDestination),
   "edit.removeLink": viewCommand(link.removeLink, link.canRemoveLink),
   "edit.chooseLinkFile": nativeFileCommand(

@@ -41,8 +41,9 @@ const restOn = (target: Element) => {
 };
 
 const getCodeControls = (root: ParentNode) => {
-  const [, softWrap, lineNumbers] =
-    root.querySelectorAll<HTMLButtonElement>(".leafdown-code-control");
+  const [softWrap, lineNumbers] = root.querySelectorAll<HTMLButtonElement>(
+    ".leafdown-code-controls [aria-pressed]",
+  );
 
   if (!softWrap || !lineNumbers) throw new Error("Expected the code block controls.");
 

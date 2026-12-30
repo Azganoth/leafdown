@@ -1,5 +1,5 @@
 import { FolderOpenIcon } from "lucide-react";
-import { useId, useState, type RefObject } from "react";
+import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -26,10 +26,16 @@ import { createFileBookmark } from "../services/namedFolderWorkflows";
 interface NamedFolderDialogProps {
   folder: Bookmark | null;
   onClose: () => void;
-  returnFocus: RefObject<HTMLElement | null>;
+  returnFocus: () => HTMLElement | null;
+  onSaved?: (id: string) => void;
 }
 
-export function NamedFolderDialog({ folder, onClose, returnFocus }: NamedFolderDialogProps) {
+export function NamedFolderDialog({
+  folder,
+  onClose,
+  returnFocus,
+  onSaved,
+}: NamedFolderDialogProps) {
   const { t } = useLocalization();
   const [isFile, setIsFile] = useState(folder?.isFile ?? false);
   const [customName, setName] = useState(folder?.name);
@@ -60,15 +66,17 @@ export function NamedFolderDialog({ folder, onClose, returnFocus }: NamedFolderD
     setPending(true);
     setError(null);
     try {
-      if (
-        await (folder
-          ? updateNamedFolder(folder, name, path)
-          : isFile
-            ? createFileBookmark(name, path)
-            : addNamedFolder(name, path))
-      )
-        onClose();
-      else setError({ message: t("session.bookmarks.failed") });
+      const saved = folder
+        ? await updateNamedFolder(folder, name, path)
+        : isFile
+          ? await createFileBookmark(name, path)
+          : await addNamedFolder(name, path);
+      if (!saved) {
+        setError({ message: t("session.bookmarks.failed") });
+        return;
+      }
+      onSaved?.(saved);
+      onClose();
     } catch (failure) {
       setError(getBookmarkError(failure));
     } finally {
@@ -125,16 +133,6 @@ export function NamedFolderDialog({ folder, onClose, returnFocus }: NamedFolderD
                 </label>
               </RadioGroup>
             )}
-            <Field data-disabled={pending}>
-              <FieldLabel htmlFor={nameId}>{t("session.bookmarks.name")}</FieldLabel>
-              <Input
-                id={nameId}
-                value={name}
-                maxLength={200}
-                disabled={pending}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </Field>
             <Field data-disabled={pending} data-invalid={error?.field === "folder"}>
               <FieldLabel htmlFor={pathId}>
                 {t(isFile ? "session.bookmarks.file" : "session.bookmarks.folder")}
@@ -172,6 +170,16 @@ export function NamedFolderDialog({ folder, onClose, returnFocus }: NamedFolderD
               {error?.field === "folder" && (
                 <FieldError id={descriptionId}>{error.message}</FieldError>
               )}
+            </Field>
+            <Field data-disabled={pending}>
+              <FieldLabel htmlFor={nameId}>{t("session.bookmarks.name")}</FieldLabel>
+              <Input
+                id={nameId}
+                value={name}
+                maxLength={200}
+                disabled={pending}
+                onChange={(event) => setName(event.target.value)}
+              />
             </Field>
           </FieldGroup>
           {error && !error.field && <FieldError>{error.message}</FieldError>}

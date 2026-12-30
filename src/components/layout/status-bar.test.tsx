@@ -1,6 +1,5 @@
-// @vitest-environment happy-dom
-
 import { afterEach, describe, expect, it, vi } from "vitest";
+// @vitest-environment happy-dom
 
 import type { AppCommandId, CommandState, ReopenWithEncodingControl } from "@/commands";
 import {
@@ -11,13 +10,14 @@ import {
 import type { EditorDocumentStatus } from "@/features/editor";
 import { documentEditorBridge } from "@/features/session";
 import { createLocalization, localizer, PSEUDO_LOCALE } from "@/lib/i18n";
+import { notifyCopy } from "@/lib/toast";
 import {
   createFileMetadata,
   createSavedDocument,
   createUntitledDocument,
 } from "@/test/factories/document";
 import { createMilkdownEditorBridge } from "@/test/factories/editor";
-import { setDefaultSettings, setDefaultUI } from "@/test/utils/appStores";
+import { setDefaultSession, setDefaultSettings, setDefaultUI } from "@/test/utils/appStores";
 import { act, renderWithUser, screen, waitFor, within } from "@/test/utils/react";
 import { hoverAndQueryTooltip, hoverTooltip, setCutShort } from "@/test/utils/tooltip";
 
@@ -398,4 +398,18 @@ describe("StatusBar", () => {
       expect(screen.queryByTestId("status-bar-document-state")).not.toBeInTheDocument();
     });
   });
+});
+
+it("keeps file review available while confirming a path copy", async () => {
+  const activeDocument = createSavedDocument({ externalChange: { kind: "missing" } });
+  setDefaultSession({ documents: [activeDocument] });
+  const { user } = renderStatusBar({ activeDocument });
+  act(() => notifyCopy("Path copied."));
+  expect(screen.getByText("Path copied.")).toBeVisible();
+  const trigger = screen.getByRole("button", { name: "File no longer found" });
+  await user.click(trigger);
+  expect(await screen.findByText("Save as…")).toBeVisible();
+  expect(screen.queryByText("Reload from disk…")).toBeNull();
+  await user.keyboard("{Escape}");
+  expect(trigger).toBeVisible();
 });

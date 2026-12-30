@@ -17,6 +17,7 @@ import { $prose, $proseAsync } from "@milkdown/kit/utils";
 
 import { TEXT_HTML_MIME_TYPE, TEXT_PLAIN_MIME_TYPE } from "@/lib/mime";
 
+import { hexColorDecorations } from "../utils/hexColor";
 import {
   applyLiteralSourceProjectionEdit,
   createLiteralSourceProjectionSlice,
@@ -1184,6 +1185,9 @@ const createProjectionDecorations = (state: EditorState) => {
     const to = session.from + Math.min(Math.max(span.to, 0), source.length);
 
     if (from < to) {
+      if (span.className.includes("leafdown-source-projection__content--inline-code")) {
+        decorations.push(...hexColorDecorations(source.slice(span.from, span.to), from));
+      }
       decorations.push(
         Decoration.inline(from, to, {
           class: span.className,
@@ -1490,6 +1494,12 @@ const getKeyboardEntryDirection = (key: string): SourceProjectionEntryContext["d
   }
 
   return key === "ArrowRight" || key === "ArrowDown" ? "forward" : null;
+};
+
+export const replaceProjectedMath = (view: EditorView, source: string) => {
+  const { session } = getSourceProjectionState(view.state);
+  if (view.editable && session?.adapter.id === "math")
+    dispatchProjectionEdit(view, session.from, session.to, source);
 };
 
 const dispatchProjectionEdit = (view: EditorView, from: number, to: number, text: string) => {

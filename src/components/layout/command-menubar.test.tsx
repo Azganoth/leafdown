@@ -113,7 +113,7 @@ describe("CommandMenubar", () => {
   it.each([
     ["Windows", withWindowsUserAgent, "Ctrl+Shift+N", ["Ctrl", "Shift", "N"]],
     ["macOS", withMacUserAgent, "Shift+Command+N", ["⇧", "⌘", "N"]],
-  ] as const)("shows compact platform keycaps on %s", async (_, platform, name, labels) => {
+  ] as const)("shows compact platform shortcuts on %s", async (_, platform, name, labels) => {
     await platform(async () => {
       const { user } = renderCommandMenuBar();
       await user.click(screen.getByRole("menuitem", { name: "File" }));
@@ -413,10 +413,11 @@ describe("CommandMenubar", () => {
     await user.hover(menuItem("Link"));
     await user.keyboard("{ArrowRight}");
 
+    expect(menuItem("Go to link")).not.toHaveAttribute("data-disabled");
     expect(menuItem("Copy destination")).not.toHaveAttribute("data-disabled");
     expect(menuItem("Choose file...")).toHaveAttribute("data-disabled");
 
-    await user.keyboard("{ArrowDown}{Enter}");
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
 
     expect(onExecute).toHaveBeenCalledWith("edit.removeLink");
   });

@@ -25,7 +25,9 @@ import {
   TEST_NOTES_FOLDER_PATH,
 } from "@/test/fixtures/paths";
 import { setupClipboardMock } from "@/test/mocks/clipboard";
+import { withMacUserAgent } from "@/test/utils/platform";
 import {
+  getNodeText,
   act,
   render,
   renderWithUser,
@@ -1334,11 +1336,15 @@ const copyMenuItems = (menu: HTMLElement) =>
     child.getAttribute("role") === "separator" ? "separator" : child.textContent,
   );
 
-const renderNavigatorWithActions = (actions = createEntryActions()) => ({
+const renderNavigatorWithActions = (
+  actions = createEntryActions(),
+  folderSelector?: React.ReactNode,
+) => ({
   actions,
   ...renderWithUser(
     <ArticleNavigator
       actions={actions}
+      folderSelector={folderSelector}
       activeArticlePath={null}
       folderContext={nestedFolderContext}
       onOpenArticle={vi.fn()}
@@ -1422,18 +1428,7 @@ const expectMenuGroups = (groups: string[][], selection = ["Select", "Selection"
   expect(
     within(menu)
       .getAllByRole("group")
-      .map((group) =>
-        within(group)
-          .getAllByRole("menuitem")
-          .map((item) =>
-            item.textContent
-              ?.replace(
-                item.querySelector('[data-slot="context-menu-shortcut"]')?.textContent ?? "",
-                "",
-              )
-              .trim(),
-          ),
-      ),
+      .map((group) => within(group).getAllByRole("menuitem").map(getNodeText)),
   ).toEqual(groups);
 };
 
@@ -1750,7 +1745,7 @@ describe("article-navigator entry actions", () => {
     expect(onOpenArticle).not.toHaveBeenCalled();
   });
 
-  const withClipboard = () => {
+  const withClipboard = (folderSelector?: React.ReactNode) => {
     const actions = createEntryActions();
     actions.confirmClipboardCopy = vi.fn(async () => true);
     actions.importEntries = vi.fn(async () => {});
@@ -1768,7 +1763,7 @@ describe("article-navigator entry actions", () => {
       },
     });
     return {
-      ...renderNavigatorWithActions(actions),
+      ...renderNavigatorWithActions(actions, folderSelector),
       changes,
       setBusy: (value: boolean) => {
         busy = value;
@@ -1778,6 +1773,39 @@ describe("article-navigator entry actions", () => {
       },
     };
   };
+
+  it("uses the same Mac modifier for menu hints and pasting into the root", async () => {
+    await withMacUserAgent(async () => {
+      const { user, actions, replace } = withClipboard(<button>Notes</button>);
+      const folder = screen.getByRole("treeitem", { name: "docs" });
+      await user.pointer({ keys: "[MouseRight]", target: folder });
+      await screen.findByRole("menu");
+      for (const [name, key] of [
+        ["Cut", "X"],
+        ["Copy", "C"],
+        ["Paste", "V"],
+        ["Duplicate", "D"],
+      ]) {
+        const item = screen.getByRole("menuitem", { name });
+        expect(
+          [...item.querySelectorAll('[data-slot="keycap"]')].map((cap) => cap.textContent),
+        ).toEqual(["⌘", key]);
+      }
+      await user.keyboard("{Escape}");
+      replace({ paths: ["D:/spec.md"], sequence: 12, cut: false, own: false });
+      screen.getByRole("button", { name: "Notes" }).focus();
+      await user.keyboard("{Control>}v{/Control}");
+      expect(actions.importEntries).not.toHaveBeenCalled();
+      await user.keyboard("{Meta>}v{/Meta}");
+      await waitFor(() =>
+        expect(actions.importEntries).toHaveBeenCalledWith(
+          ["D:/spec.md"],
+          expect.anything(),
+          expect.objectContaining({ parent: TEST_NOTES_FOLDER_PATH }),
+        ),
+      );
+    });
+  });
 
   it("keeps a cut through a busy clipboard and retries until replacement", async () => {
     const { user, setBusy, replace } = withClipboard();

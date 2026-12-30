@@ -21,6 +21,11 @@ export { useWindowDocuments } from "./hooks/useWindowDocuments";
 export { followKeptSession, restoreKeptWindowSession } from "./services/keptSession";
 export { confirmWindowClose } from "./services/windowClose";
 export { prepareNavigatorLinkDrop } from "./services/dropWorkflows";
+export {
+  followDocumentLink,
+  rememberHeadingJump,
+  navigateHistory,
+} from "./services/linkNavigation";
 export { documentEditorBridge } from "./services/documentEditorBridge";
 export {
   closeActiveMarkdownDocument,
@@ -92,3 +97,5 @@ export {
 } from "./stores/session";
 export { getDocumentName } from "./utils/documentNames";
 export { useDocumentNotices } from "./hooks/useDocumentNotices";
+
+export { getDocumentNotice } from "./services/documentNotices";

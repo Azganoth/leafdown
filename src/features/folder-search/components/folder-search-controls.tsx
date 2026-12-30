@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 interface FolderSearchFieldProps {
   label?: string;
-  actions?: ReactNode;
+  scopeMenu?: ReactNode;
   ariaLabel?: string;
   clearLabel: string;
   placeholder: string;
@@ -24,7 +24,7 @@ interface FolderSearchFieldProps {
 
 export function FolderSearchField({
   label,
-  actions,
+  scopeMenu,
   ariaLabel,
   clearLabel,
   placeholder,
@@ -38,16 +38,20 @@ export function FolderSearchField({
   const ref = inputRef ?? ownRef;
 
   return (
-    <Field className="@container/search-field min-w-0 gap-1.5">
+    <Field className="@container/search-field min-w-0 gap-1">
       {label && (
         <div className="flex min-w-0 items-center justify-between gap-1">
           <FieldLabel className="min-w-0 text-[0.8125rem] wrap-break-word" htmlFor={id}>
             {label}
           </FieldLabel>
-          {actions}
         </div>
       )}
-      <InputGroup className="h-8">
+      <InputGroup className="h-8 border-transparent bg-muted/50 shadow-none dark:bg-muted/50">
+        {scopeMenu && (
+          <InputGroupAddon align="inline-start" className="gap-0.5">
+            {scopeMenu}
+          </InputGroupAddon>
+        )}
         <InputGroupInput
           aria-label={ariaLabel}
           autoComplete="off"

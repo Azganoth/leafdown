@@ -18,6 +18,8 @@ Choose **General**, **Files**, **Editor**, or **Appearance**. In a small window 
 
 Two related settings live in the workspace itself: **View > Always on top** keeps Leafdown windows above other windows, and the outline's **H1 to H6** control chooses the deepest heading level listed (H1–H3 by default). Both choices are remembered.
 
+To keep headings visible while you write, open the outline on the right and choose **Pin outline**. The pin stays across tabs in this window. If the editor is too narrow, the outline floats until you make room again.
+
 ### Choose language and recent history
 
 **Language** uses the operating system language or a shipped language. English is currently available.
@@ -115,7 +117,9 @@ After a restart, choose your copy on the connection screen and enter its passphr
 
 **Display line numbers for code blocks** numbers lines beside code. Numbers never become saved or copied text. A wrapped line still has only one number.
 
-**Soft wrap for code blocks** wraps long lines visually instead of requiring horizontal scrolling. It does not insert newlines into your code. Both settings are off by default and can also be changed with the controls on a code block.
+**Soft wrap for code blocks** wraps long lines visually instead of requiring horizontal scrolling. It does not insert newlines into your code. Both settings are off by default. You can also change them in a code block’s options menu.
+
+**Hex color previews** defaults to **Underline**. Choose **Mixed** for swatches in inline code and underlines in code blocks.
 
 ## Appearance
 

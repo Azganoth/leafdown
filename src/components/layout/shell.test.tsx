@@ -26,7 +26,15 @@ import {
   setDefaultUI,
 } from "@/test/utils/appStores";
 import { dispatchKeyDown } from "@/test/utils/events";
-import { act, render, renderWithUser, screen, waitFor, within } from "@/test/utils/react";
+import {
+  getNodeText,
+  act,
+  render,
+  renderWithUser,
+  screen,
+  waitFor,
+  within,
+} from "@/test/utils/react";
 import {
   countInvokeCalls,
   getLastInvokeArgs,
@@ -144,21 +152,18 @@ describe("Shell", () => {
     expect(
       within(menu)
         .getAllByRole("group")
-        .map((group) =>
-          within(group)
-            .getAllByRole("menuitem")
-            .map((item) => item.textContent?.trim()),
-        ),
+        .map((group) => within(group).getAllByRole("menuitem").map(getNodeText)),
     ).toEqual([
       ["Select", "Selection"],
       ["New file", "New folder"],
       ["Open in new window", "Bookmark folder"],
       ["Find in this folder...", "Replace in this folder..."],
       ["Copy as"],
-      ["DuplicateCtrl+D", "Move to…", "Copy to…"],
+      ["Duplicate", "Move to…", "Copy to…"],
       ["Open folder location"],
-      ["RenameF2", "DeleteDelete"],
+      ["Rename", "Delete"],
     ]);
+    expect(within(menu).getByRole("menuitem", { name: "Duplicate" })).toHaveTextContent("Ctrl+D");
     await user.click(screen.getByRole("menuitem", { name: "Open in new window" }));
     expect(getLastInvokeArgs("open_folder_session_in_new_window")).toEqual({
       path: TEST_NESTED_DIRECTORY_PATH,
@@ -563,6 +568,8 @@ describe("Shell", () => {
   it("applies bulk folder commands to the filtered tree without changing the original tree", async () => {
     setDefaultSession({ folderContext: nestedFolderContext });
     const { user } = renderWithUser(<Shell />);
+    await user.click(screen.getByRole("combobox", { name: "Search by Both" }));
+    await user.click(await screen.findByRole("option", { name: "Name" }));
     const filter = screen.getByRole("textbox", { name: "Filter articles" });
     await user.type(filter, "spec");
     expect(screen.getByRole("treeitem", { name: "spec.md" })).toBeVisible();
@@ -910,6 +917,55 @@ describe("Shell", () => {
       within(screen.getByRole("main")).getByRole("button", { name: "Show sidebar" }),
     );
     expect(screen.getByTestId("article-navigator-host")).toBeInTheDocument();
+  });
+  it("keeps one field, its query and its modifiers across sidebar scopes", async () => {
+    setDefaultSession({ folderContext: nestedFolderContext });
+    const { user } = renderWithUser(<Shell />);
+    const input = screen.getByRole("textbox", { name: "Search file names and text" });
+    expect(screen.queryByRole("group", { name: "Find options" })).toBeNull();
+    expect(screen.getByRole("tree", { name: "Articles" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Search by Both" })).not.toHaveTextContent("Both");
+    const select = async (from: string, to: string) => {
+      await user.click(screen.getByRole("combobox", { name: "Search by " + from }));
+      await user.click(await screen.findByRole("option", { name: to }));
+      await waitFor(() => expect(input).toHaveFocus());
+    };
+    await user.type(input, "spec");
+    expect(screen.getByTestId("folder-search-file")).toHaveTextContent("spec.md");
+    expect(screen.queryByRole("button", { name: "Close search" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Whole word" }));
+    await select("Both", "Name");
+    await select("Name", "Text");
+    expect(screen.getByRole("textbox", { name: "Search in folder" })).toBe(input);
+    expect(input).toHaveValue("spec");
+    expect(screen.getByRole("button", { name: "Whole word", pressed: true })).toBeVisible();
+    await user.clear(input);
+    await user.type(input, "readme");
+    await select("Text", "Both");
+    expect(input).toHaveValue("readme");
+    expect(screen.getByTestId("folder-search-file")).toHaveTextContent("readme.md");
+    await select("Both", "Name");
+    expect(input).toHaveValue("readme");
+    expect(screen.getByRole("treeitem", { name: "readme.md" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+    await user.type(input, "{Backspace}");
+    expect(screen.queryByRole("treeitem", { name: "readme.md" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Whole word" }));
+    expect(screen.getByRole("treeitem", { name: "readme.md" })).toBeVisible();
+    await user.clear(input);
+    await select("Name", "Text");
+    expect(input).toHaveValue("");
+    expect(screen.queryByRole("group", { name: "Find options" })).toBeNull();
+    expect(screen.getByRole("tree", { name: "Articles" })).toBeVisible();
+    await user.type(input, "leaf");
+    await user.click(screen.getByRole("button", { name: "Clear find text" }));
+    expect(screen.getByRole("combobox", { name: "Search by Text" })).toBeVisible();
+    expect(screen.getByRole("tree", { name: "Articles" })).toBeVisible();
+    expect(input).toHaveFocus();
+    await select("Text", "Both");
+    await user.type(input, "spec{Escape}");
+    expect(input).toHaveValue("");
+    expect(screen.getByRole("tree", { name: "Articles" })).toBeVisible();
   });
   it("searches the folder in the sidebar and returns to the navigator on Escape", async () => {
     setDefaultSettings({ sidebarVisible: false });

@@ -8,6 +8,7 @@ export {
   type EditorCommandId,
   type EditorCommandState,
 } from "./commands";
+export type { HeadingTarget } from "./utils/wikiHeadings";
 export type {
   CalloutTypeChoice,
   CalloutTypeChoices,

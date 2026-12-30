@@ -1,5 +1,5 @@
 import { Checkbox } from "@base-ui/react/checkbox";
-import { CheckIcon, EllipsisIcon, PlusIcon, XIcon } from "lucide-react";
+import { Trash2Icon, CheckIcon, EllipsisIcon, PlusIcon, XIcon } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import {
@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLocalization } from "@/lib/i18n";
 
 import type {
@@ -430,9 +431,18 @@ export function FrontmatterProperties({ fields, commit, onHistory }: Frontmatter
         return (
           <div className="leafdown-frontmatter-row" key={JSON.stringify([field.key, occurrence])}>
             <span className="leafdown-frontmatter-key">
-              <abbr className="leafdown-frontmatter-type" title={t(type)}>
-                {marker || <span aria-hidden="true" className="leafdown-frontmatter-calendar" />}
-              </abbr>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <abbr className="leafdown-frontmatter-type" aria-label={t(type)}>
+                      {marker || (
+                        <span aria-hidden="true" className="leafdown-frontmatter-calendar" />
+                      )}
+                    </abbr>
+                  }
+                />
+                <TooltipContent>{t(type)}</TooltipContent>
+              </Tooltip>
               <span>{label}</span>
             </span>
             {input.kind === "source" ? (
@@ -477,6 +487,7 @@ export function FrontmatterProperties({ fields, commit, onHistory }: Frontmatter
                     if (accepted) (addButton.current ?? nameInput.current)?.focus();
                   }}
                 >
+                  <Trash2Icon />
                   {t("editor.frontmatter.removeProperty")}
                 </DropdownMenuItem>
               </DropdownMenuContent>

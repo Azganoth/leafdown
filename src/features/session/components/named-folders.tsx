@@ -1,4 +1,5 @@
 import {
+  PencilLineIcon,
   BookmarkIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
@@ -475,10 +476,14 @@ function FolderRow({
                 onEdit(rowButton.current);
               }}
             >
+              <PencilLineIcon />
               {t("session.bookmarks.editAction")}
             </ContextMenuItem>
           )}
-          <ContextMenuItem onClick={toggleBookmark}>{bookmarkLabel}</ContextMenuItem>
+          <ContextMenuItem onClick={toggleBookmark}>
+            <BookmarkIcon />
+            {bookmarkLabel}
+          </ContextMenuItem>
         </ContextMenuGroup>
         {folder && (
           <>
@@ -487,6 +492,7 @@ function FolderRow({
               <ContextMenuItem
                 onClick={() => void runNamedFolderAction(() => openBookmark(folder, true))}
               >
+                <SquareArrowOutUpRightIcon />
                 {t("session.bookmarks.newWindow")}
               </ContextMenuItem>
             </ContextMenuGroup>

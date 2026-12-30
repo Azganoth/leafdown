@@ -1,4 +1,9 @@
 import {
+  DownloadIcon,
+  FilePlusIcon,
+  FolderInputIcon,
+  FolderPlusIcon,
+  Trash2Icon,
   ArrowLeftIcon,
   CloudIcon,
   CopyIcon,
@@ -188,6 +193,7 @@ export function ConnectedEditor({
   const entryMenu = (path: string, kind: "root" | "directory" | "file") => {
     const downloads = connection.cache.copy && (
       <ContextMenuItem disabled={busy} onClick={() => session.manageDownloads(path)}>
+        <DownloadIcon />
         {t("connected.downloads")}
       </ContextMenuItem>
     );
@@ -200,15 +206,18 @@ export function ConnectedEditor({
         {directory && permissions.write && (
           <>
             <ContextMenuItem disabled={busy} onClick={() => prepare("create", path, true)}>
+              <FilePlusIcon />
               {t("connected.create")}
             </ContextMenuItem>
             <ContextMenuItem disabled={busy} onClick={() => prepare("folder", path, true)}>
+              <FolderPlusIcon />
               {t("connected.folder")}
             </ContextMenuItem>
           </>
         )}
         {safe && permissions.moveEntries && (
           <ContextMenuItem disabled={busy} onClick={() => prepare("move", path, directory)}>
+            <FolderInputIcon />
             {t("connected.move")}
           </ContextMenuItem>
         )}
@@ -221,6 +230,7 @@ export function ConnectedEditor({
               variant="destructive"
               onClick={() => prepare("remove", path, directory)}
             >
+              <Trash2Icon />
               {t("connected.remove")}
             </ContextMenuItem>
           )}

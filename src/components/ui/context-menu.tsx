@@ -4,6 +4,8 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
+import { ShortcutKeys } from "./shortcut-keys";
+
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
 }
@@ -120,7 +122,7 @@ function ContextMenuSubTrigger({
       data-slot="context-menu-sub-trigger"
       data-inset={inset}
       className={cn(
-        "flex command-menu-row cursor-default items-center px-2 py-1.5 outline-hidden select-none data-inset:pl-8 data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "flex command-menu-row cursor-default items-center gap-2 px-2 py-1.5 outline-hidden select-none data-inset:pl-8 data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -214,16 +216,15 @@ function ContextMenuSeparator({ className, ...props }: ContextMenuPrimitive.Sepa
   );
 }
 
-function ContextMenuShortcut({ className, ...props }: React.ComponentProps<"span">) {
+function ContextMenuShortcut({ keys }: { keys: readonly string[] }) {
   return (
     <span
       data-slot="context-menu-shortcut"
-      className={cn(
-        "ml-auto text-xs text-muted-foreground tabular-nums group-focus/context-menu-item:text-accent-foreground",
-        className,
-      )}
-      {...props}
-    />
+      aria-hidden
+      className="ml-auto inline-flex shrink-0 pl-3 text-xs text-muted-foreground tabular-nums group-focus/context-menu-item:text-accent-foreground"
+    >
+      <ShortcutKeys keys={keys} size="sm" />
+    </span>
   );
 }
 

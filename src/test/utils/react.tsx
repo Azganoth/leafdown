@@ -1,6 +1,7 @@
 import {
   act,
   cleanup,
+  getNodeText,
   renderHook as renderHookWithTestingLibrary,
   render as renderWithTestingLibrary,
   screen,
@@ -46,4 +47,4 @@ const renderHook = <Result, Props>(
     ...options,
   });
 
-export { act, render, renderHook, renderWithUser, screen, setupUser, waitFor, within };
+export { act, getNodeText, render, renderHook, renderWithUser, screen, setupUser, waitFor, within };

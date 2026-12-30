@@ -26,7 +26,15 @@ import {
   setDefaultUI,
 } from "@/test/utils/appStores";
 import { dispatchKeyDown } from "@/test/utils/events";
-import { act, render, renderWithUser, screen, waitFor, within } from "@/test/utils/react";
+import {
+  getNodeText,
+  act,
+  render,
+  renderWithUser,
+  screen,
+  waitFor,
+  within,
+} from "@/test/utils/react";
 import {
   countInvokeCalls,
   getLastInvokeArgs,
@@ -144,21 +152,18 @@ describe("Shell", () => {
     expect(
       within(menu)
         .getAllByRole("group")
-        .map((group) =>
-          within(group)
-            .getAllByRole("menuitem")
-            .map((item) => item.textContent?.trim()),
-        ),
+        .map((group) => within(group).getAllByRole("menuitem").map(getNodeText)),
     ).toEqual([
       ["Select", "Selection"],
       ["New file", "New folder"],
       ["Open in new window", "Bookmark folder"],
       ["Find in this folder...", "Replace in this folder..."],
       ["Copy as"],
-      ["DuplicateCtrl+D", "Move to…", "Copy to…"],
+      ["Duplicate", "Move to…", "Copy to…"],
       ["Open folder location"],
-      ["RenameF2", "DeleteDelete"],
+      ["Rename", "Delete"],
     ]);
+    expect(within(menu).getByRole("menuitem", { name: "Duplicate" })).toHaveTextContent("Ctrl+D");
     await user.click(screen.getByRole("menuitem", { name: "Open in new window" }));
     expect(getLastInvokeArgs("open_folder_session_in_new_window")).toEqual({
       path: TEST_NESTED_DIRECTORY_PATH,

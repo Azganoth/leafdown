@@ -19,7 +19,7 @@ import {
 } from "@/test/factories/document";
 import { createFolderContext, createNestedArticleTree } from "@/test/factories/folderContext";
 import { setDefaultSession, setDefaultSettings } from "@/test/utils/appStores";
-import { act, renderWithUser, screen, waitFor, within } from "@/test/utils/react";
+import { getNodeText, act, renderWithUser, screen, waitFor, within } from "@/test/utils/react";
 import { getLastTauriApiArgs, mockTauriApi, mockTauriApiCommand } from "@/test/utils/tauriApi";
 import { hoverAndQueryTooltip, hoverTooltip } from "@/test/utils/tooltip";
 
@@ -233,8 +233,7 @@ describe("DocumentTabs", () => {
 const notes = createFolderContext({ tree: createNestedArticleTree() });
 const specPath = "C:/Notes/docs/spec.md";
 const outsidePath = "C:/Other/outside.md";
-const menuItemNames = () =>
-  screen.getAllByRole("menuitem").map((item) => item.firstChild?.textContent?.trim());
+const menuItemNames = () => screen.getAllByRole("menuitem").map(getNodeText);
 const menuItem = (name: string) => screen.getByRole("menuitem", { name });
 const activeTab = () => screen.getByRole("tab", { selected: true });
 const stripSpace = () => screen.getByTestId("document-tab-strip-space");
@@ -267,6 +266,8 @@ describe("document tab context menus", () => {
       "Close tabs to the right",
       "Close all",
     ]);
+    for (const item of screen.getAllByRole("menuitem"))
+      expect(item.querySelector("svg")).not.toBeNull();
     expect(screen.getAllByRole("separator")).toHaveLength(4);
     expect(menuItem("Save")).toHaveAttribute("aria-disabled", "true");
     expect(menuItem("Save as...")).not.toHaveAttribute("aria-disabled");
@@ -299,7 +300,7 @@ describe("document tab context menus", () => {
       "Close all",
     ]);
     expect(menuItem("Save")).not.toHaveAttribute("aria-disabled");
-    expect(menuItem("Save").querySelector("[data-slot=context-menu-shortcut]")).not.toBeNull();
+    expect(menuItem("Save").querySelector("[data-slot=shortcut-keys]")).not.toBeNull();
     expect(screen.getAllByRole("separator")).toHaveLength(1);
     await user.keyboard("{Escape}");
 

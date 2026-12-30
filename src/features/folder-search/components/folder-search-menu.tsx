@@ -1,4 +1,14 @@
 import {
+  CopyIcon,
+  FileTextIcon,
+  FolderOpenIcon,
+  FolderTreeIcon,
+  PanelLeftOpenIcon,
+  PanelTopOpenIcon,
+  TextCursorInputIcon,
+} from "lucide-react";
+
+import {
   ContextMenuGroup,
   ContextMenuItem,
   ContextMenuSeparator,
@@ -35,12 +45,14 @@ export function FolderSearchMenu({ actions, row, relativePath }: FolderSearchMen
         <>
           <ContextMenuGroup>
             <ContextMenuItem disabled={row.unavailable} onClick={() => actions.openMatch(match)}>
+              <TextCursorInputIcon />
               {t("folderSearch.openMatch")}
             </ContextMenuItem>
             <ContextMenuItem
               disabled={row.unavailable}
               onClick={() => actions.openMatch(match, "regular")}
             >
+              <FileTextIcon />
               {t("folderSearch.openMatchInNewTab")}
             </ContextMenuItem>
           </ContextMenuGroup>
@@ -50,6 +62,7 @@ export function FolderSearchMenu({ actions, row, relativePath }: FolderSearchMen
               disabled={row.unavailable}
               onClick={() => actions.copyMatch(row.match.context.match)}
             >
+              <CopyIcon />
               {t("folderSearch.copyMatch")}
             </ContextMenuItem>
           </ContextMenuGroup>
@@ -58,9 +71,11 @@ export function FolderSearchMenu({ actions, row, relativePath }: FolderSearchMen
         <>
           <ContextMenuGroup>
             <ContextMenuItem onClick={() => actions.openFile(path)}>
+              <FileTextIcon />
               {t("folderSearch.openInNewTab")}
             </ContextMenuItem>
             <ContextMenuItem onClick={() => actions.openBackground(path)}>
+              <PanelTopOpenIcon />
               {t("articleNavigator.menu.openBackground")}
             </ContextMenuItem>
           </ContextMenuGroup>
@@ -68,10 +83,12 @@ export function FolderSearchMenu({ actions, row, relativePath }: FolderSearchMen
           <ContextMenuGroup>
             {reveal && (
               <ContextMenuItem onClick={reveal}>
+                <PanelLeftOpenIcon />
                 {t("command.file.revealInSidebar")}
               </ContextMenuItem>
             )}
             <ContextMenuItem onClick={() => actions.openLocation(path)}>
+              <FolderOpenIcon />
               {t("command.file.openLocation")}
             </ContextMenuItem>
           </ContextMenuGroup>
@@ -80,9 +97,11 @@ export function FolderSearchMenu({ actions, row, relativePath }: FolderSearchMen
       <ContextMenuSeparator />
       <ContextMenuGroup>
         <ContextMenuItem onClick={() => actions.copyPath(path)}>
+          <CopyIcon />
           {t("articleNavigator.menu.copyPath")}
         </ContextMenuItem>
         <ContextMenuItem onClick={() => actions.copyPath(relativePath)}>
+          <FolderTreeIcon />
           {t("articleNavigator.menu.copyRelativePath")}
         </ContextMenuItem>
       </ContextMenuGroup>

@@ -24,6 +24,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 - Find the current folder first in Bookmarks, distinguish similar destinations by their paths and see how many tabs will reopen. Welcome previews five bookmarks. Hover or focus a shortcut to reach its actions.
 - Give tabs more room and align menu labels, search results, editor tools and keyboard focus across the workspace.
+- Show consistent icons and platform shortcuts in context menus for tabs, files, search results, bookmarks and recent items.
 
 ### Fixed
 

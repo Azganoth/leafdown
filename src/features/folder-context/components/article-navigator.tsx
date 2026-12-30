@@ -1,6 +1,12 @@
 import type { BaseUIEvent } from "@base-ui/react/types";
 import type { LucideIcon } from "lucide-react";
 import {
+  CheckCheckIcon,
+  FlipHorizontalIcon,
+  ListChecksIcon,
+  SquareIcon,
+  SquareCheckIcon,
+  SquareDashedIcon,
   BanIcon,
   LinkIcon,
   ChevronRightIcon,
@@ -14,6 +20,7 @@ import {
   PanelTopOpenIcon,
   FileTextIcon,
   FolderInputIcon,
+  FoldersIcon,
   FolderOpenIcon,
   FolderPlusIcon,
   InfoIcon,
@@ -106,7 +113,6 @@ import {
   PathSet,
   rebasePath,
 } from "@/lib/path";
-import { isMacPlatform } from "@/lib/platform";
 import { createNamePattern } from "@/lib/searchPattern";
 import { cn } from "@/lib/utils";
 
@@ -581,9 +587,7 @@ export function ArticleNavigator({
         >
           <CopyPlusIcon />
           {t("articleNavigator.menu.duplicate")}
-          <ContextMenuShortcut aria-hidden>
-            {isMacPlatform() ? "Command+D" : "Ctrl+D"}
-          </ContextMenuShortcut>
+          <ContextMenuShortcut keys={["Mod", "D"]} />
         </ContextMenuItem>
         {(["move", "copy"] as const).map((action) => (
           <ContextMenuItem
@@ -599,7 +603,7 @@ export function ArticleNavigator({
               });
             }}
           >
-            {action === "move" ? <FolderInputIcon /> : <CopyIcon />}
+            {action === "move" ? <FolderInputIcon /> : <FoldersIcon />}
             {t(action === "move" ? "articleNavigator.menu.moveTo" : "articleNavigator.menu.copyTo")}
           </ContextMenuItem>
         ))}
@@ -641,7 +645,7 @@ export function ArticleNavigator({
       >
         <ClipboardPasteIcon />
         {t("command.edit.paste")}
-        <ContextMenuShortcut aria-hidden>Ctrl+V</ContextMenuShortcut>
+        <ContextMenuShortcut keys={["Mod", "V"]} />
       </ContextMenuItem>
     );
   const copyMenu = copyActions && copyEntries.length > 0 && (
@@ -655,7 +659,7 @@ export function ArticleNavigator({
             >
               <ScissorsIcon />
               {t("command.edit.cut")}
-              <ContextMenuShortcut aria-hidden>Ctrl+X</ContextMenuShortcut>
+              <ContextMenuShortcut keys={["Mod", "X"]} />
             </ContextMenuItem>
             <ContextMenuItem
               disabled={!menuEntries.length}
@@ -663,7 +667,7 @@ export function ArticleNavigator({
             >
               <CopyIcon />
               {t("command.edit.copy")}
-              <ContextMenuShortcut aria-hidden>Ctrl+C</ContextMenuShortcut>
+              <ContextMenuShortcut keys={["Mod", "C"]} />
             </ContextMenuItem>
             {pasteItem}
           </>
@@ -980,14 +984,21 @@ export function ArticleNavigator({
                   event.currentTarget.contains(event.target) &&
                   !event.shiftKey &&
                   !event.altKey &&
-                  !event.metaKey
+                  !hasNonPrimaryModifierEvent(event.nativeEvent)
                 ) {
-                  if (event.ctrlKey && event.key.toLowerCase() === "v") {
+                  if (
+                    isPrimaryModifierEvent(event.nativeEvent) &&
+                    event.key.toLowerCase() === "v"
+                  ) {
                     event.preventDefault();
                     if (!event.repeat) clipboard.paste(folderContext.path);
                     return;
                   }
-                  if (!event.ctrlKey && event.key === "Escape" && clipboard.cancel) {
+                  if (
+                    !isPrimaryModifierEvent(event.nativeEvent) &&
+                    event.key === "Escape" &&
+                    clipboard.cancel
+                  ) {
                     event.preventDefault();
                     clipboard.cancel();
                     return;
@@ -1187,28 +1198,31 @@ export function ArticleNavigator({
             <ContextMenuItem
               onClick={() => setSelection(toggleSelection(selection, menuTarget.path))}
             >
+              {selected ? <SquareIcon /> : <SquareCheckIcon />}
               {t(selected ? "articleNavigator.menu.deselect" : "articleNavigator.menu.select")}
             </ContextMenuItem>
           )}
           <ContextMenuSub>
             <ContextMenuSubTrigger disabled={!hasRows}>
+              <ListChecksIcon />
               {t("articleNavigator.menu.selection")}
             </ContextMenuSubTrigger>
             <ContextMenuSubContent>
               <ContextMenuItem onClick={() => selectVisible(false)}>
+                <CheckCheckIcon />
                 {t("command.edit.selectAll")}
-                <ContextMenuShortcut aria-hidden>
-                  {isMacPlatform() ? "Command+A" : "Ctrl+A"}
-                </ContextMenuShortcut>
+                <ContextMenuShortcut keys={["Mod", "A"]} />
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={!selection.paths.size}
                 onClick={() => setSelection(singleSelection(null))}
               >
+                <SquareDashedIcon />
                 {t("articleNavigator.menu.none")}
-                <ContextMenuShortcut aria-hidden>Escape</ContextMenuShortcut>
+                <ContextMenuShortcut keys={["Escape"]} />
               </ContextMenuItem>
               <ContextMenuItem onClick={() => selectVisible(true)}>
+                <FlipHorizontalIcon />
                 {t("articleNavigator.menu.invert")}
               </ContextMenuItem>
             </ContextMenuSubContent>
@@ -1241,7 +1255,7 @@ export function ArticleNavigator({
                 >
                   <Trash2Icon />
                   {t("articleNavigator.menu.delete")}
-                  <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
+                  <ContextMenuShortcut keys={["Delete"]} />
                 </ContextMenuItem>
               </ContextMenuGroup>
             )}
@@ -1354,7 +1368,7 @@ export function ArticleNavigator({
                     <ContextMenuItem onClick={() => startRename(menuTarget)}>
                       <PencilLineIcon />
                       {t("articleNavigator.menu.rename")}
-                      <ContextMenuShortcut aria-hidden>F2</ContextMenuShortcut>
+                      <ContextMenuShortcut keys={["F2"]} />
                     </ContextMenuItem>
                     {canDelete && (
                       <ContextMenuItem
@@ -1370,7 +1384,7 @@ export function ArticleNavigator({
                       >
                         <Trash2Icon />
                         {t("articleNavigator.menu.delete")}
-                        <ContextMenuShortcut aria-hidden>Delete</ContextMenuShortcut>
+                        <ContextMenuShortcut keys={["Delete"]} />
                       </ContextMenuItem>
                     )}
                   </ContextMenuGroup>

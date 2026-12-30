@@ -457,7 +457,6 @@ function NavigatorViewMenu({ commands }: { commands: ReturnType<typeof useAppCom
       <ContextMenuGroup>
         <ContextMenuSub>
           <ContextMenuSubTrigger
-            className="gap-2"
             disabled={ARTICLE_SORT_COMMANDS.every((id) => !commandState(id).enabled)}
           >
             <ArrowDownAZIcon />

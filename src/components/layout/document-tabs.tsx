@@ -1,5 +1,12 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { PenToolIcon, PlusIcon, XIcon } from "lucide-react";
+import {
+  CopyXIcon,
+  FilePlusIcon,
+  FolderOpenIcon,
+  PenToolIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import { DocumentScreen } from "@/components/screens/document-screen";
@@ -297,10 +304,12 @@ export function DocumentTabs({
                       newDocumentOnClose.current = true;
                     }}
                   >
+                    <FilePlusIcon />
                     {t("shell.documentTabs.menu.new")}
                     <TabMenuShortcut command="file.new" />
                   </ContextMenuItem>
                   <ContextMenuItem onClick={onOpenDocument}>
+                    <FolderOpenIcon />
                     {t("command.file.open")}
                     <TabMenuShortcut command="file.open" />
                   </ContextMenuItem>
@@ -311,6 +320,7 @@ export function DocumentTabs({
                     disabled={!tabs.length}
                     onClick={() => closeTabs(tabs.map((tab) => tab.id))}
                   >
+                    <CopyXIcon />
                     {t("shell.documentTabs.menu.closeAllTabs")}
                   </ContextMenuItem>
                 </ContextMenuGroup>

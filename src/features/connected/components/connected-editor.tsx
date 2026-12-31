@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useRef,
+  useId,
   useEffectEvent,
   useLayoutEffect,
   useImperativeHandle,
@@ -31,6 +33,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useBrowserLayout } from "@/features/browser";
@@ -101,6 +104,30 @@ export function ConnectedEditor({
   const current = active?.base;
   const canSave = active?.dirty && !changed && !busy && (online || !!connection.cache.copy);
   const layout = useBrowserLayout(!!current, !!desktop);
+  const pathId = useId();
+  const pathInput = useRef<HTMLInputElement>(null);
+  const [failedCopy, setFailedCopy] = useState<string>();
+  const copying = pending?.action === "copy";
+  const samePath = copying && destination === relative(pending.path);
+  const copyError = samePath
+    ? t("connected.samePath")
+    : copying && failure === "conflict" && failedCopy === destination
+      ? t("connected.copyConflict")
+      : null;
+  const panes = useRef<HTMLDivElement>(null);
+  const wasBrowsing = useRef(layout.browsing);
+  useLayoutEffect(() => {
+    const switched = wasBrowsing.current !== layout.browsing;
+    wasBrowsing.current = layout.browsing;
+    if (!switched || !layout.narrow) return;
+    const pane = panes.current;
+    const target = layout.browsing
+      ? (pane?.querySelector<HTMLElement>(
+          'aside [role="treeitem"][tabindex="0"], aside [role="tree"][tabindex="0"]',
+        ) ?? pane?.querySelector<HTMLElement>("aside button:enabled"))
+      : pane?.querySelector<HTMLElement>("main .web-tools button");
+    target?.focus({ preventScroll: true });
+  }, [layout.browsing, layout.narrow]);
   const open = async (path: string, heading?: HeadingTarget) => {
     const opened = await session.run(() => session.open(path, heading));
     if (layout.browsing && (opened || session.active?.base.path === path)) layout.edit();
@@ -113,6 +140,7 @@ export function ConnectedEditor({
       title: t("connected.discard"),
       message: t("connected.unsaved"),
       confirmLabel: t("connected.leave"),
+      cancelLabel: t("session.unsavedChanges.cancel"),
     });
   useImperativeHandle(closeGuard, () => async () => !session.dirty || (await discard()));
   const disconnect = async () => {
@@ -131,6 +159,7 @@ export function ConnectedEditor({
     });
   };
   const prepare = (action: Action, path: string, directory: boolean) => {
+    setFailedCopy(undefined);
     const name = relative(path);
     setDestination(
       action === "move" ? name : action === "copy" ? name : directory && name ? name + "/" : "",
@@ -250,7 +279,10 @@ export function ConnectedEditor({
       className="web-workspace flex h-dvh flex-col gap-2 bg-muted/40 p-2"
     >
       <div className="web-status contents">
-        <header className="flex flex-wrap items-center gap-2 px-2">
+        <header
+          data-compact={permissions.write && !connection.cache.copy}
+          className="flex flex-wrap items-center gap-2 px-2"
+        >
           <CloudIcon className="size-5 text-primary" aria-hidden />
           <strong className="truncate">{access.name}</strong>
           <span className="mr-auto truncate text-sm text-muted-foreground select-all">
@@ -290,7 +322,7 @@ export function ConnectedEditor({
           </Button>
           {headerAction}
         </header>
-        {!scope && !pending && warning}
+        {!scope && !pending && !(changed && failure === "conflict") && warning}
         {!!drafts.size && (
           <div className="web-drafts flex items-center gap-2 overflow-auto px-2 text-sm">
             <span>{t(snapshot.pendingCount ? "connected.localDrafts" : "connected.drafts")}</span>
@@ -320,7 +352,7 @@ export function ConnectedEditor({
           </div>
         )}
       </div>
-      <div className="web-panes flex min-h-0 flex-1 gap-2 max-sm:flex-col">
+      <div ref={panes} className="web-panes flex min-h-0 flex-1 gap-2 max-sm:flex-col">
         <aside
           inert={layout.narrow && !layout.browsing}
           className="flex w-64 flex-col gap-2 max-sm:h-52 max-sm:w-full"
@@ -406,7 +438,7 @@ export function ConnectedEditor({
                 )}
                 {permissions.write && !current.paired && (
                   <>
-                    {online && (
+                    {online && !changed && (
                       <Button
                         disabled={busy}
                         variant="outline"
@@ -428,6 +460,16 @@ export function ConnectedEditor({
                   <p role="alert">
                     {t(typeof changed === "string" ? `connected.${changed}` : "connected.conflict")}
                   </p>
+                  {online && permissions.write && !current.paired && (
+                    <Button
+                      className="justify-self-start"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => prepare("copy", current.path, false)}
+                    >
+                      {t("connected.copy")}
+                    </Button>
+                  )}
                   {snapshot.cachedImages.map((path) => (
                     <Button
                       key={path}
@@ -504,19 +546,24 @@ export function ConnectedEditor({
             }
           }}
         >
-          <DialogContent>
+          <DialogContent initialFocus={copying ? pathInput : undefined}>
             <DialogHeader>
               <DialogTitle>{t(`connected.${pending.action}`)}</DialogTitle>
               <DialogDescription>
                 {pending.action === "remove"
                   ? t("connected.permanent", { name: relative(pending.path) })
-                  : t("connected.relative")}
+                  : t(copying ? "connected.copyHelp" : "connected.relative")}
               </DialogDescription>
             </DialogHeader>
             <form
               className="grid min-w-0 grid-cols-1 gap-4"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (samePath) {
+                  pathInput.current?.focus();
+                  return;
+                }
+                if (copying) setFailedCopy(destination);
                 void session
                   .run(() => session.apply(destination))
                   .then((applied) => {
@@ -537,19 +584,35 @@ export function ConnectedEditor({
                       onChange={setDestination}
                     />
                   )}
-                  <Input
-                    aria-label={t("connected.path")}
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    required
-                    value={destination}
-                    disabled={busy}
-                    onChange={(event) => setDestination(event.currentTarget.value)}
-                  />
+                  <Field>
+                    <FieldLabel htmlFor={pathId}>{t("connected.path")}</FieldLabel>
+                    <Input
+                      id={pathId}
+                      ref={pathInput}
+                      aria-invalid={!!copyError}
+                      aria-describedby={copyError ? pathId + "-error" : undefined}
+                      onFocus={(event) => {
+                        if (!samePath) return;
+                        const start = destination.lastIndexOf("/") + 1;
+                        const dot = destination.lastIndexOf(".");
+                        event.currentTarget.setSelectionRange(
+                          start,
+                          dot > start ? dot : destination.length,
+                        );
+                      }}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      required
+                      value={destination}
+                      disabled={busy}
+                      onChange={(event) => setDestination(event.currentTarget.value)}
+                    />
+                    {copyError && <FieldError id={pathId + "-error"}>{copyError}</FieldError>}
+                  </Field>
                 </>
               )}
-              {warning}
+              {!(copying && failure === "conflict") && warning}
               <DialogFooter>
                 {layout.touchControls && (
                   <Button

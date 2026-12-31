@@ -887,7 +887,11 @@ describe("desktop block selection", () => {
     );
     expect(listItemLefts.size).toBeGreaterThanOrEqual(2);
 
-    await browser.setWindowSize(640, 720);
+    await browser.setWindowSize(680, 720);
+    await expect($('#article-navigator + [data-slot="resizable-handle"]')).toHaveAttribute(
+      "aria-orientation",
+      "vertical",
+    );
     await browser.waitUntil(async () =>
       (await handleGeometry()).every(
         ({ blockLeft, handleLeft, handleRight }) =>
@@ -1232,6 +1236,9 @@ describe("desktop block selection", () => {
   });
 
   it("keeps gutter controls and their hit areas inside the scrolled document view", async () => {
+    const { blocks } = await getDesktopE2ERunContext();
+    await closeAllDocuments();
+    await openRecentPath(blocks.path);
     const originalWindowSize = await browser.getWindowSize();
     await browser.setWindowSize(640, 400);
     await browser.keys(Key.Escape);
@@ -1239,6 +1246,7 @@ describe("desktop block selection", () => {
     await expect($("[data-testid=active-document-host] .ProseMirror")).toHaveText(
       expect.stringContaining("Quote second"),
     );
+    await dismissToasts();
 
     for (const [text, edge] of [
       ["Parent itemNested firstNested second", "top"],

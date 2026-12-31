@@ -235,8 +235,11 @@ describe("connected desktop window", () => {
     const dialog = within(await screen.findByRole("dialog"));
     expect(request.mock.calls.every(([input]) => input.method === "GET")).toBe(true);
     const path = dialog.getByLabelText("Relative path");
+    expect(path).toHaveAttribute("aria-invalid", "true");
+    expect(dialog.getByRole("alert")).toHaveTextContent("original file");
     await user.clear(path);
     await user.type(path, "Other.md");
+    expect(dialog.queryByRole("alert")).toBeNull();
     await user.click(dialog.getByRole("button", { name: "Save as new file" }));
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith(
@@ -247,6 +250,8 @@ describe("connected desktop window", () => {
     act(() => {
       result = close();
     });
+    const keep = await screen.findByRole("button", { name: "Keep editing" });
+    await waitFor(() => expect(keep).toHaveFocus());
     await user.click(await screen.findByRole("button", { name: "Discard drafts" }));
     expect(await result).toBe(true);
   });

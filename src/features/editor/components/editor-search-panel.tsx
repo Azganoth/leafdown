@@ -116,8 +116,31 @@ function SearchPanel({ search }: EditorSearchPanelProps) {
     const height = clearance.offsetHeight;
 
     scroller.scrollTop += height;
+    const panel = panelRef.current;
+    const editor = clearance.closest<HTMLElement>(".leafdown-editor");
+    const observer = new ResizeObserver(() => {
+      if (!panel || !editor) return;
+      const top = panel.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + 6;
+      editor.style.setProperty("--search-top", top + "px");
+      const match =
+        editor.querySelector(".leafdown-search-match--chosen") ??
+        editor.querySelector(".leafdown-search-match--current");
+
+      editor.style.setProperty(
+        "--search-space",
+        Math.max(0, scroller.clientHeight - top - 4) + "px",
+      );
+      if (match && match.getBoundingClientRect().top < panel.getBoundingClientRect().bottom) {
+        match.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      }
+    });
+    if (panel) observer.observe(panel);
+    observer.observe(scroller);
 
     return () => {
+      observer.disconnect();
+      editor?.style.removeProperty("--search-top");
+      editor?.style.removeProperty("--search-space");
       scroller.scrollTop -= height;
     };
   }, []);

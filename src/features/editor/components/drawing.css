@@ -40,6 +40,7 @@
   animation: none;
 }
 .drawing-host {
+  container-type: inline-size;
   background: #141414;
   color: #ebedf0;
   color-scheme: dark;
@@ -58,7 +59,13 @@
   --affine-background-primary-color: #141414;
   --affine-background-secondary-color: #202020;
   --affine-background-overlay-panel-color: #202020;
-  --affine-primary-color: var(--primary);
+  --affine-primary-color: #ebedf0;
+}
+@container (width < 64rem) {
+  .drawing-host affine-edgeless-zoom-toolbar-widget {
+    @apply top-3! bottom-auto! rounded-lg ring-1 ring-white/10;
+    background: var(--affine-background-secondary-color);
+  }
 }
 .drawing-color .react-colorful {
   @apply h-40 w-full;

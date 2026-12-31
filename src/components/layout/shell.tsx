@@ -94,7 +94,7 @@ const DeveloperTools = import.meta.env.DEV
   : null;
 
 const DEFAULT_WINDOW_TITLE = "Leafdown";
-const STACK_PANES_QUERY = "(width < 34rem)";
+const STACK_PANES_QUERY = "(width < 34rem), (width < 41rem) and (height >= 31rem)";
 
 const handleOpenArticle = (path: string) => {
   void openMarkdownFileAtPath(path, { preview: true }).catch((error) => {
@@ -272,7 +272,7 @@ export function Shell({ importTarget, navigatorRef, sessionRestored = true }: Sh
               {articleNavigatorShown && (
                 <>
                   <ResizablePanel
-                    defaultSize={stackPanes ? "42%" : 256}
+                    defaultSize={stackPanes ? "34%" : 256}
                     groupResizeBehavior={
                       stackPanes ? "preserve-relative-size" : "preserve-pixel-size"
                     }

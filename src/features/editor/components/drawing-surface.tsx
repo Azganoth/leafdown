@@ -136,6 +136,8 @@ function useDrawingBounds(container: HTMLElement | null) {
   return bounds;
 }
 
+const MIN_DRAWING_PANE_HEIGHT = 360;
+
 export default function DrawingSurface(props: Props) {
   const { scene, request, save, close, history, documentPath, openCard, paths, removeDrawing } =
     props;
@@ -691,9 +693,15 @@ export default function DrawingSurface(props: Props) {
         bounds
           ? {
               left: bounds.x + bounds.width / 2,
-              top: bounds.y + bounds.height / 2,
+              top:
+                bounds.height < MIN_DRAWING_PANE_HEIGHT
+                  ? "calc(50% + 1rem)"
+                  : bounds.y + bounds.height / 2,
               width: bounds.width - Math.min(64, bounds.width * 0.07),
-              height: bounds.height - Math.min(64, bounds.height * 0.08),
+              height:
+                bounds.height < MIN_DRAWING_PANE_HEIGHT
+                  ? "calc(100dvh - 5rem)"
+                  : bounds.height - Math.min(64, bounds.height * 0.08),
             }
           : undefined
       }

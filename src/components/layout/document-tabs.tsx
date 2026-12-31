@@ -74,7 +74,7 @@ interface TabReview {
 
 const MIDDLE_MOUSE_BUTTON = 1;
 const TAB_FACE =
-  "group/tab active-item-marker flex w-full min-w-0 items-center gap-2 rounded-md bg-card py-0 pr-1.5 pl-3 text-sm font-medium text-muted-foreground outline-none select-none";
+  "group/tab active-item-marker flex w-full min-w-0 items-center gap-2 rounded-md bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] py-0 pr-1.5 pl-3 text-sm font-medium text-muted-foreground outline-none select-none [&[aria-selected=true]]:!bg-primary/15 [&[data-active=true]]:!bg-primary/15";
 const TAB_MARK_SLOT = "grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground";
 
 const getTabExternalChange = ({ document }: DocumentTab) =>
@@ -410,7 +410,7 @@ export function DocumentTabs({
             aria-hidden
             data-testid="document-tab-drag-preview"
             className={cn(
-              "pointer-events-none fixed top-0 left-0 z-50",
+              "pointer-events-none fixed top-0 left-0 z-50 rounded-md bg-background",
               drag.phase !== "dragging" &&
                 "transition-[translate] ease-out motion-reduce:transition-none",
             )}
@@ -424,14 +424,14 @@ export function DocumentTabs({
             <div
               className={cn(
                 TAB_FACE,
-                "size-full shadow-lg ring-1 ring-primary/25",
+                "size-full bg-accent text-foreground",
                 draggedTab.preview && "italic",
               )}
               data-active={draggedTab.id === activeTabId ? "true" : undefined}
             >
               <TabLabelText label={labels[draggedIndex]} warning={Boolean(draggedChange)} />
               <span className={TAB_MARK_SLOT}>
-                <TabRestingMark change={draggedChange?.kind} dirty={draggedTab.document.isDirty} />
+                <XIcon className="size-4 text-primary" />
               </span>
             </div>
           </div>,
@@ -570,7 +570,7 @@ function DocumentTabItem({
             )}
             <XIcon
               className={cn(
-                "size-4",
+                "size-4 text-primary",
                 change || document.isDirty
                   ? "hidden group-hover/tab:block"
                   : "invisible group-hover/tab:visible group-data-active/tab:visible",
@@ -602,13 +602,13 @@ function TabLabelText({ label, warning }: { label: TabLabel; warning: boolean })
 }
 
 function TabRestingMark({ change, dirty }: { change?: "missing" | "modified"; dirty: boolean }) {
-  if (!change) return dirty && <span className="size-2 rounded-full bg-current" />;
+  if (!change) return dirty && <span className="size-2 rounded-full bg-primary" />;
   const Icon = change === "missing" ? FileQuestionMarkIcon : RefreshCwIcon;
   return (
     <span className="relative text-warning" data-tab-warning={change}>
       <Icon className="size-4" />
       {dirty && (
-        <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-current ring-1 ring-card" />
+        <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-primary ring-1 ring-card" />
       )}
     </span>
   );

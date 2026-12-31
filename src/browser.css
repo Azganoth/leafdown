@@ -87,7 +87,55 @@
   }
 }
 
+@media (pointer: coarse) and (not (any-pointer: fine)) {
+  .web-page .leafdown-editor {
+    --leafdown-block-insertion-slot: 0px;
+    --leafdown-block-handle-slot: 0px;
+    --leafdown-gutter-gap: 0.25rem;
+  }
+}
+
 @media (width < 48rem) {
+  .web-workspace[data-browsing="false"] .web-status > header[data-compact="true"] {
+    @apply grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-y-0 py-0.5 pr-0.5 pl-2;
+    > button {
+      @apply row-span-2;
+    }
+    > svg {
+      @apply hidden;
+    }
+    > strong {
+      @apply self-end text-sm;
+    }
+    > .select-all {
+      @apply col-span-2 row-start-2 self-start text-xs;
+    }
+    > [role="status"] {
+      @apply col-start-2 row-start-1 self-end text-xs text-muted-foreground;
+    }
+  }
+  .web-tools:has(> span:nth-of-type(2):last-of-type) {
+    @apply grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] grid-rows-[1.375rem_1.375rem] gap-x-0.5 gap-y-0 p-1;
+    > button {
+      @apply row-span-2;
+    }
+    > span:first-of-type {
+      @apply col-start-2 row-start-1 mr-0 min-w-0! self-end;
+    }
+    > span:nth-of-type(2) {
+      @apply col-start-2 row-start-2 self-start truncate;
+    }
+  }
+  .web-tools .web-copy-name {
+    @apply sr-only;
+  }
+  .web-tools .web-copy-icon {
+    @apply block;
+  }
+  .web-tools button:has(.web-copy-icon) {
+    @apply size-11 p-0;
+  }
+
   .web-workspace {
     @apply gap-1 p-1;
   }

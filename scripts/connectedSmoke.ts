@@ -101,8 +101,10 @@ try {
     await activePage.getByRole("heading", { name: "Percent" }).waitFor();
     await entry("Links.md").click();
   }
+  await activePage.getByRole("heading", { name: "Links", exact: true }).waitFor();
   await entry("Guide.md").click();
-  const readOnly = page.locator(".ProseMirror[contenteditable=false]");
+  const readOnly = activePage.locator(".ProseMirror[contenteditable=false]");
+  await readOnly.getByRole("heading", { name: "Guide", exact: true }).waitFor();
   const properties = readOnly.locator(".leafdown-frontmatter");
   await properties.getByText("title: Original").click();
   assert.equal(await properties.locator("button:visible,input,textarea").count(), 0);

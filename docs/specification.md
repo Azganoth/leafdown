@@ -706,7 +706,7 @@ Workflows execute upon successful completion of dirty-state checks. If a dirty c
 - If a folder context is already active or loading, keep it unchanged. Opening a folder replaces a loading folder context, and the superseded scan's result is discarded.
 - A newly opened document starts its viewport at the top, and a tab made active again keeps the caret and scroll position it had. Explicit heading or search navigation instead reveals its target. Reloading a document after an external change retains its caret-restoration behavior.
 - Select only the active document in the article navigator, and only if it is listed.
-- Add the file to recents when `Record recent files and folders` is enabled. Add the file's parent folder to recent folders only when the file open bootstraps a folder context and its scan succeeds.
+- With `Record recent files and folders` enabled, add a successfully opened file to recents if it is outside the folder context already active or loading at the start of the open, or if there was no folder context. Reloading an open tab does not update recents. Add the file's parent folder to recent folders only when the file open bootstraps a folder context and its scan succeeds.
 
 ### Open Folder
 

@@ -18,12 +18,13 @@ import {
 } from "@/lib/cancellation";
 import { t } from "@/lib/i18n";
 import type { MessageData } from "@/lib/messages";
-import { getPathParts } from "@/lib/path";
+import { getPathParts, isSameOrParentPath } from "@/lib/path";
 import { notifyError, notifyErrorWithActionMenu, notifyWarning } from "@/lib/toast";
 
 import {
   findTab,
   findTabByPath,
+  getSessionFolderPath,
   useSessionStore,
   type DocumentTab,
   type FolderContextLoad,
@@ -61,11 +62,16 @@ export const openMarkdownFileAtPath = (
   }: OpenMarkdownFileOptions = {},
 ) =>
   runOpenTransition(activate || reload ? "foreground" : "background", async (cancellationToken) => {
-    const openTab = findTabByPath(useSessionStore.getState(), path);
+    const session = useSessionStore.getState();
+    const folderPath = getSessionFolderPath(session);
+    const openTab = findTabByPath(session, path);
 
     if (openTab && !reload) {
       reuseTab(openTab, activate, preview);
-      recordRecentFile(openTab.document.status === "saved" ? openTab.document.path : path);
+      recordRecentFile(
+        openTab.document.status === "saved" ? openTab.document.path : path,
+        folderPath,
+      );
 
       return true;
     }
@@ -82,17 +88,19 @@ export const openMarkdownFileAtPath = (
         notifyWarning(t("session.backgroundOpenElsewhere", { name: getPathParts(path).name }));
         return false;
       }
-      recordRecentFile(path);
+      recordRecentFile(path, folderPath);
 
       return true;
     }
 
     try {
-      return await openClaimedMarkdownFile(
+      const openedPath = await openClaimedMarkdownFile(
         path,
         { activate, encoding, index, preview: activate && preview },
         cancellationToken,
       );
+      recordRecentFile(openedPath, folderPath);
+      return true;
     } finally {
       claim.dispose();
     }
@@ -126,9 +134,7 @@ const openClaimedMarkdownFile = async (
 
   if (tabOpenedMeanwhile) {
     reuseTab(tabOpenedMeanwhile, tabOptions.activate, tabOptions.preview);
-    recordRecentFile(documentFields.path);
-
-    return true;
+    return documentFields.path;
   }
 
   const savedDocument = toSavedDocument(documentFields);
@@ -139,9 +145,7 @@ const openClaimedMarkdownFile = async (
     session.folderContextLoad
   ) {
     session.openTab(savedDocument, tabOptions);
-    recordRecentFile(documentFields.path);
-
-    return true;
+    return documentFields.path;
   }
 
   const { folderContextLoad } = session.openTabWithFolderContextLoad(
@@ -149,10 +153,9 @@ const openClaimedMarkdownFile = async (
     savedDocument,
     tabOptions,
   );
-  recordRecentFile(documentFields.path);
   void loadFolderContext(folderContextLoad);
 
-  return true;
+  return documentFields.path;
 };
 
 /**
@@ -199,8 +202,6 @@ const reloadTab = async (
   if (activate) {
     session.activateTab(tab.id);
   }
-
-  recordRecentFile(documentFields.path);
 
   return true;
 };
@@ -281,8 +282,11 @@ export const recordRecentFolderSession = (folderPath: string) => {
   recordRecentFolder(folderPath);
 };
 
-const recordRecentFile = (filePath: string) => {
-  if (!useSettingsStore.getState().recordRecentItems) {
+const recordRecentFile = (filePath: string, folderPath: string | null) => {
+  if (
+    !useSettingsStore.getState().recordRecentItems ||
+    (folderPath && isSameOrParentPath(folderPath, filePath))
+  ) {
     return;
   }
 

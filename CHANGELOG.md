@@ -13,6 +13,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Changed
 
+- Record standalone files in recents and find files inside the current folder in the navigator.
 - Clear the navigator selection by clicking empty list space, and open an article in a separate window from its context menu.
 - Use the app’s radio controls when choosing a move or copy destination.
 - Open expanded blocks in a vertically resizable dialog, with a readable maximum width for code.

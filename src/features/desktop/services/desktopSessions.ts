@@ -57,6 +57,7 @@ export const desktopSessions: SessionPlatform = {
   editNamedFolder: namedFolders.editNamedFolder,
   selectNamedFolder: namedFolders.selectNamedFolder,
   openFileInNewWindow: launchDocument.openFileInNewWindow,
+  tabWindowTransfer: launchDocument.tabWindowTransfer,
   takeLaunchDocumentPaths: launchDocument.takeLaunchDocumentPaths,
   listenForLaunchDocuments: launchDocument.listenForLaunchDocuments,
   openNewWindow: launchDocument.openNewWindow,

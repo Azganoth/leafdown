@@ -429,6 +429,19 @@ describe("reopen with a chosen encoding", () => {
 describe("launch paths", () => {
   const LAUNCH_MARKDOWN_PATH = "C:/Users/Ana Lúcia/Notas de reunião/日本語.md";
 
+  it("does not record a recent file when a new window receives it from an open folder", async () => {
+    mockTauriApi({
+      takeLaunchDocumentPaths: () => [{ path: OTHER_MARKDOWN_PATH }],
+      inspectDroppedPath: ({ path }) => ({ kind: "markdownFile", path }),
+      openMarkdownFile: () => openedOtherMarkdownFile,
+      scanMarkdownFolder: () => emptyNotesFolderContext,
+    });
+
+    await expect(openLaunchDocuments()).resolves.toBe(true);
+    expect(useRecentItemsStore.getState().recentFiles).toEqual([]);
+    expect(useSessionStore.getState().activeDocument).toMatchObject({ path: OTHER_MARKDOWN_PATH });
+  });
+
   it("opens the launch document through the open workflow and records recent items", async () => {
     mockTauriApi({
       takeLaunchDocumentPaths: () => [LAUNCH_MARKDOWN_PATH],

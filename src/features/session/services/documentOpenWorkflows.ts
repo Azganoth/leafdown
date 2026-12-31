@@ -43,6 +43,7 @@ interface OpenMarkdownFileOptions extends Pick<TabOpenOptions, "index" | "previe
   /** Skips asking about the open tab's unsaved changes, which the caller has already settled. */
   discardConfirmed?: boolean;
   encoding?: TextEncodingName;
+  recordRecent?: boolean;
 }
 
 /**
@@ -58,6 +59,7 @@ export const openMarkdownFileAtPath = (
     encoding,
     index,
     preview = false,
+    recordRecent = true,
     reload = false,
   }: OpenMarkdownFileOptions = {},
 ) =>
@@ -65,13 +67,13 @@ export const openMarkdownFileAtPath = (
     const session = useSessionStore.getState();
     const folderPath = getSessionFolderPath(session);
     const openTab = findTabByPath(session, path);
+    const recordOpenedFile = (openedPath: string) => {
+      if (recordRecent) recordRecentFile(openedPath, folderPath);
+    };
 
     if (openTab && !reload) {
       reuseTab(openTab, activate, preview);
-      recordRecentFile(
-        openTab.document.status === "saved" ? openTab.document.path : path,
-        folderPath,
-      );
+      recordOpenedFile(openTab.document.status === "saved" ? openTab.document.path : path);
 
       return true;
     }
@@ -88,7 +90,7 @@ export const openMarkdownFileAtPath = (
         notifyWarning(t("session.backgroundOpenElsewhere", { name: getPathParts(path).name }));
         return false;
       }
-      recordRecentFile(path, folderPath);
+      recordOpenedFile(path);
 
       return true;
     }
@@ -99,7 +101,7 @@ export const openMarkdownFileAtPath = (
         { activate, encoding, index, preview: activate && preview },
         cancellationToken,
       );
-      recordRecentFile(openedPath, folderPath);
+      recordOpenedFile(openedPath);
       return true;
     } finally {
       claim.dispose();

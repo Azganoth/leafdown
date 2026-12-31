@@ -10,6 +10,26 @@ use crate::{
 };
 
 #[test]
+fn tab_transfer_preserves_the_document_and_view_in_its_native_contract() {
+    use crate::window_tab_transfer::{ReceivedTab, TabTransfer};
+
+    let packet = serde_json::json!({
+        "document": {
+            "status": "untitled",
+            "id": "untitled:1",
+            "isDirty": true,
+            "content": "Draft"
+        },
+        "viewState": { "anchor": 2, "head": 3, "focused": true }
+    });
+    let tab: TabTransfer = serde_json::from_value(packet.clone()).unwrap();
+    assert_eq!(
+        serialized(ReceivedTab::Transferred { tab }),
+        serde_json::json!({ "kind": "transferred", "tab": packet })
+    );
+}
+
+#[test]
 #[cfg(windows)]
 fn connected_transport_contract() {
     use crate::connected::{Connection, Failure, Request};

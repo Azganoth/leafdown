@@ -100,4 +100,9 @@ export { getDocumentName } from "./utils/documentNames";
 export { useDocumentNotices } from "./hooks/useDocumentNotices";
 
 export { getDocumentNotice } from "./services/documentNotices";
+export {
+  canMoveDocumentTabToNewWindow,
+  moveDocumentTabToNewWindow,
+  receiveDocumentTabWindow,
+} from "./services/tabWindowTransfer";
 export { canDiscardDocumentChanges, discardDocumentTabChanges } from "./services/externalChanges";

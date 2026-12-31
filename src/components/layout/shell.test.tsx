@@ -198,7 +198,7 @@ describe("Shell", () => {
     expect(screen.queryByRole("menuitem", { name: "Bookmark folder" })).toBeNull();
   });
 
-  it("opens a navigator file in a new window", async () => {
+  it("opens a navigator file in a new window without adding it to recent files", async () => {
     mockInvokeCommands({ open_new_window: () => undefined });
     setDefaultSession({ folderContext: nestedFolderContext });
     const { user } = renderWithUser(<Shell />);
@@ -207,7 +207,10 @@ describe("Shell", () => {
       target: screen.getByRole("treeitem", { name: "readme.md" }),
     });
     await user.click(await screen.findByRole("menuitem", { name: "Open in new window" }));
-    expect(getLastInvokeArgs("open_new_window")).toEqual({ documentPath: TEST_MARKDOWN_FILE_PATH });
+    expect(getLastInvokeArgs("open_new_window")).toEqual({
+      documentPath: TEST_MARKDOWN_FILE_PATH,
+      recordRecent: false,
+    });
   });
 
   it("enables Reopen closed tab in the File menu after a saved tab closes", async () => {

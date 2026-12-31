@@ -172,8 +172,13 @@ export interface SessionPlatform {
   quitApplication(): Promise<void>;
   onCloseRequested: Subscribe<Sessions.WindowCloseRequest>;
   declineWindowClose(): Promise<void>;
-  openFileInNewWindow(path: string): Promise<void>;
-  takeLaunchDocumentPaths(): Promise<string[]>;
+  openFileInNewWindow(path: string, recordRecent?: boolean): Promise<void>;
+  readonly tabWindowTransfer?: {
+    prepare(): Promise<string>;
+    finish(destination: string, tab: unknown): Promise<boolean>;
+    receive(): Promise<Sessions.ReceivedWindowTab>;
+  };
+  takeLaunchDocumentPaths(): Promise<Sessions.LaunchedDocumentPath[]>;
   listenForLaunchDocuments(handler: () => void): Promise<() => void>;
 
   listOtherDrafts(): Promise<Sessions.OtherDraft[]>;

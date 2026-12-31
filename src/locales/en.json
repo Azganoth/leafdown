@@ -1189,6 +1189,7 @@
   "session.unsavedChanges.message": "{name} has unsaved changes. Discard them and continue?",
   "session.unsavedChanges.discardInPlace": "Discard unsaved changes to {name} and reload the saved file?",
   "session.unsavedChanges.menu": "Discard changes…",
+  "session.tabWindowTransfer.failed": "Could not open the tab in a new window.",
   "session.unsavedChanges.confirm": "Discard changes",
   "session.unsavedChanges.cancel": "Keep editing",
   "session.unsavedDocuments.message": "{count, plural, one {# document has} other {# documents have}} unsaved changes. Discard them and continue?",

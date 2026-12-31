@@ -5,6 +5,7 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow, Window};
 
 use crate::{
@@ -26,10 +27,17 @@ pub(crate) struct LaunchDocuments {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct PendingLaunch {
-    paths: Vec<PathBuf>,
+    paths: Vec<LaunchPath>,
     /// Set for a window that was still hidden when a routed launch reached it; it comes forward
     /// once its frontend has shown it and takes its documents.
     bring_forward: bool,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub(crate) enum LaunchPath {
+    Standard(String),
+    FromFolder { path: String },
 }
 
 impl LaunchDocuments {
@@ -45,10 +53,27 @@ impl LaunchDocuments {
     }
 
     fn queue(&self, window_label: &str, path: Option<PathBuf>, bring_forward: bool) {
+        self.queue_with_recents(window_label, path, bring_forward, true);
+    }
+
+    fn queue_with_recents(
+        &self,
+        window_label: &str,
+        path: Option<PathBuf>,
+        bring_forward: bool,
+        record_recent: bool,
+    ) {
         let mut windows = self.windows();
         let launch = windows.entry(window_label.to_owned()).or_default();
 
-        launch.paths.extend(path);
+        launch.paths.extend(path.map(|path| {
+            let path = path_to_string(&path);
+            if record_recent {
+                LaunchPath::Standard(path)
+            } else {
+                LaunchPath::FromFolder { path }
+            }
+        }));
         launch.bring_forward |= bring_forward;
     }
 
@@ -130,13 +155,14 @@ pub(crate) fn route_launch<R: Runtime>(
         return;
     };
 
-    deliver_launch(&launches, target, path);
+    deliver_launch(&launches, target, path, true);
 }
 
 pub(crate) fn open_bookmarked_file(
     app: &AppHandle,
     reference: &Window,
     path: PathBuf,
+    record_recent: bool,
 ) -> Result<(), window::OpenWindowError> {
     if !path.is_absolute() || !crate::document::is_supported_markdown_path(&path) {
         return Err(window::OpenWindowError::OpenFailed {
@@ -149,11 +175,11 @@ pub(crate) fn open_bookmarked_file(
         .window_holding(&path_to_string(&path))
         .and_then(|label| app.get_webview_window(&label))
     {
-        deliver_launch(&launches, holder, Some(path));
+        deliver_launch(&launches, holder, Some(path), record_recent);
         return Ok(());
     }
     let label = app.state::<WindowNumbering>().next_label();
-    launches.queue(&label, Some(path), true);
+    launches.queue_with_recents(&label, Some(path), true, record_recent);
     window::create_window(app, label.clone(), Some(reference))
         .map(|_| ())
         .inspect_err(|_| {
@@ -165,11 +191,12 @@ fn deliver_launch<R: Runtime>(
     launches: &LaunchDocuments,
     target: WebviewWindow<R>,
     path: Option<PathBuf>,
+    record_recent: bool,
 ) {
     // A window still starting up shows itself when ready, so showing it here would show it early.
     let visible = target.is_visible().unwrap_or(false);
 
-    launches.queue(target.label(), path, !visible);
+    launches.queue_with_recents(target.label(), path, !visible, record_recent);
 
     if visible {
         window::bring_forward(&target);
@@ -227,18 +254,14 @@ pub(crate) fn forget_window_launches<R: Runtime>(window: &Window<R>) {
 pub(crate) fn take_launch_document_paths(
     window: WebviewWindow,
     state: State<'_, LaunchDocuments>,
-) -> Vec<String> {
+) -> Vec<LaunchPath> {
     let launch = state.take(window.label());
 
     if launch.bring_forward {
         window::bring_forward(&window);
     }
 
-    launch
-        .paths
-        .iter()
-        .map(|path| path_to_string(path.as_path()))
-        .collect()
+    launch.paths
 }
 
 #[cfg(test)]
@@ -248,7 +271,11 @@ mod tests {
         path::{Path, PathBuf},
     };
 
-    use super::{LaunchDocuments, PendingLaunch, launch_document_path};
+    use super::{LaunchDocuments, LaunchPath, PendingLaunch, launch_document_path};
+
+    fn standard(path: &str) -> LaunchPath {
+        LaunchPath::Standard(crate::path_utils::path_to_string(Path::new(path)))
+    }
 
     fn args(values: &[&str]) -> Vec<OsString> {
         values.iter().map(OsString::from).collect()
@@ -324,14 +351,22 @@ mod tests {
         assert_eq!(
             launches.take("main"),
             PendingLaunch {
-                paths: vec![PathBuf::from(r"C:\notes.md")],
+                paths: vec![standard(r"C:\notes.md")],
                 bring_forward: false,
             }
         );
         assert_eq!(launches.take("main"), PendingLaunch::default());
+        assert_eq!(launches.take("window-2").paths, [standard(r"C:\other.md")]);
+    }
+
+    #[test]
+    fn a_file_opened_from_a_folder_is_tagged_even_in_a_new_window() {
+        let launches = LaunchDocuments::default();
+        let path = PathBuf::from(r"C:\Notes\note.md");
+        launches.queue_with_recents("window-2", Some(path.clone()), true, false);
         assert_eq!(
-            launches.take("window-2").paths,
-            [PathBuf::from(r"C:\other.md")]
+            serde_json::to_value(launches.take("window-2").paths).unwrap(),
+            serde_json::json!([{ "path": crate::path_utils::path_to_string(&path) }])
         );
     }
 
@@ -346,10 +381,7 @@ mod tests {
         assert_eq!(
             launches.take("main"),
             PendingLaunch {
-                paths: vec![
-                    PathBuf::from(r"C:\first.md"),
-                    PathBuf::from(r"C:\second.md")
-                ],
+                paths: vec![standard(r"C:\first.md"), standard(r"C:\second.md")],
                 bring_forward: true,
             }
         );

@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Move a tab and its unsaved edits to a separate window from the tab menu.
 - Discard unsaved edits to a saved file from the status bar or tab menu and keep the tab open.
 - Choose **View > Full width** to use the available editor space in every document.
 - Drag document tabs to reorder them. A preview follows the pointer as neighboring tabs make room. The tab menu also offers **Move left** and **Move right**.

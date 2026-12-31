@@ -4,6 +4,7 @@ import {
   ArrowRightToLineIcon,
   CopyIcon,
   CopyXIcon,
+  ExternalLinkIcon,
   FilePenLineIcon,
   FilesIcon,
   FolderOpenIcon,
@@ -38,10 +39,12 @@ import {
 } from "@/features/folder-context";
 import {
   canDiscardDocumentChanges,
+  canMoveDocumentTabToNewWindow,
   closeDocumentTab,
   closeDocumentTabs,
   discardDocumentTabChanges,
   keepDocumentTab,
+  moveDocumentTabToNewWindow,
   useSessionStore,
   type DocumentTab,
 } from "@/features/session";
@@ -150,6 +153,17 @@ export function DocumentTabMenu({
           </ContextMenuItem>
         )}
       </ContextMenuGroup>
+      {canMoveDocumentTabToNewWindow() && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuGroup>
+            <ContextMenuItem onClick={() => void moveDocumentTabToNewWindow(id)}>
+              <ExternalLinkIcon />
+              {t("session.bookmarks.newWindow")}
+            </ContextMenuItem>
+          </ContextMenuGroup>
+        </>
+      )}
       {savedPath && (
         <>
           <ContextMenuSeparator />

@@ -4,6 +4,7 @@ import { handleUnexpectedError } from "@/lib/errors";
 import { useNamedFoldersStore } from "../stores/namedFolders";
 import { useSessionStore } from "../stores/session";
 import { keepWindowSession } from "./keptSession";
+import { waitForDocumentTabHandoffs } from "./tabWindowTransfer";
 import { confirmDiscardAllDocumentChanges } from "./unsavedChanges";
 
 /**
@@ -12,6 +13,7 @@ import { confirmDiscardAllDocumentChanges } from "./unsavedChanges";
  * so a window with something to ask comes forward first; the others close unseen.
  */
 export const confirmWindowClose = async ({ keepsSession }: WindowCloseRequest) => {
+  await waitForDocumentTabHandoffs();
   if (useNamedFoldersStore.getState().transitioning) {
     return false;
   }

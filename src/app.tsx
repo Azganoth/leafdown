@@ -23,6 +23,7 @@ import {
   DroppedPathOverlay,
   followKeptSession,
   openLaunchDocuments,
+  receiveDocumentTabWindow,
   restoreKeptWindowSession,
   useDroppedPathListener,
 } from "@/features/session";
@@ -96,9 +97,20 @@ export function App() {
         await updateTheme(useSettingsStore.getState().theme);
       } finally {
         // A hidden window has no chrome, focus, or taskbar entry, so it cannot be asked to close.
-        await getCurrentWindow()
-          .show()
-          .catch((error) => handleUnexpectedError(error, "showWindow"));
+        const transfer = await receiveDocumentTabWindow().catch((error) => {
+          handleUnexpectedError(error, "receiveDocumentTabWindow");
+          return "none";
+        });
+        if (transfer !== "cancelled") {
+          await getCurrentWindow()
+            .show()
+            .catch((error) => handleUnexpectedError(error, "showWindow"));
+          if (transfer === "transferred") {
+            await sessionPlatform
+              .bringWindowForward()
+              .catch((error) => handleUnexpectedError(error, "bringTransferredTabForward"));
+          }
+        }
       }
     };
 

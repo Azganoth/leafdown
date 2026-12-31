@@ -357,12 +357,11 @@ describe("StatusBar", () => {
     ])("names %s", (_, activeDocument, label) => {
       renderStatusBar({ activeDocument });
 
-      const state = screen.getByTestId("status-bar-document-state");
-
-      expect(state).toHaveTextContent(label);
-      expect(within(screen.getByRole("contentinfo", { name: "Status bar" })).getByText(label)).toBe(
-        state,
+      const state = within(screen.getByRole("contentinfo", { name: "Status bar" })).getByTestId(
+        "status-bar-document-state",
       );
+
+      expect(within(state).getByText(label)).toBeVisible();
     });
 
     it("does not name an untitled document without changes", () => {

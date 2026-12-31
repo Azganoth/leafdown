@@ -221,20 +221,18 @@ function DocumentState({ activeDocument }: DocumentStateProps) {
   }
 
   return (
-    <Tooltip>
-      <TooltipTrigger
-        whenCutShort
-        render={
-          <span
-            data-testid="status-bar-document-state"
-            className="min-w-4 truncate font-medium text-foreground before:mr-1.5 before:inline-block before:size-1.5 before:rounded-full before:bg-primary before:align-middle"
-          />
-        }
-      >
-        {t("statusBar.documentState", { state })}
-      </TooltipTrigger>
-      <TooltipContent>{t("statusBar.documentState", { state })}</TooltipContent>
-    </Tooltip>
+    <span
+      data-testid="status-bar-document-state"
+      className="inline-flex min-w-4 items-center gap-1.5 font-medium text-foreground"
+    >
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
+      <Tooltip>
+        <TooltipTrigger whenCutShort render={<span className="truncate" />}>
+          {t("statusBar.documentState", { state })}
+        </TooltipTrigger>
+        <TooltipContent>{t("statusBar.documentState", { state })}</TooltipContent>
+      </Tooltip>
+    </span>
   );
 }
 

@@ -20,6 +20,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Fixed
 
+- Align unordered list markers with task checkboxes and center the status bar's unsaved dot.
 - Table insertion buttons now appear only to the left of rows and above columns so clicks inside cells no longer add rows or columns by accident.
 - Scrolling is smoother in documents with many tables and when several large documents are open.
 - Give inactive document tabs a visible background, keep titles steady when switching tabs, and match the spacing around the document card.

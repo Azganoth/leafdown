@@ -25,7 +25,7 @@ To bookmark a subfolder, right-click its row or focus it and press `Shift+F10`. 
 
 To add a shortcut anywhere on your computer, choose **Add bookmark…**, then **File** or **Folder**. Type the path or use the picker. Keep the suggested name or enter your own, then choose **Add bookmark**. The saved shortcut receives focus without opening the destination. If your search would hide it, Leafdown clears the search.
 
-Choose a file bookmark to open a regular tab in your current folder. From welcome, Leafdown opens the file’s parent folder. If a window already has that tab, Leafdown brings it forward. If a parked session has it, Leafdown restores the session and selects the tab, including unsaved edits. This also applies to **Open in new window**. Bookmarking a file alone does not keep its drafts.
+Choose a file bookmark to open a regular tab. Leafdown keeps the navigator as it was, including when opening from Welcome. If a window already has that tab, Leafdown brings it forward. If a parked session has it, Leafdown moves that tab and its unsaved edits into the receiving window. The other tabs stay parked. This also applies to **Open in new window**. Bookmarking a file alone does not keep its drafts.
 
 File bookmarks follow renames in Leafdown, including changes to a parent folder. If Leafdown cannot open a file, the shortcut stays in the list. Right-click a bookmark on Welcome, in the picker or in the Bookmarks dialog for **Edit**, **Remove bookmark** and **Open in new window**. You can also focus the row and press `Shift+F10` or `Menu`. Editing a shortcut leaves your documents and open folder in place. If another window changes the shortcut while you edit, close the form and choose **Edit** again to see the latest details.
 

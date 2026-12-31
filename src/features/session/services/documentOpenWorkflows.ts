@@ -7,9 +7,7 @@ import {
   toSavedDocument,
   type TextEncodingName,
 } from "@/features/document";
-import { getScanFolderContextErrorMessage, scanFolderContext } from "@/features/folder-context";
 import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
-import { documentProvider } from "@/features/storage";
 import {
   type CancellationToken,
   isCancellationError,
@@ -27,10 +25,8 @@ import {
   getSessionFolderPath,
   useSessionStore,
   type DocumentTab,
-  type FolderContextLoad,
   type TabOpenOptions,
 } from "../stores/session";
-import { getSessionFolderScanOptions } from "./folderContextOptions";
 import { openTransitionRunner, runBackgroundOpen } from "./sessionTasks";
 import { confirmDiscardTabChanges } from "./unsavedChanges";
 import { claimDocumentForWindow } from "./windowDocumentClaims";
@@ -130,7 +126,7 @@ const openClaimedMarkdownFile = async (
   cancellationToken: CancellationToken,
 ) => {
   const openedDocument = await openMarkdownDocument(path, cancellationToken, encoding);
-  const { parentFolderPath, ...documentFields } = openedDocument;
+  const { parentFolderPath: _parentFolderPath, ...documentFields } = openedDocument;
   const session = useSessionStore.getState();
   const tabOpenedMeanwhile = findTabByPath(session, documentFields.path);
 
@@ -139,23 +135,7 @@ const openClaimedMarkdownFile = async (
     return documentFields.path;
   }
 
-  const savedDocument = toSavedDocument(documentFields);
-
-  if (
-    !documentProvider.capabilities.directories ||
-    session.folderContext ||
-    session.folderContextLoad
-  ) {
-    session.openTab(savedDocument, tabOptions);
-    return documentFields.path;
-  }
-
-  const { folderContextLoad } = session.openTabWithFolderContextLoad(
-    parentFolderPath,
-    savedDocument,
-    tabOptions,
-  );
-  void loadFolderContext(folderContextLoad);
+  session.openTab(toSavedDocument(documentFields), tabOptions);
 
   return documentFields.path;
 };
@@ -206,21 +186,6 @@ const reloadTab = async (
   }
 
   return true;
-};
-
-/** The document is already open, so a slow or failed scan of its folder only delays or loses the navigator. */
-const loadFolderContext = async ({ id, path }: FolderContextLoad) => {
-  try {
-    const folderContext = await scanFolderContext(path, getSessionFolderScanOptions());
-
-    if (useSessionStore.getState().finishFolderContextLoad(id, folderContext)) {
-      recordRecentFolderSession(folderContext.path);
-    }
-  } catch (error) {
-    if (useSessionStore.getState().abandonFolderContextLoad(id)) {
-      notifyError(getScanFolderContextErrorMessage(error));
-    }
-  }
 };
 
 export const notifyOpenMarkdownFileError = (
@@ -284,7 +249,7 @@ export const recordRecentFolderSession = (folderPath: string) => {
   recordRecentFolder(folderPath);
 };
 
-const recordRecentFile = (filePath: string, folderPath: string | null) => {
+export const recordRecentFile = (filePath: string, folderPath: string | null) => {
   if (
     !useSettingsStore.getState().recordRecentItems ||
     (folderPath && isSameOrParentPath(folderPath, filePath))

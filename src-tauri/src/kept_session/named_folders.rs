@@ -345,6 +345,67 @@ fn move_drawing_snapshot(
 }
 
 impl KeptSession {
+    fn parked_document(
+        &self,
+        context_id: &str,
+        path: &str,
+    ) -> Result<ParkedDocument, KeptSessionError> {
+        let inner = self.inner();
+        let (entry, index) = parked_document_indices(&inner, context_id, path)?;
+        let tab = inner.entries[entry].window.state["tabs"][index].clone();
+        let snapshots = match tab["snapshotId"].as_str() {
+            Some(id) => {
+                validate_snapshot_id(id)?;
+                read_snapshots(&inner.directory()?, &[id.to_owned()])
+            }
+            None => Default::default(),
+        };
+        Ok(ParkedDocument { tab, snapshots })
+    }
+
+    fn move_parked_document(
+        &self,
+        label: &str,
+        context_id: &str,
+        expected_tab: &serde_json::Value,
+        documents: &WindowDocuments,
+    ) -> Result<Option<crate::window_documents::WindowDocumentsSnapshot>, KeptSessionError> {
+        let path = expected_tab["path"]
+            .as_str()
+            .ok_or(KeptSessionError::InvalidContext)?;
+        let mut inner = self.inner();
+        let (source, index) = parked_document_indices(&inner, context_id, path)?;
+        if inner.entries[source].window.state["tabs"][index] != *expected_tab {
+            return Err(KeptSessionError::InvalidContext);
+        }
+        if !documents.can_assign(label, &[(path.to_owned(), expected_tab["isDirty"] == true)]) {
+            return Err(KeptSessionError::ContextBusy);
+        }
+        let destination = inner
+            .entries
+            .iter()
+            .position(|entry| matches!(&entry.owner, Owner::Window(holder) if holder == label))
+            .ok_or(KeptSessionError::InvalidContext)?;
+        if !inner.entries[destination].window.state["tabs"].is_array() {
+            return Err(KeptSessionError::InvalidContext);
+        }
+        let previous = inner.clone();
+        let mut tab = remove_kept_tab(&mut inner.entries[source].window, index)?;
+        tab["preview"] = false.into();
+        let window = &mut inner.entries[destination].window;
+        if let Some(id) = tab["snapshotId"].as_str() {
+            window.snapshot_ids.push(id.to_owned());
+        }
+        if let Some(tabs) = window.state["tabs"].as_array_mut() {
+            let index = tabs.len();
+            tabs.push(tab);
+            window.state["activeTabIndex"] = index.into();
+        }
+        inner.commit(previous)?;
+        let (_, snapshot) = documents.claim(label, path);
+        Ok(snapshot)
+    }
+
     pub(crate) fn with_current_context<T>(
         &self,
         label: &str,
@@ -707,6 +768,110 @@ impl KeptSession {
                 });
         inner.claim_folder_session(label, target, documents)
     }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ParkedDocument {
+    tab: serde_json::Value,
+    snapshots: std::collections::HashMap<String, String>,
+}
+
+fn parked_document_indices(
+    inner: &Inner,
+    context_id: &str,
+    path: &str,
+) -> Result<(usize, usize), KeptSessionError> {
+    let key = path_identity_key(path);
+    inner
+        .entries
+        .iter()
+        .enumerate()
+        .find_map(|(entry, candidate)| {
+            if matches!(candidate.owner, Owner::Window(_))
+                || !candidate
+                    .named
+                    .as_ref()
+                    .is_some_and(|folder| folder.id == context_id)
+            {
+                return None;
+            }
+            let index = candidate.window.state["tabs"]
+                .as_array()?
+                .iter()
+                .position(|tab| {
+                    tab["kind"] == "saved"
+                        && tab["path"]
+                            .as_str()
+                            .is_some_and(|path| path_identity_key(path) == key)
+                })?;
+            Some((entry, index))
+        })
+        .ok_or(KeptSessionError::InvalidContext)
+}
+
+fn remove_kept_tab(
+    window: &mut KeptWindow,
+    index: usize,
+) -> Result<serde_json::Value, KeptSessionError> {
+    let tabs = window.state["tabs"]
+        .as_array_mut()
+        .ok_or(KeptSessionError::InvalidContext)?;
+    let tab = tabs.remove(index);
+    let remaining = tabs.len();
+    if let Some(id) = tab["snapshotId"].as_str() {
+        window.snapshot_ids.retain(|snapshot| snapshot != id);
+    }
+    if let Some(active) = window.state["activeTabIndex"].as_u64() {
+        let next = if remaining == 0 {
+            serde_json::Value::Null
+        } else {
+            let active = active as usize;
+            (active
+                .saturating_sub(usize::from(active > index))
+                .min(remaining - 1))
+            .into()
+        };
+        window.state["activeTabIndex"] = next;
+    }
+    Ok(tab)
+}
+
+#[tauri::command]
+pub(crate) async fn read_parked_document(
+    app: AppHandle,
+    context_id: String,
+    path: String,
+) -> Result<ParkedDocument, KeptSessionError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<KeptSession>()
+            .parked_document(&context_id, &path)
+    })
+    .await
+    .map_err(super::join_failed)?
+}
+
+#[tauri::command]
+pub(crate) async fn move_parked_document(
+    app: AppHandle,
+    window: Window,
+    context_id: String,
+    expected_tab: serde_json::Value,
+) -> Result<(), KeptSessionError> {
+    let blocking = app.clone();
+    let snapshot = tauri::async_runtime::spawn_blocking(move || {
+        blocking.state::<KeptSession>().move_parked_document(
+            window.label(),
+            &context_id,
+            &expected_tab,
+            &blocking.state::<WindowDocuments>(),
+        )
+    })
+    .await
+    .map_err(super::join_failed)??;
+    crate::window_documents::publish(&app, snapshot);
+    publish(&app);
+    Ok(())
 }
 
 pub(super) fn saved_paths(window: &KeptWindow) -> Vec<(String, bool)> {

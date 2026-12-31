@@ -152,6 +152,8 @@ export const browserSessions: SessionPlatform = {
   onDocumentsRemoved: unsupported,
   reportWindowSession: unsupported,
   restoreWindowSession: unsupported,
+  readParkedDocument: unsupported,
+  moveParkedDocument: unsupported,
   clearKeptSession: unsupported,
   enableKeptSession: unsupported,
   listNamedFolders: unsupported,

@@ -26,6 +26,7 @@ import {
 } from "../stores/session";
 import {
   getKeptSnapshotIds,
+  parseKeptSavedTab,
   parseKeptWindowState,
   toKeptWindowState,
   type KeptSavedTab,
@@ -35,6 +36,7 @@ import { documentEditorBridge } from "./documentEditorBridge";
 import { notifyOpenMarkdownFileError } from "./documentOpenWorkflows";
 import { checkDocumentFile } from "./externalChanges";
 import { getSessionFolderScanOptions } from "./folderContextOptions";
+import { cancelOpenSessionTransitions, runAfterPendingSaves } from "./sessionTasks";
 import { claimDocumentForWindow } from "./windowDocumentClaims";
 
 const SNAPSHOT_INTERVAL_MS = 5_000;
@@ -298,6 +300,36 @@ export const forgetContextSnapshots = () => {
   reporter.stop();
   if (useSettingsStore.getState().restoreSession || useNamedFoldersStore.getState().activeId) {
     reporter.start();
+  }
+};
+
+export const openParkedDocument = async (contextId: string, path: string, index?: number) => {
+  if (useNamedFoldersStore.getState().transitioning) return false;
+  useNamedFoldersStore.setState({ transitioning: true });
+  cancelOpenSessionTransitions();
+  try {
+    return await runAfterPendingSaves(async () => {
+      const parked = await sessionPlatform.readParkedDocument(contextId, path);
+      const saved = parseKeptSavedTab(parked.tab);
+      if (!saved) return false;
+      const restored = await restoreTab(saved, parked.snapshots, true, true);
+      if (!restored || (saved.isDirty && !restored.document.isDirty)) return false;
+      if (!(await flushContextSession())) return false;
+
+      await sessionPlatform.moveParkedDocument(contextId, parked.tab);
+      const opened = useSessionStore.getState().openTab(restored.document, {
+        index,
+        viewState: restored.viewState,
+      });
+      if (restored.snapshotId) reporter.adopt(new Map([[opened.id, restored.snapshotId]]));
+      if (restored.document.isDirty) void checkDocumentFile(saved.path);
+      return true;
+    });
+  } finally {
+    if (!useNamedFoldersStore.getState().activeId && !useSettingsStore.getState().restoreSession) {
+      reporter.stop();
+    }
+    useNamedFoldersStore.setState({ transitioning: false });
   }
 };
 

@@ -35,21 +35,16 @@ const launchAgain = async (args: string[], cwd: string) => {
 };
 
 describe("desktop launch document", () => {
-  it("opens the document named on the command line through the open workflow", async () => {
+  it("opens the document named on the command line without opening its folder", async () => {
     const { launchDocument } = await getDesktopE2ERunContext();
 
     const editor = $(ACTIVE_EDITOR);
     await expect(editor).toHaveText(expect.stringContaining(launchDocument.marker));
 
-    await expect(await findTreeItem(path.basename(launchDocument.path))).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await expect(await findTreeItem(launchDocument.siblingFileName)).toBeDisplayed();
+    await expect($("[data-testid=article-navigator-host]")).not.toBeExisting();
 
     await openRecentMenu();
     await expect(await findMenuItem((text) => text === launchDocument.path)).toBeDisplayed();
-    await expect(await findMenuItem((text) => text === launchDocument.folderPath)).toBeDisplayed();
     await browser.keys("Escape");
   });
 

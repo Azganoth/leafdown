@@ -122,16 +122,16 @@
 
 **Consequences:** On the local desktop a target may be outside the current folder context and follows the existing local Markdown navigation rule. A connected folder can resolve targets only within its authorized root. Untitled documents cannot resolve relative wiki links until saved. Completion does not affect resolution, and frontmatter aliases, embeds, backlinks, and block identifiers remain outside the wiki-link model.
 
-### Always folder-aware
+### Open folders explicitly
 
-**Decision:** Opening a folder uses it as the current folder context. Opening a file uses its parent folder as the current folder context only when no folder context is active. Once a folder context exists, it remains pinned until changed by an explicit folder action.
+**Decision:** Opening a folder uses it as the current folder context. Opening or saving a Markdown file leaves the current folder as it was. A window can hold documents without a folder.
 
-**Rationale:** Keeps folder-aware workflows available while preventing the article navigator from unexpectedly collapsing to nested or unrelated document parent folders.
+**Rationale:** Browsing a folder and editing a document serve different purposes. A loose file can be edited without scanning its parent.
 
 **Consequences:**
 
 - The sidebar matches the pinned folder context, not necessarily the active document's parent folder.
-- Opening a single file scans its parent folder context only as a bootstrap path when no folder context is active.
+- Local relative images resolve from the document's saved path. Without an open folder, the document's parent supplies the local image boundary.
 - Opening Markdown documents outside the current folder context does not switch or prompt for a folder-context change.
 - Untitled documents associate with the active folder context before saving.
 

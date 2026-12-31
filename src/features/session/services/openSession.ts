@@ -14,14 +14,17 @@ import { notifyError } from "@/lib/toast";
 
 import { useNamedFoldersStore } from "../stores/namedFolders";
 import { findTabByPath, getSessionFolderPath, useSessionStore } from "../stores/session";
+import { getBookmarkError } from "./bookmarkErrors";
 import {
   notifyOpenMarkdownFileError,
   notifyFolderIndexOpenFailure,
+  recordRecentFile,
   recordRecentFolderSession,
   runLatestOpenTransition,
   openMarkdownFileAtPath as openDocument,
 } from "./documentOpenWorkflows";
 import { getSessionFolderOpenOptions } from "./folderContextOptions";
+import { openParkedDocument } from "./keptSession";
 import { activateNamedFolder } from "./namedFolderWorkflows";
 import { claimDocumentForWindow, DocumentOwnedByContext } from "./windowDocumentClaims";
 export {
@@ -38,7 +41,15 @@ export const openMarkdownFileAtPath = async (...args: Parameters<typeof openDocu
     return await openDocument(...args);
   } catch (error) {
     if (error instanceof DocumentOwnedByContext) {
-      return activateNamedFolder(error.contextId, false, error.path, true);
+      try {
+        const folder = getSessionFolderPath(useSessionStore.getState());
+        const opened = await openParkedDocument(error.contextId, error.path, args[1]?.index);
+        if (opened && args[1]?.recordRecent !== false) recordRecentFile(error.path, folder);
+        return opened;
+      } catch (transferError) {
+        notifyError({ title: getBookmarkError(transferError).message });
+        return false;
+      }
     }
     throw error;
   }

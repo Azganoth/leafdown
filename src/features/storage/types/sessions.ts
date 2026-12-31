@@ -85,6 +85,11 @@ export interface RestoredWindowSession {
   snapshots: Record<string, string>;
 }
 
+export interface ParkedDocument {
+  tab: unknown;
+  snapshots: Record<string, string>;
+}
+
 export type KeptSessionError =
   | { kind: "unavailable" }
   | { kind: "invalidSnapshotId"; id: string }

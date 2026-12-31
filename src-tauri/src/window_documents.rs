@@ -38,7 +38,7 @@ struct WindowDocumentsEntry {
 /// Every window's documents. The revision orders snapshots that reach a window out of order.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-struct WindowDocumentsSnapshot {
+pub(crate) struct WindowDocumentsSnapshot {
     revision: u64,
     windows: Vec<WindowDocumentsEntry>,
 }
@@ -97,7 +97,7 @@ struct Registry {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Claim {
+pub(crate) enum Claim {
     Claimed,
     Reserved,
     Closed,
@@ -283,7 +283,11 @@ impl WindowDocuments {
 
     /// Records a document for a window unless another window already holds it, checking and
     /// recording in one step so two windows cannot both open the same file.
-    fn claim(&self, window_label: &str, path: &str) -> (Claim, Option<WindowDocumentsSnapshot>) {
+    pub(crate) fn claim(
+        &self,
+        window_label: &str,
+        path: &str,
+    ) -> (Claim, Option<WindowDocumentsSnapshot>) {
         let mut registry = self.registry();
 
         if registry.closed_windows.contains(window_label) {
@@ -463,7 +467,7 @@ fn validate_path(path: &str) -> Result<(), WindowDocumentsError> {
     Ok(())
 }
 
-fn publish<R: Runtime>(app: &AppHandle<R>, snapshot: Option<WindowDocumentsSnapshot>) {
+pub(crate) fn publish<R: Runtime>(app: &AppHandle<R>, snapshot: Option<WindowDocumentsSnapshot>) {
     if let Some(snapshot) = snapshot
         && let Err(error) = app.emit(WINDOW_DOCUMENTS_CHANGED_EVENT, snapshot)
     {

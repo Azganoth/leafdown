@@ -197,6 +197,8 @@ export interface SessionPlatform {
 
   reportWindowSession(args: Sessions.ReportWindowSessionArgs): Promise<void>;
   restoreWindowSession(): Promise<Sessions.RestoredWindowSession | null>;
+  readParkedDocument(contextId: string, path: string): Promise<Sessions.ParkedDocument>;
+  moveParkedDocument(contextId: string, expectedTab: unknown): Promise<void>;
   clearKeptSession(): Promise<void>;
   enableKeptSession(): Promise<void>;
   listNamedFolders(): Promise<Sessions.NamedFoldersSnapshot>;

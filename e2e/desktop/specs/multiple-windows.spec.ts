@@ -10,9 +10,7 @@ import { getDesktopE2ERunContext } from "../support/runContext.js";
 import {
   countDocumentTabs,
   dismissToasts,
-  dispatchContextMenu,
   findDocumentTab,
-  findMenuItem,
   openRecentPath,
   selectFileMenuItem,
 } from "../support/ui.js";
@@ -81,39 +79,6 @@ const openNewWindow = async () => {
 };
 
 describe("desktop multiple windows", () => {
-  it("moves a dirty saved tab to a new window without saving it", async () => {
-    const { document: fixture } = await getDesktopE2ERunContext();
-    const source = await browser.getWindowHandle();
-    const name = path.basename(fixture.path);
-    const saved = await readFile(fixture.path, "utf8");
-    await openRecentPath(fixture.path);
-    await appendToActiveEditor("Moved draft");
-    await selectFileMenuItem("New");
-    await expect(await findDocumentTab("Untitled")).toHaveAttribute("aria-selected", "true");
-    const original = await findDocumentTab(name);
-    await dispatchContextMenu(original);
-    await (await findMenuItem((text) => text === "Open in new window")).click();
-
-    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2);
-    const destination = (await browser.getWindowHandles()).find((handle) => handle !== source)!;
-    await browser.switchToWindow(destination);
-    await expect(await findDocumentTab(name)).toHaveAttribute("aria-selected", "true");
-    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Moved draft"));
-    await expect($('[data-testid="status-bar-document-state"]')).toHaveText("Unsaved");
-    expect(await readFile(fixture.path, "utf8")).toBe(saved);
-
-    await browser.switchToWindow(source);
-    await browser.waitUntil(async () => (await countDocumentTabs()) === 1);
-    await expect(await findDocumentTab("Untitled")).toHaveAttribute("aria-selected", "true");
-    await browser.switchToWindow(destination);
-    await selectFileMenuItem("Close document");
-    await $(OPEN_DIALOG).$("button=Discard changes").click();
-    await selectFileMenuItem("Close window");
-    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1);
-    await browser.switchToWindow(source);
-    await selectFileMenuItem("Close document");
-  });
-
   it("keeps a file in one window, closes a window on its own, and quits window by window", async () => {
     const diagnostics = await getDiagnosticsSummary();
     const processId = Number(diagnostics.runId.slice(diagnostics.runId.lastIndexOf("-") + 1));

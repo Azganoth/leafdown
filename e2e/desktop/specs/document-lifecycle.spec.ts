@@ -10,6 +10,7 @@ import {
   closeAllDocuments,
   confirmExternalReload,
   countDocumentTabs,
+  dispatchContextMenu,
   findDocumentTab,
   findMenuItem,
   findTreeItem,
@@ -116,6 +117,10 @@ const waitForActiveEditorText = (marker: string) =>
     { timeoutMsg: `The active editor did not show "${marker}".` },
   );
 
+const chooseDiscardChanges = async () =>
+  (await findMenuItem((text) => text === "Discard changes…")).click();
+const discardConfirmation = () => titledDialog("Unsaved changes");
+
 const expectDocumentAtTop = async (marker: string) => {
   await waitForActiveEditorText(marker);
   await browser.waitUntil(async () => (await viewportGeometry()).firstBlockVisible, {
@@ -190,6 +195,42 @@ const pressBelowLastBlock = () =>
   });
 
 describe("desktop document lifecycle", () => {
+  it("discards changes from the status bar and an inactive tab without closing the file", async () => {
+    const { document: fixture } = await getDesktopE2ERunContext();
+    const name = path.basename(fixture.path);
+    const saved = await readFile(fixture.path, "utf8");
+    await openRecentPath(fixture.path);
+    await replaceEditorText("Status bar draft");
+
+    const status = $('[data-testid="status-bar-document-state"]');
+    await status.click();
+    await chooseDiscardChanges();
+    await expect(discardConfirmation()).toHaveText(expect.stringContaining(name));
+    await discardConfirmation().$("button=Keep editing").click();
+    await waitForActiveEditorText("Status bar draft");
+    await status.click();
+    await chooseDiscardChanges();
+    await discardConfirmation().$("button=Discard changes").click();
+    await waitForActiveEditorText(fixture.initialMarker);
+    await expect(status).not.toExist();
+    await browser.waitUntil(() =>
+      browser.execute(() => Boolean(document.activeElement?.closest(".ProseMirror"))),
+    );
+
+    await replaceEditorText("Inactive tab draft");
+    await browser.keys([Key.Ctrl, "n", Key.NULL]);
+    const fileTab = await findDocumentTab(name);
+    await dispatchContextMenu(fileTab);
+    await chooseDiscardChanges();
+    await discardConfirmation().$("button=Discard changes").click();
+    await expect(await findDocumentTab("Untitled")).toHaveAttribute("aria-selected", "true");
+    await fileTab.click();
+    await waitForActiveEditorText(fixture.initialMarker);
+    expect(await countDocumentTabs()).toBe(2);
+    expect(await readFile(fixture.path, "utf8")).toBe(saved);
+    await closeAllDocuments();
+  });
+
   it("centers list markers and the status bar dot in their respective rows", async () => {
     const { document: fixture, dialogResponsePath } = await getDesktopE2ERunContext();
     const listPath = path.join(path.dirname(fixture.path), "marker-alignment.md");

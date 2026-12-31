@@ -100,3 +100,4 @@ export { getDocumentName } from "./utils/documentNames";
 export { useDocumentNotices } from "./hooks/useDocumentNotices";
 
 export { getDocumentNotice } from "./services/documentNotices";
+export { canDiscardDocumentChanges, discardDocumentTabChanges } from "./services/externalChanges";

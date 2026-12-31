@@ -30,7 +30,12 @@ import { countTauriApiCalls, getLastTauriApiArgs, mockTauriApi } from "@/test/ut
 import { getActiveTab, useSessionStore } from "../stores/session";
 import { documentEditorBridge } from "./documentEditorBridge";
 import { saveActiveMarkdownDocument } from "./documentWorkflows";
-import { checkDocumentFile, getDocumentText, reloadExternalDocument } from "./externalChanges";
+import {
+  checkDocumentFile,
+  discardDocumentTabChanges,
+  getDocumentText,
+  reloadExternalDocument,
+} from "./externalChanges";
 import { renameFolderEntry } from "./folderEntryWorkflows";
 
 vi.mock("@/lib/confirmation", () => ({ requestConfirmation: vi.fn(async () => false) }));
@@ -104,6 +109,75 @@ describe("external document changes", () => {
     });
     expect(useSessionStore.getState()).toBe(sessionBeforeCheck);
     expect(toastManager.add).not.toHaveBeenCalled();
+  });
+
+  describe("discard changes in place", () => {
+    it("reloads an inactive tab with its saved encoding and leaves the active tab alone", async () => {
+      const fileEncoding = { name: "windows-1252", bom: false } as const;
+      const activeDocument = createUntitledDocument();
+      setDefaultSession({
+        folderContext,
+        documents: [createSavedDocument({ isDirty: true, fileEncoding }), activeDocument],
+        activeIndex: 1,
+      });
+      const original = useSessionStore.getState().tabs[0];
+      const viewState = { anchor: 3, head: 4, focused: false };
+      documentEditorBridge.set(
+        TEST_MARKDOWN_FILE_PATH,
+        createMilkdownEditorBridge({ getViewState: () => viewState }),
+      );
+      const saved = createOpenedMarkdownDocument({ content: "Saved", encoding: fileEncoding });
+      mockTauriApi({ openMarkdownFile: () => saved });
+      vi.mocked(requestConfirmation).mockResolvedValue(true);
+
+      await expect(discardDocumentTabChanges(original.id)).resolves.toBe(true);
+
+      const session = useSessionStore.getState();
+      expect(session.activeDocument).toEqual(activeDocument);
+      expect(session.tabs[0]).toMatchObject({
+        id: original.id,
+        loadId: original.loadId + 1,
+        viewState,
+        document: { content: saved.content, isDirty: false },
+      });
+      expect(getLastTauriApiArgs("openMarkdownFile")).toEqual({
+        path: TEST_MARKDOWN_FILE_PATH,
+        encoding: "windows-1252",
+      });
+    });
+
+    it("does not discard edits made while reading the saved document", async () => {
+      setDefaultSession({ activeDocument: createSavedDocument({ isDirty: true }) });
+      let draft = "first";
+      documentEditorBridge.set(
+        TEST_MARKDOWN_FILE_PATH,
+        createMilkdownEditorBridge({ getSettledMarkdown: () => draft }),
+      );
+      const saved = Promise.withResolvers<OpenedMarkdownDocument>();
+      mockTauriApi({ openMarkdownFile: () => saved.promise });
+      vi.mocked(requestConfirmation).mockResolvedValue(true);
+
+      const discarded = discardDocumentTabChanges(getActiveTab(useSessionStore.getState())!.id);
+      await vi.waitFor(() => expect(countTauriApiCalls("openMarkdownFile")).toBe(1));
+      draft = "later edit";
+      saved.resolve(createOpenedMarkdownDocument());
+
+      await expect(discarded).resolves.toBe(false);
+      expect(useSessionStore.getState().activeDocument?.isDirty).toBe(true);
+    });
+
+    it("keeps the draft and flags a newly changed file for review", async () => {
+      setDefaultSession({ activeDocument: createSavedDocument({ isDirty: true }) });
+      mockTauriApi({ openMarkdownFile: () => createReloadedDocument() });
+      vi.mocked(requestConfirmation).mockResolvedValue(true);
+
+      const tab = getActiveTab(useSessionStore.getState())!;
+      await expect(discardDocumentTabChanges(tab.id)).resolves.toBe(false);
+      expect(useSessionStore.getState().activeDocument).toMatchObject({
+        isDirty: true,
+        externalChange: { kind: "modified", fingerprint: CHANGED_FINGERPRINT },
+      });
+    });
   });
 
   describe("clean documents", () => {

@@ -1187,6 +1187,8 @@
   "folderSearch.report.dismiss": "Dismiss report",
   "session.unsavedChanges.title": "Unsaved changes",
   "session.unsavedChanges.message": "{name} has unsaved changes. Discard them and continue?",
+  "session.unsavedChanges.discardInPlace": "Discard unsaved changes to {name} and reload the saved file?",
+  "session.unsavedChanges.menu": "Discard changes…",
   "session.unsavedChanges.confirm": "Discard changes",
   "session.unsavedChanges.cancel": "Keep editing",
   "session.unsavedDocuments.message": "{count, plural, one {# document has} other {# documents have}} unsaved changes. Discard them and continue?",

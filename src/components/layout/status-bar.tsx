@@ -1,3 +1,4 @@
+import { RotateCcwIcon } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 import {
@@ -13,6 +14,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -38,7 +40,13 @@ import {
   type TextStatistics,
 } from "@/features/editor";
 import { useSettingsStore } from "@/features/preferences";
-import { documentEditorBridge } from "@/features/session";
+import {
+  canDiscardDocumentChanges,
+  discardDocumentTabChanges,
+  documentEditorBridge,
+  getActiveTab,
+  useSessionStore,
+} from "@/features/session";
 import { useLocalization, type Translate } from "@/lib/i18n";
 
 import { FileReview, CopyStatus } from "./file-review";
@@ -220,17 +228,44 @@ function DocumentState({ activeDocument }: DocumentStateProps) {
     return null;
   }
 
+  const label = t("statusBar.documentState", { state });
+  const className = "inline-flex min-w-4 items-center gap-1.5 font-medium text-foreground";
+  const dot = <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />;
+
+  if (canDiscardDocumentChanges(activeDocument)) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          data-testid="status-bar-document-state"
+          className={`${className} rounded-sm px-1 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring`}
+        >
+          {dot}
+          <span className="truncate">{label}</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="end">
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => {
+              const tab = getActiveTab(useSessionStore.getState());
+              if (tab?.document === activeDocument) void discardDocumentTabChanges(tab.id);
+            }}
+          >
+            <RotateCcwIcon />
+            {t("session.unsavedChanges.menu")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
   return (
-    <span
-      data-testid="status-bar-document-state"
-      className="inline-flex min-w-4 items-center gap-1.5 font-medium text-foreground"
-    >
-      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-primary" />
+    <span data-testid="status-bar-document-state" className={className}>
+      {dot}
       <Tooltip>
         <TooltipTrigger whenCutShort render={<span className="truncate" />}>
-          {t("statusBar.documentState", { state })}
+          {label}
         </TooltipTrigger>
-        <TooltipContent>{t("statusBar.documentState", { state })}</TooltipContent>
+        <TooltipContent>{label}</TooltipContent>
       </Tooltip>
     </span>
   );

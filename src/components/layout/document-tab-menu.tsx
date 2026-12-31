@@ -10,6 +10,7 @@ import {
   FolderTreeIcon,
   PanelLeftOpenIcon,
   PinIcon,
+  RotateCcwIcon,
   SaveIcon,
   SquareXIcon,
   TriangleAlertIcon,
@@ -36,8 +37,10 @@ import {
   type FolderContextState,
 } from "@/features/folder-context";
 import {
+  canDiscardDocumentChanges,
   closeDocumentTab,
   closeDocumentTabs,
+  discardDocumentTabChanges,
   keepDocumentTab,
   useSessionStore,
   type DocumentTab,
@@ -140,6 +143,12 @@ export function DocumentTabMenu({
           <FilesIcon />
           {t("command.file.saveCopy")}
         </ContextMenuItem>
+        {canDiscardDocumentChanges(document) && (
+          <ContextMenuItem variant="destructive" onClick={() => void discardDocumentTabChanges(id)}>
+            <RotateCcwIcon />
+            {t("session.unsavedChanges.menu")}
+          </ContextMenuItem>
+        )}
       </ContextMenuGroup>
       {savedPath && (
         <>

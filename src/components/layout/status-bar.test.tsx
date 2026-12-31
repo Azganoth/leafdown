@@ -364,6 +364,14 @@ describe("StatusBar", () => {
       expect(within(state).getByText(label)).toBeVisible();
     });
 
+    it("offers discard from the keyboard for an unsaved saved file", async () => {
+      const { user } = renderStatusBar({ activeDocument: createSavedDocument({ isDirty: true }) });
+      const trigger = screen.getByRole("button", { name: "Unsaved" });
+      trigger.focus();
+      await user.keyboard("{Enter}");
+      expect(await screen.findByRole("menuitem", { name: "Discard changes…" })).toBeVisible();
+    });
+
     it("does not name an untitled document without changes", () => {
       renderStatusBar({ activeDocument: createUntitledDocument() });
 

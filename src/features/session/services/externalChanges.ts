@@ -5,6 +5,7 @@ import {
   isOpenMarkdownFileError,
   openMarkdownDocument,
   toSavedDocument,
+  type ActiveDocumentState,
   type ExternalFileChange,
   type FileMetadataSnapshot,
   type MarkdownFileState,
@@ -12,14 +13,18 @@ import {
 } from "@/features/document";
 import type { EditorViewState } from "@/features/editor";
 import { CancellationToken, isCancellationError } from "@/lib/cancellation";
+import { requestConfirmation } from "@/lib/confirmation";
+import { t } from "@/lib/i18n";
 import { getPathIdentityKey } from "@/lib/path";
 
 import {
   findCurrentTab,
+  findTab,
   findTabByPath,
   useSessionStore,
   type DocumentTab,
 } from "../stores/session";
+import { getDocumentName } from "../utils/documentNames";
 import { documentEditorBridge } from "./documentEditorBridge";
 import { notifyOpenMarkdownFileError } from "./documentOpenWorkflows";
 import { runAfterPendingSaves } from "./documentWorkflows";
@@ -46,6 +51,75 @@ export const getDocumentText = ({ document }: DocumentTab) =>
   document.status === "saved"
     ? (documentEditorBridge.getMarkdown(document.path) ?? document.content)
     : document.content;
+
+export const canDiscardDocumentChanges = (
+  document: ActiveDocumentState,
+): document is SavedDocumentState =>
+  document.status === "saved" && document.isDirty && !document.externalChange;
+
+export const discardDocumentTabChanges = async (tabId: string) => {
+  const tab = findTab(useSessionStore.getState(), tabId);
+  if (!tab || !canDiscardDocumentChanges(tab.document)) return false;
+
+  const { document } = tab;
+  const readText = () => documentEditorBridge.getSettledMarkdown(document.path) ?? document.content;
+  const expectedText = readText();
+  const stillCurrent = () =>
+    findCurrentTab(useSessionStore.getState(), tabId, tab.generation)?.document === document &&
+    readText() === expectedText;
+  if (
+    !(await requestConfirmation({
+      title: t("session.unsavedChanges.title"),
+      message: t("session.unsavedChanges.discardInPlace", { name: getDocumentName(document, t) }),
+      confirmLabel: t("session.unsavedChanges.confirm"),
+      cancelLabel: t("session.unsavedChanges.cancel"),
+    }))
+  ) {
+    return false;
+  }
+
+  return runAfterPendingSaves(async () => {
+    if (!stillCurrent()) return false;
+    let reloaded;
+    try {
+      reloaded = await openMarkdownDocument(
+        document.path,
+        CancellationToken.None,
+        document.fileEncoding.name,
+      );
+    } catch (error) {
+      if (!stillCurrent()) return false;
+      if (isOpenMarkdownFileError(error) && error.kind === "missingFile") {
+        recordMissingFile(document);
+      } else {
+        notifyOpenMarkdownFileError(error);
+      }
+      return false;
+    }
+    if (!stillCurrent()) return false;
+
+    const fingerprint = observedFingerprint(document, reloaded);
+    if (fingerprint !== document.fingerprint) {
+      setFileState(document, document.metadata, {
+        kind: "modified",
+        metadata: reloaded.metadata,
+        fingerprint,
+      });
+      return false;
+    }
+
+    const session = useSessionStore.getState();
+    const active = session.activeTabId === tabId;
+    const viewState = documentEditorBridge.getViewState(document.path);
+    const { parentFolderPath: _parentFolderPath, ...fields } = reloaded;
+    session.replaceTabDocument(tabId, toSavedDocument({ ...fields, path: document.path }), {
+      reload: true,
+      viewState: viewState && active ? { ...viewState, focused: true } : viewState,
+    });
+    if (active && !viewState) documentEditorBridge.focusWhenShown(document.path);
+    return true;
+  });
+};
 
 /**
  * Compares the file of an open document with the version the document holds. Saves, Save as, and
@@ -163,14 +237,7 @@ const reloadExternalDocumentNow = async (
     return false;
   }
 
-  const diskDrawing = reloaded.drawing?.unavailable
-    ? "unavailable"
-    : (reloaded.drawing?.fingerprint ?? "");
-  const baseline = latestDocument.drawing?.unavailable
-    ? "unavailable"
-    : (latestDocument.drawing?.fingerprint ?? "");
-  const observed =
-    baseline === diskDrawing ? reloaded.fingerprint : reloaded.fingerprint + "/" + diskDrawing;
+  const observed = observedFingerprint(latestDocument, reloaded);
   if (observed === latestDocument.fingerprint) {
     setFileState(latestDocument, reloaded.metadata, null);
     return true;
@@ -199,6 +266,19 @@ const reloadExternalDocumentNow = async (
     { reload: true, viewState },
   );
   return true;
+};
+
+const observedFingerprint = (
+  document: SavedDocumentState,
+  reloaded: Awaited<ReturnType<typeof openMarkdownDocument>>,
+) => {
+  const diskDrawing = reloaded.drawing?.unavailable
+    ? "unavailable"
+    : (reloaded.drawing?.fingerprint ?? "");
+  const baseline = document.drawing?.unavailable
+    ? "unavailable"
+    : (document.drawing?.fingerprint ?? "");
+  return baseline === diskDrawing ? reloaded.fingerprint : reloaded.fingerprint + "/" + diskDrawing;
 };
 
 /** Returns the tab's document only while it is still the version the check compared against. */

@@ -887,7 +887,11 @@ describe("desktop block selection", () => {
     );
     expect(listItemLefts.size).toBeGreaterThanOrEqual(2);
 
-    await browser.setWindowSize(640, 720);
+    await browser.setWindowSize(640, 480);
+    await expect($('#article-navigator + [data-slot="resizable-handle"]')).toHaveAttribute(
+      "aria-orientation",
+      "vertical",
+    );
     await browser.waitUntil(async () =>
       (await handleGeometry()).every(
         ({ blockLeft, handleLeft, handleRight }) =>

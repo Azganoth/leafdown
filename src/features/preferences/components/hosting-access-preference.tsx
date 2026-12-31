@@ -2,7 +2,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { NativeDisclosure } from "@/components/ui/collapsible";
+import { Disclosure } from "@/components/ui/collapsible";
 import {
   Field,
   FieldDescription,
@@ -191,13 +191,13 @@ export function HostingAccessPreference({ access }: { access: HostingAccess }) {
               date: new Date(summary.certificateExpiresAt * 1000).toLocaleString(locale),
             })}
           </FieldDescription>
-          <NativeDisclosure className="text-sm" summary={t("access.fingerprint")}>
+          <Disclosure className="text-sm" label={t("access.fingerprint")}>
             <code className="block py-2 text-xs select-all">{summary.fingerprint}</code>
             <FieldDescription>{t("access.trust")}</FieldDescription>
-            <NativeDisclosure className="mt-2" summary={t("access.certificate")}>
+            <Disclosure className="mt-2" label={t("access.certificate")}>
               <code className="block py-2 text-xs select-all">{summary.certificate}</code>
-            </NativeDisclosure>
-          </NativeDisclosure>
+            </Disclosure>
+          </Disclosure>
           {expired ? (
             <p role="alert">{t("access.certificateExpired")}</p>
           ) : (
@@ -378,13 +378,13 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
             </Button>
           </div>
           {request.client === "assistant" && !(visible && issued?.grant.id === id) && (
-            <NativeDisclosure className="mt-2 text-sm" summary={t("access.assistantConnection")}>
+            <Disclosure className="mt-2 text-sm" label={t("access.assistantConnection")}>
               <AssistantConnectionDetails
                 origin={summary.origin}
                 rootId={root.id}
                 write={request.permissions.write}
               />
-            </NativeDisclosure>
+            </Disclosure>
           )}
         </div>
       ))}

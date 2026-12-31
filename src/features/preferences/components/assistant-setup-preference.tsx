@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { NativeDisclosure } from "@/components/ui/collapsible";
+import { Disclosure } from "@/components/ui/collapsible";
 import { FieldDescription, FieldSet, FieldTitle } from "@/components/ui/field";
 import { filePlatform, type SessionPlatform } from "@/features/storage";
 import { useLocalization, type MessageId } from "@/lib/i18n";
@@ -40,12 +40,12 @@ export function AssistantSetupPreference({ prepareLocal }: { prepareLocal: Prepa
           <FieldDescription>{t("assistantSetup.hostedTroubleshooting")}</FieldDescription>
         </>
       )}
-      <NativeDisclosure className="text-sm" summary={t("assistantSetup.verify")}>
+      <Disclosure className="text-sm" label={t("assistantSetup.verify")}>
         <FieldDescription className="mt-2">{t("assistantSetup.verifySteps")}</FieldDescription>
         {transport === "hosted" && (
           <FieldDescription>{t("assistantSetup.verifyHosted")}</FieldDescription>
         )}
-      </NativeDisclosure>
+      </Disclosure>
     </section>
   );
 }

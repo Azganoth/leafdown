@@ -107,7 +107,7 @@ try {
           release.resolve();
           await page.unrouteAll({ behavior: "wait" });
         }
-        await page.getByLabel("Keep an offline copy on this device").check();
+        await page.getByRole("checkbox", { name: "Keep an offline copy on this device" }).check();
         await page.getByLabel("Local name").fill("Travel");
         await page.getByLabel("Offline passphrase").fill(passphrase);
         const first = await request(page);
@@ -156,8 +156,8 @@ try {
           await button(page, "Request access").waitFor();
           assert.equal(await page.getByRole("treeitem").count(), 0);
           assert.equal(await button(page, "Use remembered access").count(), 0);
-          await page.getByLabel(/Ask Desktop to remember/u).check();
-          await page.getByLabel("Keep an offline copy on this device").check();
+          await page.getByRole("checkbox", { name: /Ask Desktop to remember/u }).check();
+          await page.getByRole("checkbox", { name: "Keep an offline copy on this device" }).check();
           await page.getByLabel("Local name").fill("Personal");
           await page.getByLabel("Offline passphrase").fill(passphrase);
           decide(await request(page));
@@ -165,8 +165,8 @@ try {
           await editor.getByText(/Pending marker/u).waitFor();
           await page.reload();
           await button(page, "Use remembered access").waitFor();
-          await page.getByLabel(/Ask Desktop to remember/u).check();
-          await page.getByLabel("Keep an offline copy on this device").check();
+          await page.getByRole("checkbox", { name: /Ask Desktop to remember/u }).check();
+          await page.getByRole("checkbox", { name: "Keep an offline copy on this device" }).check();
           await page.getByLabel("Local name").fill("New copy");
           await page.getByLabel("Offline passphrase").fill(passphrase);
           await page.getByLabel("Offline passphrase").press("Enter");
@@ -229,8 +229,8 @@ try {
           await page.reload();
           await button(page, "Personal").waitFor();
           assert.equal(await button(page, "Use remembered access").count(), 0);
-          await page.getByLabel(/Ask Desktop to remember/u).check();
-          await page.getByLabel("Keep an offline copy on this device").check();
+          await page.getByRole("checkbox", { name: /Ask Desktop to remember/u }).check();
+          await page.getByRole("checkbox", { name: "Keep an offline copy on this device" }).check();
           await page.getByLabel("Local name").fill("Lost");
           await page.getByLabel("Offline passphrase").fill(passphrase);
           decide(await request(page));

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { NativeDisclosure } from "@/components/ui/collapsible";
+import { Disclosure } from "@/components/ui/collapsible";
 import { Field, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -187,9 +187,9 @@ export function EasyHosting({
               )}
               {!network && <p>{t("easy.connect")}</p>}
               <FieldDescription>{t("easy.return")}</FieldDescription>
-              <NativeDisclosure summary={t("easy.unreachable")}>
+              <Disclosure label={t("easy.unreachable")}>
                 <p className="mt-2">{t("easy.troubleshoot")}</p>
-              </NativeDisclosure>
+              </Disclosure>
             </>
           ) : (
             <>

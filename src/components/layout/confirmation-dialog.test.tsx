@@ -30,8 +30,23 @@ describe("ConfirmationDialog", () => {
       alternateLabel: "Skip",
       review: { label: "Review changes…", text: "a.md → b.md" },
     });
-    await user.click(await screen.findByText("Review changes…"));
-    expect(screen.getByText("a.md → b.md")).toBeVisible();
+    const review = await screen.findByRole("button", { name: "Review changes…" });
+    expect(review).toHaveAttribute("aria-expanded", "false");
+    const preview = screen.getByText("a.md → b.md");
+    expect(preview.closest("[hidden]")).toHaveAttribute("hidden", "until-found");
+
+    await waitFor(() => expect(review).toHaveFocus());
+    await user.keyboard("{Enter}");
+    expect(review).toHaveAttribute("aria-expanded", "true");
+    expect(preview).toBeVisible();
+
+    await user.keyboard(" ");
+    await waitFor(() => expect(review).toHaveAttribute("aria-expanded", "false"));
+    const hiddenPanel = preview.closest("[hidden]");
+    expect(hiddenPanel).toHaveAttribute("hidden", "until-found");
+    hiddenPanel?.dispatchEvent(new Event("beforematch", { bubbles: true }));
+    await waitFor(() => expect(review).toHaveAttribute("aria-expanded", "true"));
+    expect(preview).toBeVisible();
     await user.keyboard("{Escape}");
     await expect(decision).resolves.toBe("cancel");
   });

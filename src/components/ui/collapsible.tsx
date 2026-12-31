@@ -1,5 +1,6 @@
 import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible";
-import type { ComponentProps, ReactNode } from "react";
+import { ChevronRightIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -15,30 +16,38 @@ function CollapsibleContent({ ...props }: CollapsiblePrimitive.Panel.Props) {
   return <CollapsiblePrimitive.Panel data-slot="collapsible-content" {...props} />;
 }
 
-interface NativeDisclosureProps extends ComponentProps<"details"> {
-  summary: ReactNode;
-  summaryClassName?: string;
+interface DisclosureProps {
+  label: ReactNode;
+  children: ReactNode;
+  className?: string;
+  triggerClassName?: string;
+  defaultOpen?: boolean;
 }
 
-function NativeDisclosure({
-  summary,
-  summaryClassName,
+function Disclosure({
+  label,
   children,
-  ...props
-}: NativeDisclosureProps) {
+  className,
+  triggerClassName,
+  defaultOpen,
+}: DisclosureProps) {
   return (
-    <details data-slot="native-disclosure" {...props}>
-      <summary
+    <Collapsible className={className} defaultOpen={defaultOpen}>
+      <CollapsibleTrigger
         className={cn(
-          "cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-ring",
-          summaryClassName,
+          "group flex w-full cursor-pointer items-start gap-1 rounded-sm text-start focus-visible:outline-2 focus-visible:outline-ring",
+          triggerClassName,
         )}
       >
-        {summary}
-      </summary>
-      {children}
-    </details>
+        <ChevronRightIcon
+          aria-hidden
+          className="mt-1 size-3 shrink-0 group-aria-expanded:rotate-90 rtl:rotate-180 rtl:group-aria-expanded:rotate-90"
+        />
+        <span>{label}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent hiddenUntilFound>{children}</CollapsibleContent>
+    </Collapsible>
   );
 }
 
-export { Collapsible, CollapsibleTrigger, CollapsibleContent, NativeDisclosure };
+export { Collapsible, CollapsibleTrigger, CollapsibleContent, Disclosure };

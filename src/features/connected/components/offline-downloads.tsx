@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { NativeDisclosure } from "@/components/ui/collapsible";
+import { Disclosure } from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -124,15 +124,15 @@ export function OfflineDownloads({ session, snapshot, scope }: Props) {
               </div>
             )}
             {!!protectedFiles.length && (
-              <NativeDisclosure
-                summaryClassName="text-foreground"
-                summary={t("connected.protected", { count: protectedFiles.length })}
+              <Disclosure
+                triggerClassName="text-foreground"
+                label={t("connected.protected", { count: protectedFiles.length })}
               >
                 <p>{t("connected.recover")}</p>
                 {protectedFiles.map((path) => (
                   <p key={path}>{relative(path)}</p>
                 ))}
-              </NativeDisclosure>
+              </Disclosure>
             )}
             <p>{t("connected.limits")}</p>
             {connectionState !== "online" && (
@@ -147,10 +147,10 @@ export function OfflineDownloads({ session, snapshot, scope }: Props) {
           </div>
         )}
         {!!failures.length && (
-          <NativeDisclosure
-            open
+          <Disclosure
+            defaultOpen
             className="text-destructive"
-            summary={t("connected.failedItems", { count: failures.length })}
+            label={t("connected.failedItems", { count: failures.length })}
           >
             <ul className="mt-1 grid max-h-32 gap-2 overflow-auto">
               {failures.map(({ path, reason }, index) => (
@@ -159,7 +159,7 @@ export function OfflineDownloads({ session, snapshot, scope }: Props) {
                 </li>
               ))}
             </ul>
-          </NativeDisclosure>
+          </Disclosure>
         )}
         {failure && !failures.length && (
           <p role="alert" className="text-destructive">

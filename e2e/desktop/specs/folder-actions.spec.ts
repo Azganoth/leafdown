@@ -286,7 +286,9 @@ describe("desktop article navigator actions", () => {
     await chooseMenuItem("Rename");
     await replaceName("File name", "plan", "roadmap");
     await browser.keys("Enter");
-    await $('[role="dialog"] summary').click();
+    const review = $("aria/Review changes…");
+    await expect(review).toHaveAttribute("aria-expanded", "false");
+    await review.click();
     await expect($('[role="dialog"] pre')).toHaveText(
       expect.stringContaining("../roadmap.md#start"),
     );

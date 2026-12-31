@@ -66,7 +66,7 @@ const visit = async (current: Host, changed?: Host) => {
       await page.goto(current.origin);
       if (!changed) {
         await code(current);
-        await page.getByLabel("Keep an offline copy on this device").check();
+        await page.getByRole("checkbox", { name: "Keep an offline copy on this device" }).check();
         await page.getByLabel("Local name").fill("Travel");
         await page.getByLabel("Offline passphrase").fill(passphrase);
         await button("Pair this browser").tap();

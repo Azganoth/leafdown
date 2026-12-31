@@ -165,6 +165,7 @@ pub(crate) async fn scan_markdown_folder(
     path: String,
     ignored_directories: Option<Vec<String>>,
     sort_order: Option<FileTreeSortOrder>,
+    shallow: Option<bool>,
 ) -> Result<MarkdownFolderScanResult, ScanMarkdownFolderError> {
     let path = PathBuf::from(path);
     let error_path = path_to_string(path.as_path());
@@ -172,6 +173,19 @@ pub(crate) async fn scan_markdown_folder(
     let sort_order = sort_order.unwrap_or(FileTreeSortOrder::Name);
 
     tauri::async_runtime::spawn_blocking(move || {
+        if shallow.unwrap_or_default() {
+            if !path.is_absolute() {
+                return Err(ScanMarkdownFolderError::InvalidPath {
+                    path: path_to_string(&path),
+                });
+            }
+            return scan::scan_folder_with_depth(
+                path.as_path(),
+                &ignored_directories,
+                ScanDepth::RootRestricted,
+                sort_order,
+            );
+        }
         scan_folder(path.as_path(), ignored_directories, sort_order)
     })
     .await

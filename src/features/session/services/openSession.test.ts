@@ -218,10 +218,11 @@ describe("reopening closed tabs", () => {
     await closeActiveMarkdownDocument();
     useSessionStore.getState().openTab(createSavedDocument({ path: LATEST_MARKDOWN_PATH }));
 
+    const { tabs } = useSessionStore.getState();
     await expect(confirmWindowClose({ keepsSession: false })).resolves.toBe(true);
     await expect(closeFolderContext()).resolves.toBe(true);
+    expect(useSessionStore.getState().tabs).toBe(tabs);
     expect(useSessionStore.getState()).toMatchObject({
-      tabs: [],
       folderContext: null,
       closedTabs: [{ path: OTHER_MARKDOWN_PATH, index: 1 }],
     });
@@ -266,9 +267,7 @@ describe("reopening closed tabs", () => {
 
     await expect(reopenClosedMarkdownTab()).resolves.toBe(true);
     expect(useSessionStore.getState().activeDocument).toMatchObject({ content: "# Other" });
-    await vi.waitFor(() =>
-      expect(useSessionStore.getState().folderContext).toEqual(emptyNotesFolderContext),
-    );
+    expect(useSessionStore.getState().folderContext).toBeNull();
     expect(useRecentItemsStore.getState().recentFiles).toEqual([]);
     expect(useRecentItemsStore.getState().recentFolders).toEqual([]);
   });
@@ -462,12 +461,12 @@ describe("launch paths", () => {
       encoding: null,
     });
     expect(useSessionStore.getState()).toMatchObject({
-      folderContext: { path: "C:/Users/Ana Lúcia/Notas de reunião" },
+      folderContext: null,
       activeDocument: { path: LAUNCH_MARKDOWN_PATH, status: "saved" },
     });
     expect(useRecentItemsStore.getState()).toMatchObject({
       recentFiles: [{ path: LAUNCH_MARKDOWN_PATH }],
-      recentFolders: [{ path: "C:/Users/Ana Lúcia/Notas de reunião" }],
+      recentFolders: [],
     });
   });
 
@@ -724,7 +723,7 @@ describe("open session workflows", () => {
 
     expect(requestConfirmation).not.toHaveBeenCalled();
     expect(useSessionStore.getState()).toMatchObject({
-      folderContext: { path: TEST_NOTES_FOLDER_PATH },
+      folderContext: null,
       activeDocument: createSavedDocument({
         path: OTHER_MARKDOWN_PATH,
         content: "# Other",
@@ -732,7 +731,7 @@ describe("open session workflows", () => {
     });
     expect(useRecentItemsStore.getState()).toMatchObject({
       recentFiles: [{ path: OTHER_MARKDOWN_PATH }],
-      recentFolders: [{ path: TEST_NOTES_FOLDER_PATH }],
+      recentFolders: [],
     });
   });
 
@@ -774,26 +773,17 @@ describe("open session workflows", () => {
     expect(useRecentItemsStore.getState().recentFiles).toEqual([recentFile]);
   });
 
-  it("records only the standalone open while its parent folder loads", async () => {
-    const scan = Promise.withResolvers<typeof emptyNotesFolderContext>();
+  it("records multiple files opened without a folder", async () => {
     mockTauriApi({
-      openMarkdownFile: ({ path }) =>
-        path === OTHER_MARKDOWN_PATH
-          ? openedOtherMarkdownFile
-          : createOpenedMarkdownDocument({ path: TEST_MARKDOWN_FILE_PATH }),
-      scanMarkdownFolder: () => scan.promise,
+      openMarkdownFile: ({ path }) => createOpenedMarkdownDocument({ path }),
     });
-
-    try {
-      await expect(openMarkdownFileAtPath(OTHER_MARKDOWN_PATH)).resolves.toBe(true);
-      await expect(openMarkdownFileAtPath(TEST_MARKDOWN_FILE_PATH)).resolves.toBe(true);
-      expect(useRecentItemsStore.getState().recentFiles).toMatchObject([
-        { path: OTHER_MARKDOWN_PATH },
-      ]);
-    } finally {
-      scan.resolve(emptyNotesFolderContext);
-    }
-    await vi.waitFor(() => expect(useSessionStore.getState().folderContextLoad).toBeNull());
+    await expect(openMarkdownFileAtPath(OTHER_MARKDOWN_PATH)).resolves.toBe(true);
+    await expect(openMarkdownFileAtPath(TEST_MARKDOWN_FILE_PATH)).resolves.toBe(true);
+    expect(useRecentItemsStore.getState().recentFiles).toMatchObject([
+      { path: TEST_MARKDOWN_FILE_PATH },
+      { path: OTHER_MARKDOWN_PATH },
+    ]);
+    expect(countTauriApiCalls("scanMarkdownFolder")).toBe(0);
   });
 
   it("opens folders without an index document as folder-only sessions", async () => {
@@ -1317,123 +1307,22 @@ describe("open session workflows", () => {
 });
 
 describe("folder context after opening a file", () => {
-  it("shows the document before its folder finishes scanning", async () => {
-    const folderScan = Promise.withResolvers<FolderContextState>();
+  it("keeps a loose tab when explicitly opening a folder", async () => {
     mockTauriApi({
       openMarkdownFile: () => openedOtherMarkdownFile,
-      scanMarkdownFolder: () => folderScan.promise,
-    });
-
-    await expect(openMarkdownFileAtPath(OTHER_MARKDOWN_PATH)).resolves.toBe(true);
-
-    expect(useSessionStore.getState()).toMatchObject({
-      folderContext: null,
-      folderContextLoad: { path: TEST_NOTES_FOLDER_PATH },
-      activeDocument: { status: "saved", path: OTHER_MARKDOWN_PATH },
-    });
-    expect(useRecentItemsStore.getState()).toMatchObject({
-      recentFiles: [{ path: OTHER_MARKDOWN_PATH }],
-      recentFolders: [],
-    });
-
-    folderScan.resolve(emptyNotesFolderContext);
-
-    await vi.waitFor(() => {
-      expect(useSessionStore.getState()).toMatchObject({
-        folderContext: { path: TEST_NOTES_FOLDER_PATH },
-        folderContextLoad: null,
-        activeDocument: { status: "saved", path: OTHER_MARKDOWN_PATH },
-      });
-    });
-    expect(useRecentItemsStore.getState().recentFolders).toMatchObject([
-      { path: TEST_NOTES_FOLDER_PATH },
-    ]);
-  });
-
-  it("keeps the loading folder when another file opens before the scan finishes", async () => {
-    const folderScan = Promise.withResolvers<FolderContextState>();
-    mockTauriApi({
-      openMarkdownFile: (args) =>
-        args.path === OTHER_MARKDOWN_PATH
-          ? openedOtherMarkdownFile
-          : createOpenedMarkdownDocument({
-              path: LATEST_MARKDOWN_PATH,
-              parentFolderPath: LATEST_FOLDER_PATH,
-            }),
-      scanMarkdownFolder: () => folderScan.promise,
-    });
-
-    await openMarkdownFileAtPath(OTHER_MARKDOWN_PATH);
-    await expect(openMarkdownFileAtPath(LATEST_MARKDOWN_PATH)).resolves.toBe(true);
-
-    expect(countTauriApiCalls("scanMarkdownFolder")).toBe(1);
-
-    folderScan.resolve(emptyNotesFolderContext);
-
-    await vi.waitFor(() => {
-      expect(useSessionStore.getState()).toMatchObject({
-        folderContext: { path: TEST_NOTES_FOLDER_PATH },
-        activeDocument: { status: "saved", path: LATEST_MARKDOWN_PATH },
-      });
-    });
-  });
-
-  it("discards a folder scan that an opened folder replaced", async () => {
-    const folderScan = Promise.withResolvers<FolderContextState>();
-    mockTauriApi({
-      openMarkdownFile: () => openedOtherMarkdownFile,
-      scanMarkdownFolder: () => folderScan.promise,
       openMarkdownFolder: () => ({
         folder: createEmptyFolderContext({ path: LATEST_FOLDER_PATH }),
         indexDocument: null,
         indexError: null,
       }),
     });
-
-    await openMarkdownFileAtPath(OTHER_MARKDOWN_PATH);
+    await expect(openMarkdownFileAtPath(OTHER_MARKDOWN_PATH)).resolves.toBe(true);
+    expect(useSessionStore.getState().folderContext).toBeNull();
     await expect(openFolderContextAtPath(LATEST_FOLDER_PATH)).resolves.toBe(true);
-
-    folderScan.resolve(emptyNotesFolderContext);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
-
     expect(useSessionStore.getState()).toMatchObject({
       folderContext: { path: LATEST_FOLDER_PATH },
-      folderContextLoad: null,
       activeDocument: { path: OTHER_MARKDOWN_PATH },
     });
-    expect(useRecentItemsStore.getState().recentFolders).toMatchObject([
-      { path: LATEST_FOLDER_PATH },
-    ]);
-  });
-
-  it("keeps the document open and reports a folder that cannot be scanned", async () => {
-    mockTauriApi({
-      openMarkdownFile: () => openedOtherMarkdownFile,
-      scanMarkdownFolder: () =>
-        Promise.reject({
-          kind: "permissionDenied",
-          path: TEST_NOTES_FOLDER_PATH,
-          message: "Access is denied.",
-        }),
-    });
-
-    await expect(openMarkdownFileAtPath(OTHER_MARKDOWN_PATH)).resolves.toBe(true);
-
-    await vi.waitFor(() => {
-      expect(toastManager.add).toHaveBeenCalledWith({
-        description: "Access is denied.",
-        title: "Permission denied accessing folder.",
-        type: "error",
-      });
-    });
-    expect(useSessionStore.getState()).toMatchObject({
-      folderContext: null,
-      folderContextLoad: null,
-      activeDocument: { status: "saved", path: OTHER_MARKDOWN_PATH },
-    });
-    expect(useRecentItemsStore.getState().recentFolders).toEqual([]);
   });
 });
 
@@ -1489,7 +1378,6 @@ describe("opening a file another window holds", () => {
     await vi.waitFor(() =>
       expect(getLastTauriApiArgs("setWindowDocuments")).toEqual({
         documents: [{ path: OTHER_MARKDOWN_PATH, unsaved: false }],
-        folderPath: emptyNotesFolderContext.path,
       }),
     );
   });

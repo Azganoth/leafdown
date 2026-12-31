@@ -13,6 +13,10 @@ On Windows, Leafdown is available in File Explorer's **Open with** menu and **Se
 
 From a terminal, pass a file or folder as the first argument. For example, `leafdown.exe "C:\My Notes"` opens the folder in the navigator and previews its index file if present. Use `leafdown.exe .` to open the current directory.
 
+## Browse from the document path
+
+Select a folder or filename below the tabs to browse its siblings. Select a folder in the picker to see what it contains. Select a Markdown file to open it in the current tab, or middle-click to open it in another tab. Use **Go back** and **Go forward** to return to documents you were reading. If the current tab has unsaved changes, Leafdown offers to save and replace it, open the other file in a new tab, or cancel.
+
 ## Bookmark files and folders
 
 Open **Bookmarks** in the navigator header, on Welcome or through **File > Bookmarks…**. Search by name or path. The current folder appears first. Hover over a name to see its full path. The tab count beside a closed folder tells you how many tabs it will reopen.
@@ -25,11 +29,11 @@ To bookmark a subfolder, right-click its row or focus it and press `Shift+F10`. 
 
 To add a shortcut anywhere on your computer, choose **Add bookmark…**, then **File** or **Folder**. Type the path or use the picker. Keep the suggested name or enter your own, then choose **Add bookmark**. The saved shortcut receives focus without opening the destination. If your search would hide it, Leafdown clears the search.
 
-Choose a file bookmark to open a regular tab in your current folder. From welcome, Leafdown opens the file’s parent folder. If a window already has that tab, Leafdown brings it forward. If a parked session has it, Leafdown restores the session and selects the tab, including unsaved edits. This also applies to **Open in new window**. Bookmarking a file alone does not keep its drafts.
+Choose a file bookmark to open a regular tab. Leafdown keeps the navigator as it was, including when opening from Welcome. If a window already has that tab, Leafdown brings it forward. If a parked session has it, Leafdown moves that tab and its unsaved edits into the receiving window. The other tabs stay parked. This also applies to **Open in new window**. Bookmarking a file alone does not keep its drafts.
 
 File bookmarks follow renames in Leafdown, including changes to a parent folder. If Leafdown cannot open a file, the shortcut stays in the list. Right-click a bookmark on Welcome, in the picker or in the Bookmarks dialog for **Edit**, **Remove bookmark** and **Open in new window**. You can also focus the row and press `Shift+F10` or `Menu`. Editing a shortcut leaves your documents and open folder in place. If another window changes the shortcut while you edit, close the form and choose **Edit** again to see the latest details.
 
-Choose a folder bookmark to open its session with its own tabs and drafts, including untitled notes and documents outside the root. Switching preserves the current retained session first; a failure leaves that work open. Restoring starts a fresh undo history. Entering from an unnamed session asks about its unsaved changes before replacing its tabs. A session already open elsewhere brings its window forward.
+Choose a folder bookmark to open its session with its own tabs and drafts, including untitled notes and documents outside the root. Choose **File > Close folder** to close the navigator and keep editing every tab. Choose **File > Park folder session** to leave those tabs and drafts with the retained folder. Switching preserves the current retained session first; a failure leaves that work open. Restoring starts a fresh undo history. Entering from an unnamed session asks about its unsaved changes before replacing its tabs. A session already open elsewhere brings its window forward.
 
 Choose **Open in new window** on a Markdown file row to open an unowned file separately. If it is already open or has a retained draft, Leafdown brings its owning window or session forward.
 

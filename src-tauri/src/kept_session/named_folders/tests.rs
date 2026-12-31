@@ -99,6 +99,71 @@ fn failed_parking_retains_current_ownership_and_persisted_drafts() {
 }
 
 #[test]
+fn detaching_a_folder_keeps_live_tabs_and_persists_their_snapshots_once() {
+    let (directory, session, documents) = setup();
+    keep(&session, "main", "personal", r"C:\Notes");
+    session.detach_folder("main", "personal").unwrap();
+    assert_eq!(session.inner().context_id("main"), None);
+    let restarted = KeptSession::default();
+    restarted.load(directory.path.clone());
+    let live = restarted.take("main", || "unexpected".into()).0.unwrap();
+    assert!(live.state["folderPath"].is_null());
+    assert_eq!(live.state["tabs"].as_array().unwrap().len(), 2);
+    assert_eq!(live.snapshots["draft"], "Untitled edits");
+    let (folder, _) = restarted
+        .select_named("other", Some("personal"), &documents, false)
+        .unwrap();
+    let folder = folder.unwrap();
+    assert_eq!(folder.state["tabs"], json!([]));
+    assert!(folder.snapshots.is_empty());
+}
+
+#[test]
+fn moving_one_parked_document_keeps_other_tabs_and_transfers_its_snapshot() {
+    let (directory, session, documents) = setup();
+    let root = r"C:\Notes";
+    let path = format!("{root}/note.md");
+    keep(&session, "main", "personal", root);
+    session
+        .select_named("main", None, &documents, false)
+        .unwrap();
+    session
+        .report("main", KeptWindow {
+            state: json!({ "version": 1, "folderPath": null, "activeTabIndex": null, "tabs": [] }),
+            snapshot_ids: vec![],
+        }, vec![])
+        .unwrap();
+    let parked = session.parked_document("personal", &path).unwrap();
+    assert_eq!(parked.snapshots["saved"], "Saved edits");
+
+    let mut stale = parked.tab.clone();
+    stale["snapshotId"] = "older".into();
+    assert!(
+        session
+            .move_parked_document("main", "personal", &stale, &documents)
+            .is_err()
+    );
+    session
+        .move_parked_document("main", "personal", &parked.tab, &documents)
+        .unwrap();
+
+    let reopened = KeptSession::default();
+    reopened.load(directory.path.clone());
+    let standalone = reopened.take("main", || "unexpected".into()).0.unwrap();
+    assert_eq!(standalone.context_id, None);
+    assert_eq!(standalone.state["tabs"], json!([parked.tab]));
+    assert_eq!(standalone.snapshots["saved"], "Saved edits");
+    let (folder, _) = reopened
+        .select_named("other", Some("personal"), &documents, false)
+        .unwrap();
+    let folder = folder.unwrap();
+    assert_eq!(folder.state["activeTabIndex"], 0);
+    assert_eq!(folder.state["tabs"][0]["kind"], "untitled");
+    assert_eq!(folder.snapshots["draft"], "Untitled edits");
+    assert!(!folder.snapshots.contains_key("saved"));
+}
+
+#[test]
 fn a_failed_snapshot_report_never_replaces_the_current_record() {
     let (directory, session, _) = setup();
     keep(&session, "main", "personal", r"C:\Notes");

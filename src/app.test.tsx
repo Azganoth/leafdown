@@ -586,11 +586,10 @@ describe("App", () => {
     );
   });
 
-  it("opens the launch document once delayed startup finishes, before its folder scan does", async () => {
+  it("opens the loose launch document once delayed startup finishes", async () => {
     const launchFolderPath = "C:/Users/Ana Lúcia/Notas de reunião";
     const launchDocumentPath = `${launchFolderPath}/日本語 notes.md`;
     const settingsStart = Promise.withResolvers<void>();
-    const folderScan = Promise.withResolvers<ReturnType<typeof createEmptyFolderContext>>();
     const startSettingsStore = vi
       .spyOn(settingsStoreTauriHandler, "start")
       .mockReturnValue(settingsStart.promise);
@@ -603,12 +602,9 @@ describe("App", () => {
           path: launchDocumentPath,
           parentFolderPath: launchFolderPath,
         }),
-      scanMarkdownFolder: () => folderScan.promise,
       watchMarkdownDocument: () => undefined,
       unwatchMarkdownDocument: () => undefined,
       inspectMarkdownFile: () => ({ kind: "unchanged" }),
-      watchMarkdownFolder: () => undefined,
-      unwatchMarkdownFolder: () => undefined,
     });
 
     try {
@@ -625,14 +621,9 @@ describe("App", () => {
         });
       });
       expect(useSessionStore.getState().folderContext).toBeNull();
-      expect(await screen.findByText("Loading folder…")).toBeInTheDocument();
-
-      folderScan.resolve(createEmptyFolderContext({ path: launchFolderPath }));
-
-      await waitFor(() => {
-        expect(useSessionStore.getState().folderContext).toMatchObject({ path: launchFolderPath });
-      });
-      expect(screen.queryByText("Loading folder…")).not.toBeInTheDocument();
+      expect(countTauriApiCalls("scanMarkdownFolder")).toBe(0);
+      expect(screen.queryByTestId("article-navigator-host")).not.toBeInTheDocument();
+      expect(await screen.findByRole("tab", { name: "日本語 notes.md" })).toBeInTheDocument();
     } finally {
       startSettingsStore.mockRestore();
     }

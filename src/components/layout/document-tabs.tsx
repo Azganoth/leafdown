@@ -33,6 +33,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { getArticlePaths } from "@/features/folder-context";
 import {
   activateDocumentTab,
+  DocumentBreadcrumbs,
   getDocumentName,
   keepDocumentTab,
   useSessionStore,
@@ -128,6 +129,7 @@ export function DocumentTabs({
   const { t } = useLocalization();
   const tabs = useSessionStore((state) => state.tabs);
   const activeTabId = useSessionStore((state) => state.activeTabId);
+  const activeDocument = useSessionStore((state) => state.activeDocument);
   const folderContext = useSessionStore((state) => state.folderContext);
   const wikiCompletionPaths = folderContext ? getArticlePaths(folderContext.tree) : [];
   const drawingPaths = Array.from(
@@ -437,6 +439,13 @@ export function DocumentTabs({
           </div>,
           window.document.body,
         )}
+      {activeTabId && activeDocument?.status === "saved" && (
+        <DocumentBreadcrumbs
+          key={getPathIdentityKey(activeDocument.path)}
+          path={activeDocument.path}
+          tabId={activeTabId}
+        />
+      )}
       {tabs.length === 0 && (
         <div className="min-h-0 flex-1 overflow-auto [container:placeholder/size]">{children}</div>
       )}

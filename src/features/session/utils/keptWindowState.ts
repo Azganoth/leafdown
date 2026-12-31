@@ -89,6 +89,11 @@ const savedTabValue = strictRecord({
   viewState: viewStateValue,
 }) satisfies ValueContract<KeptSavedTab>;
 
+export const parseKeptSavedTab = (value: unknown): KeptSavedTab | null => {
+  const checked = savedTabValue.check(value);
+  return checked.outcome === "invalid" ? null : checked.value;
+};
+
 const untitledTabValue = strictRecord({
   kind: oneOf(["untitled"] as const),
   id: stringValue,

@@ -59,7 +59,7 @@ A retained folder session parks its tabs and drafts when you leave it or close i
 
 Welcome shows up to five bookmarks. Choose **View all bookmarks** to see more. **Resume 3 tabs** beside a bookmarked folder means opening it will restore three tabs.
 
-To keep distinct sets of tabs and drafts, use **File > Bookmarks…**. File and folder bookmarks remain available with restoration off. Closing a bookmarked folder parks its session. See [File and folder workflows](file-and-folder-workflows.md).
+To keep distinct sets of tabs and drafts, use **File > Bookmarks…**. File and folder bookmarks remain available with restoration off. Choose **Park folder session** to leave tabs and drafts with that folder. **Close folder** keeps the tabs in your window. See [File and folder workflows](file-and-folder-workflows.md).
 
 If another program changed a file, Leafdown warns before overwriting it. If the file went missing, Save offers Save as.
 

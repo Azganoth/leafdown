@@ -5,11 +5,10 @@ import {
   matchesActiveDocumentKey,
   openMarkdownDocument,
   toSavedDocument,
+  type ActiveDocumentState,
   type TextEncodingName,
 } from "@/features/document";
-import { getScanFolderContextErrorMessage, scanFolderContext } from "@/features/folder-context";
 import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
-import { documentProvider } from "@/features/storage";
 import {
   type CancellationToken,
   isCancellationError,
@@ -27,10 +26,8 @@ import {
   getSessionFolderPath,
   useSessionStore,
   type DocumentTab,
-  type FolderContextLoad,
   type TabOpenOptions,
 } from "../stores/session";
-import { getSessionFolderScanOptions } from "./folderContextOptions";
 import { openTransitionRunner, runBackgroundOpen } from "./sessionTasks";
 import { confirmDiscardTabChanges } from "./unsavedChanges";
 import { claimDocumentForWindow } from "./windowDocumentClaims";
@@ -44,12 +41,40 @@ interface OpenMarkdownFileOptions extends Pick<TabOpenOptions, "index" | "previe
   discardConfirmed?: boolean;
   encoding?: TextEncodingName;
   recordRecent?: boolean;
+  prepareReplacement?: PrepareTabReplacement;
 }
+
+export type PrepareTabReplacement = () => Promise<DocumentTab | null | false>;
+
+export const placeOpenedDocument = (
+  document: ActiveDocumentState,
+  options: TabOpenOptions,
+  replacement: DocumentTab | null,
+) => {
+  const session = useSessionStore.getState();
+  const existing = replacement && findTab(session, replacement.id);
+  if (
+    !replacement ||
+    !existing ||
+    existing.generation !== replacement.generation ||
+    existing.document.isDirty ||
+    session.activeTabId !== existing.id
+  ) {
+    return session.openTab(document, options).id;
+  }
+  session.replaceTabDocument(existing.id, document, {
+    keep: true,
+    reload: true,
+    viewState: options.viewState,
+  });
+  return existing.id;
+};
 
 /**
  * Opens a file at the requested index or after the active tab, or activates its existing tab. Only a
  * preview replaces another document, and only the clean one in the window's preview tab. Any
- * other open of the file in the preview tab keeps that tab.
+ * other ordinary open of the file in the preview tab keeps that tab. Breadcrumb navigation can
+ * explicitly request replacement of a clean ordinary tab.
  */
 export const openMarkdownFileAtPath = (
   path: string,
@@ -59,6 +84,7 @@ export const openMarkdownFileAtPath = (
     encoding,
     index,
     preview = false,
+    prepareReplacement,
     recordRecent = true,
     reload = false,
   }: OpenMarkdownFileOptions = {},
@@ -98,9 +124,10 @@ export const openMarkdownFileAtPath = (
     try {
       const openedPath = await openClaimedMarkdownFile(
         path,
-        { activate, encoding, index, preview: activate && preview },
+        { activate, encoding, index, preview: activate && preview, prepareReplacement },
         cancellationToken,
       );
+      if (!openedPath) return false;
       recordOpenedFile(openedPath);
       return true;
     } finally {
@@ -122,15 +149,19 @@ const openClaimedMarkdownFile = async (
   path: string,
   {
     encoding,
+    prepareReplacement,
     ...tabOptions
-  }: Pick<OpenMarkdownFileOptions, "encoding" | "index"> & {
+  }: Pick<OpenMarkdownFileOptions, "encoding" | "index" | "prepareReplacement"> & {
     activate: boolean;
     preview: boolean;
   },
   cancellationToken: CancellationToken,
 ) => {
   const openedDocument = await openMarkdownDocument(path, cancellationToken, encoding);
-  const { parentFolderPath, ...documentFields } = openedDocument;
+  const { parentFolderPath: _parentFolderPath, ...documentFields } = openedDocument;
+  const replacement = prepareReplacement ? await prepareReplacement() : null;
+  throwIfCancelled(cancellationToken);
+  if (replacement === false) return null;
   const session = useSessionStore.getState();
   const tabOpenedMeanwhile = findTabByPath(session, documentFields.path);
 
@@ -139,23 +170,7 @@ const openClaimedMarkdownFile = async (
     return documentFields.path;
   }
 
-  const savedDocument = toSavedDocument(documentFields);
-
-  if (
-    !documentProvider.capabilities.directories ||
-    session.folderContext ||
-    session.folderContextLoad
-  ) {
-    session.openTab(savedDocument, tabOptions);
-    return documentFields.path;
-  }
-
-  const { folderContextLoad } = session.openTabWithFolderContextLoad(
-    parentFolderPath,
-    savedDocument,
-    tabOptions,
-  );
-  void loadFolderContext(folderContextLoad);
+  placeOpenedDocument(toSavedDocument(documentFields), tabOptions, replacement);
 
   return documentFields.path;
 };
@@ -206,21 +221,6 @@ const reloadTab = async (
   }
 
   return true;
-};
-
-/** The document is already open, so a slow or failed scan of its folder only delays or loses the navigator. */
-const loadFolderContext = async ({ id, path }: FolderContextLoad) => {
-  try {
-    const folderContext = await scanFolderContext(path, getSessionFolderScanOptions());
-
-    if (useSessionStore.getState().finishFolderContextLoad(id, folderContext)) {
-      recordRecentFolderSession(folderContext.path);
-    }
-  } catch (error) {
-    if (useSessionStore.getState().abandonFolderContextLoad(id)) {
-      notifyError(getScanFolderContextErrorMessage(error));
-    }
-  }
 };
 
 export const notifyOpenMarkdownFileError = (
@@ -284,7 +284,7 @@ export const recordRecentFolderSession = (folderPath: string) => {
   recordRecentFolder(folderPath);
 };
 
-const recordRecentFile = (filePath: string, folderPath: string | null) => {
+export const recordRecentFile = (filePath: string, folderPath: string | null) => {
   if (
     !useSettingsStore.getState().recordRecentItems ||
     (folderPath && isSameOrParentPath(folderPath, filePath))

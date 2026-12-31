@@ -1031,15 +1031,7 @@ describe("document workflows", () => {
       });
     });
 
-    it("bootstraps the folder context when Save As writes without an active context", async () => {
-      const outsideFolderContext = createFolderContext({
-        path: OUTSIDE_FOLDER_PATH,
-        tree: createArticleTree({
-          name: "Other",
-          path: OUTSIDE_FOLDER_PATH,
-          children: [{ kind: "file", name: "draft.md", path: OUTSIDE_DRAFT_MD_PATH }],
-        }),
-      });
+    it("saves a loose document without opening its folder", async () => {
       setDefaultSession({
         activeDocument: createUntitledDocument(),
       });
@@ -1050,18 +1042,13 @@ describe("document workflows", () => {
             path: OUTSIDE_DRAFT_MD_PATH,
             parentFolderPath: OUTSIDE_FOLDER_PATH,
           }),
-        scanMarkdownFolder: () => outsideFolderContext,
       });
 
       await expect(saveActiveMarkdownDocumentAs()).resolves.toBe(true);
 
-      expect(invoke).toHaveBeenCalledWith(tauriApiCommand("scanMarkdownFolder"), {
-        path: OUTSIDE_FOLDER_PATH,
-        ignoredDirectories: DEFAULT_IGNORED_DIRECTORIES,
-        sortOrder: "name",
-      });
+      expect(countTauriApiCalls("scanMarkdownFolder")).toBe(0);
       expect(useSessionStore.getState()).toMatchObject({
-        folderContext: { path: OUTSIDE_FOLDER_PATH },
+        folderContext: null,
         activeDocument: {
           status: "saved",
           path: OUTSIDE_DRAFT_MD_PATH,

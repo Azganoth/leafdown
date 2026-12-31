@@ -8,6 +8,7 @@ export {
 export { useFileBookmark } from "./hooks/useFileBookmark";
 export { useNamedFolders } from "./hooks/useNamedFolders";
 export { useNamedFoldersStore } from "./stores/namedFolders";
+export { DocumentBreadcrumbs } from "./components/document-breadcrumbs";
 export {
   showNamedFolders,
   activateNamedFolder,
@@ -41,7 +42,11 @@ export {
   saveActiveMarkdownDocument,
   saveActiveMarkdownDocumentAs,
 } from "./services/documentWorkflows";
-export { changeArticleSortOrder, closeFolderContext } from "./services/folderContextWorkflows";
+export {
+  changeArticleSortOrder,
+  closeFolderContext,
+  parkFolderSession,
+} from "./services/folderContextWorkflows";
 export { applyFolderReplacement } from "./services/folderReplaceWorkflows";
 export {
   cancelFolderSearch,

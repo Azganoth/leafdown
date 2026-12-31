@@ -53,6 +53,7 @@ export const createAppCommandContext = (
     canGoForward: false,
     folderContext: null,
     folderContextLoading: false,
+    retainedFolderOpen: false,
     recentItems: { recentFiles: [], recentFolders: [], ...recentItems },
     settings: { ...createAppCommandSettingsContext(), ...settings },
     ui: {

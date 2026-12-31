@@ -30,7 +30,7 @@ To keep headings visible while you write, open the outline on the right and choo
 
 ### Return to unfinished work
 
-Leave **Restore session** on to reopen the windows left open at quit or crash, with their assigned contexts, tabs, and unsaved text. It is on by default. Turning it off clears automatic restart state and unnamed sessions, so the next launch starts at welcome and unnamed windows ask about unsaved changes before closing. Bookmarks and retained folder drafts remain available; retained sessions still park on close even after removing their bookmarks. Parked contexts stay parked until you select them.
+Leave **Restore session** on to reopen the windows left open at quit or crash, with their assigned contexts, tabs, and unsaved text. It is on by default. Turning it off clears automatic restart state and unnamed sessions, so the next launch starts at welcome and unnamed windows ask about unsaved changes before closing. Bookmarks and retained folder drafts remain available. Retained sessions still park when you close their window or choose **Park folder session**, even after removing their bookmarks. Parked contexts stay parked until you select them.
 
 > **Tip:** Restoring a session does not save your Markdown files. Use **File > Save** (`Mod+S`) when you want the file on disk to contain your changes.
 

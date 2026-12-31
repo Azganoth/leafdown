@@ -62,6 +62,7 @@ export interface TabOpenOptions {
   activate?: boolean;
   folderContext?: FolderContextState;
   index?: number;
+  viewState?: EditorViewState | null;
   /** Opens the document in the window's preview tab, replacing the document there. */
   preview?: boolean;
 }
@@ -81,6 +82,7 @@ export interface NavigationLocation {
   tabId: string;
   path: string | null;
   view: EditorViewState;
+  replaceInTab?: boolean;
 }
 
 interface NavigationHistory {
@@ -98,11 +100,6 @@ export interface SessionStore extends SessionState {
    * takes precedence for preview opens. The caller can also replace the folder context.
    */
   openTab: (document: ActiveDocumentState, options?: TabOpenOptions) => DocumentTab;
-  openTabWithFolderContextLoad: (
-    folderPath: string,
-    document: ActiveDocumentState,
-    options?: Pick<TabOpenOptions, "activate" | "index" | "preview">,
-  ) => { tab: DocumentTab; folderContextLoad: FolderContextLoad };
   activateTab: (tabId: string) => void;
   /** Turns a preview tab into an ordinary one. */
   keepTab: (tabId: string) => void;
@@ -253,7 +250,7 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
 
   setFolderContext: (folderContext) => set({ folderContext, folderContextLoad: null }),
   openTab: (document, options) => {
-    const tab = createTab(document, options?.preview);
+    const tab = { ...createTab(document, options?.preview), viewState: options?.viewState ?? null };
 
     set((state) => ({
       ...placeTab(state, tab, options),
@@ -264,20 +261,6 @@ export const useSessionStore = create<SessionStore>()((set, get) => ({
     }));
 
     return tab;
-  },
-  openTabWithFolderContextLoad: (folderPath, document, options) => {
-    const tab = createTab(document, options?.preview);
-
-    nextFolderContextLoadId += 1;
-    const folderContextLoad = { id: nextFolderContextLoadId, path: folderPath };
-
-    set((state) => ({
-      ...placeTab(state, tab, options),
-      folderContext: null,
-      folderContextLoad,
-    }));
-
-    return { tab, folderContextLoad };
   },
   activateTab: (tabId) =>
     set((state) =>

@@ -412,11 +412,7 @@ const saveDocumentToNewPath = async (
     const { folderContext: existingFolderContext, folderContextLoad } = useSessionStore.getState();
     nextFolderContext = folderContextLoad
       ? null
-      : await getFolderContextAfterSaveAs(
-          result.path,
-          result.parentFolderPath,
-          existingFolderContext,
-        );
+      : await getFolderContextAfterSaveAs(result.path, existingFolderContext);
   } finally {
     edits.dispose();
   }
@@ -783,15 +779,9 @@ const getSaveAsDefaultPath = async (document: ActiveDocumentState, mode: "as" | 
 
 const getFolderContextAfterSaveAs = async (
   savedFilePath: string,
-  savedParentFolderPath: string,
   existingFolderContext: ReturnType<typeof useSessionStore.getState>["folderContext"],
 ) => {
-  if (!documentProvider.capabilities.directories) return null;
-  if (!existingFolderContext) {
-    return scanFolderContext(savedParentFolderPath, getSessionFolderScanOptions());
-  }
-
-  if (isSameOrParentPath(existingFolderContext.path, savedFilePath)) {
+  if (existingFolderContext && isSameOrParentPath(existingFolderContext.path, savedFilePath)) {
     return scanFolderContext(existingFolderContext.path, getSessionFolderScanOptions());
   }
 

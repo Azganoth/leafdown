@@ -50,6 +50,7 @@ export interface AppCommandContext {
   editor: EditorCommandState;
   folderContext: FolderContextState | null;
   folderContextLoading: boolean;
+  retainedFolderOpen: boolean;
   recentItems: AppCommandRecentItemsContext;
   settings: AppCommandSettingsContext;
   ui: AppCommandUIContext;

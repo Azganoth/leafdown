@@ -627,6 +627,7 @@ describe("desktop block selection", () => {
   it("leaves the gutter under an open menu to the menu and restores it after dismissal", async () => {
     const { blocks } = await getDesktopE2ERunContext();
     await closeAllDocuments();
+    await openRecentPath(path.dirname(blocks.path));
     await openRecentPath(blocks.menuGutterPath);
     await expect($("[data-testid=active-document-host] .ProseMirror")).toBeDisplayed();
     await dismissToasts();
@@ -834,6 +835,7 @@ describe("desktop block selection", () => {
   it("renders and operates hierarchical gutters in the assembled app", async () => {
     const { blocks } = await getDesktopE2ERunContext();
     await closeAllDocuments();
+    await openRecentPath(path.dirname(blocks.path));
     await openRecentPath(blocks.path);
     await expect($("[data-testid=active-document-host] .ProseMirror")).toBeDisplayed();
     await expect($('[data-testid="document-tab"][data-active]')).toHaveText(
@@ -892,6 +894,10 @@ describe("desktop block selection", () => {
       "aria-orientation",
       "vertical",
     );
+    const breadcrumbRows = await $('[aria-label="Document path"] ol').execute(
+      (list) => new Set([...list.children].map((item) => item.getBoundingClientRect().top)).size,
+    );
+    expect(breadcrumbRows).toBe(1);
     await browser.waitUntil(async () =>
       (await handleGeometry()).every(
         ({ blockLeft, handleLeft, handleRight }) =>
@@ -1024,12 +1030,7 @@ describe("desktop block selection", () => {
         selected[1]?.text === "Plus item starts another list"
       );
     });
-    await browser.execute(() => {
-      const selected = document.querySelectorAll<HTMLElement>("li.leafdown-selected-block");
-      selected[0]?.scrollIntoView({ block: "center" });
-    });
-
-    await dispatchHandleGesture(first);
+    await dispatchHandleGesture($(await getHandleSelectorForText("Nested first")));
     expect(
       await browser.execute(() => document.activeElement?.classList.contains("ProseMirror")),
     ).toBe(true);

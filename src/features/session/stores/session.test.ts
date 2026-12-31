@@ -415,8 +415,13 @@ describe("session store", () => {
   it("applies a folder scan only while its load is still the current one", () => {
     const { folderContextLoad } = useSessionStore
       .getState()
-      .openTabWithFolderContextLoad(TEST_NOTES_FOLDER_PATH, createSavedDocument());
+      .restoreTabs(
+        [{ document: createSavedDocument(), preview: false, viewState: null }],
+        0,
+        TEST_NOTES_FOLDER_PATH,
+      );
 
+    if (!folderContextLoad) throw new Error("Expected a restored folder load.");
     expect(useSessionStore.getState().folderContextLoad).toBe(folderContextLoad);
     expect(
       useSessionStore

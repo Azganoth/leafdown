@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 
 import { getActiveDocumentKey } from "@/features/document";
 import { useRecentItemsStore, useSettingsStore } from "@/features/preferences";
-import { documentEditorBridge, useSessionStore } from "@/features/session";
+import { documentEditorBridge, useNamedFoldersStore, useSessionStore } from "@/features/session";
 import { handleUnexpectedError, notifyOperationFailure } from "@/lib/errors";
 import { localizer } from "@/lib/i18n";
 import { isSuppressedWebviewShortcut } from "@/lib/input";
@@ -74,6 +74,7 @@ export const useAppCommands = () => {
   );
   const folderContext = useSessionStore((state) => state.folderContext);
   const folderContextLoading = useSessionStore((state) => state.folderContextLoad !== null);
+  const retainedFolderOpen = useNamedFoldersStore((state) => state.activeId !== null);
   const fullWidth = useSettingsStore((state) => state.fullWidth);
   const alwaysOnTop = useSettingsStore((state) => state.alwaysOnTop);
   const articleSortOrder = useSettingsStore((state) => state.articleSortOrder);
@@ -101,6 +102,7 @@ export const useAppCommands = () => {
     editor,
     folderContext,
     folderContextLoading,
+    retainedFolderOpen,
     recentItems: {
       recentFiles,
       recentFolders,

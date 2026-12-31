@@ -263,6 +263,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
     {
       name: "block-selection",
       recentFiles: [blocksPath, definitionListPath, modifierClickPath, menuGutterPath],
+      recentFolders: [path.dirname(blocksPath)],
     },
     { name: "callouts", recentFiles: [calloutsPath] },
     { name: "citations", recentFiles: [citationsPath] },
@@ -273,10 +274,15 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
     },
     { name: "drawing", recentFiles: [drawingPath] },
     { name: "diagnostics" },
-    { name: "document-lifecycle", recentFiles: [documentPath, documentScrollPath] },
+    {
+      name: "document-lifecycle",
+      recentFiles: [documentPath, documentScrollPath],
+      recentFolders: [path.dirname(documentPath)],
+    },
     {
       name: "document-tabs",
       recentFiles: [calloutsPath, citationsPath, separatorPath],
+      recentFolders: [path.dirname(calloutsPath)],
       settings: RESTORE_SESSION_OFF,
     },
     { name: "document-watcher", recentFiles: [documentWatcherPath] },
@@ -310,7 +316,11 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
     { name: "persistence-restart", continues: "persistence-write" },
     { name: "revision-history-write", recentFiles: [historyDocumentPath] },
     { name: "revision-history-restart", continues: "revision-history-write" },
-    { name: "named-folders-switch", recentFiles: [calloutsPath, bookmarkStudiesPath] },
+    {
+      name: "named-folders-switch",
+      recentFiles: [calloutsPath, bookmarkStudiesPath],
+      recentFolders: [path.dirname(calloutsPath), path.dirname(bookmarkStudiesPath)],
+    },
     { name: "named-folders-restore", continues: "named-folders-switch" },
     { name: "kept-session-quit", recentFiles: [citationsPath] },
     { name: "kept-session-restore", continues: "kept-session-quit" },

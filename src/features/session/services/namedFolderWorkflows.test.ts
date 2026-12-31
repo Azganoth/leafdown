@@ -19,7 +19,7 @@ import { useNamedFoldersStore } from "../stores/namedFolders";
 import { getActiveTab, useSessionStore } from "../stores/session";
 import { toKeptWindowState } from "../utils/keptWindowState";
 import { documentEditorBridge } from "./documentEditorBridge";
-import { closeFolderContext } from "./folderContextWorkflows";
+import { closeFolderContext, parkFolderSession } from "./folderContextWorkflows";
 import { followKeptSession } from "./keptSession";
 import {
   activateNamedFolder,
@@ -32,12 +32,7 @@ import {
   renameNamedFolder,
   toggleFolderBookmark,
 } from "./namedFolderWorkflows";
-import {
-  openBookmark,
-  openLaunchDocuments,
-  openFolderContextAtPath,
-  openMarkdownFileAtPath,
-} from "./openSession";
+import { openBookmark, openLaunchDocuments, openFolderContextAtPath } from "./openSession";
 import { confirmWindowClose } from "./windowClose";
 
 vi.mock("@/lib/confirmation", () => ({ requestConfirmation: vi.fn(async () => false) }));
@@ -180,9 +175,7 @@ describe("named folder workflows", () => {
         createOpenedMarkdownDocument({ path: file.path, parentFolderPath: TEST_NOTES_FOLDER_PATH }),
     });
     expect(await openBookmark(file)).toBe(true);
-    await vi.waitFor(() =>
-      expect(useSessionStore.getState().folderContext?.path).toBe(root ?? TEST_NOTES_FOLDER_PATH),
-    );
+    expect(useSessionStore.getState().folderContext?.path ?? null).toBe(root);
     expect(getActiveTab(useSessionStore.getState())).toMatchObject({
       preview: false,
       document: { path: file.path },
@@ -210,7 +203,7 @@ describe("named folder workflows", () => {
     expect(getLastInvokeArgs("claim_window_document")).toEqual({ path: file.path, activate: true });
     expect(countInvokeCalls("open_markdown_file")).toBe(0);
   });
-  it("restores a parked draft and activates its saved tab on a new window launch", async () => {
+  it("moves only the bookmarked draft to a new window", async () => {
     setDefaultSession({
       folderContext: createFolderContext(),
       documents: [
@@ -229,20 +222,20 @@ describe("named folder workflows", () => {
       take_launch_document_paths: () => [file.path],
       inspect_dropped_path: () => ({ kind: "markdownFile", path: file.path }),
       claim_window_document: () => ({ kind: "ownedByContext", contextId: folder.id }),
-      select_named_folder: () => ({
-        kind: "selected",
-        session: {
-          contextId: folder.id,
-          state,
-          snapshots: { saved: "My draft", untitled: "Other draft" },
-        },
-      }),
+      read_parked_document: () => ({ tab: state.tabs[0], snapshots: { saved: "My draft" } }),
+      move_parked_document: () => undefined,
     });
     await openBookmark(file, true);
     expect(getLastInvokeArgs("open_new_window")).toEqual({ documentPath: file.path });
     await openLaunchDocuments();
     expect(useSessionStore.getState().activeDocument?.content).toBe("My draft");
-    expect(useSessionStore.getState().tabs).toHaveLength(2);
+    expect(useSessionStore.getState().tabs).toHaveLength(1);
+    expect(useSessionStore.getState().folderContext).toBeNull();
+    expect(getLastInvokeArgs("move_parked_document")).toEqual({
+      contextId: folder.id,
+      expectedTab: state.tabs[0],
+    });
+    expect(countInvokeCalls("select_named_folder")).toBe(0);
     expect(countInvokeCalls("open_markdown_file")).toBe(0);
   });
   it("registers the current root and flushes latest editor text before naming it", async () => {
@@ -411,13 +404,29 @@ describe("named folder workflows", () => {
     silence.mockRestore();
   });
 
-  it("Close Folder parks a named context without discarding its drafts", async () => {
+  it("Park folder session parks its tabs and drafts", async () => {
     useNamedFoldersStore.setState({ activeId: folder.id });
     setDefaultSession({ activeDocument: createUntitledDocument({ isDirty: true }) });
-    expect(await closeFolderContext()).toBe(true);
+    expect(await parkFolderSession()).toBe(true);
     expect(getLastInvokeArgs("select_named_folder")).toMatchObject({ id: null });
     expect(useNamedFoldersStore.getState().activeId).toBeNull();
     expect(useSessionStore.getState().tabs).toHaveLength(0);
+    expect(requestConfirmation).not.toHaveBeenCalled();
+  });
+
+  it("detaches a retained folder and leaves the same live tabs", async () => {
+    useNamedFoldersStore.setState({ activeId: folder.id });
+    setDefaultSession({
+      folderContext: createFolderContext(),
+      activeDocument: createUntitledDocument({ isDirty: true }),
+    });
+    const before = useSessionStore.getState();
+    mocks({ detach_retained_folder: () => undefined });
+    await expect(closeFolderContext()).resolves.toBe(true);
+    expect(getLastInvokeArgs("detach_retained_folder")).toEqual({ contextId: folder.id });
+    expect(useNamedFoldersStore.getState().activeId).toBeNull();
+    expect(useSessionStore.getState().tabs).toBe(before.tabs);
+    expect(useSessionStore.getState().folderContext).toBeNull();
     expect(requestConfirmation).not.toHaveBeenCalled();
   });
 
@@ -436,16 +445,29 @@ describe("named folder workflows", () => {
     expect(useNamedFoldersStore.getState().activeId).toBeNull();
   });
 
-  it("opening a parked file restores its owner rather than reading a second editable copy", async () => {
+  it("keeps the current tabs and folder when taking a parked draft", async () => {
+    setDefaultSession({ activeDocument: createSavedDocument({ isDirty: true }) });
+    const state = toKeptWindowState(useSessionStore.getState(), () => ({
+      snapshotId: "saved",
+      viewState: null,
+    }));
+    const pinned = createFolderContext({ path: "C:/Pinned" });
+    setDefaultSession({
+      folderContext: pinned,
+      activeDocument: createUntitledDocument({ isDirty: true }),
+    });
     mocks({
       claim_window_document: () => ({ kind: "ownedByContext", contextId: folder.id }),
-      select_named_folder: () => ({ kind: "selected", session: null }),
+      read_parked_document: () => ({ tab: state.tabs[0], snapshots: { saved: "Draft" } }),
+      move_parked_document: () => undefined,
     });
-    expect(await openMarkdownFileAtPath(TEST_MARKDOWN_FILE_PATH)).toBe(true);
-    expect(getLastInvokeArgs("select_named_folder")).toMatchObject({
-      id: folder.id,
-      documentPath: TEST_MARKDOWN_FILE_PATH,
+    expect(await openBookmark(file)).toBe(true);
+    expect(useSessionStore.getState()).toMatchObject({
+      folderContext: pinned,
+      activeDocument: { content: "Draft" },
     });
+    expect(useSessionStore.getState().tabs).toHaveLength(2);
+    expect(countInvokeCalls("select_named_folder")).toBe(0);
     expect(countInvokeCalls("open_markdown_file")).toBe(0);
   });
 

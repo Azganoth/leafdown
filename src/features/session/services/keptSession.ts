@@ -26,15 +26,21 @@ import {
 } from "../stores/session";
 import {
   getKeptSnapshotIds,
+  parseKeptSavedTab,
   parseKeptWindowState,
   toKeptWindowState,
   type KeptSavedTab,
   type KeptTab,
 } from "../utils/keptWindowState";
 import { documentEditorBridge } from "./documentEditorBridge";
-import { notifyOpenMarkdownFileError } from "./documentOpenWorkflows";
+import {
+  notifyOpenMarkdownFileError,
+  placeOpenedDocument,
+  type PrepareTabReplacement,
+} from "./documentOpenWorkflows";
 import { checkDocumentFile } from "./externalChanges";
 import { getSessionFolderScanOptions } from "./folderContextOptions";
+import { cancelOpenSessionTransitions, runAfterPendingSaves } from "./sessionTasks";
 import { claimDocumentForWindow } from "./windowDocumentClaims";
 
 const SNAPSHOT_INTERVAL_MS = 5_000;
@@ -298,6 +304,46 @@ export const forgetContextSnapshots = () => {
   reporter.stop();
   if (useSettingsStore.getState().restoreSession || useNamedFoldersStore.getState().activeId) {
     reporter.start();
+  }
+};
+
+export const openParkedDocument = async (
+  contextId: string,
+  path: string,
+  {
+    index,
+    prepareReplacement,
+  }: { index?: number; prepareReplacement?: PrepareTabReplacement } = {},
+) => {
+  const parked = await sessionPlatform.readParkedDocument(contextId, path);
+  const saved = parseKeptSavedTab(parked.tab);
+  if (!saved) return false;
+  const restored = await restoreTab(saved, parked.snapshots, true, true);
+  if (!restored || (saved.isDirty && !restored.document.isDirty)) return false;
+  const replacement = prepareReplacement ? await prepareReplacement() : null;
+  if (replacement === false) return false;
+  if (useNamedFoldersStore.getState().transitioning) return false;
+  useNamedFoldersStore.setState({ transitioning: true });
+  cancelOpenSessionTransitions();
+  try {
+    return await runAfterPendingSaves(async () => {
+      if (!(await flushContextSession())) return false;
+
+      await sessionPlatform.moveParkedDocument(contextId, parked.tab);
+      const openedId = placeOpenedDocument(
+        restored.document,
+        { index, viewState: restored.viewState },
+        replacement,
+      );
+      if (restored.snapshotId) reporter.adopt(new Map([[openedId, restored.snapshotId]]));
+      if (restored.document.isDirty) void checkDocumentFile(saved.path);
+      return true;
+    });
+  } finally {
+    if (!useNamedFoldersStore.getState().activeId && !useSettingsStore.getState().restoreSession) {
+      reporter.stop();
+    }
+    useNamedFoldersStore.setState({ transitioning: false });
   }
 };
 

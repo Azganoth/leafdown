@@ -35,27 +35,7 @@ describe("folder context workflows", () => {
     });
   });
 
-  it("keeps folder contexts open when dirty document discard is declined", async () => {
-    setDefaultSession({
-      activeDocument: createSavedDocument({ isDirty: true }),
-      folderContext: notesFolderContext,
-    });
-
-    await expect(closeFolderContext()).resolves.toBe(false);
-
-    expect(requestConfirmation).toHaveBeenCalledOnce();
-    expect(useSessionStore.getState()).toMatchObject({
-      activeDocument: {
-        isDirty: true,
-      },
-      folderContext: {
-        path: notesFolderContext.path,
-      },
-    });
-  });
-
-  it("closes every tab with the folder after one dialog naming the unsaved ones", async () => {
-    vi.mocked(requestConfirmation).mockResolvedValue(true);
+  it("closes the navigator without altering clean, dirty, or outside tabs", async () => {
     setDefaultSession({
       documents: [
         createSavedDocument({ isDirty: true }),
@@ -64,17 +44,12 @@ describe("folder context workflows", () => {
       ],
       folderContext: notesFolderContext,
     });
-
+    const before = useSessionStore.getState();
     await expect(closeFolderContext()).resolves.toBe(true);
-
-    expect(requestConfirmation).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ detail: "readme.md\noutside.md", confirmLabel: "Discard all" }),
-    );
-    expect(useSessionStore.getState()).toMatchObject({
-      tabs: [],
-      activeDocument: null,
-      folderContext: null,
-    });
+    expect(requestConfirmation).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().tabs).toBe(before.tabs);
+    expect(useSessionStore.getState().activeTabId).toBe(before.activeTabId);
+    expect(useSessionStore.getState().folderContext).toBeNull();
   });
 
   it("does not close anything without an active folder context", async () => {

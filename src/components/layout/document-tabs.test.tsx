@@ -14,6 +14,7 @@ import {
 } from "@/features/session";
 import {
   createFileMetadata,
+  createOpenedMarkdownDocument,
   createSavedDocument,
   createSavedMarkdownDocumentResult,
   createUntitledDocument,
@@ -65,6 +66,47 @@ const getTabNames = () =>
     .map((tab) => tab.getAttribute("aria-label"));
 
 describe("DocumentTabs", () => {
+  it("browses a breadcrumb folder and replaces the current tab using the keyboard", async () => {
+    const first = createSavedDocument({ path: "C:/Notes/2026/December.md" });
+    const replacement = "C:/Notes/2027/January.md";
+    setDefaultSession({ documents: [first, createUntitledDocument()] });
+    const activeId = useSessionStore.getState().activeTabId;
+    mockTauriApi({
+      scanMarkdownFolder: ({ path }) =>
+        createFolderContext({
+          path,
+          tree: {
+            path,
+            name: "Notes",
+            children:
+              path === "C:/Notes"
+                ? [{ kind: "directory", path: "C:/Notes/2027", name: "2027", children: [] }]
+                : [{ kind: "file", path: replacement, name: "January.md" }],
+          },
+        }),
+      openMarkdownFile: () =>
+        createOpenedMarkdownDocument({ path: replacement, content: "# January" }),
+    });
+    const { user } = renderTabs();
+    const breadcrumbs = screen.getByRole("navigation", { name: "Document path" });
+    expect(
+      within(breadcrumbs).getByRole("button", { name: "December.md" }).querySelector("svg"),
+    ).toBeNull();
+    await user.click(within(breadcrumbs).getByRole("button", { name: "2026" }));
+    const folder = await screen.findByRole("menuitem", { name: "2027" });
+    expect(getLastTauriApiArgs("scanMarkdownFolder")).toMatchObject({
+      path: "C:/Notes",
+      shallow: true,
+    });
+    await user.click(folder);
+    const target = await screen.findByRole("menuitem", { name: "January.md" });
+    target.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("tab", { name: "January.md" });
+    expect(getTabNames()).toEqual(["January.md", "Untitled"]);
+    expect(useSessionStore.getState().activeTabId).toBe(activeId);
+    expect(screen.getByTestId("active-document-host")).toHaveTextContent("# January");
+  });
   it("opens the drawing for the active tab without inserting a frame", async () => {
     setDefaultSession({ documents: [createUntitledDocument()] });
     const open = vi.fn();

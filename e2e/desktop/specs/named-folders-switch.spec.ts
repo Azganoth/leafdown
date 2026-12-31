@@ -31,6 +31,7 @@ describe("desktop named folder switching", () => {
     const diagnostics = await getDiagnosticsSummary();
     const processId = Number(diagnostics.runId.slice(diagnostics.runId.lastIndexOf("-") + 1));
     const firstWindow = await browser.getWindowHandle();
+    await openRecentPath(path.dirname(callouts.path));
     await openRecentPath(callouts.path);
     await dismissToasts();
     await appendToNamedDraft("Personal saved draft marker");
@@ -70,11 +71,12 @@ describe("desktop named folder switching", () => {
     await closeNamedFolders();
     await keepCurrentFolder("Personal notes");
 
-    await selectFileMenuItem("Close folder");
+    await selectFileMenuItem("Park folder session");
     await browser.waitUntil(async () => (await countDocumentTabs()) === 0, {
-      timeoutMsg: "Closing the bookmarked folder did not clear its tabs.",
+      timeoutMsg: "Parking the bookmarked folder did not clear its tabs.",
     });
 
+    await openRecentPath(path.dirname(bookmarks.studiesPath));
     await openRecentPath(bookmarks.studiesPath);
     await dismissToasts();
     await appendToNamedDraft("Studies draft marker");
@@ -123,7 +125,10 @@ describe("desktop named folder switching", () => {
     await expect($(ACTIVE_EDITOR)).toHaveText(
       expect.stringContaining("Personal saved draft marker"),
     );
-    expect(await countDocumentTabs()).toBe(2);
+    expect(await countDocumentTabs()).toBe(1);
+    await expect($("[data-testid=article-navigator-host]")).not.toBeExisting();
+    await selectFileMenuItem("Close document");
+    await $("button=Discard changes").click();
     await selectFileMenuItem("Close window");
     await browser.switchToWindow(firstWindow);
     await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1);

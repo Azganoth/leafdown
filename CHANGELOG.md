@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Browse from the path below the tabs and open a nearby Markdown file in the current tab. Back and Forward retrace the jump.
 - Move a tab and its unsaved edits to a separate window from the tab menu.
 - Discard unsaved edits to a saved file from the status bar or tab menu and keep the tab open.
 - Choose **View > Full width** to use the available editor space in every document.
@@ -15,6 +16,8 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Changed
 
+- Close the navigator folder without closing its tabs. Use **Park folder session** to keep tabs and drafts with a retained folder.
+- Open Markdown files and file bookmarks without opening a folder. If a file belongs to a parked session, bring over just its tab and unsaved edits.
 - Record standalone files in recents and find files inside the current folder in the navigator.
 - Clear the navigator selection by clicking empty list space, and open an article in a separate window from its context menu.
 - Use the app’s radio controls when choosing a move or copy destination.

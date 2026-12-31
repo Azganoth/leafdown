@@ -19,6 +19,7 @@ import {
   notifyOpenMarkdownFileError,
   openFolderContextAtPath,
   openMarkdownFileAtPath,
+  parkFolderSession as parkFolderSessionWorkflow,
   pickAndOpenFolderContext,
   pickAndOpenMarkdownFile,
   reopenClosedMarkdownTab,
@@ -255,6 +256,12 @@ export const closeFolderContext = async () => {
   );
 };
 
+export const parkFolderSession = async () => {
+  await runBooleanCommand(parkFolderSessionWorkflow, (error) =>
+    notifyOperationFailure(t("commands.file.parkFolderFailed"), error, "parkFolderSession"),
+  );
+};
+
 export const closeWindow = async () => {
   try {
     await sessionPlatform.closeWindow();
@@ -314,4 +321,9 @@ export const getCloseDocumentState = (context: AppCommandContext) =>
   documentOnly(context.activeDocument);
 
 export const getCloseFolderState = (context: AppCommandContext) =>
-  context.folderContext ? enabled() : disabled("No folder context is open.");
+  context.folderContext || context.folderContextLoading || context.retainedFolderOpen
+    ? enabled()
+    : disabled("No folder context is open.");
+
+export const getParkFolderState = (context: AppCommandContext) =>
+  context.retainedFolderOpen ? enabled() : disabled("No retained folder session is open.");

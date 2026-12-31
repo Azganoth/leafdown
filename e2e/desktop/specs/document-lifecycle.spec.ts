@@ -220,7 +220,6 @@ describe("desktop document lifecycle", () => {
     );
     await expect($("[data-testid=article-navigator-host]")).not.toBeExisting();
     await selectFileMenuItem("Close document");
-    await openRecentPath(path.dirname(fixture.path));
   });
 
   it("starts newly opened documents at the top and keeps each tab where it was left", async () => {
@@ -237,6 +236,7 @@ describe("desktop document lifecycle", () => {
       `# Second viewport document\n\n[[document-scroll#Scroll target|Jump to target]]\n\n${filler}\n`,
     );
 
+    await openRecentPath(path.dirname(fixture.path));
     await openRecentPath(fixture.scrollPath);
     await expectDocumentAtTop("First viewport document");
     expect((await viewportGeometry()).overflow).toBeGreaterThan(800);

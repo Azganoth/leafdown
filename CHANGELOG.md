@@ -23,6 +23,11 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Fixed
 
+- Keep drawing controls and search matches visible in compact windows.
+- Give narrow windows and touch devices more writing space and name the editor for screen readers.
+- Focus Keep editing before discarding connected drafts, flag duplicate copy paths and make the saved version easier to compare.
+- Keep the host address and certificate warning together when pairing a browser.
+
 - Align unordered list markers with task checkboxes and center the status bar's unsaved dot.
 - Table insertion buttons now appear only to the left of rows and above columns so clicks inside cells no longer add rows or columns by accident.
 - Scrolling is smoother in documents with many tables and when several large documents are open.

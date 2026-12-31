@@ -1351,7 +1351,8 @@
       @apply rounded-[0.125rem] text-foreground;
       background-color: oklch(0.93 0.1 95);
       box-decoration-break: clone;
-      scroll-margin-block: calc(var(--leafdown-search-clearance) + 0.5rem) 2rem;
+      scroll-margin-block: var(--search-top, calc(var(--leafdown-search-clearance) + 0.5rem))
+        clamp(0px, var(--search-space, 100vh) - 1.25lh, 2rem);
       scroll-margin-inline: 2rem;
 
       &:is(.dark *) {

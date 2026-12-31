@@ -1,4 +1,3 @@
-import { LeafIcon } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -202,7 +201,7 @@ export function ConnectionForm({
         className={
           resume
             ? "grid gap-4"
-            : "grid w-full max-w-md gap-5 rounded-xl border bg-card p-6 shadow-sm"
+            : "grid w-full max-w-md gap-3 rounded-xl border bg-card p-5 shadow-sm"
         }
         onSubmit={(event) => {
           event.preventDefault();
@@ -212,7 +211,11 @@ export function ConnectionForm({
         {!resume && (
           <>
             <header className="flex items-center gap-2 text-sm font-medium">
-              <LeafIcon className="size-5 text-primary" />
+              <img
+                src={desktop ? "/app-icon.svg" : "/assets/app-icon.svg"}
+                alt=""
+                className="size-7"
+              />
               Leafdown
               {headerAction}
             </header>
@@ -220,7 +223,11 @@ export function ConnectionForm({
               <h1 className="text-xl font-semibold">
                 {t(desktop ? "connected.title" : "connected.pair")}
               </h1>
-              {!desktop && <code className="text-sm break-all select-all">{location.origin}</code>}
+              {!desktop && (
+                <code className="rounded-md bg-muted px-3 py-2 text-sm break-all select-all">
+                  {location.origin}
+                </code>
+              )}
               {!selected && (
                 <p className="text-sm text-muted-foreground">
                   {t(desktop ? "connected.desktopHelp" : "connected.pairHelp")}
@@ -396,6 +403,9 @@ export function ConnectionForm({
               </Button>
             ))}
           </div>
+        )}
+        {!desktop && !resume && !selected && !comparison && (
+          <p className="text-sm text-muted-foreground">{t("connected.install")}</p>
         )}
       </form>
     </div>

@@ -966,7 +966,7 @@ export function ArticleNavigator({
   const card = (
     <Card
       size="sm"
-      className="min-h-0 min-w-0 flex-1 gap-2 max-[34rem]:gap-1 max-[34rem]:py-1"
+      className="min-h-0 min-w-0 flex-1 gap-2 max-[41rem]:gap-0 max-[41rem]:py-1"
       data-external-import-root={canImport ? folderContext.path : undefined}
     >
       <CardHeader
@@ -1106,7 +1106,7 @@ export function ArticleNavigator({
           <NavigatorNotice
             className={cn(
               "mx-0 bg-art-tint ring-1 ring-primary/15 ring-inset",
-              !activeDocumentIsDetached && "invisible",
+              !activeDocumentIsDetached && "invisible max-[41rem]:hidden",
             )}
             icon={InfoIcon}
           >

@@ -53,6 +53,23 @@ const selectTool = async (tool: "connector" | "shape" | "brush" | "highlighter")
         "containerWidth" in node && Math.abs(Number(node.containerWidth) - node.clientWidth) < 1,
     ),
   );
+  await browser.waitUntil(
+    () =>
+      toolbar.execute((node) => {
+        const zoom = document
+          .querySelector(".drawing-surface affine-edgeless-zoom-toolbar-widget")
+          ?.getBoundingClientRect();
+        const dock = node.shadowRoot
+          ?.querySelector(".edgeless-toolbar-container")
+          ?.getBoundingClientRect();
+        return !!(
+          zoom?.width &&
+          dock?.width &&
+          (zoom.right <= dock.left || zoom.bottom <= dock.top)
+        );
+      }),
+    { timeoutMsg: "Drawing zoom controls overlap the tool dock." },
+  );
   const selector = `edgeless-${tool === "highlighter" || tool === "brush" ? "pen" : tool}-tool-button`;
   await browser.waitUntil(
     async () => {

@@ -320,6 +320,17 @@ export const useMilkdownEditorInstance = ({
       .dom.dispatchEvent(new Event("leafdown-reference-change"));
   }, [documentPath, folderContextPath]);
 
+  useLayoutEffect(() => {
+    const surface = toolsEditor?.ctx?.get(editorViewCtx).dom;
+    if (!surface) return;
+    surface.setAttribute(
+      "aria-label",
+      documentPath?.split(/[\\/]/u).pop() || t("session.untitledFileName"),
+    );
+    surface.setAttribute("role", "textbox");
+    surface.setAttribute("aria-multiline", "true");
+  }, [toolsEditor, documentPath, t]);
+
   useImperativeHandle(
     ref,
     () => ({

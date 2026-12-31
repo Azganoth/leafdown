@@ -710,6 +710,12 @@ Workflows execute upon successful completion of dirty-state checks. If a dirty c
 - Select only the active document in the article navigator, and only if it is listed.
 - With `Record recent files and folders` enabled, add a successfully opened file to recents if it is outside the folder context already active or loading at the start of the open, or if there was no folder context. A second window opened for a file inside the source folder also skips recording the file. Reloading an open tab does not update recents.
 
+### Document Breadcrumbs
+
+- Show the saved document’s filesystem path below the tabs, including when the navigator has no open folder. Each path segment opens its siblings. The root shows its own contents. Entering a directory or going up reads only that level and leaves the open document and navigator in place.
+- Selecting a Markdown file replaces the active tab in its existing position. Middle-click opens the file in another tab. Activating a file that already has a tab brings that tab forward. A failed open keeps the current document.
+- For a dirty source, offer Save and replace, Open in new tab, and Cancel. A failed or cancelled save keeps the current document. Back and Forward retrace same-tab navigation and restore the saved selection and scroll position.
+
 ### Open Folder
 
 - Set the current folder context to the selected folder.

@@ -43,7 +43,8 @@ export const getPathParts = (path: string): PathParts => {
   const separatorIndex = normalizedPath.lastIndexOf("/");
 
   // A root keeps its separator through trimming, and a bare name never had one.
-  if (separatorIndex === -1 || normalizedPath.endsWith("/")) {
+  const unc = normalizedPath.match(WINDOWS_UNC_ROOT_PATTERN);
+  if (separatorIndex === -1 || normalizedPath.endsWith("/") || unc?.[0] === normalizedPath) {
     return { name: normalizedPath, parent: "" };
   }
 

@@ -46,6 +46,7 @@ export interface ScanMarkdownFolderArgs {
   path: string;
   ignoredDirectories: string[];
   sortOrder: ArticleSortOrder;
+  shallow?: boolean;
 }
 
 export interface ScanMarkdownFolderResult {

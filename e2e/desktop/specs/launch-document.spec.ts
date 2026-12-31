@@ -48,6 +48,21 @@ describe("desktop launch document", () => {
     await browser.keys("Escape");
   });
 
+  it("browses a loose document's breadcrumbs and retraces a replacement in the same tab", async () => {
+    const { launchDocument } = await getDesktopE2ERunContext();
+    const name = path.basename(launchDocument.path);
+    const breadcrumbs = $('[aria-label="Document path"]');
+    await breadcrumbs.$(`button=${name}`).click();
+    const sibling = await findMenuItem((text) => text === launchDocument.siblingFileName);
+    await sibling.click();
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining("Sibling fixture marker."));
+    expect(await countDocumentTabs()).toBe(1);
+    await expect($("[data-testid=article-navigator-host]")).not.toBeExisting();
+    await breadcrumbs.$("aria/Go back").click();
+    await expect($(ACTIVE_EDITOR)).toHaveText(expect.stringContaining(launchDocument.marker));
+    expect(await countDocumentTabs()).toBe(1);
+  });
+
   it("routes a later launch into the running window instead of starting another instance", async () => {
     const { launchDocument, folder } = await getDesktopE2ERunContext();
     const launchName = path.basename(launchDocument.path);

@@ -143,7 +143,7 @@
 
 **Consequences:**
 
-- Opening a document replaces only the document in the preview tab, which never has unsaved changes, so opening does not ask about them.
+- Ordinary opening replaces only a clean preview. The document path picker explicitly navigates the active tab to another file and asks how to proceed if the source has unsaved work.
 - Native watchers, their events, and close requests belong to one window, and each open saved document has its own watch.
 - Closing the last window quits by default. While the [embedded server](#desktop-first-with-browser-and-mobile-access) is running, closing that window leaves the host in the system tray. In both cases the same [session and unsaved text rules](#keep-the-session-and-its-unsaved-text-across-restarts) apply.
 - Settings and recent items apply live to every window.

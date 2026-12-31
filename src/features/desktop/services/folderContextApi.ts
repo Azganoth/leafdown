@@ -43,11 +43,13 @@ export const scanMarkdownFolder = ({
   ignoredDirectories,
   path,
   sortOrder,
+  shallow,
 }: ScanMarkdownFolderArgs) =>
   invoke<ScanMarkdownFolderResult>(SCAN_MARKDOWN_FOLDER_COMMAND, {
     path,
     ignoredDirectories,
     sortOrder,
+    ...(shallow && { shallow }),
   });
 
 export const openMarkdownFolder = ({

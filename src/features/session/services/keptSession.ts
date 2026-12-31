@@ -33,7 +33,11 @@ import {
   type KeptTab,
 } from "../utils/keptWindowState";
 import { documentEditorBridge } from "./documentEditorBridge";
-import { notifyOpenMarkdownFileError } from "./documentOpenWorkflows";
+import {
+  notifyOpenMarkdownFileError,
+  placeOpenedDocument,
+  type PrepareTabReplacement,
+} from "./documentOpenWorkflows";
 import { checkDocumentFile } from "./externalChanges";
 import { getSessionFolderScanOptions } from "./folderContextOptions";
 import { cancelOpenSessionTransitions, runAfterPendingSaves } from "./sessionTasks";
@@ -303,25 +307,35 @@ export const forgetContextSnapshots = () => {
   }
 };
 
-export const openParkedDocument = async (contextId: string, path: string, index?: number) => {
+export const openParkedDocument = async (
+  contextId: string,
+  path: string,
+  {
+    index,
+    prepareReplacement,
+  }: { index?: number; prepareReplacement?: PrepareTabReplacement } = {},
+) => {
+  const parked = await sessionPlatform.readParkedDocument(contextId, path);
+  const saved = parseKeptSavedTab(parked.tab);
+  if (!saved) return false;
+  const restored = await restoreTab(saved, parked.snapshots, true, true);
+  if (!restored || (saved.isDirty && !restored.document.isDirty)) return false;
+  const replacement = prepareReplacement ? await prepareReplacement() : null;
+  if (replacement === false) return false;
   if (useNamedFoldersStore.getState().transitioning) return false;
   useNamedFoldersStore.setState({ transitioning: true });
   cancelOpenSessionTransitions();
   try {
     return await runAfterPendingSaves(async () => {
-      const parked = await sessionPlatform.readParkedDocument(contextId, path);
-      const saved = parseKeptSavedTab(parked.tab);
-      if (!saved) return false;
-      const restored = await restoreTab(saved, parked.snapshots, true, true);
-      if (!restored || (saved.isDirty && !restored.document.isDirty)) return false;
       if (!(await flushContextSession())) return false;
 
       await sessionPlatform.moveParkedDocument(contextId, parked.tab);
-      const opened = useSessionStore.getState().openTab(restored.document, {
-        index,
-        viewState: restored.viewState,
-      });
-      if (restored.snapshotId) reporter.adopt(new Map([[opened.id, restored.snapshotId]]));
+      const openedId = placeOpenedDocument(
+        restored.document,
+        { index, viewState: restored.viewState },
+        replacement,
+      );
+      if (restored.snapshotId) reporter.adopt(new Map([[openedId, restored.snapshotId]]));
       if (restored.document.isDirty) void checkDocumentFile(saved.path);
       return true;
     });

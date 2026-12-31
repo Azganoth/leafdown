@@ -8,6 +8,7 @@ export {
 export { useFileBookmark } from "./hooks/useFileBookmark";
 export { useNamedFolders } from "./hooks/useNamedFolders";
 export { useNamedFoldersStore } from "./stores/namedFolders";
+export { DocumentBreadcrumbs } from "./components/document-breadcrumbs";
 export {
   showNamedFolders,
   activateNamedFolder,

@@ -8,6 +8,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Browse from the path below the tabs and open a nearby Markdown file in the current tab. Back and Forward retrace the jump.
 - Move a tab and its unsaved edits to a separate window from the tab menu.
 - Discard unsaved edits to a saved file from the status bar or tab menu and keep the tab open.
 - Choose **View > Full width** to use the available editor space in every document.

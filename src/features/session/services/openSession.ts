@@ -43,7 +43,7 @@ export const openMarkdownFileAtPath = async (...args: Parameters<typeof openDocu
     if (error instanceof DocumentOwnedByContext) {
       try {
         const folder = getSessionFolderPath(useSessionStore.getState());
-        const opened = await openParkedDocument(error.contextId, error.path, args[1]?.index);
+        const opened = await openParkedDocument(error.contextId, error.path, args[1]);
         if (opened && args[1]?.recordRecent !== false) recordRecentFile(error.path, folder);
         return opened;
       } catch (transferError) {

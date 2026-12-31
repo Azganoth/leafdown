@@ -35,6 +35,7 @@ describe("path utilities", () => {
   it("leaves a root or bare name without a parent path", () => {
     expect(getPathParts("C:\\")).toEqual({ name: "C:/", parent: "" });
     expect(getPathParts("/")).toEqual({ name: "/", parent: "" });
+    expect(getPathParts("//Server/Share")).toEqual({ name: "//Server/Share", parent: "" });
     expect(getPathParts("readme.md")).toEqual({ name: "readme.md", parent: "" });
   });
 

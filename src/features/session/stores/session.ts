@@ -82,6 +82,7 @@ export interface NavigationLocation {
   tabId: string;
   path: string | null;
   view: EditorViewState;
+  replaceInTab?: boolean;
 }
 
 interface NavigationHistory {

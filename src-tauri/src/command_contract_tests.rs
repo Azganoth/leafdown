@@ -310,6 +310,26 @@ fn named_folder_boundary_uses_camel_case_payloads_and_stable_error_tags() {
 }
 
 #[test]
+fn a_shallow_folder_scan_returns_children_without_reading_subfolders() {
+    let root = TestDirectory::new("command-shallow-scan");
+    root.write_file("current.md");
+    root.write_file("nested/other.md");
+    let result = tauri::async_runtime::block_on(folder::scan_markdown_folder(
+        path_string(&root.path),
+        None,
+        None,
+        Some(true),
+    ))
+    .expect("read immediate children");
+    let result = serialized(result);
+    let children = result["tree"]["children"].as_array().unwrap();
+    assert_eq!(children.len(), 2);
+    assert_eq!(children[0]["name"], "nested");
+    assert!(children[0]["children"].as_array().unwrap().is_empty());
+    assert_eq!(children[1]["name"], "current.md");
+}
+
+#[test]
 fn saves_scans_and_opens_markdown_documents_through_command_functions() {
     let root = TestDirectory::new("command-contract-flow");
     root.create_directory("docs");
@@ -348,6 +368,7 @@ fn saves_scans_and_opens_markdown_documents_through_command_functions() {
     let scan_result = tauri::async_runtime::block_on(folder::scan_markdown_folder(
         root_path_string.clone(),
         Some(Vec::new()),
+        None,
         None,
     ))
     .expect("command should scan the folder");
@@ -716,6 +737,7 @@ fn command_errors_serialize_with_frontend_error_kinds() {
         path_string(missing_folder.as_path()),
         None,
         None,
+        None,
     ))
     .expect_err("missing folders should be rejected");
     let scan_error = serialized(scan_error);
@@ -942,6 +964,7 @@ fn resolved_link_paths_match_folder_scan_paths() {
         root_path_string.clone(),
         Some(Vec::new()),
         None,
+        None,
     ))
     .expect("command should scan the folder");
     let scan_value = serialized(scan_result);
@@ -1008,6 +1031,7 @@ fn folder_entry_commands_return_paths_the_folder_scan_reports() {
         tauri::async_runtime::block_on(folder::scan_markdown_folder(
             root_path_string.clone(),
             Some(Vec::new()),
+            None,
             None,
         ))
         .expect("command should scan the folder"),
@@ -1251,8 +1275,13 @@ fn scans_hide_only_verified_pairs_and_protect_unresolved_drawing_files() {
     ))
     .unwrap();
     let scan = serialized(
-        tauri::async_runtime::block_on(folder::scan_markdown_folder(folder.clone(), None, None))
-            .unwrap(),
+        tauri::async_runtime::block_on(folder::scan_markdown_folder(
+            folder.clone(),
+            None,
+            None,
+            None,
+        ))
+        .unwrap(),
     );
     let tree = &scan["tree"];
     assert_tree_contains_path(tree, &created.path);
@@ -1312,6 +1341,7 @@ fn folder_scans_mark_articles_and_unsupported_files_by_kind() {
         tauri::async_runtime::block_on(folder::scan_markdown_folder(
             path_string(root.path.as_path()),
             Some(Vec::new()),
+            None,
             None,
         ))
         .expect("command should scan the folder"),

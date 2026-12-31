@@ -13,6 +13,10 @@ On Windows, Leafdown is available in File Explorer's **Open with** menu and **Se
 
 From a terminal, pass a file or folder as the first argument. For example, `leafdown.exe "C:\My Notes"` opens the folder in the navigator and previews its index file if present. Use `leafdown.exe .` to open the current directory.
 
+## Browse from the document path
+
+Select a folder or filename below the tabs to browse its siblings. Select a folder in the picker to see what it contains. Select a Markdown file to open it in the current tab, or middle-click to open it in another tab. Use **Go back** and **Go forward** to return to documents you were reading. If the current tab has unsaved changes, Leafdown offers to save and replace it, open the other file in a new tab, or cancel.
+
 ## Bookmark files and folders
 
 Open **Bookmarks** in the navigator header, on Welcome or through **File > Bookmarks…**. Search by name or path. The current folder appears first. Hover over a name to see its full path. The tab count beside a closed folder tells you how many tabs it will reopen.

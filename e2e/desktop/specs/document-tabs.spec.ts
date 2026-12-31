@@ -120,6 +120,7 @@ describe("desktop document tabs", () => {
     const originalSize = await browser.getWindowSize();
     try {
       const { callouts, citations, separator } = await getDesktopE2ERunContext();
+      await openRecentPath(path.dirname(callouts.path));
       for (const file of [callouts, citations, separator]) {
         await openRecentPath(file.path);
         await findDocumentTab(path.basename(file.path));

@@ -218,10 +218,11 @@ describe("reopening closed tabs", () => {
     await closeActiveMarkdownDocument();
     useSessionStore.getState().openTab(createSavedDocument({ path: LATEST_MARKDOWN_PATH }));
 
+    const { tabs } = useSessionStore.getState();
     await expect(confirmWindowClose({ keepsSession: false })).resolves.toBe(true);
     await expect(closeFolderContext()).resolves.toBe(true);
+    expect(useSessionStore.getState().tabs).toBe(tabs);
     expect(useSessionStore.getState()).toMatchObject({
-      tabs: [],
       folderContext: null,
       closedTabs: [{ path: OTHER_MARKDOWN_PATH, index: 1 }],
     });

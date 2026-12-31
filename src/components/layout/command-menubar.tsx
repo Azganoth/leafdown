@@ -170,6 +170,7 @@ export function CommandMenubar({
                 "file.closeDocument",
                 "file.reopenClosedTab",
                 "file.closeFolder",
+                "file.parkFolder",
                 "file.closeWindow",
               ]}
             />

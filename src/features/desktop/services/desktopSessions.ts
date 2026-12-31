@@ -50,6 +50,7 @@ export const desktopSessions: SessionPlatform = {
   restoreWindowSession: keptSession.restoreWindowSession,
   readParkedDocument: keptSession.readParkedDocument,
   moveParkedDocument: keptSession.moveParkedDocument,
+  detachRetainedFolder: keptSession.detachRetainedFolder,
   clearKeptSession: keptSession.clearKeptSession,
   enableKeptSession: keptSession.enableKeptSession,
   listNamedFolders: namedFolders.listNamedFolders,

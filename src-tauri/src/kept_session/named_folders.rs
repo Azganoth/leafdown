@@ -345,6 +345,36 @@ fn move_drawing_snapshot(
 }
 
 impl KeptSession {
+    fn detach_folder(&self, label: &str, context_id: &str) -> Result<(), KeptSessionError> {
+        let mut inner = self.inner();
+        let index = inner
+            .entries
+            .iter()
+            .position(|entry| {
+                matches!(&entry.owner, Owner::Window(holder) if holder == label)
+                    && entry
+                        .named
+                        .as_ref()
+                        .is_some_and(|folder| folder.id == context_id)
+            })
+            .ok_or(KeptSessionError::InvalidContext)?;
+        let previous = inner.clone();
+        let folder = inner.entries[index]
+            .named
+            .take()
+            .ok_or(KeptSessionError::InvalidContext)?;
+        inner.entries[index].window.state["folderPath"] = serde_json::Value::Null;
+        inner.entries.push(Entry {
+            owner: Owner::Parked,
+            window: KeptWindow {
+                state: serde_json::json!({ "version": 1, "folderPath": folder.path, "activeTabIndex": null, "tabs": [] }),
+                snapshot_ids: vec![],
+            },
+            named: Some(folder),
+        });
+        inner.commit(previous)
+    }
+
     fn parked_document(
         &self,
         context_id: &str,
@@ -849,6 +879,24 @@ pub(crate) async fn read_parked_document(
     })
     .await
     .map_err(super::join_failed)?
+}
+
+#[tauri::command]
+pub(crate) async fn detach_retained_folder(
+    app: AppHandle,
+    window: Window,
+    context_id: String,
+) -> Result<(), KeptSessionError> {
+    let blocking = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        blocking
+            .state::<KeptSession>()
+            .detach_folder(window.label(), &context_id)
+    })
+    .await
+    .map_err(super::join_failed)??;
+    publish(&app);
+    Ok(())
 }
 
 #[tauri::command]

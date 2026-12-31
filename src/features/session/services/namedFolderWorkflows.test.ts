@@ -19,7 +19,7 @@ import { useNamedFoldersStore } from "../stores/namedFolders";
 import { getActiveTab, useSessionStore } from "../stores/session";
 import { toKeptWindowState } from "../utils/keptWindowState";
 import { documentEditorBridge } from "./documentEditorBridge";
-import { closeFolderContext } from "./folderContextWorkflows";
+import { closeFolderContext, parkFolderSession } from "./folderContextWorkflows";
 import { followKeptSession } from "./keptSession";
 import {
   activateNamedFolder,
@@ -404,13 +404,29 @@ describe("named folder workflows", () => {
     silence.mockRestore();
   });
 
-  it("Close Folder parks a named context without discarding its drafts", async () => {
+  it("Park folder session parks its tabs and drafts", async () => {
     useNamedFoldersStore.setState({ activeId: folder.id });
     setDefaultSession({ activeDocument: createUntitledDocument({ isDirty: true }) });
-    expect(await closeFolderContext()).toBe(true);
+    expect(await parkFolderSession()).toBe(true);
     expect(getLastInvokeArgs("select_named_folder")).toMatchObject({ id: null });
     expect(useNamedFoldersStore.getState().activeId).toBeNull();
     expect(useSessionStore.getState().tabs).toHaveLength(0);
+    expect(requestConfirmation).not.toHaveBeenCalled();
+  });
+
+  it("detaches a retained folder and leaves the same live tabs", async () => {
+    useNamedFoldersStore.setState({ activeId: folder.id });
+    setDefaultSession({
+      folderContext: createFolderContext(),
+      activeDocument: createUntitledDocument({ isDirty: true }),
+    });
+    const before = useSessionStore.getState();
+    mocks({ detach_retained_folder: () => undefined });
+    await expect(closeFolderContext()).resolves.toBe(true);
+    expect(getLastInvokeArgs("detach_retained_folder")).toEqual({ contextId: folder.id });
+    expect(useNamedFoldersStore.getState().activeId).toBeNull();
+    expect(useSessionStore.getState().tabs).toBe(before.tabs);
+    expect(useSessionStore.getState().folderContext).toBeNull();
     expect(requestConfirmation).not.toHaveBeenCalled();
   });
 

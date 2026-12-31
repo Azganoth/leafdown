@@ -37,6 +37,7 @@ export const APPLICATION_COMMANDS = {
   "file.closeDocument": appCommand(file.closeDocument, file.getCloseDocumentState),
   "file.reopenClosedTab": appCommand(file.reopenClosedTab, file.getReopenClosedTabState),
   "file.closeFolder": appCommand(file.closeFolderContext, file.getCloseFolderState),
+  "file.parkFolder": appCommand(file.parkFolderSession, file.getParkFolderState),
   "file.closeWindow": appCommand(file.closeWindow),
   "file.quit": appCommand(file.quit),
 

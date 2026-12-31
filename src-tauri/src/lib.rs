@@ -244,6 +244,7 @@ pub fn run() {
             kept_session::named_folders::select_named_folder,
             kept_session::named_folders::read_parked_document,
             kept_session::named_folders::move_parked_document,
+            kept_session::named_folders::detach_retained_folder,
             kept_session::named_folders::focus_folder_session,
             kept_session::named_folders::open_folder_session_in_new_window,
             launch::take_launch_document_paths,

@@ -15,6 +15,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Changed
 
+- Close the navigator folder without closing its tabs. Use **Park folder session** to keep tabs and drafts with a retained folder.
 - Open Markdown files and file bookmarks without opening a folder. If a file belongs to a parked session, bring over just its tab and unsaved edits.
 - Record standalone files in recents and find files inside the current folder in the navigator.
 - Clear the navigator selection by clicking empty list space, and open an article in a separate window from its context menu.

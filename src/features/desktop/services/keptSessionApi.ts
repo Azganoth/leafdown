@@ -22,5 +22,8 @@ export const readParkedDocument = (contextId: string, path: string) =>
 export const moveParkedDocument = (contextId: string, expectedTab: unknown) =>
   invoke<void>("move_parked_document", { contextId, expectedTab });
 
+export const detachRetainedFolder = (contextId: string) =>
+  invoke<void>("detach_retained_folder", { contextId });
+
 export const clearKeptSession = () => invoke<void>(CLEAR_KEPT_SESSION_COMMAND);
 export const enableKeptSession = () => invoke<void>("enable_kept_session");

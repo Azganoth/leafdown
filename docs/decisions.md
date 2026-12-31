@@ -151,7 +151,7 @@
 
 ### Keep the session and its unsaved text across restarts
 
-**Decision:** Leafdown snapshots each retained folder session's tabs and unsaved text in application data independently of `Restore session`. That setting controls automatic reopening of windows left at quit or crash and keeps the existing unnamed-window session behavior. Switching or closing a retained folder session takes a final snapshot and parks it; failed persistence stops the transition. Restart assignments reference the same context state and snapshots rather than a second copy. Only Save writes a document's file. The snapshot and periodic backup model follows Notepad++.
+**Decision:** Leafdown snapshots each retained folder session's tabs and unsaved text in application data independently of `Restore session`. That setting controls automatic reopening of windows left at quit or crash and keeps the existing unnamed-window session behavior. Parking, switching away from, or closing the window of a retained folder session takes a final snapshot and parks it. Closing the folder transfers the live tabs and their snapshots to the window and leaves the retained folder entry empty. Failed persistence stops either transition. Restart assignments reference the same context state and snapshots rather than a second copy. Only Save writes a document's file. The snapshot and periodic backup model follows Notepad++.
 
 **Rationale:** Asking on quit treats an unsaved document as something to be disposed of, when the author usually means to return to it. Keeping it lets quitting, restarting for an update, or a crash cost at most a few seconds of typing, and it covers untitled documents, which have no file to write. Saving to the file automatically was the alternative ([issue #730](https://github.com/Azganoth/leafdown/issues/730)). It would write half-finished text into files that version control, sync, and other tools read, and it still could not keep an untitled document. Snapshots outside the file keep each file as the author last chose to write it, as [Markdown files remain the source of truth](#markdown-files-remain-the-source-of-truth) requires.
 
@@ -159,7 +159,7 @@
 
 - A snapshot is not a save. The document stays dirty, its file is untouched, and Save still reaches the external-change, missing-file, and encoding prompts.
 - Snapshots and the session record live in Leafdown's application data, never in opened folders. A snapshot holds unsaved document state, including the paired drawing when supported. Saving or discarding that generation releases its snapshot. Snapshots are not revisions and are not kept as history.
-- Closing a tab, the folder, or one of several windows still asks when the action would discard unsaved work. The last editor window follows the same session rules even when hosting continues in the tray.
+- Closing a tab or one of several windows still asks when the action would discard unsaved work. The last editor window follows the same session rules even when hosting continues in the tray.
 - A file that changed or went missing between runs restores its snapshot as an unsaved document with that change recorded, so Save warns before overwriting.
 - Turning `Restore session` off clears automatic restart state and unnamed snapshots, while retained folder sessions and their drafts remain available. Unnamed windows then ask about unsaved changes before closing; retained folder windows still park.
 - Recovery after a crash reaches back only to the last snapshot.

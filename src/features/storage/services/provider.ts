@@ -199,6 +199,7 @@ export interface SessionPlatform {
   restoreWindowSession(): Promise<Sessions.RestoredWindowSession | null>;
   readParkedDocument(contextId: string, path: string): Promise<Sessions.ParkedDocument>;
   moveParkedDocument(contextId: string, expectedTab: unknown): Promise<void>;
+  detachRetainedFolder(contextId: string): Promise<void>;
   clearKeptSession(): Promise<void>;
   enableKeptSession(): Promise<void>;
   listNamedFolders(): Promise<Sessions.NamedFoldersSnapshot>;

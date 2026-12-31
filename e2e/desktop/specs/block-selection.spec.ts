@@ -627,6 +627,7 @@ describe("desktop block selection", () => {
   it("leaves the gutter under an open menu to the menu and restores it after dismissal", async () => {
     const { blocks } = await getDesktopE2ERunContext();
     await closeAllDocuments();
+    await openRecentPath(path.dirname(blocks.path));
     await openRecentPath(blocks.menuGutterPath);
     await expect($("[data-testid=active-document-host] .ProseMirror")).toBeDisplayed();
     await dismissToasts();
@@ -834,6 +835,7 @@ describe("desktop block selection", () => {
   it("renders and operates hierarchical gutters in the assembled app", async () => {
     const { blocks } = await getDesktopE2ERunContext();
     await closeAllDocuments();
+    await openRecentPath(path.dirname(blocks.path));
     await openRecentPath(blocks.path);
     await expect($("[data-testid=active-document-host] .ProseMirror")).toBeDisplayed();
     await expect($('[data-testid="document-tab"][data-active]')).toHaveText(

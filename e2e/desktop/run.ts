@@ -263,6 +263,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
     {
       name: "block-selection",
       recentFiles: [blocksPath, definitionListPath, modifierClickPath, menuGutterPath],
+      recentFolders: [path.dirname(blocksPath)],
     },
     { name: "callouts", recentFiles: [calloutsPath] },
     { name: "citations", recentFiles: [citationsPath] },

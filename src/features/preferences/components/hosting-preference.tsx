@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Field, FieldContent, FieldDescription, FieldTitle } from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldSet, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   filePlatform,
   type EasyProblem,
@@ -219,7 +220,7 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
           </div>
         </>
       ) : status === null ? (
-        <fieldset disabled={busy} className="grid min-w-0 gap-3">
+        <FieldSet disabled={busy} className="grid min-w-0 gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" disabled={busy} onClick={() => void run(pickFolder)}>
               {t("hosting.pick")}
@@ -290,7 +291,7 @@ export function HostingPreference({ hosting }: { hosting: Hosting }) {
               />
             </>
           )}
-        </fieldset>
+        </FieldSet>
       ) : null}
       {progress && (
         <p role="status" className="text-sm">
@@ -324,26 +325,26 @@ function ManualSetup({ visible, values, update, busy, run, start }: ManualSetupP
 
   return (
     <>
-      <fieldset disabled={busy} className="grid min-w-0 gap-3 rounded-lg border p-3 text-sm">
+      <FieldSet disabled={busy} className="grid min-w-0 gap-3 rounded-lg border p-3 text-sm">
         <FieldDescription>{t("hosting.remoteHelp")}</FieldDescription>
-        <label>
+        <Label className="block leading-normal font-normal">
           {t("hosting.hostname")}
           <Input
             placeholder="books.example.org"
             value={hostname}
             onChange={(event) => update({ ...values, hostname: event.currentTarget.value })}
           />
-        </label>
+        </Label>
         <div className="flex gap-3">
-          <label className="flex-1">
+          <Label className="block flex-1 leading-normal font-normal">
             {t("hosting.address")}
             <Input
               placeholder="192.168.1.10"
               value={address}
               onChange={(event) => update({ ...values, address: event.currentTarget.value })}
             />
-          </label>
-          <label className="w-24">
+          </Label>
+          <Label className="block w-24 leading-normal font-normal">
             {t("hosting.port")}
             <Input
               type="number"
@@ -352,7 +353,7 @@ function ManualSetup({ visible, values, update, busy, run, start }: ManualSetupP
               value={port}
               onChange={(event) => update({ ...values, port: event.currentTarget.value })}
             />
-          </label>
+          </Label>
         </div>
         {(["chain", "key"] as const).map((kind) => (
           <div key={kind} className="grid gap-1">
@@ -373,7 +374,7 @@ function ManualSetup({ visible, values, update, busy, run, start }: ManualSetupP
             <span className="text-xs break-all">{kind === "chain" ? chain : key}</span>
           </div>
         ))}
-      </fieldset>
+      </FieldSet>
       <RecoveryWarning />
       <Button
         className="justify-self-start"

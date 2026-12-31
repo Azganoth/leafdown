@@ -1,8 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { FieldDescription, FieldTitle } from "@/components/ui/field";
+import { NativeDisclosure } from "@/components/ui/collapsible";
+import { Field, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   filePlatform,
   type EasyAction,
@@ -178,10 +187,9 @@ export function EasyHosting({
               )}
               {!network && <p>{t("easy.connect")}</p>}
               <FieldDescription>{t("easy.return")}</FieldDescription>
-              <details>
-                <summary className="cursor-pointer">{t("easy.unreachable")}</summary>
+              <NativeDisclosure summary={t("easy.unreachable")}>
                 <p className="mt-2">{t("easy.troubleshoot")}</p>
-              </details>
+              </NativeDisclosure>
             </>
           ) : (
             <>
@@ -237,6 +245,12 @@ const adapterKey = (adapter: EasyAdapter) => adapter.id + "/" + adapter.address;
 
 function Setup({ folder, active, adapters, disabled, blocked, change, start }: SetupProps) {
   const { t } = useLocalization();
+  const networkOptions = adapters.map((adapter) => ({
+    value: adapterKey(adapter),
+    label: `${adapter.name} (${adapter.address})`,
+  }));
+  const networkId = useId();
+  const portId = useId();
   const [replacing, setReplacing] = useState(false);
   const [selection, setSelection] = useState<string>();
   const [port, setPort] = useState<string>();
@@ -276,32 +290,36 @@ function Setup({ folder, active, adapters, disabled, blocked, change, start }: S
       <FieldDescription>{t("easy.intro")}</FieldDescription>
       {adapters.length ? (
         <>
-          <label className="grid gap-1">
-            {t("easy.network")}
-            <select
-              className="min-w-0 rounded-md border bg-background p-2"
-              value={selected ? adapterKey(selected) : ""}
-              onChange={(event) => {
-                setSelection(event.currentTarget.value);
+          <Field className="min-w-0 gap-1">
+            <FieldLabel htmlFor={networkId}>{t("easy.network")}</FieldLabel>
+            <Select
+              items={networkOptions}
+              value={selected ? adapterKey(selected) : null}
+              onValueChange={(adapterValue) => {
+                if (adapterValue === null) return;
+                setSelection(adapterValue);
                 setReview(false);
               }}
             >
-              {!selected && (
-                <option value="" disabled>
-                  {t("easy.select")}
-                </option>
-              )}
-              {adapters.map((adapter) => (
-                <option key={adapterKey(adapter)} value={adapterKey(adapter)}>
-                  {adapter.name} ({adapter.address})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1">
-            {t("hosting.port")}
+              <SelectTrigger id={networkId} className="w-full min-w-0 bg-background">
+                <SelectValue placeholder={t("easy.select")} className="min-w-0 truncate" />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false} align="start">
+                <SelectGroup>
+                  {networkOptions.map(({ value: adapterValue, label }) => (
+                    <SelectItem key={adapterValue} value={adapterValue}>
+                      <span className="wrap-anywhere whitespace-normal">{label}</span>
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field className="items-start gap-1">
+            <FieldLabel htmlFor={portId}>{t("hosting.port")}</FieldLabel>
             <Input
-              className="w-28"
+              id={portId}
+              className="max-w-28"
               type="number"
               min={1}
               max={65535}
@@ -311,7 +329,7 @@ function Setup({ folder, active, adapters, disabled, blocked, change, start }: S
                 setReview(false);
               }}
             />
-          </label>
+          </Field>
           {!valid && <p role="alert">{t("easy.port")}</p>}
           <FieldDescription>{t("easy.stable")}</FieldDescription>
           {review && selected && valid ? (

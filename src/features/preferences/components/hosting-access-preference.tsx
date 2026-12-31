@@ -2,7 +2,15 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { NativeDisclosure } from "@/components/ui/collapsible";
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type {
   BrowserRequest,
@@ -183,15 +191,13 @@ export function HostingAccessPreference({ access }: { access: HostingAccess }) {
               date: new Date(summary.certificateExpiresAt * 1000).toLocaleString(locale),
             })}
           </FieldDescription>
-          <details className="text-sm">
-            <summary className="cursor-pointer">{t("access.fingerprint")}</summary>
+          <NativeDisclosure className="text-sm" summary={t("access.fingerprint")}>
             <code className="block py-2 text-xs select-all">{summary.fingerprint}</code>
             <FieldDescription>{t("access.trust")}</FieldDescription>
-            <details className="mt-2">
-              <summary className="cursor-pointer">{t("access.certificate")}</summary>
+            <NativeDisclosure className="mt-2" summary={t("access.certificate")}>
               <code className="block py-2 text-xs select-all">{summary.certificate}</code>
-            </details>
-          </details>
+            </NativeDisclosure>
+          </NativeDisclosure>
           {expired ? (
             <p role="alert">{t("access.certificateExpired")}</p>
           ) : (
@@ -372,14 +378,13 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
             </Button>
           </div>
           {request.client === "assistant" && !(visible && issued?.grant.id === id) && (
-            <details className="mt-2 text-sm">
-              <summary className="cursor-pointer">{t("access.assistantConnection")}</summary>
+            <NativeDisclosure className="mt-2 text-sm" summary={t("access.assistantConnection")}>
               <AssistantConnectionDetails
                 origin={summary.origin}
                 rootId={root.id}
                 write={request.permissions.write}
               />
-            </details>
+            </NativeDisclosure>
           )}
         </div>
       ))}
@@ -417,7 +422,7 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
           </Button>
         </Field>
       ) : (
-        <fieldset className="flex min-w-0 flex-col gap-3" disabled={busy}>
+        <FieldSet className="min-w-0 gap-3" disabled={busy}>
           <Field>
             <FieldLabel htmlFor={nameId}>{t("access.name")}</FieldLabel>
             <Input
@@ -458,7 +463,7 @@ function FolderGrants({ access, summary, root, refresh }: FolderGrantsProps) {
           <Button className="self-start" disabled={!name.trim()} onClick={() => void issue()}>
             {t("access.issue")}
           </Button>
-        </fieldset>
+        </FieldSet>
       )}
     </div>
   );
@@ -542,11 +547,11 @@ function WaitingBrowser({
   const [name, setName] = useState("");
   const nameId = useId();
   return (
-    <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-2 border-t pt-2">
-      <legend className="font-medium">
+    <FieldSet disabled={disabled} className="min-w-0 gap-2 border-t pt-2">
+      <FieldLegend variant="label" className="mb-0">
         <code className="mr-2 text-lg tracking-wider">{comparison}</code>
         {root.name}
-      </legend>
+      </FieldLegend>
       {approved ? (
         <FieldDescription>
           {t("access.approved", {
@@ -603,6 +608,6 @@ function WaitingBrowser({
           {t("access.deny", { comparison })}
         </Button>
       </div>
-    </fieldset>
+    </FieldSet>
   );
 }

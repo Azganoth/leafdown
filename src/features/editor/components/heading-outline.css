@@ -60,7 +60,7 @@
   @apply flex items-center rounded-md bg-muted p-0.5;
 
   button {
-    @apply h-6 min-w-6 rounded-[4px] px-1 text-xs font-medium text-muted-foreground tabular-nums outline-hidden hover:text-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-ring;
+    @apply h-6 min-w-6 rounded-[4px] px-1 text-xs font-medium text-muted-foreground tabular-nums outline-hidden hover:bg-transparent hover:text-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-ring;
   }
 
   button[data-included] {
@@ -141,8 +141,12 @@
 }
 
 .leafdown-outline-row {
-  @apply flex w-full shrink-0 cursor-pointer items-stretch rounded-md text-left text-[13px] text-foreground/80 outline-hidden transition-[height] duration-200 ease-out focus-visible:inset-ring-2 focus-visible:inset-ring-ring motion-reduce:transition-none;
+  @apply flex w-full shrink-0 cursor-pointer items-stretch justify-start rounded-md border-0 text-left text-[13px] font-normal text-foreground/80 outline-hidden transition-[height] duration-200 ease-out focus-visible:inset-ring-2 focus-visible:inset-ring-ring motion-safe:active:translate-y-0 motion-reduce:transition-none;
   height: var(--outline-pitch);
+
+  &:hover {
+    @apply bg-transparent;
+  }
 
   &[data-level="1"] {
     @apply font-semibold text-foreground;

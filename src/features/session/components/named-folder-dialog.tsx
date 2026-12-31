@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { selectMarkdownFilePath } from "@/features/document";
@@ -123,14 +124,14 @@ export function NamedFolderDialog({
                   setError(null);
                 }}
               >
-                <label className="flex items-center gap-2 text-sm">
+                <Label className="leading-normal font-normal">
                   <RadioGroupItem value="folder" />
                   {t("session.bookmarks.folder")}
-                </label>
-                <label className="flex items-center gap-2 text-sm">
+                </Label>
+                <Label className="leading-normal font-normal">
                   <RadioGroupItem value="file" />
                   {t("session.bookmarks.file")}
-                </label>
+                </Label>
               </RadioGroup>
             )}
             <Field data-disabled={pending} data-invalid={error?.field === "folder"}>

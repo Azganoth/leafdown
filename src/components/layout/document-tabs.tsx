@@ -1,4 +1,3 @@
-import { Tabs } from "@base-ui/react/tabs";
 import {
   CopyXIcon,
   FilePlusIcon,
@@ -29,6 +28,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { getArticlePaths } from "@/features/folder-context";
 import {
@@ -76,7 +76,6 @@ const MIDDLE_MOUSE_BUTTON = 1;
 const TAB_FACE =
   "group/tab active-item-marker flex w-full min-w-0 items-center gap-2 rounded-md bg-card py-0 pr-1.5 pl-3 text-sm font-medium text-muted-foreground outline-none select-none";
 const TAB_MARK_SLOT = "grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground";
-const TAB_WARNING = "text-amber-800 dark:text-amber-300";
 
 const getTabExternalChange = ({ document }: DocumentTab) =>
   document.status === "saved" ? document.externalChange : null;
@@ -202,8 +201,8 @@ export function DocumentTabs({
   const panels = tabs.toSorted((a, b) => a.id.localeCompare(b.id));
 
   return (
-    <Tabs.Root
-      className="flex size-full min-h-0 flex-col"
+    <Tabs
+      className="size-full min-h-0 gap-0"
       onValueChange={(tabId: string) => activateDocumentTab(tabId)}
       value={activeTabId}
     >
@@ -256,7 +255,8 @@ export function DocumentTabs({
           }}
         >
           {tabs.length > 0 && (
-            <Tabs.List
+            <TabsList
+              variant={null}
               aria-label={t("shell.documentTabs")}
               className="group/tab-list flex h-full min-w-0 [scrollbar-width:none] items-stretch gap-2 overflow-x-auto"
               data-reordering={drag?.phase === "dragging" ? "" : undefined}
@@ -287,7 +287,7 @@ export function DocumentTabs({
                   tab={tab}
                 />
               ))}
-            </Tabs.List>
+            </TabsList>
           )}
           <Button
             aria-label={newDocumentLabel}
@@ -441,8 +441,9 @@ export function DocumentTabs({
         <div className="min-h-0 flex-1 overflow-auto [container:placeholder/size]">{children}</div>
       )}
       {panels.map((tab) => (
-        <Tabs.Panel
-          className="min-h-0 flex-1 outline-none"
+        <TabsContent
+          variant={null}
+          className="min-h-0"
           data-testid="document-tab-panel"
           key={tab.id}
           keepMounted
@@ -456,9 +457,9 @@ export function DocumentTabs({
             drawingPaths={drawingPaths}
             wikiCompletionPaths={wikiCompletionPaths}
           />
-        </Tabs.Panel>
+        </TabsContent>
       ))}
-    </Tabs.Root>
+    </Tabs>
   );
 }
 
@@ -498,7 +499,8 @@ function DocumentTabItem({
         <TooltipTrigger
           disabled={document.status !== "saved" || reordering}
           render={
-            <Tabs.Tab
+            <TabsTrigger
+              variant={null}
               aria-description={status}
               aria-label={t("shell.documentTabs.tab", {
                 name: label.name,
@@ -590,7 +592,9 @@ function DocumentTabItem({
 function TabLabelText({ label, warning }: { label: TabLabel; warning: boolean }) {
   return (
     // The padding lets slanted preview letters overhang without widening the tab.
-    <span className={cn("-mx-[0.2em] min-w-0 flex-1 truncate px-[0.2em]", warning && TAB_WARNING)}>
+    <span
+      className={cn("-mx-[0.2em] min-w-0 flex-1 truncate px-[0.2em]", warning && "text-warning")}
+    >
       {label.name}
       {label.folder && <span className="text-muted-foreground"> {label.folder}</span>}
     </span>
@@ -601,7 +605,7 @@ function TabRestingMark({ change, dirty }: { change?: "missing" | "modified"; di
   if (!change) return dirty && <span className="size-2 rounded-full bg-current" />;
   const Icon = change === "missing" ? FileQuestionMarkIcon : RefreshCwIcon;
   return (
-    <span className={cn("relative", TAB_WARNING)} data-tab-warning={change}>
+    <span className="relative text-warning" data-tab-warning={change}>
       <Icon className="size-4" />
       {dirty && (
         <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-current ring-1 ring-card" />

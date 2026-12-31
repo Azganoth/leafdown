@@ -1019,18 +1019,13 @@
         @apply flex flex-wrap items-center justify-between gap-1 border-b border-border px-4 py-1.5 text-xs text-muted-foreground;
       }
 
-      .leafdown-frontmatter-subtle,
       .leafdown-frontmatter-disclosure,
       .leafdown-frontmatter-value {
         @apply inline-flex min-h-7 max-w-full min-w-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-start leading-snug hover:bg-muted;
       }
 
       .leafdown-frontmatter-subtle {
-        @apply text-xs text-muted-foreground;
-
-        svg {
-          @apply size-3.5 shrink-0;
-        }
+        @apply h-7 rounded-sm px-1.5 text-muted-foreground hover:bg-muted;
       }
 
       .leafdown-frontmatter-disclosure {
@@ -1073,7 +1068,7 @@
         }
 
         .leafdown-frontmatter-value {
-          @apply flex-wrap gap-1 wrap-anywhere whitespace-pre-wrap;
+          @apply flex-wrap justify-start gap-1 border-0 font-normal wrap-anywhere whitespace-pre-wrap;
         }
 
         .leafdown-frontmatter-scalar {
@@ -1133,7 +1128,7 @@
           @apply flex flex-wrap items-end gap-2 px-1.5 py-1;
 
           label {
-            @apply grid min-w-24 flex-1 gap-1 text-xs text-muted-foreground;
+            @apply grid min-w-24 flex-1 gap-1 text-xs leading-normal font-normal text-muted-foreground;
           }
 
           button {
@@ -1150,19 +1145,7 @@
         }
 
         .leafdown-frontmatter-checkbox {
-          @apply inline-flex min-h-7 items-center rounded-sm px-1.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden;
-        }
-
-        .leafdown-frontmatter-checkbox-box {
-          @apply grid size-4 place-items-center rounded-sm border border-input bg-background;
-
-          svg {
-            @apply block size-3;
-          }
-        }
-
-        .leafdown-frontmatter-checkbox[data-checked] .leafdown-frontmatter-checkbox-box {
-          @apply border-primary bg-primary text-primary-foreground;
+          @apply m-1.5;
         }
 
         [role="alert"] {

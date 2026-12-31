@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
 import {
   createTooltipHandle,
   Tooltip,
@@ -368,16 +369,17 @@ export function HeadingOutline({
             role="group"
           >
             {OUTLINE_DEPTHS.map((level) => (
-              <button
+              <Toggle
+                size={null}
                 aria-label={t("headingOutline.showLevels", { level })}
-                aria-pressed={level === depth}
+                pressed={level === depth}
                 data-included={level <= depth || undefined}
                 key={level}
-                onClick={() => changeDepth(level)}
+                onPressedChange={() => changeDepth(level)}
                 type="button"
               >
                 {t("headingOutline.levelOption", { level })}
-              </button>
+              </Toggle>
             ))}
           </div>
           {canPin && onPinnedChange && (
@@ -422,7 +424,9 @@ export function HeadingOutline({
                   payload={context ? `${context} › ${label}` : label}
                   whenCutShort={!context}
                   render={
-                    <button
+                    <Button
+                      variant="ghost"
+                      size={null}
                       aria-current={current === heading.position ? "location" : undefined}
                       aria-label={
                         context

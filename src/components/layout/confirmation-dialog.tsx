@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
+import { NativeDisclosure } from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -41,12 +42,16 @@ export function ConfirmationDialog() {
             </p>
           )}
           {request.review && (
-            <details key={request.id} className="text-sm">
-              <summary className="cursor-pointer text-primary">{request.review.label}</summary>
+            <NativeDisclosure
+              key={request.id}
+              className="text-sm"
+              summaryClassName="text-primary"
+              summary={request.review.label}
+            >
               <pre className="mt-2 max-h-[40dvh] overflow-auto rounded-md bg-muted p-3 text-xs break-all whitespace-pre-wrap">
                 {request.review.text}
               </pre>
-            </details>
+            </NativeDisclosure>
           )}
           <DialogFooter className="flex-wrap [&>button]:h-auto [&>button]:min-h-9 [&>button]:max-w-full [&>button]:whitespace-normal">
             {request.cancelLabel && (

@@ -381,9 +381,15 @@ pub(crate) async fn open_new_window(
     window: Window,
     numbering: State<'_, WindowNumbering>,
     document_path: Option<String>,
+    record_recent: Option<bool>,
 ) -> Result<(), OpenWindowError> {
     if let Some(path) = document_path {
-        return crate::launch::open_bookmarked_file(&app, &window, path.into());
+        return crate::launch::open_bookmarked_file(
+            &app,
+            &window,
+            path.into(),
+            record_recent.unwrap_or(true),
+        );
     }
     create_window(&app, numbering.next_label(), Some(&window)).map(|_| ())
 }

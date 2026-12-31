@@ -8,12 +8,12 @@ import { documentProvider, sessionPlatform, type Bookmark } from "@/features/sto
 import { throwIfCancelled } from "@/lib/cancellation";
 import { notifyOperationFailure } from "@/lib/errors";
 import { t } from "@/lib/i18n";
-import { isSamePath } from "@/lib/path";
+import { isSameOrParentPath, isSamePath } from "@/lib/path";
 import { isTaggedPayload } from "@/lib/taggedPayload";
 import { notifyError } from "@/lib/toast";
 
 import { useNamedFoldersStore } from "../stores/namedFolders";
-import { findTabByPath, useSessionStore } from "../stores/session";
+import { findTabByPath, getSessionFolderPath, useSessionStore } from "../stores/session";
 import {
   notifyOpenMarkdownFileError,
   notifyFolderIndexOpenFailure,
@@ -51,8 +51,10 @@ export const openLaunchDocuments = () => {
   const opened = launchDocumentsOpened.then(async () => {
     let openedAny = false;
 
-    for (const path of await sessionPlatform.takeLaunchDocumentPaths()) {
-      openedAny = (await openLaunchPath(path)) || openedAny;
+    for (const launch of await sessionPlatform.takeLaunchDocumentPaths()) {
+      const standalone = typeof launch === "string";
+      openedAny =
+        (await openLaunchPath(standalone ? launch : launch.path, standalone)) || openedAny;
     }
 
     return openedAny;
@@ -63,14 +65,17 @@ export const openLaunchDocuments = () => {
   return opened;
 };
 
-const openLaunchPath = async (path: string) => {
-  if (findTabByPath(useSessionStore.getState(), path)) return openLaunchDocument(path);
+const openLaunchPath = async (path: string, recordRecent: boolean) => {
+  if (findTabByPath(useSessionStore.getState(), path))
+    return openLaunchDocument(path, recordRecent);
 
   try {
-    if ((await documentProvider.inspectEntry(path)) === "file") return openLaunchDocument(path);
+    if ((await documentProvider.inspectEntry(path)) === "file") {
+      return openLaunchDocument(path, recordRecent);
+    }
   } catch (error) {
     // A missing file may still have a draft in a retained folder session.
-    if (isTaggedPayload(error, ["missingPath"])) return openLaunchDocument(path);
+    if (isTaggedPayload(error, ["missingPath"])) return openLaunchDocument(path, recordRecent);
 
     const title = t("session.inspectLaunchPathFailed", { path });
     if (isTaggedPayload(error, ["invalidPath", "permissionDenied", "metadataFailed"])) {
@@ -92,9 +97,9 @@ const openLaunchPath = async (path: string) => {
   }
 };
 
-const openLaunchDocument = async (path: string) => {
+const openLaunchDocument = async (path: string, recordRecent = true) => {
   try {
-    return await openMarkdownFileAtPath(path);
+    return await openMarkdownFileAtPath(path, { recordRecent });
   } catch (error) {
     notifyOpenMarkdownFileError(error);
     return false;
@@ -102,8 +107,10 @@ const openLaunchDocument = async (path: string) => {
 };
 
 export const openFileInNewWindow = async (path: string) => {
-  if (!findTabByPath(useSessionStore.getState(), path)) {
-    await sessionPlatform.openFileInNewWindow(path);
+  const session = useSessionStore.getState();
+  if (!findTabByPath(session, path)) {
+    const folder = getSessionFolderPath(session);
+    await sessionPlatform.openFileInNewWindow(path, !folder || !isSameOrParentPath(folder, path));
     return true;
   }
   return openLaunchDocument(path);

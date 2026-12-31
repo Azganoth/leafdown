@@ -16,6 +16,7 @@ void test("runs every scenario when no focused target is requested", () => {
       ["document-lifecycle"],
       ["document-tabs"],
       ["document-watcher"],
+      ["document-workspace-actions"],
       ["find-and-replace"],
       ["keyboard-shortcuts"],
       ["multiple-windows"],

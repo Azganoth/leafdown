@@ -8,11 +8,14 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- Move a tab and its unsaved edits to a separate window from the tab menu.
+- Discard unsaved edits to a saved file from the status bar or tab menu and keep the tab open.
 - Choose **View > Full width** to use the available editor space in every document.
 - Drag document tabs to reorder them. A preview follows the pointer as neighboring tabs make room. The tab menu also offers **Move left** and **Move right**.
 
 ### Changed
 
+- Record standalone files in recents and find files inside the current folder in the navigator.
 - Clear the navigator selection by clicking empty list space, and open an article in a separate window from its context menu.
 - Use the app’s radio controls when choosing a move or copy destination.
 - Open expanded blocks in a vertically resizable dialog, with a readable maximum width for code.
@@ -20,6 +23,7 @@ Leafdown uses lightweight [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Fixed
 
+- Align unordered list markers with task checkboxes and center the status bar's unsaved dot.
 - Table insertion buttons now appear only to the left of rows and above columns so clicks inside cells no longer add rows or columns by accident.
 - Scrolling is smoother in documents with many tables and when several large documents are open.
 - Give inactive document tabs a visible background, keep titles steady when switching tabs, and match the spacing around the document card.

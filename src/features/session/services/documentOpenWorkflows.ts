@@ -18,12 +18,13 @@ import {
 } from "@/lib/cancellation";
 import { t } from "@/lib/i18n";
 import type { MessageData } from "@/lib/messages";
-import { getPathParts } from "@/lib/path";
+import { getPathParts, isSameOrParentPath } from "@/lib/path";
 import { notifyError, notifyErrorWithActionMenu, notifyWarning } from "@/lib/toast";
 
 import {
   findTab,
   findTabByPath,
+  getSessionFolderPath,
   useSessionStore,
   type DocumentTab,
   type FolderContextLoad,
@@ -42,6 +43,7 @@ interface OpenMarkdownFileOptions extends Pick<TabOpenOptions, "index" | "previe
   /** Skips asking about the open tab's unsaved changes, which the caller has already settled. */
   discardConfirmed?: boolean;
   encoding?: TextEncodingName;
+  recordRecent?: boolean;
 }
 
 /**
@@ -57,15 +59,21 @@ export const openMarkdownFileAtPath = (
     encoding,
     index,
     preview = false,
+    recordRecent = true,
     reload = false,
   }: OpenMarkdownFileOptions = {},
 ) =>
   runOpenTransition(activate || reload ? "foreground" : "background", async (cancellationToken) => {
-    const openTab = findTabByPath(useSessionStore.getState(), path);
+    const session = useSessionStore.getState();
+    const folderPath = getSessionFolderPath(session);
+    const openTab = findTabByPath(session, path);
+    const recordOpenedFile = (openedPath: string) => {
+      if (recordRecent) recordRecentFile(openedPath, folderPath);
+    };
 
     if (openTab && !reload) {
       reuseTab(openTab, activate, preview);
-      recordRecentFile(openTab.document.status === "saved" ? openTab.document.path : path);
+      recordOpenedFile(openTab.document.status === "saved" ? openTab.document.path : path);
 
       return true;
     }
@@ -82,17 +90,19 @@ export const openMarkdownFileAtPath = (
         notifyWarning(t("session.backgroundOpenElsewhere", { name: getPathParts(path).name }));
         return false;
       }
-      recordRecentFile(path);
+      recordOpenedFile(path);
 
       return true;
     }
 
     try {
-      return await openClaimedMarkdownFile(
+      const openedPath = await openClaimedMarkdownFile(
         path,
         { activate, encoding, index, preview: activate && preview },
         cancellationToken,
       );
+      recordOpenedFile(openedPath);
+      return true;
     } finally {
       claim.dispose();
     }
@@ -126,9 +136,7 @@ const openClaimedMarkdownFile = async (
 
   if (tabOpenedMeanwhile) {
     reuseTab(tabOpenedMeanwhile, tabOptions.activate, tabOptions.preview);
-    recordRecentFile(documentFields.path);
-
-    return true;
+    return documentFields.path;
   }
 
   const savedDocument = toSavedDocument(documentFields);
@@ -139,9 +147,7 @@ const openClaimedMarkdownFile = async (
     session.folderContextLoad
   ) {
     session.openTab(savedDocument, tabOptions);
-    recordRecentFile(documentFields.path);
-
-    return true;
+    return documentFields.path;
   }
 
   const { folderContextLoad } = session.openTabWithFolderContextLoad(
@@ -149,10 +155,9 @@ const openClaimedMarkdownFile = async (
     savedDocument,
     tabOptions,
   );
-  recordRecentFile(documentFields.path);
   void loadFolderContext(folderContextLoad);
 
-  return true;
+  return documentFields.path;
 };
 
 /**
@@ -199,8 +204,6 @@ const reloadTab = async (
   if (activate) {
     session.activateTab(tab.id);
   }
-
-  recordRecentFile(documentFields.path);
 
   return true;
 };
@@ -281,8 +284,11 @@ export const recordRecentFolderSession = (folderPath: string) => {
   recordRecentFolder(folderPath);
 };
 
-const recordRecentFile = (filePath: string) => {
-  if (!useSettingsStore.getState().recordRecentItems) {
+const recordRecentFile = (filePath: string, folderPath: string | null) => {
+  if (
+    !useSettingsStore.getState().recordRecentItems ||
+    (folderPath && isSameOrParentPath(folderPath, filePath))
+  ) {
     return;
   }
 

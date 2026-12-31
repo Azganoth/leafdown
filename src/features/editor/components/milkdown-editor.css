@@ -400,19 +400,16 @@
       --leafdown-list-bullet-3: var(--leafdown-list-nested-bullet-3);
     }
 
-    /* The mark is drawn rather than set as a character because the bundled document fonts carry
-       only the plain bullet, and a ring or square would fall back to a symbol font of another size
-       and weight. The box holds a blank line of the item's text trimmed at its baseline, so the mark
-       stands at the middle of the x-height, where a bullet character sits, in every font. */
+    /* The bundled fonts lack ring and square glyphs. Draw each mask at the center of the same
+       first-line box used by task checkboxes. */
     ul > li:not([data-checked])::before {
-      @apply w-[0.5em] bg-primary;
-      --leafdown-list-bullet-size: 0.3em;
-      content: "\a0";
-      text-box: trim-end text alphabetic;
+      @apply size-[1em] bg-primary;
+      content: "";
+      inset-block-start: calc((1lh - 1em) / 2);
       mask-image: var(--leafdown-list-bullet);
-      mask-position: left 50% bottom calc(0.5ex - var(--leafdown-list-bullet-size) / 2);
+      mask-position: center;
       mask-repeat: no-repeat;
-      mask-size: var(--leafdown-list-bullet-size);
+      mask-size: 0.3em;
     }
 
     /* A number is set against its dot rather than against its first digit, so the dots hold a

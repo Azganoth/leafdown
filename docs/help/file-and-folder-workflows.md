@@ -7,7 +7,7 @@ Browse notes without losing your place, keep the documents you need, and search 
 - **Open one document:** **File > Open...** (`Mod+O`) accepts `.md`, `.markdown`, `.mdown`, and `.mkd`. With no folder open, its parent becomes the navigator's folder.
 - **Browse a folder:** **File > Open folder...** (`Mod+Shift+O`) scans for Markdown articles. It opens a matching root-level index file, such as `readme` or `index`, if present. Ignored directories are skipped.
 - **Start a note:** **File > New** (`Mod+N`) creates an untitled tab. No file is written until you save.
-- **Revisit a path:** Choose it on the welcome screen or under **File > Open recent**. Recent lists are recorded when **Record recent files and folders** is on. Right-click a recent file or folder on Welcome to open its location, copy its path or remove it from history. The remove button on the row does the same. Your files stay in place.
+- **Revisit a path:** Choose it on the welcome screen or under **File > Open recent**. Turn on **Record recent files and folders** to keep a history of standalone files and folders you open. Files inside the current folder are already available in the navigator. Right-click a recent file or folder on Welcome to open its location, copy its path or remove it from history. The remove button on the row does the same. Your files stay in place.
 
 On Windows, Leafdown is available in File Explorer's **Open with** menu and **Settings > Apps > Default apps** after installation. Installing does not change your default app. Opening an associated file starts Leafdown or brings it forward; starting Leafdown again without a path opens a new window.
 
@@ -53,6 +53,8 @@ Each tab keeps its unsaved edits, undo history, position, and search. A dot mark
 - **Previous tab:** **View > Previous tab**, `Mod+Shift+Tab` or `Mod+PageUp`.
 - **Jump by position:** `Mod+1` through `Mod+8`; `Mod+9` selects the last tab. These commands are also in the command palette, not a menu.
 - **Close the active tab:** **File > Close document**, `Mod+W`. Its close button and a middle click work too. Unsaved changes prompt before the tab closes.
+- **Move a tab to its own window:** Choose **Open in new window** from its tab menu. The new window takes the document and any unsaved edits. The original window keeps its other tabs.
+- **Discard edits and keep the tab open:** Choose **Discard changes…** from the **Unsaved** status bar menu or from the saved file's tab menu. Confirm to reload the saved file. For untitled drafts, close the tab to discard them. For changed or missing files, use **Review file…**.
 - **Reopen a closed tab:** **File > Reopen closed tab**, `Mod+Shift+T`. The most recently closed saved file in this window returns to its former place in the tab strip when possible. Repeat to reopen earlier tabs. Leafdown opens the saved file, so any edits you discarded stay discarded.
 
 Right-click a tab, or focus it and press `Shift+F10` or `Menu`, to save its document, find a saved file in the sidebar or file manager, copy its path, or close tabs. The current document stays selected while you manage another tab, unless you close it. **Close others** keeps the tab you opened the menu on, and **Close tabs to the right** follows the order you see. If any affected tabs have unsaved text or drawings, Leafdown names them in one prompt. Cancel keeps every tab open.

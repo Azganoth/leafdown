@@ -557,9 +557,13 @@ describe("desktop article navigator actions", () => {
     const current = $(NAMED_FOLDERS_DIALOG).$('button[aria-current="true"]');
     await current.moveTo();
     await $(NAMED_FOLDERS_DIALOG).$("aria/Actions for notes").click();
-    await expect($('[role="menuitem"]=Remove bookmark')).toBeDisplayed();
+    const removeBookmark = $('[role="menuitem"]=Remove bookmark');
+    await expect(removeBookmark).toBeDisplayed();
     await browser.keys("Escape");
-    await closeNamedFolders();
+    await expect(removeBookmark).not.toBeDisplayed();
+    const bookmarks = $(NAMED_FOLDERS_DIALOG);
+    if (await bookmarks.isDisplayed()) await closeNamedFolders();
+    await expect(bookmarks).not.toBeDisplayed();
 
     await browser.switchToWindow(source);
     await openRowMenu("notes");

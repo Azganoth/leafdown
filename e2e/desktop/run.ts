@@ -280,6 +280,7 @@ const createWorkerContext = async (workerIndex: number): Promise<WorkerContext> 
       settings: RESTORE_SESSION_OFF,
     },
     { name: "document-watcher", recentFiles: [documentWatcherPath] },
+    { name: "document-workspace-actions", settings: RESTORE_SESSION_OFF },
     { name: "find-and-replace", recentFiles: [searchPath] },
     { name: "keyboard-shortcuts" },
     {

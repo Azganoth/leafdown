@@ -357,12 +357,19 @@ describe("StatusBar", () => {
     ])("names %s", (_, activeDocument, label) => {
       renderStatusBar({ activeDocument });
 
-      const state = screen.getByTestId("status-bar-document-state");
-
-      expect(state).toHaveTextContent(label);
-      expect(within(screen.getByRole("contentinfo", { name: "Status bar" })).getByText(label)).toBe(
-        state,
+      const state = within(screen.getByRole("contentinfo", { name: "Status bar" })).getByTestId(
+        "status-bar-document-state",
       );
+
+      expect(within(state).getByText(label)).toBeVisible();
+    });
+
+    it("offers discard from the keyboard for an unsaved saved file", async () => {
+      const { user } = renderStatusBar({ activeDocument: createSavedDocument({ isDirty: true }) });
+      const trigger = screen.getByRole("button", { name: "Unsaved" });
+      trigger.focus();
+      await user.keyboard("{Enter}");
+      expect(await screen.findByRole("menuitem", { name: "Discard changes…" })).toBeVisible();
     });
 
     it("does not name an untitled document without changes", () => {

@@ -429,6 +429,19 @@ describe("reopen with a chosen encoding", () => {
 describe("launch paths", () => {
   const LAUNCH_MARKDOWN_PATH = "C:/Users/Ana Lúcia/Notas de reunião/日本語.md";
 
+  it("does not record a recent file when a new window receives it from an open folder", async () => {
+    mockTauriApi({
+      takeLaunchDocumentPaths: () => [{ path: OTHER_MARKDOWN_PATH }],
+      inspectDroppedPath: ({ path }) => ({ kind: "markdownFile", path }),
+      openMarkdownFile: () => openedOtherMarkdownFile,
+      scanMarkdownFolder: () => emptyNotesFolderContext,
+    });
+
+    await expect(openLaunchDocuments()).resolves.toBe(true);
+    expect(useRecentItemsStore.getState().recentFiles).toEqual([]);
+    expect(useSessionStore.getState().activeDocument).toMatchObject({ path: OTHER_MARKDOWN_PATH });
+  });
+
   it("opens the launch document through the open workflow and records recent items", async () => {
     mockTauriApi({
       takeLaunchDocumentPaths: () => [LAUNCH_MARKDOWN_PATH],
@@ -744,6 +757,43 @@ describe("open session workflows", () => {
       recentFiles: [{ path: OTHER_MARKDOWN_PATH }],
       recentFolders: [],
     });
+  });
+
+  it("leaves recent files alone when opening or reusing a file in the current folder", async () => {
+    setDefaultSession({ folderContext: createEmptyFolderContext({ path: "c:\\NOTES" }) });
+    const recentFile = { path: OTHER_MARKDOWN_PATH, openedAt: 1 };
+    useRecentItemsStore.setState({ recentFiles: [recentFile] });
+    mockTauriApi({ openMarkdownFile: () => openedOtherMarkdownFile });
+
+    await expect(openMarkdownFileAtPath(OTHER_MARKDOWN_PATH, { preview: true })).resolves.toBe(
+      true,
+    );
+    await expect(openMarkdownFileAtPath(OTHER_MARKDOWN_PATH)).resolves.toBe(true);
+
+    expect(countTauriApiCalls("openMarkdownFile")).toBe(1);
+    expect(useRecentItemsStore.getState().recentFiles).toEqual([recentFile]);
+  });
+
+  it("records only the standalone open while its parent folder loads", async () => {
+    const scan = Promise.withResolvers<typeof emptyNotesFolderContext>();
+    mockTauriApi({
+      openMarkdownFile: ({ path }) =>
+        path === OTHER_MARKDOWN_PATH
+          ? openedOtherMarkdownFile
+          : createOpenedMarkdownDocument({ path: TEST_MARKDOWN_FILE_PATH }),
+      scanMarkdownFolder: () => scan.promise,
+    });
+
+    try {
+      await expect(openMarkdownFileAtPath(OTHER_MARKDOWN_PATH)).resolves.toBe(true);
+      await expect(openMarkdownFileAtPath(TEST_MARKDOWN_FILE_PATH)).resolves.toBe(true);
+      expect(useRecentItemsStore.getState().recentFiles).toMatchObject([
+        { path: OTHER_MARKDOWN_PATH },
+      ]);
+    } finally {
+      scan.resolve(emptyNotesFolderContext);
+    }
+    await vi.waitFor(() => expect(useSessionStore.getState().folderContextLoad).toBeNull());
   });
 
   it("opens folders without an index document as folder-only sessions", async () => {

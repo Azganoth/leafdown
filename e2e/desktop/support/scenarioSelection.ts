@@ -9,6 +9,7 @@ const scenarioTargets = {
   "document-lifecycle": ["document-lifecycle"],
   "document-tabs": ["document-tabs"],
   "document-watcher": ["document-watcher"],
+  "document-workspace-actions": ["document-workspace-actions"],
   "find-and-replace": ["find-and-replace"],
   "keyboard-shortcuts": ["keyboard-shortcuts"],
   "multiple-windows": ["multiple-windows"],

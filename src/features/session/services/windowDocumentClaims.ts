@@ -3,7 +3,7 @@ import { CancellationError } from "@/lib/cancellation";
 import { handleUnexpectedError } from "@/lib/errors";
 import { t } from "@/lib/i18n";
 import { DisposableStore, toDisposable, type Disposable } from "@/lib/lifecycle";
-import { PathSet } from "@/lib/path";
+import { PathMap, PathSet } from "@/lib/path";
 import { SignalSource } from "@/lib/signal";
 import { notifyError } from "@/lib/toast";
 
@@ -12,9 +12,11 @@ import { getSessionFolderPath, useSessionStore, type SessionState } from "../sto
 
 interface PendingClaim {
   path: string;
+  unsaved: boolean;
 }
 
 const pendingClaims = new Set<PendingClaim>();
+const pendingTabTransfers = new PathMap<Promise<void>>();
 const claimReleased = new SignalSource();
 
 export class DocumentOwnedByContext extends Error {
@@ -36,6 +38,8 @@ export const claimDocumentForWindow = async (
   path: string,
   { activate }: { activate: boolean },
 ): Promise<Disposable | null> => {
+  const transferring = pendingTabTransfers.get(path);
+  if (transferring) await transferring;
   const result = await sessionPlatform.claimWindowDocument(path, activate);
 
   if (result.kind === "ownedByContext") {
@@ -55,14 +59,27 @@ export const claimDocumentForWindow = async (
     return null;
   }
 
-  const claim: PendingClaim = { path };
+  return holdWindowDocumentClaim({ path, unsaved: false });
+};
 
+const holdWindowDocumentClaim = (claim: PendingClaim): Disposable => {
   pendingClaims.add(claim);
 
   return toDisposable(() => {
     if (pendingClaims.delete(claim)) {
       claimReleased.notify();
     }
+  });
+};
+
+export const holdWindowDocumentForTransfer = (path: string, unsaved: boolean): Disposable => {
+  const claim = holdWindowDocumentClaim({ path, unsaved });
+  const release = Promise.withResolvers<void>();
+  pendingTabTransfers.set(path, release.promise);
+  return toDisposable(() => {
+    claim.dispose();
+    pendingTabTransfers.delete(path);
+    release.resolve();
   });
 };
 
@@ -82,8 +99,8 @@ const collectWindowDocuments = (state: Pick<SessionState, "tabs">) => {
     }
   }
 
-  for (const { path } of pendingClaims) {
-    add(path, false);
+  for (const { path, unsaved } of pendingClaims) {
+    add(path, unsaved);
   }
 
   return documents;

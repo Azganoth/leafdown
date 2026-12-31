@@ -30,6 +30,8 @@ struct WindowDocumentsEntry {
     #[serde(skip)]
     pending_moves: Vec<(String, String)>,
     #[serde(skip)]
+    transferred_out: HashSet<String>,
+    #[serde(skip)]
     folder_path: Option<String>,
 }
 
@@ -238,7 +240,7 @@ impl WindowDocuments {
     fn set_documents(
         &self,
         window_label: &str,
-        documents: Vec<WindowDocument>,
+        mut documents: Vec<WindowDocument>,
     ) -> Option<WindowDocumentsSnapshot> {
         let mut registry = self.registry();
         if registry.closed_windows.contains(window_label) {
@@ -246,6 +248,17 @@ impl WindowDocuments {
         }
         let entry = registry.entry(window_label);
 
+        // A report already in flight may still list a tab whose ownership just moved.
+        entry.transferred_out.retain(|key| {
+            documents
+                .iter()
+                .any(|document| path_identity_key(&document.path) == *key)
+        });
+        documents.retain(|document| {
+            !entry
+                .transferred_out
+                .contains(&path_identity_key(&document.path))
+        });
         if entry.documents == documents {
             return None;
         }
@@ -295,12 +308,46 @@ impl WindowDocuments {
             return (Claim::Claimed, None);
         }
 
-        registry.entry(window_label).documents.push(WindowDocument {
+        let entry = registry.entry(window_label);
+        entry.transferred_out.remove(&path_identity_key(path));
+        entry.documents.push(WindowDocument {
             path: path.to_owned(),
             unsaved: false,
         });
 
         (Claim::Claimed, Some(registry.publish()))
+    }
+
+    fn transfer_tab(
+        &self,
+        source: &str,
+        destination: &str,
+        path: &str,
+        unsaved: bool,
+        deliver: impl FnOnce() -> bool,
+    ) -> Option<WindowDocumentsSnapshot> {
+        let mut registry = self.registry();
+        let key = path_identity_key(path);
+        if registry.closed_windows.contains(destination)
+            || !registry.holder(path).is_some_and(|(holder, document)| {
+                holder == source && key == path_identity_key(&document.path)
+            })
+            || !deliver()
+        {
+            return None;
+        }
+
+        let source = registry.entry(source);
+        source
+            .documents
+            .retain(|doc| path_identity_key(&doc.path) != key);
+        source.pending_moves.retain(|(from, _)| *from != key);
+        source.transferred_out.insert(key);
+        registry.entry(destination).documents.push(WindowDocument {
+            path: path.to_owned(),
+            unsaved,
+        });
+        Some(registry.publish())
     }
 
     /// The window holding `path` under any spelling of it.
@@ -386,6 +433,7 @@ impl Registry {
                     window_label: window_label.to_owned(),
                     documents: Vec::new(),
                     pending_moves: Vec::new(),
+                    transferred_out: HashSet::new(),
                     folder_path: None,
                 });
                 self.windows.len() - 1
@@ -421,6 +469,22 @@ fn publish<R: Runtime>(app: &AppHandle<R>, snapshot: Option<WindowDocumentsSnaps
     {
         log::error!("failed to publish the windows' documents: {error}");
     }
+}
+
+pub(crate) fn transfer_tab_ownership(
+    app: &AppHandle,
+    source: &str,
+    destination: &str,
+    path: &str,
+    unsaved: bool,
+    deliver: impl FnOnce() -> bool,
+) -> bool {
+    let snapshot =
+        app.state::<WindowDocuments>()
+            .transfer_tab(source, destination, path, unsaved, deliver);
+    let transferred = snapshot.is_some();
+    publish(app, snapshot);
+    transferred
 }
 
 fn emit_to_other_windows<R: Runtime, S: Serialize + Clone>(
@@ -857,6 +921,34 @@ mod tests {
             })
             .expect("the error should serialize"),
             serde_json::json!({ "kind": "invalidPath", "path": "a.md" })
+        );
+    }
+    #[test]
+    fn transferring_a_tab_moves_ownership_and_ignores_an_in_flight_source_report() {
+        let registry = WindowDocuments::default();
+        let path = r"C:\Notes\note.md";
+        let report = vec![WindowDocument {
+            path: path.to_owned(),
+            unsaved: true,
+        }];
+        registry.set_documents("main", report.clone());
+
+        assert!(
+            registry
+                .transfer_tab("main", "window-2", path, true, || false)
+                .is_none()
+        );
+        assert_eq!(registry.window_holding(path).as_deref(), Some("main"));
+
+        let snapshot = registry
+            .transfer_tab("main", "window-2", path, true, || true)
+            .expect("the tab should transfer");
+        assert!(snapshot.windows[0].documents.is_empty());
+        assert_eq!(snapshot.windows[1].documents, report);
+        assert!(registry.set_documents("main", report).is_none());
+        assert_eq!(
+            registry.window_holding(r"c:/notes/NOTE.md").as_deref(),
+            Some("window-2")
         );
     }
 }

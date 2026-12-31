@@ -25,7 +25,12 @@ import {
   REPORT_WINDOW_SESSION_COMMAND,
   RESTORE_WINDOW_SESSION_COMMAND,
 } from "@/features/desktop/services/keptSessionApi";
-import { TAKE_LAUNCH_DOCUMENT_PATHS_COMMAND } from "@/features/desktop/services/launchDocumentApi";
+import {
+  FINISH_DOCUMENT_TAB_WINDOW,
+  PREPARE_DOCUMENT_TAB_WINDOW,
+  RECEIVE_DOCUMENT_TAB_WINDOW,
+  TAKE_LAUNCH_DOCUMENT_PATHS_COMMAND,
+} from "@/features/desktop/services/launchDocumentApi";
 import {
   INSPECT_MARKDOWN_FILE_COMMAND,
   OPEN_MARKDOWN_FILE_COMMAND,
@@ -56,6 +61,8 @@ import {
 import type { DiagnosticsSummary } from "@/features/diagnostics";
 import type {
   ReportWindowSessionArgs,
+  LaunchedDocumentPath,
+  ReceivedWindowTab,
   RestoredWindowSession,
   OtherDraft,
   ClaimWindowDocumentArgs,
@@ -143,6 +150,9 @@ interface TauriApiCommandArgs {
   preflightFolderReplacement: FolderReplacementArgs;
   writeFolderReplacementFiles: FolderReplacementArgs;
   takeLaunchDocumentPaths: undefined;
+  prepareDocumentTabWindow: undefined;
+  receiveDocumentTabWindow: undefined;
+  finishDocumentTabWindow: { destination: string; tab: unknown };
   reportWindowSession: ReportWindowSessionArgs;
   restoreWindowSession: undefined;
   clearKeptSession: undefined;
@@ -187,7 +197,10 @@ interface TauriApiCommandResults {
   readFolderSearchFiles: FolderSearchFileOutcome[];
   preflightFolderReplacement: FolderReplacementOutcome[];
   writeFolderReplacementFiles: FolderReplacementOutcome[];
-  takeLaunchDocumentPaths: string[];
+  takeLaunchDocumentPaths: LaunchedDocumentPath[];
+  prepareDocumentTabWindow: string;
+  receiveDocumentTabWindow: ReceivedWindowTab;
+  finishDocumentTabWindow: boolean;
   reportWindowSession: void;
   restoreWindowSession: RestoredWindowSession | null;
   clearKeptSession: void;
@@ -243,6 +256,9 @@ const TAURI_API_COMMANDS = {
   preflightFolderReplacement: PREFLIGHT_FOLDER_REPLACEMENT_COMMAND,
   writeFolderReplacementFiles: WRITE_FOLDER_REPLACEMENT_FILES_COMMAND,
   takeLaunchDocumentPaths: TAKE_LAUNCH_DOCUMENT_PATHS_COMMAND,
+  prepareDocumentTabWindow: PREPARE_DOCUMENT_TAB_WINDOW,
+  receiveDocumentTabWindow: RECEIVE_DOCUMENT_TAB_WINDOW,
+  finishDocumentTabWindow: FINISH_DOCUMENT_TAB_WINDOW,
   reportWindowSession: REPORT_WINDOW_SESSION_COMMAND,
   restoreWindowSession: RESTORE_WINDOW_SESSION_COMMAND,
   clearKeptSession: CLEAR_KEPT_SESSION_COMMAND,

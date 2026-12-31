@@ -54,6 +54,13 @@ export interface DocumentPathPayload {
   path: string;
 }
 
+export type LaunchedDocumentPath = string | { path: string };
+
+export type ReceivedWindowTab =
+  | { kind: "none" }
+  | { kind: "cancelled" }
+  | { kind: "transferred"; tab: unknown };
+
 export interface KeptWindowPayload {
   state: unknown;
   snapshotIds: string[];

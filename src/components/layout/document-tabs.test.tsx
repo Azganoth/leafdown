@@ -284,6 +284,7 @@ describe("document tab context menus", () => {
       "Save",
       "Save as...",
       "Save a copy…",
+      "Open in new window",
       "Reveal in sidebar",
       "Open file location",
       "Copy path",
@@ -297,7 +298,7 @@ describe("document tab context menus", () => {
     ]);
     for (const item of screen.getAllByRole("menuitem"))
       expect(item.querySelector("svg")).not.toBeNull();
-    expect(screen.getAllByRole("separator")).toHaveLength(5);
+    expect(screen.getAllByRole("separator")).toHaveLength(6);
     expect(menuItem("Save")).toHaveAttribute("aria-disabled", "true");
     expect(menuItem("Save as...")).not.toHaveAttribute("aria-disabled");
     expect(menuItem("Close tabs to the right")).toHaveAttribute("aria-disabled", "true");
@@ -323,6 +324,7 @@ describe("document tab context menus", () => {
       "Save",
       "Save as...",
       "Save a copy…",
+      "Open in new window",
       "Move left",
       "Move right",
       "Close",
@@ -332,7 +334,7 @@ describe("document tab context menus", () => {
     ]);
     expect(menuItem("Save")).not.toHaveAttribute("aria-disabled");
     expect(menuItem("Save").querySelector("[data-slot=shortcut-keys]")).not.toBeNull();
-    expect(screen.getAllByRole("separator")).toHaveLength(2);
+    expect(screen.getAllByRole("separator")).toHaveLength(3);
     await user.keyboard("{Escape}");
 
     await rightClick(user, screen.getByRole("tab", { name: "outside.md" }));
@@ -340,6 +342,7 @@ describe("document tab context menus", () => {
       "Save",
       "Save as...",
       "Save a copy…",
+      "Open in new window",
       "Open file location",
       "Copy path",
       "Move left",

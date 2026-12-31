@@ -44,6 +44,7 @@ mod watch_scope;
 mod window;
 mod window_controls;
 mod window_documents;
+mod window_tab_transfer;
 
 const TITLEBAR_HEIGHT: u32 = 32;
 const TITLEBAR_BUTTON_WIDTH: u32 = 52;
@@ -140,6 +141,7 @@ pub fn run() {
         .manage(window::WindowFocusOrder::default())
         .manage(window::WindowNumbering::default())
         .manage(window_documents::WindowDocuments::default())
+        .manage(window_tab_transfer::TabTransfers::default())
         .setup(|app| {
             let package_info = app.package_info();
             let app_version = package_info.version.to_string();
@@ -176,6 +178,7 @@ pub fn run() {
                 document::stop_window_document_watchers(window);
                 folder::stop_window_folder_watcher(window);
                 window_documents::forget_window_documents(window);
+                window_tab_transfer::forget_window_tab_transfers(window);
                 window::continue_quit(window);
             }
             _ => {}
@@ -265,6 +268,9 @@ pub fn run() {
             folder::trash_folder_entry,
             window::decline_window_close,
             window::open_new_window,
+            window_tab_transfer::prepare_document_tab_window,
+            window_tab_transfer::receive_document_tab_window,
+            window_tab_transfer::finish_document_tab_window,
             window::quit_application,
             window_controls::set_maximize_control_bounds,
             kept_session::named_folders::list_other_drafts,

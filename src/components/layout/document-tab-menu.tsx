@@ -4,12 +4,14 @@ import {
   ArrowRightToLineIcon,
   CopyIcon,
   CopyXIcon,
+  ExternalLinkIcon,
   FilePenLineIcon,
   FilesIcon,
   FolderOpenIcon,
   FolderTreeIcon,
   PanelLeftOpenIcon,
   PinIcon,
+  RotateCcwIcon,
   SaveIcon,
   SquareXIcon,
   TriangleAlertIcon,
@@ -36,9 +38,13 @@ import {
   type FolderContextState,
 } from "@/features/folder-context";
 import {
+  canDiscardDocumentChanges,
+  canMoveDocumentTabToNewWindow,
   closeDocumentTab,
   closeDocumentTabs,
+  discardDocumentTabChanges,
   keepDocumentTab,
+  moveDocumentTabToNewWindow,
   useSessionStore,
   type DocumentTab,
 } from "@/features/session";
@@ -140,7 +146,24 @@ export function DocumentTabMenu({
           <FilesIcon />
           {t("command.file.saveCopy")}
         </ContextMenuItem>
+        {canDiscardDocumentChanges(document) && (
+          <ContextMenuItem variant="destructive" onClick={() => void discardDocumentTabChanges(id)}>
+            <RotateCcwIcon />
+            {t("session.unsavedChanges.menu")}
+          </ContextMenuItem>
+        )}
       </ContextMenuGroup>
+      {canMoveDocumentTabToNewWindow() && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuGroup>
+            <ContextMenuItem onClick={() => void moveDocumentTabToNewWindow(id)}>
+              <ExternalLinkIcon />
+              {t("session.bookmarks.newWindow")}
+            </ContextMenuItem>
+          </ContextMenuGroup>
+        </>
+      )}
       {savedPath && (
         <>
           <ContextMenuSeparator />

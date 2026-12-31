@@ -91,7 +91,14 @@ const getWorkspaceGaps = () =>
     const card = document
       .querySelector('[data-testid="active-document-host"] [data-slot="card"]')!
       .getBoundingClientRect();
-    return { above: card.top - tabs.bottom, beside: card.left - sidebar.right };
+    const breadcrumbs = document
+      .querySelector('nav[aria-label="Document path"]')!
+      .getBoundingClientRect();
+    return {
+      above: breadcrumbs.top - tabs.bottom,
+      beside: card.left - sidebar.right,
+      belowBreadcrumbs: card.top - breadcrumbs.bottom,
+    };
   });
 
 const getFilenameGeometry = (item: WebdriverIO.Element) =>
@@ -223,8 +230,9 @@ describe("desktop document tabs", () => {
     await dismissToasts();
 
     await expect(await findDocumentTab(separatorName)).toHaveAttribute("aria-selected", "true");
-    const { above, beside } = await getWorkspaceGaps();
+    const { above, beside, belowBreadcrumbs } = await getWorkspaceGaps();
     expect(above).toBeGreaterThan(0);
+    expect(belowBreadcrumbs).toBeGreaterThan(0);
     expect(Math.abs(above - beside)).toBeLessThanOrEqual(1);
     const tabGeometry = await getTabGeometry();
     for (const [index, tab] of tabGeometry.slice(1).entries()) {

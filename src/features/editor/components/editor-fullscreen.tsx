@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLocalization } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -365,8 +366,9 @@ function FullscreenContent({ editor, request }: { editor: Editor; request: Fulls
             className="min-h-0 min-w-0 flex-1 overflow-auto border-border not-only:border-b only:border-0 md:not-only:border-r md:not-only:border-b-0"
           >
             {request.kind === "math" ? (
-              <textarea
-                className="size-full resize-none p-6 font-mono text-sm outline-none"
+              <Textarea
+                variant="editor"
+                className="size-full p-6"
                 aria-label={t("editor.block.source")}
                 value={latex}
                 readOnly={!outer.editable || !range}

@@ -243,16 +243,18 @@ function HelpLink({ href, children }: MarkdownProps<"a">) {
   };
 
   return (
-    <button
+    <Button
       type="button"
-      className="inline rounded-sm font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      variant="link"
+      size={null}
+      className="inline rounded-sm border-0 p-0 [font-size:inherit] [line-height:inherit] whitespace-normal underline decoration-primary/40 underline-offset-2 hover:decoration-primary motion-safe:active:translate-y-0"
       onClick={(event) => followLink(event.currentTarget)}
     >
       {children}
       {target.kind === "external" && (
         <ExternalLinkIcon aria-hidden className="ml-0.5 inline size-3 align-baseline" />
       )}
-    </button>
+    </Button>
   );
 }
 

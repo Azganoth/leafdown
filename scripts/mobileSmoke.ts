@@ -155,7 +155,7 @@ export const exerciseMobile = async (
     await page.getByLabel("One-time pairing code").fill(code);
     const passphrase = "mobile restart test";
     if (offline) {
-      await page.getByLabel("Keep an offline copy on this device").check();
+      await page.getByRole("checkbox", { name: "Keep an offline copy on this device" }).check();
       await page.getByLabel("Local name").fill("Pocket");
       await page.getByLabel("Offline passphrase").fill(passphrase);
     }

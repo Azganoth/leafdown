@@ -2,7 +2,9 @@ import { LeafIcon } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { browserSessions } from "@/features/browser";
 import {
   installStorage,
@@ -269,7 +271,7 @@ export function ConnectionForm({
               </p>
             )}
             {desktop && (
-              <label className="grid gap-2 text-sm">
+              <Label className="grid gap-2 leading-normal font-normal">
                 {t("hosting.url")}
                 <Input
                   type="url"
@@ -280,53 +282,43 @@ export function ConnectionForm({
                   required
                   disabled={busy}
                 />
-              </label>
+              </Label>
             )}
             {desktop && loopback && (
-              <label className="grid gap-2 text-sm">
+              <Label className="grid gap-2 leading-normal font-normal">
                 {t("access.certificate")}
                 <Input name="certificate" required autoComplete="off" disabled={busy} />
-              </label>
+              </Label>
             )}
             {(desktop || useCode) && (
-              <label className="grid gap-2 text-sm">
+              <Label className="grid gap-2 leading-normal font-normal">
                 {t(desktop ? "access.token" : "access.code")}
                 <Input type="password" name="token" autoComplete="off" required disabled={busy} />
-              </label>
+              </Label>
             )}
             {!desktop && !useCode && (
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={remember}
-                  disabled={busy}
-                  onChange={(event) => setRemember(event.currentTarget.checked)}
-                />
+              <Label className="min-h-11 leading-normal font-normal">
+                <Checkbox checked={remember} disabled={busy} onCheckedChange={setRemember} />
                 {t("connected.remember")}
-              </label>
+              </Label>
             )}
             {!resume && (
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={keep}
-                  onChange={(event) => setKeep(event.currentTarget.checked)}
-                  disabled={busy}
-                />
+              <Label className="min-h-11 leading-normal font-normal">
+                <Checkbox checked={keep} onCheckedChange={setKeep} disabled={busy} />
                 {t("connected.keep")}
-              </label>
+              </Label>
             )}
             {keep && (
-              <label className="grid gap-2 text-sm">
+              <Label className="grid gap-2 leading-normal font-normal">
                 {t("connected.alias")}
                 <Input name="alias" required maxLength={60} autoComplete="off" disabled={busy} />
-              </label>
+              </Label>
             )}
           </>
         )}
         {selected && <strong className="break-all">{selected}</strong>}
         {(keep || selected) && (
-          <label className="grid gap-2 text-sm">
+          <Label className="grid gap-2 leading-normal font-normal">
             {t("connected.passphrase")}
             <Input
               name="passphrase"
@@ -339,7 +331,7 @@ export function ConnectionForm({
             <span className="text-muted-foreground">
               {t(selected ? "connected.localOnly" : "connected.passphraseHelp")}
             </span>
-          </label>
+          </Label>
         )}
         {error && (
           <p role="alert" className="text-sm text-destructive">

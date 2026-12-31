@@ -1,7 +1,9 @@
-import { Checkbox } from "@base-ui/react/checkbox";
-import { Trash2Icon, CheckIcon, EllipsisIcon, PlusIcon, XIcon } from "lucide-react";
+import { Trash2Icon, EllipsisIcon, PlusIcon, XIcon } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLocalization } from "@/lib/i18n";
@@ -162,20 +165,14 @@ function ScalarProperty({ input, label, change }: ScalarPropertyProps) {
   if (input.kind === "boolean") {
     return (
       <div>
-        <Checkbox.Root
+        <Checkbox
           className="leafdown-frontmatter-checkbox"
           aria-label={label}
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? errorId : undefined}
           checked={input.value === true}
           onCheckedChange={(checked) => setInvalid(!change(checked))}
-        >
-          <span className="leafdown-frontmatter-checkbox-box" aria-hidden="true">
-            <Checkbox.Indicator>
-              <CheckIcon />
-            </Checkbox.Indicator>
-          </span>
-        </Checkbox.Root>
+        />
         {invalid && (
           <span id={errorId} role="alert">
             {t("editor.frontmatter.invalidValue")}
@@ -247,8 +244,10 @@ function ScalarProperty({ input, label, change }: ScalarPropertyProps) {
             />
           )
         ) : (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size={null}
             ref={trigger}
             className="leafdown-frontmatter-value leafdown-frontmatter-scalar-read"
             aria-label={t("editor.frontmatter.editValue", { key: label, value: display })}
@@ -260,7 +259,7 @@ function ScalarProperty({ input, label, change }: ScalarPropertyProps) {
             <span className={input.value === "" ? "text-muted-foreground" : undefined}>
               {display}
             </span>
-          </button>
+          </Button>
         )}
       </div>
       {invalid && (
@@ -295,15 +294,13 @@ function ListProperty({ input, label, change, onRemove }: ListPropertyProps) {
       ?.click();
   }, [input.entries.length]);
   return (
-    <div className="leafdown-frontmatter-list">
-      <button
-        type="button"
+    <Collapsible className="leafdown-frontmatter-list" open={expanded} onOpenChange={setExpanded}>
+      <CollapsibleTrigger
+        render={<Button variant="ghost" size={null} />}
         ref={toggle}
         className="leafdown-frontmatter-value"
         aria-label={t("editor.frontmatter.editList", { key: label })}
-        aria-expanded={expanded}
         aria-controls={listId}
-        onClick={() => setExpanded(!expanded)}
       >
         {input.entries.length ? (
           input.entries.map((entry, index) => (
@@ -316,14 +313,14 @@ function ListProperty({ input, label, change, onRemove }: ListPropertyProps) {
         ) : (
           <span className="text-muted-foreground">{t("editor.frontmatter.emptyList")}</span>
         )}
-      </button>
-      <div
+      </CollapsibleTrigger>
+      <CollapsibleContent
         id={listId}
+        keepMounted
         ref={entries}
         className="leafdown-frontmatter-entries"
         role="group"
         aria-label={label}
-        hidden={!expanded}
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
           event.preventDefault();
@@ -345,7 +342,9 @@ function ListProperty({ input, label, change, onRemove }: ListPropertyProps) {
                   )
                 }
               />
-              <button
+              <Button
+                variant="ghost"
+                size="xs"
                 type="button"
                 className="leafdown-frontmatter-subtle"
                 aria-label={t("editor.frontmatter.removeEntry", { key: label, index: index + 1 })}
@@ -360,10 +359,12 @@ function ListProperty({ input, label, change, onRemove }: ListPropertyProps) {
                 }}
               >
                 <XIcon aria-hidden="true" />
-              </button>
+              </Button>
             </div>
           ))}
-        <button
+        <Button
+          variant="ghost"
+          size="xs"
           type="button"
           className="leafdown-frontmatter-subtle"
           aria-label={t("editor.frontmatter.addEntryFor", { key: label })}
@@ -377,9 +378,9 @@ function ListProperty({ input, label, change, onRemove }: ListPropertyProps) {
           }}
         >
           <PlusIcon aria-hidden="true" /> {t("editor.frontmatter.addEntry")}
-        </button>
-      </div>
-    </div>
+        </Button>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -515,7 +516,7 @@ export function FrontmatterProperties({ fields, commit, onHistory }: Frontmatter
             }
           }}
         >
-          <label>
+          <Label>
             {t("editor.frontmatter.newKey")}
             <Input
               ref={nameInput}
@@ -527,29 +528,31 @@ export function FrontmatterProperties({ fields, commit, onHistory }: Frontmatter
               }}
               onKeyDown={keepInputHistory}
             />
-          </label>
-          <label>
+          </Label>
+          <Label>
             {t("editor.frontmatter.newValue")}
             <Input
               value={value}
               onChange={(event) => setValue(event.currentTarget.value)}
               onKeyDown={keepInputHistory}
             />
-          </label>
-          <button type="submit" className="leafdown-frontmatter-subtle">
+          </Label>
+          <Button type="submit" variant="ghost" size="xs" className="leafdown-frontmatter-subtle">
             {t("editor.frontmatter.add")}
-          </button>
+          </Button>
           {invalidKey && <span role="alert">{t("editor.frontmatter.invalidKey")}</span>}
         </form>
       ) : (
-        <button
+        <Button
+          variant="ghost"
+          size="xs"
           type="button"
           ref={addButton}
           className="leafdown-frontmatter-subtle"
           onClick={() => setAdding(true)}
         >
           <PlusIcon aria-hidden="true" /> {t("editor.frontmatter.addProperty")}
-        </button>
+        </Button>
       )}
       {invalidRemoval && <span role="alert">{t("editor.frontmatter.cannotRemove")}</span>}
     </div>

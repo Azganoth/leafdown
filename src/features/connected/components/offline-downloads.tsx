@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/collapsible";
 import {
   Dialog,
   DialogContent,
@@ -9,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Progress, ProgressLabel } from "@/components/ui/progress";
 import { CancellationTokenSource, isCancellationError } from "@/lib/cancellation";
 import { formatFileSize } from "@/lib/formatFileSize";
 import { useLocalization } from "@/lib/i18n";
@@ -75,14 +77,11 @@ export function OfflineDownloads({ session, snapshot, scope }: Props) {
           {source ? (
             progress ? (
               <>
-                <span>
-                  {t("connected.downloading", { done: progress.done, total: progress.total })}
-                </span>
-                <progress
-                  className="w-full accent-primary"
-                  value={progress.done}
-                  max={progress.total}
-                />
+                <Progress className="gap-1" value={progress.done} max={Math.max(1, progress.total)}>
+                  <ProgressLabel className="w-full font-normal">
+                    {t("connected.downloading", { done: progress.done, total: progress.total })}
+                  </ProgressLabel>
+                </Progress>
                 <span>
                   {t("connected.received", { size: formatFileSize(progress.bytes, localization) })}
                 </span>
@@ -125,15 +124,15 @@ export function OfflineDownloads({ session, snapshot, scope }: Props) {
               </div>
             )}
             {!!protectedFiles.length && (
-              <details>
-                <summary className="cursor-pointer text-foreground">
-                  {t("connected.protected", { count: protectedFiles.length })}
-                </summary>
+              <Disclosure
+                triggerClassName="text-foreground"
+                label={t("connected.protected", { count: protectedFiles.length })}
+              >
                 <p>{t("connected.recover")}</p>
                 {protectedFiles.map((path) => (
                   <p key={path}>{relative(path)}</p>
                 ))}
-              </details>
+              </Disclosure>
             )}
             <p>{t("connected.limits")}</p>
             {connectionState !== "online" && (
@@ -148,10 +147,11 @@ export function OfflineDownloads({ session, snapshot, scope }: Props) {
           </div>
         )}
         {!!failures.length && (
-          <details open className="text-destructive">
-            <summary className="cursor-pointer">
-              {t("connected.failedItems", { count: failures.length })}
-            </summary>
+          <Disclosure
+            defaultOpen
+            className="text-destructive"
+            label={t("connected.failedItems", { count: failures.length })}
+          >
             <ul className="mt-1 grid max-h-32 gap-2 overflow-auto">
               {failures.map(({ path, reason }, index) => (
                 <li key={index}>
@@ -159,7 +159,7 @@ export function OfflineDownloads({ session, snapshot, scope }: Props) {
                 </li>
               ))}
             </ul>
-          </details>
+          </Disclosure>
         )}
         {failure && !failures.length && (
           <p role="alert" className="text-destructive">

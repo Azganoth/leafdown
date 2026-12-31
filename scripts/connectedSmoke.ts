@@ -71,7 +71,7 @@ try {
   await page.getByRole("button", { name: "Use a one-time code" }).click();
   await page.getByLabel("One-time pairing code").fill(code);
   const passphrase = "temporary offline test";
-  await page.getByLabel("Keep an offline copy on this device").check();
+  await page.getByRole("checkbox", { name: "Keep an offline copy on this device" }).check();
   await page.getByLabel("Local name").fill("Travel");
   await page.getByLabel("Offline passphrase").fill(passphrase);
   await button("Pair this browser").click();

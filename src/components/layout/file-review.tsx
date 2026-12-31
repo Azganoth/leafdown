@@ -1,4 +1,3 @@
-import { Popover as Primitive } from "@base-ui/react/popover";
 import {
   CheckIcon,
   ChevronUpIcon,
@@ -10,7 +9,13 @@ import {
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { getDocumentNotice, useSessionStore, type DocumentTab } from "@/features/session";
 import { useLocalization } from "@/lib/i18n";
 import { listenForCopy, holdExportFeedback } from "@/lib/toast";
@@ -77,10 +82,11 @@ export function FileReview({ target }: { target?: FileReviewTarget }) {
         <PopoverTrigger
           data-file-review="status"
           aria-label={label}
-          className="flex h-[1.375rem] min-w-10 items-center gap-1 rounded-md border border-amber-600/25 bg-amber-500/10 px-1.5 text-xs font-medium text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+          render={<Button variant="ghost" size="xs" />}
+          className="h-[1.375rem] min-w-10 shrink justify-start rounded-md border-amber-600/25 bg-amber-500/10 px-1.5 text-warning hover:bg-amber-500/20 hover:text-warning aria-expanded:bg-amber-500/10 aria-expanded:text-warning dark:hover:bg-amber-500/20"
         >
           <TriangleAlertIcon className="size-3.5 shrink-0" />
-          <span className="truncate">{label}</span>
+          <span className="min-w-0 truncate">{label}</span>
           <ChevronUpIcon className="size-3 shrink-0" />
         </PopoverTrigger>
       )}
@@ -94,12 +100,12 @@ export function FileReview({ target }: { target?: FileReviewTarget }) {
       >
         <div className="flex items-center justify-between pb-2">
           <ReviewTitle />
-          <Primitive.Close
+          <PopoverClose
             aria-label={t("ui.toast.close")}
             render={<Button size="icon-xs" variant="ghost" />}
           >
             <XIcon />
-          </Primitive.Close>
+          </PopoverClose>
         </div>
         {notices.map((item) => (
           <div key={item.id} className="border-t py-3">
@@ -119,14 +125,14 @@ export function FileReview({ target }: { target?: FileReviewTarget }) {
             </p>
             <div className="mt-2 ml-6 flex flex-wrap gap-1">
               {item.items.map((action, index) => (
-                <Primitive.Close
+                <PopoverClose
                   key={action.label}
                   aria-label={action.label}
                   render={<Button variant={index === 0 ? "ghost" : "outline"} size="sm" />}
                   onClick={action.run}
                 >
                   {action.caption}
-                </Primitive.Close>
+                </PopoverClose>
               ))}
             </div>
           </div>

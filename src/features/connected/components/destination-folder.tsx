@@ -1,3 +1,7 @@
+import { useId } from "react";
+
+import { Field, FieldLabel } from "@/components/ui/field";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { ArticleTreeNode, ScanMarkdownFolderResult } from "@/features/storage";
 import { useLocalization } from "@/lib/i18n";
 
@@ -22,6 +26,7 @@ export function DestinationFolder({
   onChange,
 }: Props) {
   const { t } = useLocalization();
+  const id = useId();
   const folders = [""];
   const collect = (nodes: ArticleTreeNode[]) => {
     for (const node of nodes) {
@@ -38,10 +43,13 @@ export function DestinationFolder({
   const split = value.lastIndexOf("/") + 1;
   const parent = value.slice(0, Math.max(0, split - 1));
   return (
-    <label className="grid min-w-0 grid-cols-1 gap-2 font-medium">
-      {t("browser.destination")}
-      <select
-        className="h-11 w-full min-w-0 rounded-md border bg-card px-2 text-base"
+    <Field className="min-w-0 gap-2">
+      <FieldLabel htmlFor={id} className="text-base">
+        {t("browser.destination")}
+      </FieldLabel>
+      <NativeSelect
+        id={id}
+        className="w-full [&>select]:h-11 [&>select]:bg-card [&>select]:text-base [&>select]:font-medium"
         disabled={disabled}
         value={parent}
         onChange={(event) => {
@@ -50,16 +58,16 @@ export function DestinationFolder({
         }}
       >
         {!folders.includes(parent) && (
-          <option disabled value={parent}>
+          <NativeSelectOption disabled value={parent}>
             {parent}
-          </option>
+          </NativeSelectOption>
         )}
         {folders.map((path) => (
-          <option key={path} value={path}>
+          <NativeSelectOption key={path} value={path}>
             {path || folder.tree.name}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
-    </label>
+      </NativeSelect>
+    </Field>
   );
 }

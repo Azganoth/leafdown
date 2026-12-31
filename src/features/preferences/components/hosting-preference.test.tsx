@@ -195,7 +195,15 @@ describe("Easy setup", () => {
     expect(screen.getByRole("button", { name: "Register address" })).toBeDisabled();
     await click("Cancel");
     await consent();
-    await user.selectOptions(screen.getByRole("combobox"), "lan/10.0.0.4");
+    const network = screen.getByRole("combobox", { name: "Network and private address" });
+    await user.click(network);
+    await screen.findByRole("option", { name: "Ethernet (10.0.0.4)" });
+    await user.keyboard("{Escape}");
+    expect(network).toHaveFocus();
+    expect(network).toHaveTextContent("Wi-Fi (192.168.1.3)");
+    expect(screen.getByRole("button", { name: "Register address" })).toBeVisible();
+    await user.keyboard("{ArrowDown}{End}{Enter}");
+    expect(network).toHaveTextContent("Ethernet (10.0.0.4)");
     expect(screen.queryByRole("button", { name: "Register address" })).toBeNull();
     await user.clear(port);
     await user.type(port, "8443");

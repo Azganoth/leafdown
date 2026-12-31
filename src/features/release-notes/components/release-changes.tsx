@@ -1,6 +1,7 @@
 import { ChevronRightIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { HelpMarkdownFragment } from "@/features/help";
 import { cn } from "@/lib/utils";
 
@@ -54,17 +55,9 @@ export function ReleaseChangeList({ children }: { children: ReactNode }) {
   return <ul className="divide-y divide-border/60">{children}</ul>;
 }
 
-function GroupBody({
-  group,
-  id,
-  hidden,
-}: {
-  group: ReleaseChangeGroup;
-  id?: string;
-  hidden?: boolean;
-}) {
+function GroupBody({ group }: { group: ReleaseChangeGroup }) {
   return (
-    <div id={id} hidden={hidden}>
+    <>
       {group.entries.length > 0 && (
         <ReleaseChangeList>
           {group.entries.map((entry) => (
@@ -75,38 +68,33 @@ function GroupBody({
         </ReleaseChangeList>
       )}
       {group.rest && <HelpMarkdownFragment source={group.rest} />}
-    </div>
+    </>
   );
 }
 
 function CollapsibleGroup({ group }: { group: ReleaseChangeGroup }) {
-  const [open, setOpen] = useState(false);
   const bodyId = useId();
   return (
-    <section aria-label={group.name}>
+    <Collapsible render={<section />} aria-label={group.name}>
       <h4>
-        <button
-          type="button"
-          aria-expanded={open}
+        <CollapsibleTrigger
           aria-controls={bodyId}
           className={cn(
             GROUP_HEADING_CLASS,
-            "rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            "group rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
           )}
-          onClick={() => setOpen(!open)}
         >
           <ChevronRightIcon
             aria-hidden
-            className={cn(
-              "size-3.5 transition-transform motion-reduce:transition-none",
-              open && "rotate-90",
-            )}
+            className="size-3.5 transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
           />
           <GroupLabel group={group} />
-        </button>
+        </CollapsibleTrigger>
       </h4>
-      <GroupBody group={group} id={bodyId} hidden={!open} />
-    </section>
+      <CollapsibleContent id={bodyId} keepMounted>
+        <GroupBody group={group} />
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

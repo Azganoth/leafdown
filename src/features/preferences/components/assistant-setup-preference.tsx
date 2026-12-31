@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { FieldDescription, FieldTitle } from "@/components/ui/field";
+import { Disclosure } from "@/components/ui/collapsible";
+import { FieldDescription, FieldSet, FieldTitle } from "@/components/ui/field";
 import { filePlatform, type SessionPlatform } from "@/features/storage";
 import { useLocalization, type MessageId } from "@/lib/i18n";
 
@@ -39,13 +40,12 @@ export function AssistantSetupPreference({ prepareLocal }: { prepareLocal: Prepa
           <FieldDescription>{t("assistantSetup.hostedTroubleshooting")}</FieldDescription>
         </>
       )}
-      <details className="text-sm">
-        <summary className="cursor-pointer">{t("assistantSetup.verify")}</summary>
+      <Disclosure className="text-sm" label={t("assistantSetup.verify")}>
         <FieldDescription className="mt-2">{t("assistantSetup.verifySteps")}</FieldDescription>
         {transport === "hosted" && (
           <FieldDescription>{t("assistantSetup.verifyHosted")}</FieldDescription>
         )}
-      </details>
+      </Disclosure>
     </section>
   );
 }
@@ -132,7 +132,7 @@ function LocalAssistantSetup({ prepareLocal }: { prepareLocal: PrepareLocal }) {
         </p>
       )}
       {setup && (
-        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
+        <FieldSet disabled={busy} className="min-w-0 gap-3">
           <FieldTitle>{t("assistantSetup.folder")}</FieldTitle>
           <p className="text-sm wrap-anywhere select-text">{setup.folder}</p>
           <FieldDescription>{t("assistantSetup.readAccess")}</FieldDescription>
@@ -188,7 +188,7 @@ function LocalAssistantSetup({ prepareLocal }: { prepareLocal: PrepareLocal }) {
             </>
           )}
           <FieldDescription>{t("assistantSetup.remove")}</FieldDescription>
-        </fieldset>
+        </FieldSet>
       )}
     </>
   );

@@ -2,6 +2,7 @@ import { FolderIcon, FolderPlusIcon, FolderOpenIcon, XIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -11,6 +12,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   createTooltipHandle,
@@ -170,7 +172,7 @@ export function CopyDestinationDialog({ move, folder, entries, finish }: Destina
                   handle={folderTooltip}
                   payload={disabled ? t("articleNavigator.copyTo.invalid") : path}
                   whenCutShort={!disabled}
-                  render={<label />}
+                  render={<Label className="leading-normal font-normal select-auto" />}
                   className={cn(
                     "flex items-center gap-2 rounded-sm px-2 py-1.5 transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset",
                     selected ? "bg-accent text-accent-foreground" : "hover:bg-muted",
@@ -310,15 +312,10 @@ export function CopyConflictDialog({ source, conflict, finish }: ConflictPrompt)
           <p>{t("articleNavigator.copyTo.source", { path: source })}</p>
           <p>{t("articleNavigator.copyTo.destination", { path: conflict.path })}</p>
         </div>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            className="accent-primary"
-            checked={applyAll}
-            onChange={(event) => setApplyAll(event.target.checked)}
-          />
+        <Label className="leading-normal font-normal">
+          <Checkbox checked={applyAll} onCheckedChange={setApplyAll} />
           {t("articleNavigator.copyTo.applyAll")}
-        </label>
+        </Label>
         <DialogFooter className="flex-wrap">
           <Button variant="outline" onClick={() => finish("cancel", false)}>
             {t("articleNavigator.duplicate.cancel")}

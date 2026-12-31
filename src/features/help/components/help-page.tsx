@@ -1,5 +1,6 @@
 import { useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   DialogContent,
   DialogDescription,
@@ -114,14 +115,16 @@ function SectionList({
         <ul className="border-l">
           {sections.map((section) => (
             <li key={section.id}>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size={null}
                 aria-current={active === section.id ? "location" : undefined}
-                className="-ml-px block w-full border-l-2 border-transparent py-1 pr-2 pl-3 text-left text-[0.8125rem] leading-snug text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=location]:border-primary aria-[current=location]:font-medium aria-[current=location]:text-foreground"
+                className="-ml-px block w-full rounded-none border-0 border-l-2 border-transparent py-1 pr-2 pl-3 text-left text-[0.8125rem] leading-snug font-normal whitespace-normal text-muted-foreground hover:bg-transparent aria-[current=location]:border-primary aria-[current=location]:font-medium aria-[current=location]:text-foreground motion-safe:active:translate-y-0 dark:hover:bg-transparent"
                 onClick={(event) => onReveal(section.id, event.currentTarget)}
               >
                 {section.label}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

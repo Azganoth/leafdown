@@ -59,7 +59,11 @@ const open = async (write: boolean, keep = false) => {
   await user.paste(url);
   await user.type(screen.getByLabelText("Access token"), "secret");
   if (keep) {
-    await user.click(screen.getByLabelText("Keep an offline copy on this device"));
+    const keepOffline = screen.getByRole("checkbox", {
+      name: "Keep an offline copy on this device",
+    });
+    await user.click(keepOffline);
+    expect(keepOffline).toBeChecked();
     await user.type(screen.getByLabelText(/Local name/u), "Travel");
     await user.click(screen.getByLabelText(/Offline passphrase/u));
     await user.paste(phrase);
@@ -112,10 +116,18 @@ describe("connected desktop window", () => {
     const click = async (name: string) => user.click(await dialog.findByRole("button", { name }));
     expect(dialog.getByText(/1 of 2 documents available offline/u)).toBeVisible();
     const delayed = Promise.withResolvers<Awaited<ReturnType<ConnectedTransport["request"]>>>();
-    request.mockImplementationOnce(() => delayed.promise);
+    const respond = request.getMockImplementation()!;
+    request.mockImplementation((input) =>
+      input.kind === "documents" ? delayed.promise : respond(input),
+    );
     await click("Refresh downloads");
+    const progress = await dialog.findByRole("progressbar", { name: "Checked 0 of 2 documents" });
+    expect(progress).toHaveAttribute("aria-valuenow", "0");
+    expect(progress).toHaveAttribute("aria-valuemax", "2");
     await click("Cancel download");
+    expect(dialog.queryByRole("progressbar")).toBeNull();
     expect(await dialog.findByText(/Download cancelled/u)).toBeVisible();
+    request.mockImplementation(respond);
     delayed.reject(new Error("disconnected"));
     await click("Retry download");
     expect(await dialog.findByText("2 documents available offline")).toBeVisible();

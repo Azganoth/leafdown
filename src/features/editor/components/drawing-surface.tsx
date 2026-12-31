@@ -25,6 +25,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { ShortcutKeys } from "@/components/ui/shortcut-keys";
 import { Toolbar, ToolbarButton } from "@/components/ui/toolbar";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -843,7 +844,7 @@ export default function DrawingSurface(props: Props) {
         </p>
       )}
       <DrawingTooltips host={host} />
-      <input
+      <Input
         ref={picker}
         tabIndex={-1}
         hidden

@@ -2044,7 +2044,7 @@ function ArticleNavigatorTreeItem({
           aria-setsize={row.setSize}
           className={cn(
             buttonVariants({ variant: "ghost" }),
-            "active-item-marker h-8 w-full justify-start gap-1 rounded-md pr-2 text-[0.8125rem]/5 font-normal [--active-item-font-weight:var(--font-weight-normal)] hover:bg-muted/70 aria-expanded:bg-transparent aria-expanded:text-inherit dark:aria-expanded:bg-transparent",
+            "active-item-marker h-8 w-full justify-start gap-1 rounded-md pr-2 text-[0.8125rem]/5 font-normal [--active-item-font-weight:var(--font-weight-normal)] hover:bg-muted/70 aria-expanded:bg-transparent aria-expanded:text-inherit dark:aria-expanded:bg-transparent [&[data-active=true]]:!bg-primary/15",
             touchControls && "h-11 pr-0",
             cut && "opacity-60",
             isUnsupportedFile && "text-muted-foreground hover:text-muted-foreground",
@@ -2182,7 +2182,7 @@ function FileRowContent({
       )}
       {row.kind === "file" && nameEditor === null && (
         <span aria-hidden className="ml-auto grid w-4 shrink-0 place-items-center">
-          {row.isDirty && <span className="size-2 rounded-full bg-muted-foreground" />}
+          {row.isDirty && <span className="size-2 rounded-full bg-primary" />}
         </span>
       )}
     </>

@@ -90,27 +90,29 @@ export function DocumentBreadcrumbs({ path, tabId }: DocumentBreadcrumbsProps) {
           <ArrowRightIcon />
         </Button>
       </div>
-      <ol className="flex min-w-0 flex-wrap items-center gap-y-0.5">
-        {segments.map((segment, index) => (
-          <li
-            key={getPathIdentityKey(segment.path)}
-            className="flex max-w-full min-w-0 items-center"
-          >
-            {index > 0 && (
-              <ChevronRightIcon
-                aria-hidden="true"
-                className="size-3 shrink-0 text-muted-foreground"
+      <div className="flex min-w-0 flex-1 [scrollbar-width:none] flex-row-reverse overflow-x-auto">
+        <ol className="flex min-w-full shrink-0 items-center">
+          {segments.map((segment, index) => (
+            <li
+              key={getPathIdentityKey(segment.path)}
+              className="flex max-w-full min-w-0 items-center"
+            >
+              {index > 0 && (
+                <ChevronRightIcon
+                  aria-hidden="true"
+                  className="size-3 shrink-0 text-muted-foreground"
+                />
+              )}
+              <BreadcrumbSegment
+                segment={segment}
+                currentDocumentPath={path}
+                tabId={tabId}
+                isFile={index === segments.length - 1}
               />
-            )}
-            <BreadcrumbSegment
-              segment={segment}
-              currentDocumentPath={path}
-              tabId={tabId}
-              isFile={index === segments.length - 1}
-            />
-          </li>
-        ))}
-      </ol>
+            </li>
+          ))}
+        </ol>
+      </div>
     </nav>
   );
 }

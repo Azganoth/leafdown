@@ -894,6 +894,10 @@ describe("desktop block selection", () => {
       "aria-orientation",
       "vertical",
     );
+    const breadcrumbRows = await $('[aria-label="Document path"] ol').execute(
+      (list) => new Set([...list.children].map((item) => item.getBoundingClientRect().top)).size,
+    );
+    expect(breadcrumbRows).toBe(1);
     await browser.waitUntil(async () =>
       (await handleGeometry()).every(
         ({ blockLeft, handleLeft, handleRight }) =>
@@ -1026,12 +1030,7 @@ describe("desktop block selection", () => {
         selected[1]?.text === "Plus item starts another list"
       );
     });
-    await browser.execute(() => {
-      const selected = document.querySelectorAll<HTMLElement>("li.leafdown-selected-block");
-      selected[0]?.scrollIntoView({ block: "center" });
-    });
-
-    await dispatchHandleGesture(first);
+    await dispatchHandleGesture($(await getHandleSelectorForText("Nested first")));
     expect(
       await browser.execute(() => document.activeElement?.classList.contains("ProseMirror")),
     ).toBe(true);

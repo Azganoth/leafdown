@@ -286,14 +286,14 @@ describe("desktop article navigator actions", () => {
     await chooseMenuItem("Rename");
     await replaceName("File name", "plan", "roadmap");
     await browser.keys("Enter");
-    const review = $("aria/Review changes…");
+    const linkReview = titledDialog("Update links for this rename?");
+    const review = linkReview.$("button=Review changes…");
     await expect(review).toHaveAttribute("aria-expanded", "false");
     await review.click();
-    await expect($('[role="dialog"] pre')).toHaveText(
-      expect.stringContaining("../roadmap.md#start"),
-    );
+    await expect(review).toHaveAttribute("aria-expanded", "true");
+    await expect(linkReview.$("pre")).toHaveText(expect.stringContaining("../roadmap.md#start"));
     expect(await exists(planPath)).toBe(true);
-    await $("aria/Update links").click();
+    await linkReview.$("button=Update links").click();
     await browser.waitUntil(
       async () => (await readFile(incoming, "utf8")) === "[Plan](../roadmap.md#start)\r\n",
     );
